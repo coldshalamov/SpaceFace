@@ -1,8 +1,3 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): mining handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
 import { clamp } from '../core/math.js';
 import {
   MINE_BUS_PEAK, MINE_BED_FADE_IN_S, MINE_BED_PEAK, mineGrindLayers, MINE_HEAT_CRITICAL,
@@ -11,24 +6,29 @@ import {
 } from './bedMixPolicy.js';
 import { getNoiseBuffer } from './synth.js';
 
-export function updateMine(host, dt, now) {
-    const rt = host.rt;
+export const mineUpdates = {
+  /**
+   * Per-frame driver. Runs OUTSIDE the paused gate in `_frame` because the mine screen pauses the
+   * world sim and its soundscape is precisely what must survive that pause.
+   */
+  _updateMine(dt, now) {
+    const rt = this.rt;
     if (!rt) return;
-    const intent = host._refreshMineIntent();
+    const intent = this._refreshMineIntent();
     const ctx = rt.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const t = now == null ? ctx.currentTime : now;
 
     if (!intent.bedActive) {
-      if (rt._mineBed || rt._mineGrind) host._stopMine(t);
-      host._gcMineVoices(t);
+      if (rt._mineBed || rt._mineGrind) this._stopMine(t);
+      this._gcMineVoices(t);
       return;
     }
 
-    host._ensureMineBed(t);
-    host._ensureMineGrind();
+    this._ensureMineBed(t);
+    this._ensureMineGrind();
 
-    const duck = rt._mineArbiter ? rt._mineArbiter.ambienceDuck(host._wallClockMs()) : { bed: 1, grind: 1 };
+    const duck = rt._mineArbiter ? rt._mineArbiter.ambienceDuck(this._wallClockMs()) : { bed: 1, grind: 1 };
 
     // --- mine bus envelope: the enter fade (<= 600 ms) and the live duck ---
     const busTarget = MINE_BUS_PEAK * intent.bedDuck;
@@ -42,20 +42,20 @@ export function updateMine(host, dt, now) {
         rt._mineBus.gain._mineLast = Math.max(0.0001, busTarget);
       } catch (_) {}
     } else if (rt._mineBus) {
-      host._mineParam(rt._mineBus.gain, Math.max(0.0001, busTarget), t, 0.12);
+      this._mineParam(rt._mineBus.gain, Math.max(0.0001, busTarget), t, 0.12);
     }
     if (rt._mineBedGain) {
-      host._mineParam(rt._mineBedGain.gain, Math.max(0.0001, MINE_BED_PEAK * duck.bed), t, 0.09);
+      this._mineParam(rt._mineBedGain.gain, Math.max(0.0001, MINE_BED_PEAK * duck.bed), t, 0.09);
     }
 
     // --- distant settling creaks ---
     if (bed && t >= bed.creakAt) {
-      host._mineCreak(t);
-      bed.creakAt = t + 5.5 + host._mineRand() * 8.5;
+      this._mineCreak(t);
+      bed.creakAt = t + 5.5 + this._mineRand() * 8.5;
     }
 
     // --- three-layer grind, crossfaded by the target cell's material ---
-    const d = host.state && host.state.drill;
+    const d = this.state && this.state.drill;
     const avatar = d && d.avatar;
     const target = avatar && avatar.drillTarget;
     const tile = target && d.field && d.field[target.col] && d.field[target.col][target.row];
@@ -66,15 +66,15 @@ export function updateMine(host, dt, now) {
     gopts.energy = clamp((Number(d && d.drillEnergy) || 0) / 100, 0, 1);
     const mix = mineGrindLayers(tile, gopts, rt._mineGrindMix);
     rt._mineGrindMix = mix;
-    host._applyMineGrind(mix, duck.grind, t);
+    this._applyMineGrind(mix, duck.grind, t);
 
     // --- derived heat edges: the whine on the way up, the relief hiss on the vent ---
-    host._updateMineHeat(d);
-    host._gcMineVoices(t);
-  }
+    this._updateMineHeat(d);
+    this._gcMineVoices(t);
+  },
 
-export function ensureMineBed(host, t) {
-    const rt = host.rt, ctx = rt.ctx;
+  _ensureMineBed(t) {
+    const rt = this.rt, ctx = rt.ctx;
     if (rt._mineBed || !ctx || !rt._mineBedGain) return;
     // Low interior room tone: two detuned sub voices through a heavy lowpass, plus a slow band of
     // moving air. Muffled and close — you are inside a rock, not in a hangar.
@@ -107,7 +107,7 @@ export function ensureMineBed(host, t) {
 
     try { roomA.start(t); roomB.start(t); airSrc.start(t); } catch (_) {}
     let seed = 0x9e3779b9;
-    const rockId = String((host.state && host.state.drill && host.state.drill.asteroidId) || 'rock');
+    const rockId = String((this.state && this.state.drill && this.state.drill.asteroidId) || 'rock');
     for (let i = 0; i < rockId.length; i++) seed = ((seed * 31) + rockId.charCodeAt(i)) >>> 0;
     rt._mineBed = {
       nodes: [roomA, roomB, airSrc, roomLp, roomGain, airLp, airGain],
@@ -121,13 +121,14 @@ export function ensureMineBed(host, t) {
       rt._mineBedGain.gain.setValueAtTime(0.0001, t);
       rt._mineBedGain.gain.linearRampToValueAtTime(MINE_BED_PEAK, t + MINE_BED_FADE_IN_S);
     } catch (_) {}
-  }
+  },
 
-export function mineCreak(host, t) {
-    const rt = host.rt, ctx = rt.ctx;
+  /** One distant settling creak: a resonant band swept downward through the rock. */
+  _mineCreak(t) {
+    const rt = this.rt, ctx = rt.ctx;
     if (!ctx || !rt._mineBedGain) return;
-    const dur = 0.7 + host._mineRand() * 0.8;
-    const top = 190 + host._mineRand() * 90;
+    const dur = 0.7 + this._mineRand() * 0.8;
+    const top = 190 + this._mineRand() * 90;
     const src = ctx.createBufferSource();
     src.buffer = getNoiseBuffer(ctx, rt._caches);
     src.loop = true;
@@ -145,10 +146,10 @@ export function mineCreak(host, t) {
     src.connect(bp); bp.connect(g); g.connect(rt._mineBedGain);
     try { src.start(t); src.stop(t + dur + 0.05); } catch (_) {}
     rt._mineVoices.push({ nodes: [src, bp, g], stopAt: t + dur + 0.15 });
-  }
+  },
 
-export function ensureMineGrind(host) {
-    const rt = host.rt, ctx = rt.ctx;
+  _ensureMineGrind() {
+    const rt = this.rt, ctx = rt.ctx;
     if (rt._mineGrind || !ctx || !rt._mineGrindGain) return;
     const layer = (build) => {
       const g = ctx.createGain();
@@ -202,10 +203,10 @@ export function ensureMineGrind(host) {
       rt._mineGrindGain.gain.cancelScheduledValues(t);
       rt._mineGrindGain.gain.setValueAtTime(MINE_GRIND_PEAK, t);
     } catch (_) {}
-  }
+  },
 
-export function applyMineGrind(host, mix, grindDuck, t) {
-    const rt = host.rt;
+  _applyMineGrind(mix, grindDuck, t) {
+    const rt = this.rt;
     const grind = rt._mineGrind;
     if (!grind) return;
     const duck = grindDuck == null ? 1 : grindDuck;
@@ -213,30 +214,34 @@ export function applyMineGrind(host, mix, grindDuck, t) {
       const l = grind[name];
       if (!l) continue;
       const target = mix.active ? Math.max(0.0001, mix.gain * mix.weights[name] * duck) : 0.0001;
-      host._mineParam(l.gain.gain, target, t, 0.055);
-      if (l.filter) host._mineParam(l.filter.frequency, mix.filterHz, t, 0.05);
+      this._mineParam(l.gain.gain, target, t, 0.055);
+      if (l.filter) this._mineParam(l.filter.frequency, mix.filterHz, t, 0.05);
       for (const s of l.rateNodes || []) {
         if (!s.playbackRate) continue;
-        host._mineParam(s.playbackRate, mix.rate, t, 0.06);
+        this._mineParam(s.playbackRate, mix.rate, t, 0.06);
       }
     }
-  }
+  },
 
-export function updateMineHeat(host, d) {
-    const rt = host.rt;
+  /**
+   * Heat is continuous, not an event: drill.js emits no "critical" receipt and the text-matching
+   * warn classifier never matches its live strings. Derive the two edges the law names.
+   */
+  _updateMineHeat(d) {
+    const rt = this.rt;
     if (!d) { rt._mineHeatCritical = false; return; }
     const temp = Number(d.drillTemp) || 0;
     if (!rt._mineHeatCritical && (temp >= MINE_HEAT_CRITICAL || d.overheated)) {
       rt._mineHeatCritical = true;
-      host._onMineCue('heatCritical', { temp });
+      this._onMineCue('heatCritical', { temp });
     } else if (rt._mineHeatCritical && !d.overheated && temp <= MINE_HEAT_RELIEF) {
       rt._mineHeatCritical = false;
-      host._onMineCue('ventRelief', { temp });
+      this._onMineCue('ventRelief', { temp });
     }
-  }
+  },
 
-export function gcMineVoices(host, now) {
-    const rt = host.rt;
+  _gcMineVoices(now) {
+    const rt = this.rt;
     const list = rt._mineVoices;
     if (!list || list.length === 0) return;
     let w = 0;
@@ -246,11 +251,12 @@ export function gcMineVoices(host, now) {
       for (const n of v.nodes) { try { n.disconnect(); } catch (_) {} }
     }
     list.length = w;
-  }
+  },
 
-export function stopMine(host, t) {
-    const rt = host.rt, ctx = rt.ctx;
-    if (!ctx) { host._teardownMine(); return; }
+  /** Retract: fade the whole soundscape out (law §9) and drop the graph. */
+  _stopMine(t) {
+    const rt = this.rt, ctx = rt.ctx;
+    if (!ctx) { this._teardownMine(); return; }
     const at = t == null ? ctx.currentTime : t;
     if (rt._mineBus) {
       try {
@@ -263,7 +269,7 @@ export function stopMine(host, t) {
     const grind = rt._mineGrind;
     // Forget the cached param targets while the layer nodes are still reachable, so a re-entered
     // mine re-asserts its whole mix instead of skipping writes that "already match".
-    host._forgetMineParamCache();
+    this._forgetMineParamCache();
     rt._mineBed = null;
     rt._mineGrind = null;
     const stopAt = at + MINE_BED_FADE_OUT_S + 0.05;
@@ -278,11 +284,12 @@ export function stopMine(host, t) {
       }
     }
     if (collect.length) rt._mineVoices.push({ nodes: collect, stopAt: stopAt + 0.1 });
-    host._resetMineRuntime();
-  }
+    this._resetMineRuntime();
+  },
 
-export function forgetMineParamCache(host) {
-    const rt = host.rt;
+  /** Forget every cached param target so a re-entered mine re-asserts its whole mix. */
+  _forgetMineParamCache() {
+    const rt = this.rt;
     if (!rt) return;
     const forget = (n) => { if (n && n.gain) delete n.gain._mineLast; };
     forget(rt._mineBus); forget(rt._mineBedGain); forget(rt._mineGrindGain); forget(rt._mineCueGain);
@@ -295,15 +302,15 @@ export function forgetMineParamCache(host) {
         for (const s of l.rateNodes || []) { if (s.playbackRate) delete s.playbackRate._mineLast; }
       }
     }
-  }
+  },
 
-export function updateDrillGrind(host) {
-    const rt = host.rt;
-    const mix = drillGrindMix(host.state && host.state.drill, rt._drillGrindMix);
+  _updateDrillGrind() {
+    const rt = this.rt;
+    const mix = drillGrindMix(this.state && this.state.drill, rt._drillGrindMix);
     // PQ-130.08: inside the mine the three-layer grind bed (`_updateMine`) owns this voice. This
     // single-recipe loop stands down there so the two can never stack. It stays the grind for any
     // future non-mine deep-drill session.
-    if (mix.active && typeof host._mineOwnsEar === 'function' && host._mineOwnsEar()) mix.active = false;
+    if (mix.active && typeof this._mineOwnsEar === 'function' && this._mineOwnsEar()) mix.active = false;
     // The pause menu must be quiet — the bed stands down while paused and re-derives on resume.
     if (rt._paused) mix.active = false;
     rt._wantDrillGrind = mix.active;
@@ -311,7 +318,7 @@ export function updateDrillGrind(host) {
     if (!mix.active) {
       const current = rt.loops.drillGrind;
       if (current) {
-        host._endLoopVoice(current);
+        this._endLoopVoice(current);
         delete rt.loops.drillGrind;
       }
       return;
@@ -321,7 +328,7 @@ export function updateDrillGrind(host) {
     if (!ctx || ctx.state !== 'running') return;
     let voice = rt.loops.drillGrind;
     if (!voice) {
-      voice = host._startLoopVoice(DRILL_GRIND_LOOP_ID, null, 0.4);
+      voice = this._startLoopVoice(DRILL_GRIND_LOOP_ID, null, 0.4);
       if (!voice) return;
       voice.role = 'ambient';
       voice.busName = 'ambient';
@@ -329,25 +336,13 @@ export function updateDrillGrind(host) {
     }
 
     const now = ctx.currentTime;
-    host._setParam(voice.gain.gain, mix.gain, now, 0.045);
+    this._setParam(voice.gain.gain, mix.gain, now, 0.045);
     if (voice.filter) {
-      host._setParam(voice.filter.frequency, mix.filterHz, now, 0.04);
+      this._setParam(voice.filter.frequency, mix.filterHz, now, 0.04);
     }
     for (const source of voice.sources || []) {
       if (!source.playbackRate) continue;
-      host._setParam(source.playbackRate, mix.rate, now, 0.05);
+      this._setParam(source.playbackRate, mix.rate, now, 0.05);
     }
-  }
-
-export const mineUpdates = {
-  _updateMine: updateMine,
-  _ensureMineBed: ensureMineBed,
-  _mineCreak: mineCreak,
-  _ensureMineGrind: ensureMineGrind,
-  _applyMineGrind: applyMineGrind,
-  _updateMineHeat: updateMineHeat,
-  _gcMineVoices: gcMineVoices,
-  _stopMine: stopMine,
-  _forgetMineParamCache: forgetMineParamCache,
-  _updateDrillGrind: updateDrillGrind,
+  },
 };

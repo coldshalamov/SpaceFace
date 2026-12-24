@@ -1185,6 +1185,16 @@ const CERES_JOB_ACTION_RECEIPT_EVENT = 'traffic:jobActionReceipt';
 
 export const audio = {
   name: 'audio',
+  ...engineBedUpdates,
+  ...combatHandlers,
+  ...bossesHandlers,
+  ...worldHandlers,
+  ...powersHandlers,
+  ...swarmHandlers,
+  ...uiHandlers,
+  ...mineUpdates,
+  ...fieldVoiceUpdates,
+  ...musicHandoffUpdates,
 
   init(ctx) {
     if (this.rt && !this.rt._destroyed) this.destroy();
@@ -1810,7 +1820,7 @@ export const audio = {
     // crusher and furnace throat publish combat:crushed with the crushing toy's id; the billet's
     // footprint verdict (crane job) will publish the same receipt with a billet toy id.
     bus.on('combat:crushed', (p) => this._onMachineCrushed(p));
-    bus.on('combat:wallBank', (p) => worldHandlers._onWallBank(this, p));
+    bus.on('combat:wallBank', (p) => this._onWallBank(p));
     // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 2 s before the drop and
     // publishes the drop itself; the siren and the landing thud sit on those two receipts.
     bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));
@@ -2743,8 +2753,6 @@ export const audio = {
     rt._pressureSub = sub;
     rt._pressureSubGain = subGain;
   },
-
-  _updatePressureLayer() { return engineBedUpdates._updatePressureLayer(this); },
 
   /**
    * Bus-meter ledger: what a console meter bridge would show — applied fader targets times a
@@ -3826,13 +3834,6 @@ export const audio = {
     return SILENT_LISTENER_POS;
   },
 
-  // ---- event handlers ----
-  // W2: Adventure sense tells — one quiet inquisitive chirp on suspicion, one crisp sting
-  // on the spot. Globally cooldown-gated so a scanning pack never machine-guns the mix.
-  _onSenseTransition(p) { return combatHandlers._onSenseTransition(this, p); },
-
-  _onFire(p) { return combatHandlers._onFire(this, p); },
-
   // `recipeId` is the owner's own sustained-beam voice (INST-34 added a second one). It is stored
   // on the want-flag so the _frame resume path re-arms the SAME voice after a context unlock or a
   // menu veil — resuming a capital beam into the M beam laser's drone was a wrong-voice restart.
@@ -3890,8 +3891,6 @@ export const audio = {
     if (v) { this._endLoopVoice(v); delete rt.loops[key]; }
   },
 
-  _onHit(p) { return combatHandlers._onHit(this, p); },
-
   _playDisruptionBlip() {
     // The disruption warning blip (formerly HUD audio:cue ui_deny) is owned here so sound
     // has one owner. One blip per break or hit: the 0.18 s simTime guard drops same-break
@@ -3912,8 +3911,6 @@ export const audio = {
     if (allowBlip) this.play('sfx_ui_error', { gain: 0.8 });
   },
 
-  _onDamage(p) { return combatHandlers._onDamage(this, p); },
-
   // Rank delays are part of the same pass. Collect the closest flare of
   // the lead rank before scheduling its voice, regardless of event order.
   _drainWaspPasses() {
@@ -3928,89 +3925,6 @@ export const audio = {
       this.play('sfx_wasp_pass', { entityId: ship.id, position: ship.pos, velocity: ship.vel, gain: 0.54, captionOwned: true });
     }
   },
-
-  _onCutoffScreenAudio(p) { return combatHandlers._onCutoffScreenAudio(this, p); },
-
-  _onDoctrineTelegraphAudio(p) { return combatHandlers._onDoctrineTelegraphAudio(this, p); },
-
-  _onEncounterTelegraphAudio(p) { return bossesHandlers._onEncounterTelegraphAudio(this, p); },
-
-  _onEncounterResolvedAudio(p) { return bossesHandlers._onEncounterResolvedAudio(this, p); },
-
-  // SF-297: the committed-clear exhale. One soft authored settle (the descending filtered sine
-  // already in the recipe book — no new sample, no banner, no toast): the release of pressure is
-  // audible breathing room, and the settle path deliberately ducks nothing. Incoming-fire alarms
-  // and priority cues keep their lanes, so a genuine clear never silences a live warning.
-  _onCommittedClearRelease() { return combatHandlers._onCommittedClearRelease(this); },
-
-  _onDiscoveryUnlocked(p) { return worldHandlers._onDiscoveryUnlocked(this, p); },
-
-  // The historic-wreck bearing fix is the discovery loop's payoff beat — the rumor bought, the
-  // ring swept, the position fixed — and its HISTORIC WRECK LOCATED plate was silent while the
-  // same plate's POI path answered with the motif. The wreck fix is that plate, so it speaks
-  // with the same voice: reuse the plate motif rather than a second discovery fanfare. Same
-  // never-repeat discipline as _onPoiDiscovered: the emitter gates on the record phase, this
-  // Set keeps a re-emitted row from re-ringing.
-  _onUniqueWreckBearingFixed(p) { return worldHandlers._onUniqueWreckBearingFixed(this, p); },
-
-  // INST-18: a point of interest resolving on the scope is the authored wonder beat — the
-  // fifth-sweep recipe was bound and never once played. Emitters already gate once-per-POI on
-  // the persisted discovery record; this Set is the listener's own never-repeat so a re-emitted
-  // row cannot re-ring. One reveal per tick coalesces a survey sweep into a single find. A POI
-  // whose record already shows an identification or investigation belongs to the bigger plate
-  // motif (world.js sets those flags before it emits), so the reveal yields rather than stacks.
-  _onPoiDiscovered(p) { return worldHandlers._onPoiDiscovered(this, p); },
-
-  /**
-   * One asteroid-contact chip per target across `_onHit` and `_onDamage`. The projectile chip is
-   * inline; the material layer voice is presentation-deferred, so under a catch-up frame the same
-   * rock contact can arrive after `state.tick` advanced — or after the rock was destroyed and
-   * removed. The claim therefore keys on TARGET + contact position + (same tick, or a short
-   * wall-clock window for a deferred drain), never on a live `entity.type`. Same tick is always
-   * the same contact, so scheduler delay cannot split one dispatch into two voices. Whichever
-   * owner speaks first claims the target; the other yields. Ships never call this: their 40 ms
-   * layer gate in `_onDamage` stays the only floor, so two different layer contacts on one hull
-   * in a tick still each speak.
-   */
-  _claimImpactVoice(targetId, nowMs, pos, owner) { return combatHandlers._claimImpactVoice(this, targetId, nowMs, pos, owner); },
-
-  // Did `_onHit` already speak for this target and contact point? Used by the deferred damage
-  // handler when the asteroid is no longer in `state.entities` (destroyed by the same shot).
-  _impactVoiceWasRock(targetId, nowMs, pos) { return combatHandlers._impactVoiceWasRock(this, targetId, nowMs, pos); },
-
-  // The same physical contact reports the same point. A distant point on a recycled id is a
-  // different contact. Missing coordinates fail open (assume same) so a stripped receipt still
-  // keeps the one-voice law.
-  _impactVoiceSameContact(mark, pos) { return combatHandlers._impactVoiceSameContact(this, mark, pos); },
-
-  // One voice per contact.
-  // The pair+tick window collapses a sustained grind's repeat receipts: the same pair can
-  // re-contact every tick while pinned, and re-arms only after the cooldown, unless the new
-  // contact is meaningfully harder (the same escalation law the feel hit-stop uses).
-  _admitCollisionCue(p) { return combatHandlers._admitCollisionCue(this, p); },
-
-  _onFloorLanding(p) { return combatHandlers._onFloorLanding(this, p); },
-
-  _onCollision(p) { return combatHandlers._onCollision(this, p); },
-
-  _onOpticContact(p) { return combatHandlers._onOpticContact(this, p); },
-
-  _onOpticRekindled(p) { return combatHandlers._onOpticRekindled(this, p); },
-
-  _onKilled(p, mass) { return combatHandlers._onKilled(this, p, mass); },
-
-  _onDestroyed(p) { return combatHandlers._onDestroyed(this, p); },
-
-  // =========================================================================
-  // Psychoacoustic drama layer — runtime
-  // =========================================================================
-
-  /**
-   * Hostile round crossed the player's near-miss tube. Physics already dedupes per projectile and
-   * gates by target/team; audio owns the supersonic whip-crack layered over the wide presentation
-   * whoosh. Positioned at the crossing point so the crack lands on the correct ear.
-   */
-  _onNearMissAudio(p) { return combatHandlers._onNearMissAudio(this, p); },
 
   /**
    * Start a breathless-moment envelope. A live hush keeps its floor: a new envelope replaces it
@@ -4052,14 +3966,6 @@ export const audio = {
     return r.gain;
   },
 
-  /**
-   * Capacitor anticipation: combat:fire is a post-shot receipt, so the heavy mount's spool is
-   * scheduled against its fresh cooldown — the whine crests as the capacitor tops off, then a
-   * small ready tick marks the trigger live again. NPC heavies get the same treatment at
-   * distance. One spool at a time: a battery of heavies shares the anticipation.
-   */
-  _maybeChargeWhine(p, owner) { return combatHandlers._maybeChargeWhine(this, p, owner); },
-
   /** Release the pending railgun spool voices: pending ones stop before they are heard,
    *  sounding ones fade through the dying list. Safe on stale or stub voices. */
   _releaseRailgunSpool() {
@@ -4092,51 +3998,6 @@ export const audio = {
     this.play(RAILGUN_SPOOL.sagRecipeId, { gain: RAILGUN_SPOOL.sagGain });
     return true;
   },
-
-  /**
-   * Per-frame hull-breach acoustics. Reads the player hull each frame (pure read), keeps the
-   * engage/release hysteresis, smooths the muffle intensity, and writes at most one
-   * setTargetAtTime per bus filter when the target has moved ~2%. No per-frame allocation —
-   * the bed nodes and the filter list are built once with the graph.
-   */
-  _updateHullBreach(now, dt) { return engineBedUpdates._updateHullBreach(this, now, dt); },
-
-  /** Lazily build the conducted-rumble bed (slowed noise through a deep low-pass + a 34 Hz sub). */
-  _ensureBreachBed() { return engineBedUpdates._ensureBreachBed(this); },
-
-  /**
-   * Dead trigger: a fire press that cannot produce a shot (every mount cooling down, capacitor
-   * dry, overheated, venting, unarmed, or docked) gets one solenoid clack on the press edge.
-   * Held fire does not repeat it — the edge is the complaint.
-   */
-  _updateDryFire() { return engineBedUpdates._updateDryFire(this); },
-
-  // Hull-burst overhaul slice A (combat.arcadeLoot): combat ore a full hold refuses pays credits
-  // instead of floating. It has no accepted pickup:collected to chime on, so it rides the SAME
-  // ladder: refused-ore payouts in a row climb the scoop chime exactly like accepted pickups do.
-  _onOverflowConverted(p) { return worldHandlers._onOverflowConverted(this, p); },
-
-  // A fractional gap can refuse a whole unit before exact fill. Remember that footprint
-  // until a cargo change frees enough room; refusal receipts and cue aliases share one latch.
-  _onPickupHoldChanged(refusal = null) { return worldHandlers._onPickupHoldChanged(this, refusal); },
-
-  // Cargo scoop magnet-latch: every collected pickup seats with a thunk-whir, and pickups caught
-  // in a row climb a stepped chime ladder (bloop… bleep… ting). The ladder lives on rt so tab
-  // switches cannot wedge a stale high note; it resets after a short quiet, not on a wall clock.
-  _onPickupCollected(p) { return worldHandlers._onPickupCollected(this, p); },
-
-  // Loot magnet (mod_loot_magnet_s): a pod drifting into the ring gets one soft catch ping —
-  // deliberately OFF the scoop ladder; pickup:collected still owns the seat sound when the pod
-  // is actually claimed. Emitted once per pod id per sector window, so this can never ladder.
-  _onMagnetCaptured(p) { return powersHandlers._onMagnetCaptured(this, p); },
-
-  // Stunt chain: each player trick plucks one in-mode step up the
-  // diatonic ladder, read from the combo's own link count (state.stunts.combo.acts — the act
-  // is committed before stunt:trickDetected lands). trickAmended upgrades the same link and
-  // never reaches this handler; stunt:bridge plays nothing (the near-miss bark already speaks).
-  _onStuntTrickDetected(trick) { return swarmHandlers._onStuntTrickDetected(this, trick); },
-
-  _onStuntStyleBanked(bank) { return swarmHandlers._onStuntStyleBanked(this, bank); },
 
   _stuntGridTime(now, stride = 1) {
     const { band } = this.rt;
@@ -4181,72 +4042,6 @@ export const audio = {
     });
   },
 
-  // Cargo jettison (HUD cargo panel → cargo.dumpCargo): pods leaving the hold are a world act
-  // with their own authored voice. FB-073: sfx_cargo_jettison shares the massline kick's
-  // dash_punch sample binding at rate 0.8 — the old sfx_massline_jettison borrow and its flag
-  // double-guard are gone; this handler is the single voice on every route. jettisonImpulse's
-  // audio:cue stays physics-adjacent and unmapped (AUDIO_CUE_TO_RECIPE has no jettisonKick row),
-  // so the kick cue resolves to silence rather than stacking a second hit.
-  // The receipt carries no position — a dump always happens at the dumping ship's hull, and
-  // non-positional play() already reads as ship-local.
-  _onCargoJettisoned(p) { return powersHandlers._onCargoJettisoned(this, p); },
-
-  // FB-142 — the planet verbs' voices (PLANET_EVENT_AUDIO). Off-transitions speak in the same
-  // voice closing down (rate/gain dropped), the plunge ring climbs its stage ladder, and a
-  // foreign ship's plunge answers positionally at its hull — never the player's local alarm.
-  // Denial rides the capacity-refusal recipe; it never borrows a toast tone.
-  _onPlanetVerb(name, p) { return worldHandlers._onPlanetVerb(this, name, p); },
-
-  // ECON-03 — `economy:tradeFailed` (economy.js handleTrade) is the one refusal event the counter
-  // speaks. A stable id per reason means rapid re-presses REPLACE the line on the voice floor
-  // instead of stacking refusals.
-  _onTradeFailed(p) { return worldHandlers._onTradeFailed(this, p); },
-
-  // CX-181 §6 — the gatehouse door reveal's three receipts, one authored voice per phase:
-  // `lamp` the two-note klaxon, `grind` the heavy 0.9 s slide, `open` the leaves' seat-thud.
-  // `position` carries distance attenuation, hearing cull, occlusion and the shared camera-frame pan.
-  _onFoundryGate(p) { return worldHandlers._onFoundryGate(this, p); },
-
-  // LOOK-6 — the start press (and the round crusher) speaks on its own phase edges. Warning: the
-  // hydraulic release hiss, pitched down into a heavy machine. Surge: the heavy station impact
-  // sample at its asset gain riding a 60 Hz sine thump, as one voice. Calm is silent. Positional
-  // at the press, heard within FOUNDRY_PRESS_HEARING_WU, and one voice per press at a time: a new
-  // edge cuts the press's previous voice instead of stacking on it.
-  _onFoundryPress(p) { return worldHandlers._onFoundryPress(this, p); },
-
-  // fh2-feel-environment-environment-verb-sounds: the crushing machine speaks on the kill
-  // receipt, at the victim. combat:crushed (survivalArena._crushBody) carries the toy id and
-  // nothing else positional, so the voice sits on the victim's own point. A receipt from a toy
-  // that is no killing machine (a plate the player slammed) keeps the generic room-kill voice.
-  _onMachineCrushed(p) { return worldHandlers._onMachineCrushed(this, p); },
-
-  // The crane siren warns for the 2 s the amber drop-zone light burns — the sound is the cue to
-  // time a throw (or leave the zone). Warning-class so it cuts the mix like the gate klaxon.
-  _onCraneWarning(p) { return worldHandlers._onCraneWarning(this, p); },
-
-  // The billet lands: a deep thud with the floor ringing, at the drop point.
-  _onCraneDrop(p) { return worldHandlers._onCraneDrop(this, p); },
-
-  // The trolley pushes out of the hoist house with the next load: its whistle runs toward the drop.
-  _onCraneLoad(p) { return worldHandlers._onCraneLoad(this, p); },
-
-  // A billet past the crane's deck limit melts where it lies: the furnace's roar, quieter.
-  _onBilletReclaimed(p) { return worldHandlers._onBilletReclaimed(this, p); },
-
-  // One electric crack per Arc Coil discharge. Charged (on the pilot's line) is the full strike;
-  // dormant is the same crack pitched down and quieter, as the borrowed shield voices were.
-  _onCoilStrike(p) { return worldHandlers._onCoilStrike(this, p); },
-
-  // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan
-  // (the seam flexing before the split) and calve (the split). The chain announces phase 0 through
-  // the event_start receipt and later phases through phase transitions, so both kinds map here.
-  // Everything else the chain emits stays on the lamp/text channels.
-  _onCeresCausalChain(p) { return worldHandlers._onCeresCausalChain(this, p); },
-
-  _ceresCausalActorPosition(actorSlotIds) { return worldHandlers._ceresCausalActorPosition(this, actorSlotIds); },
-
-  _onCeresWorkAction(p) { return worldHandlers._onCeresWorkAction(this, p); },
-
   _resetPitCues(lost = false) {
     const rt = this.rt;
     rt._pitLost = lost;
@@ -4257,12 +4052,6 @@ export const audio = {
     this._releaseMixVoice('_championVoice');
     this._releaseMixVoice('_bossFallVoice');
   },
-
-  _onChampionAct(p) { return bossesHandlers._onChampionAct(this, p); },
-
-  _onPlayerDeath(p) { return combatHandlers._onPlayerDeath(this, p); },
-
-  _onPlayerRespawn(p) { return combatHandlers._onPlayerRespawn(this, p); },
 
   _emitNamedCaption(text, opts = {}) {
     if (!text) return;
@@ -4282,8 +4071,6 @@ export const audio = {
     const stamps = this.rt._missionVoiceStamps || (this.rt._missionVoiceStamps = {});
     stamps[recipeId] = this._voiceNowS();
   },
-
-  _missionVoiceRecentlyPlayed(recipeId, nowS) { return uiHandlers._missionVoiceRecentlyPlayed(this, recipeId, nowS); },
 
   // DEMO-ADV-2 (item 2): the opening's throw lesson is one voice. A deed earned BY that throw (the
   // lesson rock is a hull thrown with the Line — "Light Ships Are Ammunition") used to speak its
@@ -4331,8 +4118,6 @@ export const audio = {
     this._emitNamedCaption(cap.text, { assertive: cap.assertive });
   },
 
-  _onAnchorSnare(p) { return powersHandlers._onAnchorSnare(this, p); },
-
   // =========================================================================
   // The mine's voice — runtime (PQ-130.08, law §5/§8/§9/§11.9)
   // =========================================================================
@@ -4372,12 +4157,6 @@ export const audio = {
   },
 
   /**
-   * Per-frame driver. Runs OUTSIDE the paused gate in `_frame` because the mine screen pauses the
-   * world sim and its soundscape is precisely what must survive that pause.
-   */
-  _updateMine(dt, now) { return mineUpdates._updateMine(this, dt, now); },
-
-  /**
    * Write a mine AudioParam only when its target actually moved. `setTargetAtTime` is memoryless —
    * it is an exponential approach to a target, not a re-anchored ramp — so skipping an identical
    * re-issue is provably a no-op on the audible signal (unlike the linear glide in `_applySettings`,
@@ -4414,24 +4193,6 @@ export const audio = {
     bed.rngState = (bed.rngState * 1664525 + 1013904223) >>> 0;
     return bed.rngState / 4294967296;
   },
-
-  _ensureMineBed(t) { return mineUpdates._ensureMineBed(this, t); },
-
-  /** One distant settling creak: a resonant band swept downward through the rock. */
-  _mineCreak(t) { return mineUpdates._mineCreak(this, t); },
-
-  _ensureMineGrind() { return mineUpdates._ensureMineGrind(this); },
-
-  _applyMineGrind(mix, grindDuck, t) { return mineUpdates._applyMineGrind(this, mix, grindDuck, t); },
-
-  /**
-   * Heat is continuous, not an event: drill.js emits no "critical" receipt and the text-matching
-   * warn classifier never matches its live strings. Derive the two edges the law names.
-   */
-  _updateMineHeat(d) { return mineUpdates._updateMineHeat(this, d); },
-
-  /** Cue entry point: arbitration first, then one synthesized voice. */
-  _onMineCue(key, payload, opts) { return worldHandlers._onMineCue(this, key, payload, opts); },
 
   // --- synthesis helpers (all voices land on rt._mineCueGain -> mineBus -> ambientBus) ---
   _mineTone(t0, spec) {
@@ -4488,21 +4249,6 @@ export const audio = {
     rt._mineVoices.push({ nodes: [s, f, g], stopAt: t0 + dur + 0.08 });
   },
 
-  /**
-   * One branch per law §5 "what you hear" phrase. Everything is procedural: no sample files, no
-   * manifest entry, no licensing. Peaks are the cue table's, already ducked by the arbiter, and
-   * they land on the ambient bus, so they sit in the same window as the shipped mining recipes.
-   */
-  _synthMineCue(key, t, gain, opts) { return worldHandlers._synthMineCue(this, key, t, gain, opts); },
-
-  _gcMineVoices(now) { return mineUpdates._gcMineVoices(this, now); },
-
-  /** Retract: fade the whole soundscape out (law §9) and drop the graph. */
-  _stopMine(t) { return mineUpdates._stopMine(this, t); },
-
-  /** Forget every cached param target so a re-entered mine re-asserts its whole mix. */
-  _forgetMineParamCache() { return mineUpdates._forgetMineParamCache(this); },
-
   _teardownMine() {
     const rt = this.rt;
     if (!rt) return;
@@ -4514,14 +4260,6 @@ export const audio = {
     rt._wantMineBed = false;
     this._resetMineRuntime();
   },
-
-  _onMiningStart(p) { return worldHandlers._onMiningStart(this, p); },
-
-  _onMiningStop(p) { return worldHandlers._onMiningStop(this, p); },
-
-  _onMiningTick(p) { return worldHandlers._onMiningTick(this, p); },
-
-  _updateDrillGrind() { return mineUpdates._updateDrillGrind(this); },
 
   /**
    * HAZARD-TOW-1 — the smallest external sustained-loop API: start a loop by an owner id, or stop
@@ -4928,21 +4666,6 @@ export const audio = {
     return rt._bossIds.size;
   },
 
-  _onDocked(p) { return worldHandlers._onDocked(this, p); },
-
-  _onUndocked() { return worldHandlers._onUndocked(this); },
-
-  // A claim raid warning borrows the wanted-alert recipe at a fixed low gain.
-  // Below the heat-flip voice, and it never ducks music.
-  _onClaimRaidWarning(payload) { return worldHandlers._onClaimRaidWarning(this, payload); },
-
-  // WF-13 pocket beat: the living world's staged beats were the one family of world moments
-  // with no voice — the surveyor could lay a probe line beside you in total silence. A beat
-  // STARTING within earshot gets one low work-bell wake positioned on its primary hull; phase
-  // ticks and cycle bookkeeping stay silent. Reads as "the pocket's work just woke over there",
-  // never as an alarm and never as chatter.
-  _onPocketChainBeat(payload) { return worldHandlers._onPocketChainBeat(this, payload); },
-
   _stepWantedSearchAudio() {
     const state = this.state;
     if (!state) return;
@@ -4960,35 +4683,6 @@ export const audio = {
     if (step.edge === 'leave') this.play(WANTED_SEARCH_EDGE_CUES.leave, { gain: 0.45 });
     else if (step.edge === 'enter') this.play(WANTED_SEARCH_EDGE_CUES.enter, { gain: 0.4 });
   },
-
-  _onServiceBerthCue(which) { return worldHandlers._onServiceBerthCue(this, which); },
-
-  // The self-serve decant: the pilot's own pump moves fuel cell by cell (docked, so like the
-  // berth chime this is not gated on pause). An empty receipt is a receipt, not a pour.
-  _onServiceDecanted(payload) { return worldHandlers._onServiceDecanted(this, payload); },
-
-  // The yard hands the hull or tank back. Not gated on pause: docking IS a pause (screenManager
-  // sends sim:pause for any docked state) and every berth job finishes at the dock.
-  _onServiceCompleted(payload) { return worldHandlers._onServiceCompleted(this, payload); },
-
-  // Rank change on the standing ladder. Same pause rule as the berth: a rank-up from a mission
-  // turn-in lands while docked, which is a pause, so only the title/loading screens and a sealed
-  // Crucible run (which never moves standing) are quiet. One cue per window, on the audio clock
-  // (sim time freezes at the dock, so it cannot meter a dock visit).
-  _onFactionRepChanged(payload) { return worldHandlers._onFactionRepChanged(this, payload); },
-
-  _onUniqueLootCue(eventName) { return worldHandlers._onUniqueLootCue(this, eventName); },
-
-  _onBuildIdentityRevealed(payload) { return worldHandlers._onBuildIdentityRevealed(this, payload); },
-
-  _onMineCapReached(payload) { return worldHandlers._onMineCapReached(this, payload); },
-
-  // WANTED heat family, keyed on the authoritative heat:changed packet (heat.js is the single
-  // writer). Fully packet-driven: every emit carries previousValue, so each verdict derives from
-  // the packet itself and no cross-run or post-load transient can stale it. Only edges speak:
-  // the WANTED flip and band climbs play the rising alarm (pitched up per band); dropping clean
-  // plays the clear sting; chips inside a band and decay-without-clear stay silent.
-  _onHeatChanged(p) { return worldHandlers._onHeatChanged(this, p); },
 
   _startStationHum(p) {
     const rt = this.rt, ctx = rt.ctx;
@@ -5025,42 +4719,6 @@ export const audio = {
     delete rt.loops.stationHum;
   },
 
-  /**
-   * THE PLACE ANSWERS WF-13 — undocked, the nearest dockable station's hum answers proximity.
-   * One unpositioned ambient loop (the docked bed's own recipe) whose gain is the distance falloff
-   * the positioned voices use; the docked hum owns the berth, so this stays silent while docked.
-   * Read-only over state; the loop is a resident sample body, so a station sounds like a place
-   * before the player ever reaches the ring.
-   */
-  _updateApproachHum(now) { return fieldVoiceUpdates._updateApproachHum(this, now); },
-
-  _approachHumGain(distanceWu) { return fieldVoiceUpdates._approachHumGain(this, distanceWu); },
-
-  /** Nearest live dockable station body (read-only; dockless platforms and gates run no hum). */
-  _nearestDockableStation() { return fieldVoiceUpdates._nearestDockableStation(this); },
-
-  /**
-   * inf-gate-throat-voice (WF-13) — a jump gate sounds like a gate. The nearest live gate inside
-   * hearing sings its own throat (ring-hum for a jump gate, a sagging moan for a wormhole): one
-   * ambient loop panned on the gate's bearing, swelling with distance, detuned across the same
-   * 400 wu spin-up radius the picture's swirl winds up on. Silent docked, paused, suspended or
-   * off flight; bows under a live fight and the critical-cue duck; re-voices on a new gate; one
-   * authored caption per gate visit. Read-only over state; the planner owns the decision.
-   */
-  _updateGateThroat() { return fieldVoiceUpdates._updateGateThroat(this); },
-
-  /** Glide every source of the throat voice to `cents` (the spin-up rides detune, not rate). */
-  _detuneGateThroat(voice, cents, t) { return fieldVoiceUpdates._detuneGateThroat(this, voice, cents, t); },
-
-  /**
-   * inf-wreck-cooling-voice (WF-13) — the hulks you just made sound their cooling. A sim-stamped
-   * fresh wreck ticks and groans on the same clock its fire and smoke read (wreckAftermathState),
-   * positioned on the hulk, densest just after the flame gutters, silent once cold; unstamped
-   * set dressing never speaks. Aftermath only: held while combat owns the mix, silent docked,
-   * paused or off the flight mode. Read-only over state; the planner owns the bounded clocks.
-   */
-  _updateWreckCooling() { return fieldVoiceUpdates._updateWreckCooling(this); },
-
   _emitPresentationCaption(text, opts = {}) {
     if (!text || !this.bus || typeof this.bus.emit !== 'function') return;
     const player = this.state?.entities?.get?.(this.state.playerId);
@@ -5076,10 +4734,6 @@ export const audio = {
       ...opts,
     });
   },
-
-  _playAccessibilityCue(kind, opts = {}) { return bossesHandlers._playAccessibilityCue(this, kind, opts); },
-
-  _maybeStuntHush(input = {}) { return uiHandlers._maybeStuntHush(this, input); },
 
   _syncCruiseLoop() {
     const rt = this.rt;
@@ -5099,16 +4753,6 @@ export const audio = {
     delete rt.loops.cruise;
     rt._cruiseGain = 0;
   },
-
-  _updateCruiseLoop(dt) { return engineBedUpdates._updateCruiseLoop(this, dt); },
-
-  _onFuelEmpty() { return worldHandlers._onFuelEmpty(this); },
-
-  _updateFuelVoice() { return engineBedUpdates._updateFuelVoice(this); },
-
-  _startFuelReserve() { return engineBedUpdates._startFuelReserve(this); },
-
-  _stopFuelReserve() { return engineBedUpdates._stopFuelReserve(this); },
 
   _syncMachineWork(p) {
     const rt = this.rt;
@@ -5142,8 +4786,6 @@ export const audio = {
     if (ring.length > 8) ring.shift();
   },
 
-  _updateAnomalyEvidence() { return fieldVoiceUpdates._updateAnomalyEvidence(this); },
-
   _pilotTrick() { return shipTrickOf(this.state?.entities?.get?.(this.state.playerId)); },
 
   _clearReelSeatBout() { return elementary.clearReelSeatBout(this); },
@@ -5161,27 +4803,6 @@ export const audio = {
   _releaseLineVoices() { return elementary.releaseLineVoices(this); },
   _syncBridleChord() { return elementary.syncBridleChord(this); },
   _onMasslineInstrument(event, payload) { return elementary.onMasslineInstrument(this, event, payload); },
-
-  _onBarkVoice(payload) { return uiHandlers._onBarkVoice(this, payload); },
-
-  _onVoiceSurfaceForBarks(payload) { return uiHandlers._onVoiceSurfaceForBarks(this, payload); },
-
-  _scheduleBarkVoice(spec) { return uiHandlers._scheduleBarkVoice(this, spec); },
-
-  // The first-hour instructor (tutorial:say). Same industrial punctuation as the barks — key
-  // click, register body, squelch tail — on its own calm register, under bark gain, with no
-  // faction theme sting and no caption (the text surfaces already own the words; for the
-  // visual-suppressed contract lines this voice IS the delivery). Repeats inside the window
-  // collapse so a retried beat never double-keys the mic. A second different line that arrives
-  // while the mic is still open (the thrust premise, the burst weapon hint) waits until the
-  // squelch has decayed, then keys. One voice, in the order the beat emitted them.
-  _onInstructorVoice(payload) { return uiHandlers._onInstructorVoice(this, payload); },
-
-  _onVisualEventAudio(payload) { return combatHandlers._onVisualEventAudio(this, payload); },
-
-  _applyWeightDuck(input) { return combatHandlers._applyWeightDuck(this, input); },
-
-  _recipeHeardThisTick(recipeId) { return combatHandlers._recipeHeardThisTick(this, recipeId); },
 
   _noteRecipeHeard(recipeId) {
     const rt = this.rt;
@@ -5244,14 +4865,6 @@ export const audio = {
     if (!theme || !theme.bed) return;
     sectorBeds.applyPlaceBed(this.rt, sectorBedToBandIntent(theme.bed));
   },
-
-  _applyFactionSting(sting) { return uiHandlers._applyFactionSting(this, sting); },
-
-  _onCue(cue) { return uiHandlers._onCue(this, cue); },
-
-  // Under the arrival chord, once per committed jump. Quiet enough to sit beneath
-  // the tone and the bass; its own play is what attaches the jump_arrive sample.
-  _playJumpArrivalLayer(opts, critical) { return uiHandlers._playJumpArrivalLayer(this, opts, critical); },
 
   // The music duck has one owner (scoreDirector). `_applySettings` stays the one writer of the level.
   _duckMusic(seconds, opts) { return duckMusic(this, seconds, opts); },
@@ -5791,12 +5404,6 @@ export const audio = {
     }
   },
 
-  // Track positional loop voices toward their target's current position AND refresh every loop's
-  // live audibility score. 20 Hz is plenty: this is the ranking the next steal reads.
-  _updateLoopPositions(now) { return fieldVoiceUpdates._updateLoopPositions(this, now); },
-
-  _applyLoopPosition(v, rt, entities, pp, now) { return fieldVoiceUpdates._applyLoopPosition(this, v, rt, entities, pp, now); },
-
   /** Silence a pending voice that will never start, then disconnect its graph. */
   _stopVoiceNow(v) {
     if (!v) return;
@@ -5899,10 +5506,6 @@ export const audio = {
     }
   },
 
-  _onCommsPopup(p) { return uiHandlers._onCommsPopup(this, p); },
-
-  _playSquelch(category, startTime) { return uiHandlers._playSquelch(this, category, startTime); },
-
   // ---- engine and Line beds (elementaryVoices owns the bodies) ----
   // A step up in thrust speaks sfx_accel_transition from _updateEngineTier.
   _resolveEngineTier(player) { return elementary.resolveEngineTier(this, player); },
@@ -5945,31 +5548,6 @@ export const audio = {
     rt.brakeNoise = noise;
   },
 
-  _updateSlipstreamHiss() { return engineBedUpdates._updateSlipstreamHiss(this); },
-
-  // nav:routeBrake marks the handoff commit — the same authored onset the input edge plays.
-  // Pre-setting _brakeWasHeld keeps _updateBrakeHiss from stacking a second identical bite a
-  // tick later when syncAutopilotInput raises actions.brake in the same window; the flag
-  // rewrites to the live input every frame, so a follow-on onset still bites if the autopilot
-  // waits. An already-held brake already sounded — nothing to add.
-  _onRouteBrake(p) { return powersHandlers._onRouteBrake(this, p); },
-
-  _updateBrakeHiss(dt) { return engineBedUpdates._updateBrakeHiss(this, dt); },
-
   _updateTetherCues() { return elementary.updateTetherCues(this); },
 
-  /** Apply cue-priority envelope gains to continuous engine + weapon loops each frame. */
-  _updatePriorityDuckGains() { return musicHandoffUpdates._updatePriorityDuckGains(this); },
-
-  _updateSectorCues(now) { return musicHandoffUpdates._updateSectorCues(this, now); },
-
-  _updateStationMurmur(now) { return musicHandoffUpdates._updateStationMurmur(this, now); },
-
-  /**
-   * Restrained place accents: sparse station machinery when docked and quiet Helios traffic blips
-   * in calm undocked flight. Silence discipline keeps both accents rare and finite.
-   */
-  _updatePlaceContext(now) { return musicHandoffUpdates._updatePlaceContext(this, now); },
-
-  _playPAMurmur() { return musicHandoffUpdates._playPAMurmur(this); },
 };

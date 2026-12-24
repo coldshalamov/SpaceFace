@@ -1,8 +1,3 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): world handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
 import { clamp } from '../../core/math.js';
 import { AUDIO_RECIPE_BY_ID } from '../recipeIndex.js';
 import {
@@ -80,36 +75,49 @@ const POCKET_BEAT_RATE_HI = 1.08;
 // plays an ascending melody rather than the same note eight times.
 const SCOOP_CHIME_RATES = Object.freeze([1, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0]);
 
-export function onDiscoveryUnlocked(host, p) {
+export const worldHandlers = {
+  _onDiscoveryUnlocked(p) {
     if (!p || !p.sectorId || !p.poiId) return;
-    host._duckMusic(1.1, { source: 'alarm' });
-    const rt = host.rt;
-    const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(host.state && host.state.simTime) || 0);
-    const grid = rt ? host._stuntGridTime(now) : now;
-    const sixteenth = host._scoreStepS();
+    this._duckMusic(1.1, { source: 'alarm' });
+    const rt = this.rt;
+    const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(this.state && this.state.simTime) || 0);
+    const grid = rt ? this._stuntGridTime(now) : now;
+    const sixteenth = this._scoreStepS();
     const recipe = AUDIO_RECIPE_BY_ID.sfx_discovery_plate_note;
     const base = recipe && recipe.baseFreq > 0 ? recipe.baseFreq : 523;
-    const voices = discoveryMotifVoices((note, oct) => host._noteFreq(note, oct), grid, sixteenth, base);
-    for (const voice of voices) host.play(voice.recipeId, voice);
-  }
+    const voices = discoveryMotifVoices((note, oct) => this._noteFreq(note, oct), grid, sixteenth, base);
+    for (const voice of voices) this.play(voice.recipeId, voice);
+  },
 
-export function onUniqueWreckBearingFixed(host, p) {
-    const rt = host.rt;
+  // The historic-wreck bearing fix is the discovery loop's payoff beat — the rumor bought, the
+  // ring swept, the position fixed — and its HISTORIC WRECK LOCATED plate was silent while the
+  // same plate's POI path answered with the motif. The wreck fix is that plate, so it speaks
+  // with the same voice: reuse the plate motif rather than a second discovery fanfare. Same
+  // never-repeat discipline as _onPoiDiscovered: the emitter gates on the record phase, this
+  // Set keeps a re-emitted row from re-ringing.
+  _onUniqueWreckBearingFixed(p) {
+    const rt = this.rt;
     if (!rt || !p || !p.wreckId) return;
     const heard = rt._wreckBearingHeard || (rt._wreckBearingHeard = new Set());
     if (heard.has(p.wreckId)) return;
     heard.add(p.wreckId);
-    host._onDiscoveryUnlocked({ sectorId: p.sectorId, poiId: `uniqueWreck:${p.wreckId}` });
-  }
+    this._onDiscoveryUnlocked({ sectorId: p.sectorId, poiId: `uniqueWreck:${p.wreckId}` });
+  },
 
-export function onPoiDiscovered(host, p) {
-    const rt = host.rt;
+  // INST-18: a point of interest resolving on the scope is the authored wonder beat — the
+  // fifth-sweep recipe was bound and never once played. Emitters already gate once-per-POI on
+  // the persisted discovery record; this Set is the listener's own never-repeat so a re-emitted
+  // row cannot re-ring. One reveal per tick coalesces a survey sweep into a single find. A POI
+  // whose record already shows an identification or investigation belongs to the bigger plate
+  // motif (world.js sets those flags before it emits), so the reveal yields rather than stacks.
+  _onPoiDiscovered(p) {
+    const rt = this.rt;
     if (!rt || !p || p.poiId == null) return;
     const heard = rt._poiRevealHeard || (rt._poiRevealHeard = new Set());
     const key = `${p.sectorId || ''}:${p.poiId}`;
     if (heard.has(key)) return;
     heard.add(key);
-    const state = host.state;
+    const state = this.state;
     const sectorId = p.sectorId || (state && state.world && state.world.currentSectorId);
     const disc = sectorId && state.world && state.world.discovery && state.world.discovery[sectorId];
     const rec = disc && disc.pois && disc.pois[p.poiId];
@@ -117,22 +125,27 @@ export function onPoiDiscovered(host, p) {
     const tick = (state && state.tick) | 0;
     if (rt._wonderTick === tick) return;
     rt._wonderTick = tick;
-    host.play('sfx_discovery_reveal', { gain: 0.7 });
-  }
+    this.play('sfx_discovery_reveal', { gain: 0.7 });
+  },
 
-export function onOverflowConverted(host, p) {
+  // Hull-burst overhaul slice A (combat.arcadeLoot): combat ore a full hold refuses pays credits
+  // instead of floating. It has no accepted pickup:collected to chime on, so it rides the SAME
+  // ladder: refused-ore payouts in a row climb the scoop chime exactly like accepted pickups do.
+  _onOverflowConverted(p) {
     if (!p || !(p.credits > 0)) return;
-    host._onPickupCollected({
-      collectorId: host.state && host.state.playerId,
+    this._onPickupCollected({
+      collectorId: this.state && this.state.playerId,
       acceptedAmount: p.credits,
       amount: p.credits,
       pos: p.pos,
     });
-  }
+  },
 
-export function onPickupHoldChanged(host, refusal = null) {
-    if (!host.rt) return;
-    const cargo = host.state?.player?.cargo;
+  // A fractional gap can refuse a whole unit before exact fill. Remember that footprint
+  // until a cargo change frees enough room; refusal receipts and cue aliases share one latch.
+  _onPickupHoldChanged(refusal = null) {
+    if (!this.rt) return;
+    const cargo = this.state?.player?.cargo;
     // Slot law (CARGO-BUILD-1): a refusal latches as the commodity it was for and clears the
     // moment the bag can stack one unit of it again. Holds without slot data keep the volume latch.
     const slotted = !!(cargo && (Array.isArray(cargo.slots) || Number.isFinite(cargo.slotCount)));
@@ -140,12 +153,12 @@ export function onPickupHoldChanged(host, refusal = null) {
       && Number.isFinite(cargo.usedVolume);
     const free = valid ? cargo.capVolume - cargo.usedVolume : Infinity;
     const defFor = (commodityId) => {
-      const registry = host.state.content?.commodities;
+      const registry = this.state.content?.commodities;
       return (Array.isArray(registry) ? registry.find(c => c.id === commodityId)
         : registry?.[commodityId]) || COMMODITY_BY_ID.get(commodityId);
     };
-    let unit = host.rt._pickupHoldRefusedUnit || 0;
-    let refusedId = host.rt._pickupHoldRefusedCommodity || null;
+    let unit = this.rt._pickupHoldRefusedUnit || 0;
+    let refusedId = this.rt._pickupHoldRefusedCommodity || null;
     if (slotted) {
       if (unit > 0 && refusedId
           && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusedId, unitsPerSlotForDef(defFor(refusedId))) >= 1) {
@@ -166,37 +179,44 @@ export function onPickupHoldChanged(host, refusal = null) {
         if (free < refusedUnit) unit = Math.max(unit, refusedUnit);
       }
     }
-    host.rt._pickupHoldRefusedUnit = unit;
-    host.rt._pickupHoldRefusedCommodity = refusedId;
+    this.rt._pickupHoldRefusedUnit = unit;
+    this.rt._pickupHoldRefusedCommodity = refusedId;
     const full = pickupHoldIsFull(cargo) || unit > 0;
-    const crossed = full && !host.rt._pickupHoldFull;
-    host.rt._pickupHoldFull = full;
-    if (crossed && !host._mineOwnsEar()) host.play('sfx_mining_cargo_full', { gain: 0.3 });
-  }
+    const crossed = full && !this.rt._pickupHoldFull;
+    this.rt._pickupHoldFull = full;
+    if (crossed && !this._mineOwnsEar()) this.play('sfx_mining_cargo_full', { gain: 0.3 });
+  },
 
-export function onPickupCollected(host, p) {
+  // Cargo scoop magnet-latch: every collected pickup seats with a thunk-whir, and pickups caught
+  // in a row climb a stepped chime ladder (bloop… bleep… ting). The ladder lives on rt so tab
+  // switches cannot wedge a stale high note; it resets after a short quiet, not on a wall clock.
+  _onPickupCollected(p) {
     if (successfulPickupAmount(p) <= 0) return;
     const isPlayer = !p || p.collectorId == null
-      || (host.state && p.collectorId === host.state.playerId);
-    const nowS = host.rt && host.rt.ctx
-      ? host.rt.ctx.currentTime
-      : Math.max(0, Number(host.state && host.state.simTime) || 0);
-    const combo = host.rt && (host.rt._scoopCombo || (host.rt._scoopCombo = { count: 0, lastAt: -Infinity }));
+      || (this.state && p.collectorId === this.state.playerId);
+    const nowS = this.rt && this.rt.ctx
+      ? this.rt.ctx.currentTime
+      : Math.max(0, Number(this.state && this.state.simTime) || 0);
+    const combo = this.rt && (this.rt._scoopCombo || (this.rt._scoopCombo = { count: 0, lastAt: -Infinity }));
     if (combo && nowS - combo.lastAt <= 2.4) combo.count += 1;
     else if (combo) combo.count = 0;
     if (combo) combo.lastAt = nowS;
-    host.play('sfx_cargo_seat', { position: p && p.pos, gain: 0.8 });
+    this.play('sfx_cargo_seat', { position: p && p.pos, gain: 0.8 });
     if (isPlayer && combo) {
       const step = Math.min(combo.count, SCOOP_CHIME_RATES.length - 1);
-      host.play('sfx_pickup_chime', {
+      this.play('sfx_pickup_chime', {
         position: p && p.pos,
         gain: 0.55,
         rate: SCOOP_CHIME_RATES[step],
       });
     }
-  }
+  },
 
-export function onPlanetVerb(host, name, p) {
+  // FB-142 — the planet verbs' voices (PLANET_EVENT_AUDIO). Off-transitions speak in the same
+  // voice closing down (rate/gain dropped), the plunge ring climbs its stage ladder, and a
+  // foreign ship's plunge answers positionally at its hull — never the player's local alarm.
+  // Denial rides the capacity-refusal recipe; it never borrows a toast tone.
+  _onPlanetVerb(name, p) {
     const row = PLANET_EVENT_AUDIO[name];
     if (!row) return;
     let gain = row.gain, rate = 1;
@@ -209,9 +229,9 @@ export function onPlanetVerb(host, name, p) {
     if (name === 'planet:plungeStage') {
       const voice = PLANET_PLUNGE_VOICE[p && p.stage] || null;
       if (voice) { gain = voice.gain; rate = voice.rate; }
-      if (p && p.isPlayer === false && host.state && host.state.entities
-        && typeof host.state.entities.get === 'function') {
-        const ent = host.state.entities.get(p.id);
+      if (p && p.isPlayer === false && this.state && this.state.entities
+        && typeof this.state.entities.get === 'function') {
+        const ent = this.state.entities.get(p.id);
         const pos = ent && ent.pos;
         if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
           position = { x: pos.x, z: pos.z };
@@ -219,22 +239,28 @@ export function onPlanetVerb(host, name, p) {
         }
       }
     }
-    host.play(row.recipeId, { position, gain, rate });
-  }
+    this.play(row.recipeId, { position, gain, rate });
+  },
 
-export function onTradeFailed(host, p) {
-    if (!host.bus || typeof host.bus.emit !== 'function') return;
+  // ECON-03 — `economy:tradeFailed` (economy.js handleTrade) is the one refusal event the counter
+  // speaks. A stable id per reason means rapid re-presses REPLACE the line on the voice floor
+  // instead of stacking refusals.
+  _onTradeFailed(p) {
+    if (!this.bus || typeof this.bus.emit !== 'function') return;
     const reason = typeof p.reason === 'string' && p.reason ? p.reason : 'invalid';
     const word = TRADE_REFUSAL_WORD[reason] || 'cannot complete';
-    host.bus.emit('voice:say', {
+    this.bus.emit('voice:say', {
       channel: 'comms',
       id: `economy:tradeFailed:${reason}`,
       text: `Refused — ${word}.`,
       ttl: 3,
     });
-  }
+  },
 
-export function onFoundryGate(host, p) {
+  // CX-181 §6 — the gatehouse door reveal's three receipts, one authored voice per phase:
+  // `lamp` the two-note klaxon, `grind` the heavy 0.9 s slide, `open` the leaves' seat-thud.
+  // `position` carries distance attenuation, hearing cull, occlusion and the shared camera-frame pan.
+  _onFoundryGate(p) {
     if (!p) return;
     const recipeId = p.phase === 'lamp' ? 'sfx_foundry_gate_klaxon'
       : p.phase === 'grind' ? 'sfx_foundry_gate_grind'
@@ -242,19 +268,24 @@ export function onFoundryGate(host, p) {
           : null;
     if (!recipeId) return;
     const position = Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
-    host.play(recipeId, {
+    this.play(recipeId, {
       position, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
     });
-  }
+  },
 
-export function onFoundryPress(host, p) {
+  // LOOK-6 — the start press (and the round crusher) speaks on its own phase edges. Warning: the
+  // hydraulic release hiss, pitched down into a heavy machine. Surge: the heavy station impact
+  // sample at its asset gain riding a 60 Hz sine thump, as one voice. Calm is silent. Positional
+  // at the press, heard within FOUNDRY_PRESS_HEARING_WU, and one voice per press at a time: a new
+  // edge cuts the press's previous voice instead of stacking on it.
+  _onFoundryPress(p) {
     if (!p || p.id == null || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
     const cue = FOUNDRY_PRESS_CUES[p.phase];
     if (!cue) return null;
     const position = { x: p.x, z: p.z };
-    const player = host._playerPos();
+    const player = this._playerPos();
     if (Math.hypot(position.x - player.x, position.z - player.z) > FOUNDRY_PRESS_HEARING_WU) return null;
-    const rt = host.rt;
+    const rt = this.rt;
     if (!rt) return null;
     const voices = rt._foundryPressVoices || (rt._foundryPressVoices = new Map());
     const key = String(p.id);
@@ -262,71 +293,86 @@ export function onFoundryPress(host, p) {
     if (previous) {
       voices.delete(key);
       const idx = Array.isArray(rt.voices) ? rt.voices.indexOf(previous) : -1;
-      if (idx >= 0) host._dropVoiceAt(idx);
+      if (idx >= 0) this._dropVoiceAt(idx);
     }
     // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
     // owns its words instead (only the warning, the beat a player can act on).
-    const voice = host.play(cue.recipeId, {
+    const voice = this.play(cue.recipeId, {
       position, warning: true, gain: cue.gain, captionOwned: true,
       ...(cue.rate != null ? { rate: cue.rate } : {}),
       ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
     });
     if (voice) {
       voices.set(key, voice);
-      if (cue.caption && !p.shop && host.state?.settings?.accessibility?.captions !== false) {
-        host._emitPresentationCaption(cue.caption, { channel: 'cue', position });
+      if (cue.caption && !p.shop && this.state?.settings?.accessibility?.captions !== false) {
+        this._emitPresentationCaption(cue.caption, { channel: 'cue', position });
       }
     }
     return voice;
-  }
+  },
 
-/** A bank rings the plate it hit: louder and deeper with the blow. */
-export function onWallBank(host, p) {
-    if (!p?.pos) return null;
-    const s = blowStrength(p.mass, p.speed);
-    return host.play('wall_bank_ring', { position: p.pos, gain: 0.45 + 0.5 * s, rate: 1.22 - 0.42 * s });
-  }
-
-export function onMachineCrushed(host, p) {
+  // fh2-feel-environment-environment-verb-sounds: the crushing machine speaks on the kill
+  // receipt, at the victim. combat:crushed (survivalArena._crushBody) carries the toy id and
+  // nothing else positional, so the voice sits on the victim's own point. A receipt from a toy
+  // that is no killing machine (a plate the player slammed) keeps the generic room-kill voice.
+  _onMachineCrushed(p) {
     if (!p || p.bounceSpeed > 0) return null;
     const recipeId = machineCrushRecipe(p.toyId);
     if (!recipeId) return null;
-    const entity = p.entityId != null && host.state && host.state.entities
-      && typeof host.state.entities.get === 'function' ? host.state.entities.get(p.entityId) : null;
+    const entity = p.entityId != null && this.state && this.state.entities
+      && typeof this.state.entities.get === 'function' ? this.state.entities.get(p.entityId) : null;
     const position = entity && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)
       ? { x: entity.pos.x, z: entity.pos.z }
       : machineEventPosition(p);
-    return host.play(recipeId, { position, gain: 0.9 });
-  }
+    return this.play(recipeId, { position, gain: 0.9 });
+  },
 
-export function onCraneWarning(host, p) {
-    return host.play('crane_siren', { position: machineEventPosition(p), gain: 0.8, warning: true });
-  }
+  /** A bank rings the plate it hit: louder and deeper with the blow. */
+  _onWallBank(p) {
+    if (!p?.pos) return null;
+    const s = blowStrength(p.mass, p.speed);
+    return this.play('wall_bank_ring', { position: p.pos, gain: 0.45 + 0.5 * s, rate: 1.22 - 0.42 * s });
+  },
 
-export function onCraneDrop(host, p) {
-    return host.play('billet_land', { position: machineEventPosition(p), gain: 0.95 });
-  }
+  // The crane siren warns for the 2 s the amber drop-zone light burns — the sound is the cue to
+  // time a throw (or leave the zone). Warning-class so it cuts the mix like the gate klaxon.
+  _onCraneWarning(p) {
+    return this.play('crane_siren', { position: machineEventPosition(p), gain: 0.8, warning: true });
+  },
 
-export function onCraneLoad(host, p) {
+  // The billet lands: a deep thud with the floor ringing, at the drop point.
+  _onCraneDrop(p) {
+    return this.play('billet_land', { position: machineEventPosition(p), gain: 0.95 });
+  },
+
+  // The trolley pushes out of the hoist house with the next load: its whistle runs toward the drop.
+  _onCraneLoad(p) {
     const drop = p && Number.isFinite(p.dropX) && Number.isFinite(p.dropZ) ? { x: p.dropX, z: p.dropZ } : p;
-    return host.play('crane_trolley', { position: machineEventPosition(drop), gain: 0.7 });
-  }
+    return this.play('crane_trolley', { position: machineEventPosition(drop), gain: 0.7 });
+  },
 
-export function onBilletReclaimed(host, p) {
-    return host.play('furnace_swallow', { position: machineEventPosition(p), gain: 0.5 });
-  }
+  // A billet past the crane's deck limit melts where it lies: the furnace's roar, quieter.
+  _onBilletReclaimed(p) {
+    return this.play('furnace_swallow', { position: machineEventPosition(p), gain: 0.5 });
+  },
 
-export function onCoilStrike(host, p) {
+  // One electric crack per Arc Coil discharge. Charged (on the pilot's line) is the full strike;
+  // dormant is the same crack pitched down and quieter, as the borrowed shield voices were.
+  _onCoilStrike(p) {
     if (!p) return null;
     const charged = p.charged === true;
-    return host.play('coil_strike', {
+    return this.play('coil_strike', {
       position: machineEventPosition(p),
       gain: charged ? 0.55 : 0.4,
       rate: charged ? 1 : 0.85,
     });
-  }
+  },
 
-export function onCeresCausalChain(host, p) {
+  // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan
+  // (the seam flexing before the split) and calve (the split). The chain announces phase 0 through
+  // the event_start receipt and later phases through phase transitions, so both kinds map here.
+  // Everything else the chain emits stays on the lamp/text channels.
+  _onCeresCausalChain(p) {
     if (!p || p.schema !== 'spaceface.ceresCausalChain.v1') return;
     if (p.kind !== 'event_start' && p.kind !== 'phase') return;
     if (p.eventId !== 'ev_rock_calving') return;
@@ -334,15 +380,15 @@ export function onCeresCausalChain(host, p) {
       : p.phase === 'calve' ? 'sfx_ambient_rock_calve'
         : null;
     if (!recipeId) return;
-    const position = host._ceresCausalActorPosition(p.actorSlotIds);
+    const position = this._ceresCausalActorPosition(p.actorSlotIds);
     if (!position) return;
-    host.play(recipeId, { position, gain: p.phase === 'calve' ? 1 : 0.8 });
-  }
+    this.play(recipeId, { position, gain: p.phase === 'calve' ? 1 : 0.8 });
+  },
 
-export function ceresCausalActorPosition(host, actorSlotIds) {
+  _ceresCausalActorPosition(actorSlotIds) {
     const slotId = Array.isArray(actorSlotIds) ? actorSlotIds[0] : null;
     if (typeof slotId !== 'string' || !slotId) return null;
-    const state = host.state;
+    const state = this.state;
     // Activity slots bind 1:1 — the freighter ledger and the cast's durable world-record
     // cover every actor traffic spawns, so the O(entityList) walk only remains for a
     // stamped entity outside both (activity-adopted strays). Same resolution order as
@@ -376,214 +422,227 @@ export function ceresCausalActorPosition(host, actorSlotIds) {
       }
     }
     return null;
-  }
+  },
 
-export function onCeresWorkAction(host, p) {
-    const cue = resolveCeresWorkAudioCue(p, host.state);
+  _onCeresWorkAction(p) {
+    const cue = resolveCeresWorkAudioCue(p, this.state);
     if (!cue) return;
-    host.play(cue.recipeId, { position: cue.position, gain: cue.gain, rate: cue.rate });
-  }
+    this.play(cue.recipeId, { position: cue.position, gain: cue.gain, rate: cue.rate });
+  },
 
-export function onMineCue(host, key, payload, opts) {
-    const rt = host.rt;
+  /** Cue entry point: arbitration first, then one synthesized voice. */
+  _onMineCue(key, payload, opts) {
+    const rt = this.rt;
     if (!rt || !rt._mineArbiter) return null;
-    if (!host._mineOwnsEar()) return null;
+    if (!this._mineOwnsEar()) return null;
     // Arbitrate only once the graph can actually speak, or a refusal raised while audio is still
     // locked would burn its 5 s window and silence the first one the player could have heard.
     const ctx = rt.ctx;
     if (!ctx || ctx.state !== 'running' || !rt._mineCueGain) return null;
-    const verdict = rt._mineArbiter.admit(key, host._wallClockMs());
+    const verdict = rt._mineArbiter.admit(key, this._wallClockMs());
     if (!verdict.ok) return verdict;
     const t = ctx.currentTime;
-    host._synthMineCue(key, t, verdict.gain, { ...(opts || {}), payload: payload || {} });
+    this._synthMineCue(key, t, verdict.gain, { ...(opts || {}), payload: payload || {} });
     return verdict;
-  }
+  },
 
-export function synthMineCue(host, key, t, gain, opts) {
+  /**
+   * One branch per law §5 "what you hear" phrase. Everything is procedural: no sample files, no
+   * manifest entry, no licensing. Peaks are the cue table's, already ducked by the arbiter, and
+   * they land on the ambient bus, so they sit in the same window as the shipped mining recipes.
+   */
+  _synthMineCue(key, t, gain, opts) {
     const p = (opts && opts.payload) || {};
     const rate = Number(opts && opts.rate) || 1;
     switch (key) {
       case 'oreTick': // soft mineral tick, pitch up with value
-        host._mineTone(t, { type: 'sine', f0: 1180 * rate, dur: 0.10, peak: gain, attack: 0.004 });
-        host._mineTone(t + 0.004, { type: 'sine', f0: 1772 * rate, dur: 0.07, peak: gain * 0.42, attack: 0.003 });
-        host._mineNoise(t, { filter: 'bandpass', f0: 2700 * rate, Q: 4, dur: 0.045, peak: gain * 0.3 });
+        this._mineTone(t, { type: 'sine', f0: 1180 * rate, dur: 0.10, peak: gain, attack: 0.004 });
+        this._mineTone(t + 0.004, { type: 'sine', f0: 1772 * rate, dur: 0.07, peak: gain * 0.42, attack: 0.003 });
+        this._mineNoise(t, { filter: 'bandpass', f0: 2700 * rate, Q: 4, dur: 0.045, peak: gain * 0.3 });
         break;
       case 'boreBite': // a bite is a heavier strike than the grind
-        host._mineTone(t, { type: 'triangle', f0: 118, f1: 58, dur: 0.16, peak: gain, attack: 0.003 });
-        host._mineNoise(t, { filter: 'bandpass', f0: 940, f1: 380, Q: 1.2, dur: 0.085, peak: gain * 0.7 });
+        this._mineTone(t, { type: 'triangle', f0: 118, f1: 58, dur: 0.16, peak: gain, attack: 0.003 });
+        this._mineNoise(t, { filter: 'bandpass', f0: 940, f1: 380, Q: 1.2, dur: 0.085, peak: gain * 0.7 });
         break;
       case 'rockBreak': // the cell gives way
-        host._mineNoise(t, { filter: 'lowpass', f0: 900, f1: 220, Q: 0.8, dur: 0.34, peak: gain });
-        host._mineTone(t, { type: 'sine', f0: 74, f1: 44, dur: 0.28, peak: gain * 0.8, attack: 0.004 });
+        this._mineNoise(t, { filter: 'lowpass', f0: 900, f1: 220, Q: 0.8, dur: 0.34, peak: gain });
+        this._mineTone(t, { type: 'sine', f0: 74, f1: 44, dur: 0.28, peak: gain * 0.8, attack: 0.004 });
         break;
       case 'gasBreach': // sharp hiss-boom, then fading hiss
-        host._mineNoise(t, { filter: 'highpass', f0: 1250, Q: 0.7, dur: 0.19, peak: gain, attack: 0.004 });
-        host._mineTone(t + 0.02, { type: 'sine', f0: 62, f1: 33, dur: 0.46, peak: gain * 0.95, attack: 0.006 });
-        host._mineNoise(t + 0.14, { filter: 'bandpass', f0: 2300, f1: 900, Q: 1.4, dur: 1.7, peak: gain * 0.42, attack: 0.05 });
+        this._mineNoise(t, { filter: 'highpass', f0: 1250, Q: 0.7, dur: 0.19, peak: gain, attack: 0.004 });
+        this._mineTone(t + 0.02, { type: 'sine', f0: 62, f1: 33, dur: 0.46, peak: gain * 0.95, attack: 0.006 });
+        this._mineNoise(t + 0.14, { filter: 'bandpass', f0: 2300, f1: 900, Q: 1.4, dur: 1.7, peak: gain * 0.42, attack: 0.05 });
         break;
       case 'lockRefusal': // dull clank — damped, no ring
-        host._mineTone(t, { type: 'square', f0: 188, f1: 168, dur: 0.24, peak: gain, attack: 0.004, filter: 'lowpass', filterHz: 520, filterQ: 0.9 });
-        host._mineNoise(t, { filter: 'bandpass', f0: 620, Q: 2.2, dur: 0.07, peak: gain * 0.55 });
+        this._mineTone(t, { type: 'square', f0: 188, f1: 168, dur: 0.24, peak: gain, attack: 0.004, filter: 'lowpass', filterHz: 520, filterQ: 0.9 });
+        this._mineNoise(t, { filter: 'bandpass', f0: 620, Q: 2.2, dur: 0.07, peak: gain * 0.55 });
         break;
       case 'rigStall': { // strained stall whine — the bore refuses, not the law
         const dry = p && p.reason === 'capacitor';
-        host._mineTone(t, {
+        this._mineTone(t, {
           type: 'sawtooth', f0: dry ? 240 : 380, f1: dry ? 190 : 500,
           dur: 0.42, peak: gain, attack: 0.02,
           filter: 'bandpass', filterHz: dry ? 700 : 1100, filterQ: 3.4,
         });
-        host._mineNoise(t + 0.05, { filter: 'bandpass', f0: dry ? 900 : 1600, Q: 2.6, dur: 0.12, peak: gain * 0.4 });
+        this._mineNoise(t + 0.05, { filter: 'bandpass', f0: dry ? 900 : 1600, Q: 2.6, dur: 0.12, peak: gain * 0.4 });
         break;
       }
       case 'hopperFull': // wooden thock
-        host._mineTone(t, { type: 'triangle', f0: 226, f1: 196, dur: 0.17, peak: gain, attack: 0.002, filter: 'bandpass', filterHz: 400, filterQ: 3 });
-        host._mineNoise(t, { filter: 'bandpass', f0: 1150, Q: 3, dur: 0.035, peak: gain * 0.45 });
+        this._mineTone(t, { type: 'triangle', f0: 226, f1: 196, dur: 0.17, peak: gain, attack: 0.002, filter: 'bandpass', filterHz: 400, filterQ: 3 });
+        this._mineNoise(t, { filter: 'bandpass', f0: 1150, Q: 3, dur: 0.035, peak: gain * 0.45 });
         break;
       case 'heatCritical': // rising whine
-        host._mineTone(t, { type: 'sawtooth', f0: 610, f1: 1460, dur: 0.95, peak: gain, attack: 0.16, filter: 'bandpass', filterHz: 1500, filterQ: 4.5 });
+        this._mineTone(t, { type: 'sawtooth', f0: 610, f1: 1460, dur: 0.95, peak: gain, attack: 0.16, filter: 'bandpass', filterHz: 1500, filterQ: 4.5 });
         break;
       case 'ventRelief': // relief hiss
-        host._mineNoise(t, { filter: 'bandpass', f0: 3000, f1: 720, Q: 1.1, dur: 0.95, peak: gain, attack: 0.02 });
+        this._mineNoise(t, { filter: 'bandpass', f0: 3000, f1: 720, Q: 1.1, dur: 0.95, peak: gain, attack: 0.02 });
         break;
       case 'machinePlaced': // firm mechanical seat
-        host._mineTone(t, { type: 'triangle', f0: 132, f1: 96, dur: 0.16, peak: gain, attack: 0.003 });
-        host._mineNoise(t + 0.075, { filter: 'bandpass', f0: 1650, Q: 4.5, dur: 0.075, peak: gain * 0.6 });
+        this._mineTone(t, { type: 'triangle', f0: 132, f1: 96, dur: 0.16, peak: gain, attack: 0.003 });
+        this._mineNoise(t + 0.075, { filter: 'bandpass', f0: 1650, Q: 4.5, dur: 0.075, peak: gain * 0.6 });
         break;
       case 'chargeSet': // the puck clamps on — seat clunk, then the short rising arm chirp
-        host._mineTone(t, { type: 'triangle', f0: 164, f1: 118, dur: 0.13, peak: gain, attack: 0.003 });
-        host._mineNoise(t + 0.02, { filter: 'bandpass', f0: 1500, Q: 3.5, dur: 0.055, peak: gain * 0.5 });
-        host._mineTone(t + 0.1, { type: 'sine', f0: 820, f1: 1140, dur: 0.11, peak: gain * 0.42, attack: 0.012 });
+        this._mineTone(t, { type: 'triangle', f0: 164, f1: 118, dur: 0.13, peak: gain, attack: 0.003 });
+        this._mineNoise(t + 0.02, { filter: 'bandpass', f0: 1500, Q: 3.5, dur: 0.055, peak: gain * 0.5 });
+        this._mineTone(t + 0.1, { type: 'sine', f0: 820, f1: 1140, dur: 0.11, peak: gain * 0.42, attack: 0.012 });
         break;
       case 'chargeBlast': // deeper than rockBreak, meaner than gasBreach — the cut arriving at once
-        host._mineNoise(t, { filter: 'lowpass', f0: 1350, f1: 170, Q: 0.6, dur: 0.5, peak: gain, attack: 0.004 });
-        host._mineTone(t, { type: 'sine', f0: 56, f1: 29, dur: 0.62, peak: gain * 0.6, attack: 0.005 });
-        host._mineNoise(t + 0.07, { filter: 'bandpass', f0: 430, f1: 150, Q: 0.9, dur: 0.65, peak: gain * 0.35, attack: 0.02 });
+        this._mineNoise(t, { filter: 'lowpass', f0: 1350, f1: 170, Q: 0.6, dur: 0.5, peak: gain, attack: 0.004 });
+        this._mineTone(t, { type: 'sine', f0: 56, f1: 29, dur: 0.62, peak: gain * 0.6, attack: 0.005 });
+        this._mineNoise(t + 0.07, { filter: 'bandpass', f0: 430, f1: 150, Q: 0.9, dur: 0.65, peak: gain * 0.35, attack: 0.02 });
         break;
       case 'chargeTick': // fuse clock — a dry click, quiet enough to layer under the strobe lamp
-        host._mineNoise(t, { filter: 'bandpass', f0: 2400, Q: 6, dur: 0.03, peak: gain });
+        this._mineNoise(t, { filter: 'bandpass', f0: 2400, Q: 6, dur: 0.03, peak: gain });
         break;
       case 'rockCreak': // the roof beam groaning under a widening span — once, low
-        host._mineTone(t, { type: 'sawtooth', f0: 96, f1: 62, dur: 0.9, peak: gain, attack: 0.12, filter: 'lowpass', filterHz: 320, filterQ: 1.1 });
-        host._mineNoise(t + 0.15, { filter: 'bandpass', f0: 380, f1: 190, Q: 1.6, dur: 0.7, peak: gain * 0.5, attack: 0.08 });
+        this._mineTone(t, { type: 'sawtooth', f0: 96, f1: 62, dur: 0.9, peak: gain, attack: 0.12, filter: 'lowpass', filterHz: 320, filterQ: 1.1 });
+        this._mineNoise(t + 0.15, { filter: 'bandpass', f0: 380, f1: 190, Q: 1.6, dur: 0.7, peak: gain * 0.5, attack: 0.08 });
         break;
       case 'caveIn': // the drop: low slam, then rubble settling
-        host._mineTone(t, { type: 'sine', f0: 68, f1: 38, dur: 0.5, peak: gain, attack: 0.004 });
-        host._mineNoise(t + 0.03, { filter: 'lowpass', f0: 700, f1: 160, Q: 0.7, dur: 0.55, peak: gain * 0.8 });
-        host._mineNoise(t + 0.3, { filter: 'bandpass', f0: 300, f1: 140, Q: 0.9, dur: 0.7, peak: gain * 0.4, attack: 0.06 });
+        this._mineTone(t, { type: 'sine', f0: 68, f1: 38, dur: 0.5, peak: gain, attack: 0.004 });
+        this._mineNoise(t + 0.03, { filter: 'lowpass', f0: 700, f1: 160, Q: 0.7, dur: 0.55, peak: gain * 0.8 });
+        this._mineNoise(t + 0.3, { filter: 'bandpass', f0: 300, f1: 140, Q: 0.9, dur: 0.7, peak: gain * 0.4, attack: 0.06 });
         break;
       case 'machineStarved': // single soft chime, once per transition
-        host._mineTone(t, { type: 'sine', f0: 662, dur: 0.72, peak: gain, attack: 0.022 });
-        host._mineTone(t + 0.012, { type: 'sine', f0: 992, dur: 0.5, peak: gain * 0.36, attack: 0.02 });
+        this._mineTone(t, { type: 'sine', f0: 662, dur: 0.72, peak: gain, attack: 0.022 });
+        this._mineTone(t + 0.012, { type: 'sine', f0: 992, dur: 0.5, peak: gain * 0.36, attack: 0.02 });
         break;
       case 'courierLaunch': // soft launch thump
-        host._mineTone(t, { type: 'sine', f0: 46, f1: 92, dur: 0.3, peak: gain, attack: 0.012 });
-        host._mineNoise(t + 0.03, { filter: 'bandpass', f0: 320, f1: 1450, Q: 0.9, dur: 0.55, peak: gain * 0.45, attack: 0.06 });
+        this._mineTone(t, { type: 'sine', f0: 46, f1: 92, dur: 0.3, peak: gain, attack: 0.012 });
+        this._mineNoise(t + 0.03, { filter: 'bandpass', f0: 320, f1: 1450, Q: 0.9, dur: 0.55, peak: gain * 0.45, attack: 0.06 });
         break;
       case 'assayPing': // quiet sonar blip
-        host._mineTone(t, { type: 'sine', f0: 1324, dur: 0.28, peak: gain, attack: 0.005 });
-        host._mineTone(t + 0.006, { type: 'sine', f0: 1986, dur: 0.16, peak: gain * 0.36, attack: 0.004 });
+        this._mineTone(t, { type: 'sine', f0: 1324, dur: 0.28, peak: gain, attack: 0.005 });
+        this._mineTone(t + 0.006, { type: 'sine', f0: 1986, dur: 0.16, peak: gain * 0.36, attack: 0.004 });
         break;
       case 'rockDepleted': // two dull descending thuds — this rock is done paying
-        host._mineTone(t, { type: 'sine', f0: 152, f1: 128, dur: 0.2, peak: gain, attack: 0.005, filter: 'lowpass', filterHz: 400 });
-        host._mineTone(t + 0.16, { type: 'sine', f0: 112, f1: 92, dur: 0.26, peak: gain * 0.7, attack: 0.005, filter: 'lowpass', filterHz: 340 });
+        this._mineTone(t, { type: 'sine', f0: 152, f1: 128, dur: 0.2, peak: gain, attack: 0.005, filter: 'lowpass', filterHz: 400 });
+        this._mineTone(t + 0.16, { type: 'sine', f0: 112, f1: 92, dur: 0.26, peak: gain * 0.7, attack: 0.005, filter: 'lowpass', filterHz: 340 });
         break;
       default:
         // Unknown key: stay silent rather than guess. The routing test enumerates every law row
         // against this switch, so a missing branch is a red check, never a mystery beep.
         return false;
     }
-    if (p && p.critical) host._applyPriorityCue({ id: `mine.${key}`, importance: 0.9, playerRelevance: 1 });
+    if (p && p.critical) this._applyPriorityCue({ id: `mine.${key}`, importance: 0.9, playerRelevance: 1 });
     return true;
-  }
+  },
 
-export function onMiningStart(host, p) {
-    const rt = host.rt;
+  _onMiningStart(p) {
+    const rt = this.rt;
     if (!p) return;
     rt._wantMining = { minerId: p.minerId, targetId: p.targetId };
     const ctx = rt.ctx;
     // Paused sessions keep the desire but never start the drone — _frame resurrects on resume.
     if (!ctx || ctx.state !== 'running' || rt._paused) return;
     if (rt.loops.mining) return;
-    const entity = p.targetId != null && host.state.entities && typeof host.state.entities.get === 'function'
-      ? host.state.entities.get(p.targetId) : null;
-    const v = host._startLoopVoice('sfx_mining_beam', p.position, 0.6, { entity });
-    if (v) { v.trackId = p.targetId; rt.loops.mining = v; host._markLoopPositionDirty(); }
-  }
+    const entity = p.targetId != null && this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(p.targetId) : null;
+    const v = this._startLoopVoice('sfx_mining_beam', p.position, 0.6, { entity });
+    if (v) { v.trackId = p.targetId; rt.loops.mining = v; this._markLoopPositionDirty(); }
+  },
 
-export function onMiningStop(host, p) {
-    const rt = host.rt;
+  _onMiningStop(p) {
+    const rt = this.rt;
     rt._wantMining = null;
-    if (rt.loops.mining) { host._endLoopVoice(rt.loops.mining); delete rt.loops.mining; }
-    host._markLoopPositionDirty();
-  }
+    if (rt.loops.mining) { this._endLoopVoice(rt.loops.mining); delete rt.loops.mining; }
+    this._markLoopPositionDirty();
+  },
 
-export function onMiningTick(host, p) {
+  _onMiningTick(p) {
     // Keep hardness/contact inside the existing continuous cutter voice. Spawning a one-shot every
     // 80 ms masked seam rewards and inflated the voice floor; the semantic lane owns transitions.
-    const rt = host.rt;
+    const rt = this.rt;
     const voice = rt.loops.mining;
     const filter = voice && voice.filter;
     const ctx = rt.ctx;
     if (!filter || !ctx) return;
     const targetHz = p && p.seamHit ? 1520 : 940;
     try { filter.frequency.setTargetAtTime(targetHz, ctx.currentTime, 0.045); } catch (_) {}
-  }
+  },
 
-export function onDocked(host, p) {
+  _onDocked(p) {
     // Docking sequence: metallic clunk impact + confirmation chime + place mood
-    host.play('sfx_dock_clunk', { gain: 0.9 });
+    this.play('sfx_dock_clunk', { gain: 0.9 });
     // input.js emits audio:cue ui_dock on the same dispatch right after dock:docked, and that
     // cue maps to this same clunk recipe — stamp the tick so _onCue drops the echo instead of
     // stacking a second clunk on top of this one.
-    host.rt._dockClunkTick = host.state && Number.isFinite(host.state.tick) ? host.state.tick : -1;
+    this.rt._dockClunkTick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
     // Slight delay on the confirmation chime so it feels like clunk-then-lock — deferred through
     // the tracked helper so a boundary between clunk and chime cancels the chime.
-    host._defer(() => host.play('sfx_ui_confirm', { gain: 0.6, rate: 0.7 }), 180);
-    host.rt._docked = true;
-    host.rt._dockStationId = p && p.stationId ? p.stationId : null;
-    const identNow = host.rt.ctx ? host.rt.ctx.currentTime : 0;
-    stationIdentNotes(host.rt._dockStationId).forEach((note, i) => host.play('sfx_stunt_link', {
-      gain: 0.19, rate: host._noteFreq(note, 5) / 880, lockRate: true, startTime: identNow + 0.22 + i * 0.14,
+    this._defer(() => this.play('sfx_ui_confirm', { gain: 0.6, rate: 0.7 }), 180);
+    this.rt._docked = true;
+    this.rt._dockStationId = p && p.stationId ? p.stationId : null;
+    const identNow = this.rt.ctx ? this.rt.ctx.currentTime : 0;
+    stationIdentNotes(this.rt._dockStationId).forEach((note, i) => this.play('sfx_stunt_link', {
+      gain: 0.19, rate: this._noteFreq(note, 5) / 880, lockRate: true, startTime: identNow + 0.22 + i * 0.14,
     }));
-    host._syncEnvironmentMix(true);
-    host._markMusicDirty();
+    this._syncEnvironmentMix(true);
+    this._markMusicDirty();
     // Start ambient station hum loop (faction-tinted when possible)
-    host._startStationHum(p);
-    const hullLines = leftoverMechanicLines(host.state);
+    this._startStationHum(p);
+    const hullLines = leftoverMechanicLines(this.state);
     // A stock graze is a lie when this hull has nothing filed. Silence beats an invented scar —
     // and a verbatim rerun reads as a broken radio, so the mechanic speaks the first line he
     // hasn't said this session (the berth card still lists the full set).
-    const said = host.rt._mechanicDockSaid instanceof Set
-      ? host.rt._mechanicDockSaid : (host.rt._mechanicDockSaid = new Set());
+    const said = this.rt._mechanicDockSaid instanceof Set
+      ? this.rt._mechanicDockSaid : (this.rt._mechanicDockSaid = new Set());
     const mechanicLine = hullLines && hullLines.find((line) => line && !said.has(line));
     if (mechanicLine) {
       said.add(mechanicLine);
-      host._onBarkVoice({ mechanic: true, kind: 'mechanic', text: mechanicLine, line: mechanicLine });
+      this._onBarkVoice({ mechanic: true, kind: 'mechanic', text: mechanicLine, line: mechanicLine });
     }
-  }
+  },
 
-export function onUndocked(host) {
-    host.rt._docked = false;
-    host.rt._dockStationId = null;
-    host._syncEnvironmentMix(false);
-    host._markMusicDirty();
+  _onUndocked() {
+    this.rt._docked = false;
+    this.rt._dockStationId = null;
+    this._syncEnvironmentMix(false);
+    this._markMusicDirty();
     // Soft release whoosh then stop station hum — undock is decompress, not another clunk.
-    host.play('sfx_undock_release', { gain: 0.55 });
+    this.play('sfx_undock_release', { gain: 0.55 });
     const idle = engineIdleCue({ undockIdle: true, throttle: 0 });
-    if (idle.play) host.play(idle.recipe, { gain: Math.pow(10, idle.db / 20) });
-    host._stopStationHum();
-  }
+    if (idle.play) this.play(idle.recipe, { gain: Math.pow(10, idle.db / 20) });
+    this._stopStationHum();
+  },
 
-export function onClaimRaidWarning(host, payload) {
+  // A claim raid warning borrows the wanted-alert recipe at a fixed low gain.
+  // Below the heat-flip voice, and it never ducks music.
+  _onClaimRaidWarning(payload) {
     if (!payload) return;
-    host.play('sfx_wanted_alert', { gain: CLAIM_RAID_WARNING_GAIN });
-  }
+    this.play('sfx_wanted_alert', { gain: CLAIM_RAID_WARNING_GAIN });
+  },
 
-export function onPocketChainBeat(host, payload) {
+  // WF-13 pocket beat: the living world's staged beats were the one family of world moments
+  // with no voice — the surveyor could lay a probe line beside you in total silence. A beat
+  // STARTING within earshot gets one low work-bell wake positioned on its primary hull; phase
+  // ticks and cycle bookkeeping stay silent. Reads as "the pocket's work just woke over there",
+  // never as an alarm and never as chatter.
+  _onPocketChainBeat(payload) {
     if (!payload || payload.kind !== 'event_start') return;
     const slotIds = payload.actorSlotIds;
     if (!Array.isArray(slotIds) || !slotIds.length) return;
-    const state = host.state;
+    const state = this.state;
     if (!state || state.mode !== 'flight') return;
     const player = state.entities && state.playerId != null && state.entities.get
       ? state.entities.get(state.playerId)
@@ -603,7 +662,7 @@ export function onPocketChainBeat(host, payload) {
     const dz = actor.pos.z - player.pos.z;
     const distance = Math.hypot(dx, dz);
     if (!Number.isFinite(distance) || distance > POCKET_BEAT_HEARING_WU) return;
-    const rt = host.rt || (host.rt = {});
+    const rt = this.rt || (this.rt = {});
     const now = Number(state.simTime) || 0;
     // A restored save or new run can rewind sim time while the audio runtime survives. Treat
     // that boundary as a fresh watch; otherwise a later old-timeline stamp silences beats until
@@ -614,40 +673,48 @@ export function onPocketChainBeat(host, payload) {
     const roll = (hash32(String(payload.sectorId || ''), String(payload.eventId || ''),
       payload.cycle | 0) >>> 0) / 4294967296;
     const rate = POCKET_BEAT_RATE_LO + roll * (POCKET_BEAT_RATE_HI - POCKET_BEAT_RATE_LO);
-    host.play('sfx_pocket_beat_wake', {
+    this.play('sfx_pocket_beat_wake', {
       gain: POCKET_BEAT_GAIN,
       rate,
       position: { x: actor.pos.x, z: actor.pos.z },
     });
-  }
+  },
 
-export function onServiceBerthCue(host, which) {
+  _onServiceBerthCue(which) {
     const id = SERVICE_BERTH_CUES[which];
     if (!id) return;
     const register = SERVICE_BERTH_REGISTERS[which] || {};
-    host.play(id, { gain: register.gain != null ? register.gain : 0.35, rate: register.rate || 1 });
-  }
+    this.play(id, { gain: register.gain != null ? register.gain : 0.35, rate: register.rate || 1 });
+  },
 
-export function onServiceDecanted(host, payload) {
+  // The self-serve decant: the pilot's own pump moves fuel cell by cell (docked, so like the
+  // berth chime this is not gated on pause). An empty receipt is a receipt, not a pour.
+  _onServiceDecanted(payload) {
     const cue = serviceDecantCue(payload);
     if (!cue) return;
-    host.play(cue.id, { gain: cue.gain, rate: cue.rate });
-    host._emitNamedCaption(serviceMomentCaption('service:decanted'));
-  }
+    this.play(cue.id, { gain: cue.gain, rate: cue.rate });
+    this._emitNamedCaption(serviceMomentCaption('service:decanted'));
+  },
 
-export function onServiceCompleted(host, payload) {
-    const cue = serviceCompletedCue(payload, host.state && host.state.fuel && host.state.fuel.max);
+  // The yard hands the hull or tank back. Not gated on pause: docking IS a pause (screenManager
+  // sends sim:pause for any docked state) and every berth job finishes at the dock.
+  _onServiceCompleted(payload) {
+    const cue = serviceCompletedCue(payload, this.state && this.state.fuel && this.state.fuel.max);
     if (!cue) return;
-    host.play(cue.id, { gain: cue.gain });
-  }
+    this.play(cue.id, { gain: cue.gain });
+  },
 
-export function onFactionRepChanged(host, payload) {
+  // Rank change on the standing ladder. Same pause rule as the berth: a rank-up from a mission
+  // turn-in lands while docked, which is a pause, so only the title/loading screens and a sealed
+  // Crucible run (which never moves standing) are quiet. One cue per window, on the audio clock
+  // (sim time freezes at the dock, so it cannot meter a dock visit).
+  _onFactionRepChanged(payload) {
     const cue = factionStandingCue(payload);
     if (!cue) return;
-    const state = host.state;
+    const state = this.state;
     const mode = state && state.mode;
     if (mode === 'menu' || mode === 'loading' || isRunSealed(state)) return;
-    const rt = host.rt;
+    const rt = this.rt;
     if (!rt) return;
     const now = rt.ctx && Number.isFinite(rt.ctx.currentTime)
       ? rt.ctx.currentTime
@@ -656,52 +723,57 @@ export function onFactionRepChanged(host, payload) {
     // A clock that went backwards (restore, new run on a fresh context) is a new window.
     if (Number.isFinite(last) && now >= last && now - last < FACTION_STANDING_WINDOW_S) return;
     rt._standingCueAt = now;
-    host.play(cue.id, { gain: cue.gain });
-  }
+    this.play(cue.id, { gain: cue.gain });
+  },
 
-export function onUniqueLootCue(host, eventName) {
+  _onUniqueLootCue(eventName) {
     const id = UNIQUE_LOOT_CUES[eventName];
     if (!id) return;
-    host.play(id, { gain: 0.5 });
-  }
+    this.play(id, { gain: 0.5 });
+  },
 
-export function onBuildIdentityRevealed(host, payload) {
+  _onBuildIdentityRevealed(payload) {
     if (!payload || payload.entityId == null) return;
-    const rt = host.rt || (host.rt = {});
+    const rt = this.rt || (this.rt = {});
     const heard = rt._buildIdentityHeard || (rt._buildIdentityHeard = new Set());
     const key = String(payload.entityId);
     if (heard.has(key)) return;
     heard.add(key);
-    host.play(BUILD_IDENTITY_REVEAL_CUE, { gain: 0.45 });
-  }
+    this.play(BUILD_IDENTITY_REVEAL_CUE, { gain: 0.45 });
+  },
 
-export function onMineCapReached(host, payload) {
-    host.play(MINE_CAP_REFUSAL_RECIPE, { gain: 0.65, captionOwned: true });
+  _onMineCapReached(payload) {
+    this.play(MINE_CAP_REFUSAL_RECIPE, { gain: 0.65, captionOwned: true });
     const cap = payload && Number.isFinite(payload.cap) ? payload.cap : 6;
-    host._emitPresentationCaption(`Mine Cap Reached (${cap})`, {
+    this._emitPresentationCaption(`Mine Cap Reached (${cap})`, {
       assertive: true,
       shape: 'arc',
       channel: 'refusal',
       cap,
     });
-  }
+  },
 
-export function onHeatChanged(host, p) {
+  // WANTED heat family, keyed on the authoritative heat:changed packet (heat.js is the single
+  // writer). Fully packet-driven: every emit carries previousValue, so each verdict derives from
+  // the packet itself and no cross-run or post-load transient can stale it. Only edges speak:
+  // the WANTED flip and band climbs play the rising alarm (pitched up per band); dropping clean
+  // plays the clear sting; chips inside a band and decay-without-clear stay silent.
+  _onHeatChanged(p) {
     if (!p) return;
     const level = Number.isFinite(p.level) ? p.level : 0;
-    if (host.rt) {
-      host.rt._scoreHeatLevel = p.wanted === false ? 0 : level;
-      host.rt._musicDirty = true;
+    if (this.rt) {
+      this.rt._scoreHeatLevel = p.wanted === false ? 0 : level;
+      this.rt._musicDirty = true;
     }
     const cap = wantedHeatCaption(p);
     if (p.wantedCrossed && !p.wanted) {
       // importance 0.8 = critical voice: the relief sting survives a combat squelch window,
       // mirroring the escalation alarm's immunity.
-      host._onCue({
+      this._onCue({
         id: p.reason === 'lost them' ? 'escape_bell' : 'wanted_clear',
         gain: 0.7, importance: 0.8, captionOwned: !!cap,
       });
-      if (cap) host._emitNamedCaption(cap.text, { assertive: cap.assertive });
+      if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
       return;
     }
     // The producer now carries previousLevel on the packet (non-enumerable). Read it when present;
@@ -715,7 +787,7 @@ export function onHeatChanged(host, p) {
     // Band scale mirrors HEAT_LEVEL_COUNT in src/systems/heat.js; bands 1..5. The per-band rate
     // step (0.12 ≈ 2 semitones) keeps the escalation ladder audible; gain steps add on top.
     const band = Math.max(1, Math.min(5, level));
-    host._onCue({
+    this._onCue({
       id: 'wanted_escalate',
       gain: clamp(0.55 + band * 0.06, 0.55, 0.9),
       rate: clamp(wantedMotifRate(band), 1, 1.6),
@@ -725,55 +797,15 @@ export function onHeatChanged(host, p) {
       duck: !!p.wantedCrossed,
       captionOwned: !!cap,
     });
-    if (cap) host._emitNamedCaption(cap.text, { assertive: cap.assertive });
-  }
+    if (cap) this._emitNamedCaption(cap.text, { assertive: cap.assertive });
+  },
 
-export function onFuelEmpty(host) {
-    const rt = host.rt;
+  _onFuelEmpty() {
+    const rt = this.rt;
     if (!rt || rt._fuelEmptyStung) return;
     rt._fuelEmptyStung = true;
     rt._fuelThin = FUEL_THIN_GAIN;
-    const voice = host.play('sfx_fuel_empty', { gain: 0.8, critical: true, warning: true, captionOwned: true });
-    if (voice) host._emitPresentationCaption('Fuel empty.', { assertive: true, channel: 'fuel' });
-  }
-
-export const worldHandlers = {
-  _onDiscoveryUnlocked: onDiscoveryUnlocked,
-  _onUniqueWreckBearingFixed: onUniqueWreckBearingFixed,
-  _onPoiDiscovered: onPoiDiscovered,
-  _onOverflowConverted: onOverflowConverted,
-  _onPickupHoldChanged: onPickupHoldChanged,
-  _onPickupCollected: onPickupCollected,
-  _onPlanetVerb: onPlanetVerb,
-  _onTradeFailed: onTradeFailed,
-  _onFoundryGate: onFoundryGate,
-  _onFoundryPress: onFoundryPress,
-  _onMachineCrushed: onMachineCrushed,
-  _onWallBank: onWallBank,
-  _onCraneWarning: onCraneWarning,
-  _onCraneDrop: onCraneDrop,
-  _onCraneLoad: onCraneLoad,
-  _onBilletReclaimed: onBilletReclaimed,
-  _onCoilStrike: onCoilStrike,
-  _onCeresCausalChain: onCeresCausalChain,
-  _ceresCausalActorPosition: ceresCausalActorPosition,
-  _onCeresWorkAction: onCeresWorkAction,
-  _onMineCue: onMineCue,
-  _synthMineCue: synthMineCue,
-  _onMiningStart: onMiningStart,
-  _onMiningStop: onMiningStop,
-  _onMiningTick: onMiningTick,
-  _onDocked: onDocked,
-  _onUndocked: onUndocked,
-  _onClaimRaidWarning: onClaimRaidWarning,
-  _onPocketChainBeat: onPocketChainBeat,
-  _onServiceBerthCue: onServiceBerthCue,
-  _onServiceDecanted: onServiceDecanted,
-  _onServiceCompleted: onServiceCompleted,
-  _onFactionRepChanged: onFactionRepChanged,
-  _onUniqueLootCue: onUniqueLootCue,
-  _onBuildIdentityRevealed: onBuildIdentityRevealed,
-  _onMineCapReached: onMineCapReached,
-  _onHeatChanged: onHeatChanged,
-  _onFuelEmpty: onFuelEmpty,
+    const voice = this.play('sfx_fuel_empty', { gain: 0.8, critical: true, warning: true, captionOwned: true });
+    if (voice) this._emitPresentationCaption('Fuel empty.', { assertive: true, channel: 'fuel' });
+  },
 };

@@ -1,8 +1,3 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): ui handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
 import { clamp } from '../../core/math.js';
 import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../recipeIndex.js';
 import {
@@ -31,35 +26,36 @@ export function cameraFramePan(sourceX, listenerX) {
   return clamp((listenerX - sourceX) / PAN_SPAN, -1, 1);
 }
 
-export function missionVoiceRecentlyPlayed(host, recipeId, nowS) {
-    const stamps = host.rt && host.rt._missionVoiceStamps;
+export const uiHandlers = {
+  _missionVoiceRecentlyPlayed(recipeId, nowS) {
+    const stamps = this.rt && this.rt._missionVoiceStamps;
     if (!stamps || !recipeId) return false;
     const at = stamps[recipeId];
     return Number.isFinite(at) && nowS >= at && nowS - at < 3;
-  }
+  },
 
-export function maybeStuntHush(host, input = {}) {
-    const rt = host.rt;
+  _maybeStuntHush(input = {}) {
+    const rt = this.rt;
     if (!rt) return null;
-    const nowMs = (Number(host.state && host.state.simTime) || 0) * 1000;
+    const nowMs = (Number(this.state && this.state.simTime) || 0) * 1000;
     const verdict = admitStuntHush({ ...input, nowMs, lastMs: rt._stuntHushMs });
     if (!verdict.play) return verdict;
     rt._stuntHushMs = nowMs;
-    host._triggerHush({ kind: 'stunt' });
+    this._triggerHush({ kind: 'stunt' });
     return verdict;
-  }
+  },
 
-export function onBarkVoice(host, payload) {
+  _onBarkVoice(payload) {
     if (!payload) return;
     // Swarm glass (design/program/finish/swarm S2): a live Swarm round mutes NPC radio barks.
     // Boss voice does not ride this channel (its callouts are the juice/name-card lanes), and
     // the mechanic keeps shop speech — his lines are purchase feedback, not chatter.
-    if (isSwarmGlass(host.state) && !(payload.mechanic || payload.kind === 'mechanic')) return;
-    const rt0 = host.rt;
-    const sectorId = (host.state && host.state.world && host.state.world.currentSectorId) || '';
+    if (isSwarmGlass(this.state) && !(payload.mechanic || payload.kind === 'mechanic')) return;
+    const rt0 = this.rt;
+    const sectorId = (this.state && this.state.world && this.state.world.currentSectorId) || '';
     const combat = rt0 && (rt0.musicState === 'combat' || (rt0._encounterArc && rt0._encounterArc.inCombat));
     const context = `${sectorId}|${combat ? 'combat' : 'flight'}`;
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(host.state && host.state.simTime) || 0);
+    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
     const verdict = arbitrateCommsLine({
       situation: payload.situation,
       importance: payload.importance,
@@ -67,7 +63,7 @@ export function onBarkVoice(host, payload) {
       context,
       lineContext: payload.context || null,
       immediateHeld: !!(rt0 && Number.isFinite(rt0._commsImmediateUntilS) && nowS < rt0._commsImmediateUntilS),
-      criticalEar: typeof host._isCriticalSquelchActive === 'function' && host._isCriticalSquelchActive(),
+      criticalEar: typeof this._isCriticalSquelchActive === 'function' && this._isCriticalSquelchActive(),
     });
     if (!verdict.play) return;
     const resolved = resolveBarkVoice({
@@ -91,11 +87,11 @@ export function onBarkVoice(host, payload) {
     // fire synchronously inside say() before this receipt lands, so a fresh surface marker also
     // releases the voice. Everything without a voiceId plays now, as it always did.
     if (payload.voiceId != null) {
-      const rt = host.rt || (host.rt = {});
+      const rt = this.rt || (this.rt = {});
       const recent = rt._recentVoiceSurfaces || (rt._recentVoiceSurfaces = new Map());
       if (recent.has(payload.voiceId)) {
         recent.delete(payload.voiceId);
-        host._scheduleBarkVoice(spec);
+        this._scheduleBarkVoice(spec);
         return;
       }
       const pending = rt._pendingBarkVoices || (rt._pendingBarkVoices = new Map());
@@ -103,18 +99,18 @@ export function onBarkVoice(host, payload) {
       pending.set(payload.voiceId, spec);
       return;
     }
-    host._scheduleBarkVoice(spec);
-  }
+    this._scheduleBarkVoice(spec);
+  },
 
-export function onVoiceSurfaceForBarks(host, payload) {
+  _onVoiceSurfaceForBarks(payload) {
     if (!payload || payload.id == null) return;
-    const rt = host.rt;
+    const rt = this.rt;
     if (!rt) return;
     const pending = rt._pendingBarkVoices;
     const spec = pending && pending.get(payload.id);
     if (spec) {
       pending.delete(payload.id);
-      host._scheduleBarkVoice(spec);
+      this._scheduleBarkVoice(spec);
       return;
     }
     // A surface with no pending receipt is remembered briefly: the same-id in-place path inside
@@ -123,16 +119,16 @@ export function onVoiceSurfaceForBarks(host, payload) {
     const nowWall = typeof performance !== 'undefined' ? performance.now() / 1000 : 0;
     if (recent.size >= 16) recent.delete(recent.keys().next().value);
     recent.set(payload.id, nowWall);
-  }
+  },
 
-export function scheduleBarkVoice(host, spec) {
+  _scheduleBarkVoice(spec) {
     const { payload, resolved, verdict, context, heardDur, rate } = spec;
-    const rt0 = host.rt;
+    const rt0 = this.rt;
     // FX-22: a buffer wait that resolves after a session boundary must not key
     // the mic in the new run — the schedule closure re-checks the generation.
     const sessionGen = audioSessionGeneration(rt0);
-    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(host.state && host.state.simTime) || 0);
-    const rt = host.rt, ctx = rt && rt.ctx;
+    const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
+    const rt = this.rt, ctx = rt && rt.ctx;
     let t0 = ctx ? ctx.currentTime : 0;
     // One ear, one voice: chatter waits out the open mic instead of overlapping a playing bark.
     // A line that would wait past the cap drops — the text floor still surfaces it.
@@ -142,18 +138,18 @@ export function scheduleBarkVoice(host, spec) {
       t0 = Math.max(t0, busyUntil);
     }
     const speakerPos = (() => {
-      const e = payload.entityId != null && host.state && host.state.entities
-        && typeof host.state.entities.get === 'function'
-        ? host.state.entities.get(payload.entityId) : null;
+      const e = payload.entityId != null && this.state && this.state.entities
+        && typeof this.state.entities.get === 'function'
+        ? this.state.entities.get(payload.entityId) : null;
       return e && e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z) ? e.pos : null;
     })();
-    const player = host.state && host.state.entities && typeof host.state.entities.get === 'function'
-      ? host.state.entities.get(host.state.playerId) : null;
+    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(this.state.playerId) : null;
     // Bearing pan only — radio carries the distance; gain stays flat (unlike world position,
     // which would cull and attenuate a far hail the receiver still hears clearly). The distance
     // rides the channel itself instead: a far hail is narrower, hissier, more driven (barkVoice's
     // three bands), so the ear can hear how far away the speaker is without the words fading.
-    const listener = player?.pos && host._playerPos();
+    const listener = player?.pos && this._playerPos();
     const speakerDistanceWu = speakerPos && listener
       ? Math.hypot(speakerPos.x - listener.x, speakerPos.z - listener.z) : null;
     const voiced = withRadioBand(resolved, speakerDistanceWu);
@@ -166,7 +162,7 @@ export function scheduleBarkVoice(host, spec) {
     // spot, exactly as before.
     let barkPcmBuffer = null;
     let bufferPromise = null;
-    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !host._isMuted()) {
+    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted()) {
       const cache = rt._barkPcmCache || (rt._barkPcmCache = new Map());
       barkPcmBuffer = cachedBarkBuffer(ctx, cache, voiced);
       if (!barkPcmBuffer) {
@@ -174,7 +170,7 @@ export function scheduleBarkVoice(host, spec) {
       }
     }
     const schedule = (buffer) => {
-      if (!rt0 || rt0._destroyed || host.rt !== rt0) return;
+      if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
       if (audioSessionGeneration(rt0) !== sessionGen) return;
       // The start is taken at schedule time: a line that waited for its buffer must not
       // key into a mic another bark has since taken, nor start in the recent past.
@@ -187,8 +183,8 @@ export function scheduleBarkVoice(host, spec) {
       const scheduleNowS = ctx ? ctx.currentTime : nowS;
       // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
       // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
-      host.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
-      const body = host.play(resolved.recipeId, {
+      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
+      const body = this.play(resolved.recipeId, {
         captionOwned: true,
         gain: resolved.gain * (rt && Number.isFinite(rt._barkVoiceScale) ? rt._barkVoiceScale : 1),
         rate,
@@ -200,7 +196,7 @@ export function scheduleBarkVoice(host, spec) {
         startTime: startT0 + BARK_PUNCT.keyLeadS,
       });
       // A dying hull does not get a tidy squelch — the channel dies with it.
-      host.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
+      this.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
         captionOwned: true,
         gain: BARK_PUNCT.tailGain,
         startTime: startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
@@ -226,18 +222,18 @@ export function scheduleBarkVoice(host, spec) {
           queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
           queue.sort((a, b) => a.at - b.at);
         } else {
-          host._emitPresentationCaption(resolved.caption, captionOpts);
+          this._emitPresentationCaption(resolved.caption, captionOpts);
         }
       }
       if (resolved.factionId) {
-        host.rt._themeFactionId = resolved.factionId;
+        this.rt._themeFactionId = resolved.factionId;
         const theme = resolveThemeMatrix({
-          docked: !!(host.rt && host.rt._docked),
+          docked: !!(this.rt && this.rt._docked),
           wanted: false,
-          sectorId: host.rt && host.rt._themeSectorId,
+          sectorId: this.rt && this.rt._themeSectorId,
           factionId: resolved.factionId,
         });
-        host._applyFactionSting(theme.sting);
+        this._applyFactionSting(theme.sting);
       }
     };
     if (bufferPromise) {
@@ -247,19 +243,26 @@ export function scheduleBarkVoice(host, spec) {
       })();
     }
     schedule(barkPcmBuffer);
-  }
+  },
 
-export function onInstructorVoice(host, payload) {
+  // The first-hour instructor (tutorial:say). Same industrial punctuation as the barks — key
+  // click, register body, squelch tail — on its own calm register, under bark gain, with no
+  // faction theme sting and no caption (the text surfaces already own the words; for the
+  // visual-suppressed contract lines this voice IS the delivery). Repeats inside the window
+  // collapse so a retried beat never double-keys the mic. A second different line that arrives
+  // while the mic is still open (the thrust premise, the burst weapon hint) waits until the
+  // squelch has decayed, then keys. One voice, in the order the beat emitted them.
+  _onInstructorVoice(payload) {
     if (!payload) return;
     const text = typeof payload.text === 'string' ? payload.text.trim() : '';
     if (!text) return;
-    const rt = host.rt, ctx = rt && rt.ctx;
+    const rt = this.rt, ctx = rt && rt.ctx;
     // No live context (muted since boot, webdriver): play() would gate these anyway, so do not
     // touch the queue — a frozen currentTime would otherwise accumulate clear-at backlog and
     // dump every line as a burst the moment the context comes up.
     if (!ctx) return;
     const now = ctx.currentTime;
-    if (text === host._instructorLastText && now - (Number.isFinite(host._instructorLastAtS) ? host._instructorLastAtS : -Infinity) < INSTRUCTOR_REPEAT_WINDOW_S) return;
+    if (text === this._instructorLastText && now - (Number.isFinite(this._instructorLastAtS) ? this._instructorLastAtS : -Infinity) < INSTRUCTOR_REPEAT_WINDOW_S) return;
     const resolved = resolveInstructorVoice(text);
     const speechDur = resolved.speech && Number.isFinite(resolved.speech.durationS)
       ? resolved.speech.durationS : 0.9;
@@ -269,28 +272,28 @@ export function onInstructorVoice(host, payload) {
     const span = BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS + SQUELCH_RELEASE_S + BREATH_S;
     // Reserve the repeat slot now (a retried beat emitted while this line waits for its
     // buffer still collapses); the mic slot itself is taken at schedule time below.
-    host._instructorLastText = text;
-    host._instructorLastAtS = now;
+    this._instructorLastText = text;
+    this._instructorLastAtS = now;
     // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
     // voice and then hold silence for the rest of the line. Wait (bounded) for the worker's
     // rendered buffer and schedule key, body and tail together; the sample fallback stays
     // only for worker failure. The render request starts now, beside any line ahead of us
     // in the chain, so the wait never stacks behind another line's wait.
-    const bufferPromise = ctx.state === 'running' && !host._isMuted()
+    const bufferPromise = ctx.state === 'running' && !this._isMuted()
       ? requestBarkBufferWithin(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved, INSTRUCTOR_BUFFER_WAIT_MS)
       : Promise.resolve(null);
     const sessionGen = audioSessionGeneration(rt);
     const schedule = async () => {
       const barkPcmBuffer = await bufferPromise;
-      if (rt._destroyed || host.rt !== rt) return;
+      if (rt._destroyed || this.rt !== rt) return;
       if (audioSessionGeneration(rt) !== sessionGen) return;
       const at = ctx.currentTime;
-      const t0 = Number.isFinite(host._instructorClearAt) && host._instructorClearAt > at
-        ? host._instructorClearAt
+      const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > at
+        ? this._instructorClearAt
         : at;
-      host._instructorClearAt = t0 + span;
-      host.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
-      host.play(resolved.recipeId, {
+      this._instructorClearAt = t0 + span;
+      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
+      this.play(resolved.recipeId, {
         captionOwned: true,
         gain: resolved.gain,
         rate: barkPlaybackRate(resolved),
@@ -300,49 +303,49 @@ export function onInstructorVoice(host, payload) {
         duckSeconds: span + COMMS_DUCK.releasePadS,
         startTime: t0 + BARK_PUNCT.keyLeadS,
       });
-      host.play('sfx_comms_squelch_tail', {
+      this.play('sfx_comms_squelch_tail', {
         captionOwned: true,
         gain: BARK_PUNCT.tailGain * 0.8,
         startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
       });
     };
-    host._instructorChain = (host._instructorChain || Promise.resolve()).then(schedule, schedule);
-  }
+    this._instructorChain = (this._instructorChain || Promise.resolve()).then(schedule, schedule);
+  },
 
-export function applyFactionSting(host, sting) {
+  _applyFactionSting(sting) {
     if (!sting) return;
-    host.play('sfx_squelch_story', { gain: 0.45, rate: Math.max(0.6, sting.hz / 220), critical: true });
-  }
+    this.play('sfx_squelch_story', { gain: 0.45, rate: Math.max(0.6, sting.hz / 220), critical: true });
+  },
 
-export function onCue(host, cue) {
+  _onCue(cue) {
     const id = typeof cue === 'string' ? cue : cue && cue.id;
     if (!id) return;
-    if (id === 'combat.damage.kill') return host._onKilled(cue.kill, cue.mass);
-    if (id === 'massline.slingshotApex') host._maybeStuntHush({ apex: true, cueId: id });
+    if (id === 'combat.damage.kill') return this._onKilled(cue.kill, cue.mass);
+    if (id === 'massline.slingshotApex') this._maybeStuntHush({ apex: true, cueId: id });
     // Juice emits presentation:vfxCue then audio:cue with the same id. Unmapped juice ids used
     // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.
     if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
     let rid = resolveAudioCueRecipeId(id);
     if (!rid && !Object.hasOwn(BAND_CUES, id)) return;
     // A haul let go is one whoosh, its own (feelVerbCues), not that and the bare throw's and the pilot's sling.
-    if ((id === 'massline.throw' || id === 'massline.sling') && haulOnRope(host)) return;
+    if ((id === 'massline.throw' || id === 'massline.sling') && haulOnRope(this)) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
     // SEED-SE-02: a comms outcome-line stinger landing just after the mission handler's
     // own identical voice is the same ding twice — drop the repeat voice (and its duck).
-    if (host._missionVoiceRecentlyPlayed(rid, host._voiceNowS())) return null;
+    if (this._missionVoiceRecentlyPlayed(rid, this._voiceNowS())) return null;
     // While the mine owns the ear its own synthesized voice replaces the flight-mix recipe for
     // these receipts. The semantic cue still travels the bus (captions, `.07` board expressions);
     // only the second, wrong-room playback is dropped.
-    if (opts.cueId && MINE_OWNED_PRESENTATION_CUES.has(opts.cueId) && host._mineOwnsEar()) return null;
+    if (opts.cueId && MINE_OWNED_PRESENTATION_CUES.has(opts.cueId) && this._mineOwnsEar()) return null;
     // Mining's refusal cue keeps its visual/caption receipt, but the hold edge above owns its
     // physical voice. Repeated rejected rocks cannot re-voice that crossing through this alias.
-    if (rid === 'sfx_mining_cargo_full') return host._onPickupHoldChanged();
+    if (rid === 'sfx_mining_cargo_full') return this._onPickupHoldChanged();
     const signature = resolveFirstHourAudioSignature(id);
-    const nowS = host.rt && host.rt.ctx
-      ? host.rt.ctx.currentTime
-      : Math.max(0, Number(host.state && host.state.simTime) || 0);
+    const nowS = this.rt && this.rt.ctx
+      ? this.rt.ctx.currentTime
+      : Math.max(0, Number(this.state && this.state.simTime) || 0);
     if (id === 'swarm.tallyTick' || id === 'swarm.clearResolve') {
-      const rt = host.rt;
+      const rt = this.rt;
       if (rt._pitLost) return;
       if (nowS < rt._bossClearAt || (rt._pitPhase === 'boss' && id === 'swarm.clearResolve')) {
         if (id === 'swarm.clearResolve') rt._pendingClear = cue;
@@ -350,7 +353,7 @@ export function onCue(host, cue) {
       }
     }
     if (signature && signature.cooldownS > 0) {
-      const lastAt = host.rt._signatureLastAt && host.rt._signatureLastAt[id];
+      const lastAt = this.rt._signatureLastAt && this.rt._signatureLastAt[id];
       if (Number.isFinite(lastAt) && nowS - lastAt < signature.cooldownS) return null;
     }
     // Some presentation receipts must remain visible on the semantic bus even though an earlier
@@ -359,16 +362,16 @@ export function onCue(host, cue) {
     // Dock ownership: _onDocked already played this tick's clunk (plus the deferred confirm
     // chime). The ui_dock echo from the same dispatch (pinned by rep-gated-docking) is the same
     // recipe, so drop it; a cue on any other tick is a real voice and still plays.
-    if (id === 'ui_dock' && host.rt && host.rt._dockClunkTick
-        === (host.state && Number.isFinite(host.state.tick) ? host.state.tick : -1)) return;
+    if (id === 'ui_dock' && this.rt && this.rt._dockClunkTick
+        === (this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1)) return;
     // Moment gates (MOMENT_CUE_GATES): cooldowns and one-stinger-at-a-time. A cue dropped here
     // does not duck the music or the loops either — it never happened.
-    const momentGated = Object.hasOwn(MOMENT_CUE_GATES, id) && !!host.rt;
+    const momentGated = Object.hasOwn(MOMENT_CUE_GATES, id) && !!this.rt;
     const momentRank = momentGated
       ? Math.max(MOMENT_CUE_GATES[id].rank || 0, opts.duck ? 3 : 0)
       : 0;
     if (momentGated) {
-      const mem = host.rt._momentCues || (host.rt._momentCues = momentCueMemory());
+      const mem = this.rt._momentCues || (this.rt._momentCues = momentCueMemory());
       if (!momentCueAllowed(mem, id, momentRank, nowS)) return null;
     }
     // PQ-158.02 owns attach/strain/release/break on the instrument. Juice still emits the
@@ -385,28 +388,28 @@ export function onCue(host, cue) {
     const importance = Math.max(suppliedImportance, signature ? signature.priority : 0);
     // Priority duck for high-importance presentation / objective / warning cues.
     if (opts.duck || importance >= PRIORITY_DUCK_THRESHOLD) {
-      host._applyPriorityCue({
+      this._applyPriorityCue({
         id: opts.cueId || id,
         audioId: id,
         importance: Math.max(importance, PRIORITY_DUCK_THRESHOLD),
         playerRelevance: Number.isFinite(opts.playerRelevance) ? opts.playerRelevance : 1,
       });
     }
-    if (opts.duck && !Object.hasOwn(BAND_CUES, id)) host._duckMusic(opts.duckSeconds || 0.8, { source: 'stinger' });
+    if (opts.duck && !Object.hasOwn(BAND_CUES, id)) this._duckMusic(opts.duckSeconds || 0.8, { source: 'stinger' });
     if (instrumentOwned) return;
     if (Object.hasOwn(BAND_CUES, id)) {
-      const at = host._playBandMoment(BAND_CUES[id]);
-      if (at && momentGated) momentCueRecord(host.rt._momentCues, id, momentRank, nowS);
+      const at = this._playBandMoment(BAND_CUES[id]);
+      if (at && momentGated) momentCueRecord(this.rt._momentCues, id, momentRank, nowS);
       return at;
     }
     if (isBombFieldLoopCue(id)) {
-      startBombFieldLoop(host, opts);
+      startBombFieldLoop(this, opts);
       return;
     }
     // Continuous status cues are owned by the tracked status loops (syncBombAudioLoops); a
     // one-shot here would be an untracked continuous voice with no stop path.
     if (isBombStatusLoopCue(id)) {
-      if (typeof host._syncBombAudio === 'function') host._syncBombAudio();
+      if (typeof this._syncBombAudio === 'function') this._syncBombAudio();
       return;
     }
     const isCritical = importance >= PRIORITY_DUCK_THRESHOLD || !!opts.duck || !!(signature && signature.warning);
@@ -418,21 +421,21 @@ export function onCue(host, cue) {
     // Seam split: the split receipt owns the class-graded sub, so the accompanying
     // fracture cue contributes only its noise layer. The stamp is consumed by the cue
     // it arrived with; light hulls (no split receipt) and lone cues keep the full break.
-    if (id === 'presentation.mining.fracture_break' && rid === 'sfx_mining_fracture_break' && host.rt) {
-      const stamp = host.rt._seamFractureCue;
-      const tick = host.state && Number.isFinite(host.state.tick) ? host.state.tick : null;
+    if (id === 'presentation.mining.fracture_break' && rid === 'sfx_mining_fracture_break' && this.rt) {
+      const stamp = this.rt._seamFractureCue;
+      const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : null;
       if (stamp && tick != null && stamp.tick === tick) {
-        host.rt._seamFractureCue = null;
+        this.rt._seamFractureCue = null;
         if (stamp.hullClass && stamp.hullClass !== 'light') rid = 'sfx_mining_fracture_noise';
       }
     }
-    const voice = host.play(rid, {
+    const voice = this.play(rid, {
       gain: opts.gain == null ? 0.8 : opts.gain,
       position: opts.position || null,
-      rate: ratedMoment ? host._noteFreq('A', 2) / 110
-        : keyedClimb ? keyedIntervalRate(opts.rate || 1, host._noteFreq('A', 4), 440)
+      rate: ratedMoment ? this._noteFreq('A', 2) / 110
+        : keyedClimb ? keyedIntervalRate(opts.rate || 1, this._noteFreq('A', 4), 440)
         : (opts.rate || 1),
-      startTime: onGrid ? host._stuntGridTime(nowS) : undefined,
+      startTime: onGrid ? this._stuntGridTime(nowS) : undefined,
       lockRate: onGrid,
       critical: isCritical,
       // SHIFT-13: the gate-align spool voice's caption is the handler-named
@@ -440,36 +443,38 @@ export function onCue(host, cue) {
       captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',
       noDistanceCull: rid === 'sfx.playerDamage',
     });
-    if (rid === 'sfx_travel_arrival') host._playJumpArrivalLayer(opts, isCritical);
+    if (rid === 'sfx_travel_arrival') this._playJumpArrivalLayer(opts, isCritical);
     else if (rid === 'sfx_travel_settle' || rid === 'sfx_travel_interdiction') {
       // Arrived without the chord (suppressed or no sector enter). Drop a stale arm
       // so the next corridor crossing does not wear the jump whoosh.
-      if (host.rt && host.rt._jumpArrivalWhoosh) host.rt._jumpArrivalWhoosh = false;
+      if (this.rt && this.rt._jumpArrivalWhoosh) this.rt._jumpArrivalWhoosh = false;
     }
     if (voice && signature && signature.cooldownS > 0) {
-      host.rt._signatureLastAt[id] = nowS;
+      this.rt._signatureLastAt[id] = nowS;
     }
-    if (voice && momentGated) momentCueRecord(host.rt._momentCues, id, momentRank, nowS);
+    if (voice && momentGated) momentCueRecord(this.rt._momentCues, id, momentRank, nowS);
     return voice;
-  }
+  },
 
-export function playJumpArrivalLayer(host, opts, critical) {
-    const rt = host.rt;
+  // Under the arrival chord, once per committed jump. Quiet enough to sit beneath
+  // the tone and the bass; its own play is what attaches the jump_arrive sample.
+  _playJumpArrivalLayer(opts, critical) {
+    const rt = this.rt;
     if (!rt || !rt._jumpArrivalWhoosh) return;
     rt._jumpArrivalWhoosh = false;
     const gain = opts && Number.isFinite(opts.gain) ? opts.gain : 0.8;
-    host.play('sfx_jump_arrive', {
+    this.play('sfx_jump_arrive', {
       gain: gain * 0.7,
       position: opts && opts.position || null,
       rate: opts && opts.rate || 1,
       critical: !!critical,
     });
-  }
+  },
 
-export function onCommsPopup(host, p) {
+  _onCommsPopup(p) {
     if (!p) return;
     const category = p.category || 'ambient';
-    const rt = host.rt, ctx = rt.ctx;
+    const rt = this.rt, ctx = rt.ctx;
     if (rt._lifecycleSuspended || !ctx || ctx.state !== 'running') return;
 
     const now = ctx.currentTime;
@@ -480,11 +485,11 @@ export function onCommsPopup(host, p) {
     if (!urgent && startTime > now + 0.24) return;
     rt._lastSquelchEndTime = startTime + 0.12;
 
-    host._playSquelch(category, startTime);
-  }
+    this._playSquelch(category, startTime);
+  },
 
-export function playSquelch(host, category, startTime) {
-    const rt = host.rt, ctx = rt.ctx;
+  _playSquelch(category, startTime) {
+    const rt = this.rt, ctx = rt.ctx;
     if (!ctx) return;
 
     let recipeId = 'sfx_squelch_ambient';
@@ -492,7 +497,7 @@ export function playSquelch(host, category, startTime) {
     if (category === 'story' || category === 'priority') {
       recipeId = 'sfx_squelch_story';
       critical = true;
-      host._applyPriorityCue({
+      this._applyPriorityCue({
         id: `comms.${category}`,
         importance: 0.9,
         playerRelevance: 1,
@@ -501,32 +506,19 @@ export function playSquelch(host, category, startTime) {
       recipeId = 'sfx_squelch_danger';
       critical = true;
       // Danger/story comms own the ear briefly so weapon/UI one-shots cannot stack.
-      host._applyPriorityCue({
+      this._applyPriorityCue({
         id: `comms.${category}`,
         importance: 0.9,
         playerRelevance: 1,
       });
     }
 
-    host.play(recipeId, { gain: 0.8, startTime, critical });
+    this.play(recipeId, { gain: 0.8, startTime, critical });
     // The carrier lets go a beat after the squelch opens — the key-off tail sells the release.
-    host.play('sfx_comms_squelch_tail', {
+    this.play('sfx_comms_squelch_tail', {
       gain: BARK_PUNCT.tailGain,
       startTime: startTime + BARK_PUNCT.popupTailDelayS,
       critical,
     });
-  }
-
-export const uiHandlers = {
-  _missionVoiceRecentlyPlayed: missionVoiceRecentlyPlayed,
-  _maybeStuntHush: maybeStuntHush,
-  _onBarkVoice: onBarkVoice,
-  _onVoiceSurfaceForBarks: onVoiceSurfaceForBarks,
-  _scheduleBarkVoice: scheduleBarkVoice,
-  _onInstructorVoice: onInstructorVoice,
-  _applyFactionSting: applyFactionSting,
-  _onCue: onCue,
-  _playJumpArrivalLayer: playJumpArrivalLayer,
-  _onCommsPopup: onCommsPopup,
-  _playSquelch: playSquelch,
+  },
 };

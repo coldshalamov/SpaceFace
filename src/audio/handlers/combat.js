@@ -1,8 +1,3 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): combat handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
 import { clamp } from '../../core/math.js';
 import {
   resolveWeaponAudioSignature, SUSTAINED_BEAM_RECIPE_IDS, resolveImpactDamageVoice,
@@ -80,10 +75,14 @@ function forgedVoiceRateScale(state, weaponId, ownerId) {
   return style && Number.isFinite(FORGED_VOICE_RATE[style]) ? FORGED_VOICE_RATE[style] : 1;
 }
 
-export function onSenseTransition(host, p) {
+export const combatHandlers = {
+  // ---- event handlers ----
+  // W2: Adventure sense tells — one quiet inquisitive chirp on suspicion, one crisp sting
+  // on the spot. Globally cooldown-gated so a scanning pack never machine-guns the mix.
+  _onSenseTransition(p) {
     if (!p || !p.to) return;
-    const rt = host.rt;
-    const nowS = Number.isFinite(p.simTime) ? p.simTime : host._voiceNowS();
+    const rt = this.rt;
+    const nowS = Number.isFinite(p.simTime) ? p.simTime : this._voiceNowS();
     if (p.to === 'suspicious') {
       if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || nowS - (rt._senseSuspiciousAt ?? -Infinity) < 1.2) return;
       rt._senseSuspiciousAt = nowS;
@@ -92,47 +91,47 @@ export function onSenseTransition(host, p) {
       const gain = last && nowS - last.at < 8 ? Math.max(0.1, last.gain * 0.55) : 0.42;
       heard.set(p.entityId, { at: nowS, gain });
       if (heard.size > 32) heard.delete(heard.keys().next().value);
-      host.play('sfx_sense_suspicious', { position: { x: p.x, z: p.z }, gain });
+      this.play('sfx_sense_suspicious', { position: { x: p.x, z: p.z }, gain });
     } else if (p.to === 'engaged' && (p.from === 'unaware' || p.from === 'suspicious')) {
       if (nowS - (rt._senseAlertAt ?? -Infinity) < 1.5) return;
       rt._senseAlertAt = nowS;
-      host.play('sfx_sense_alert', { gain: 0.8, warning: true, critical: true, captionOwned: true });
-      if (host.state?.settings?.accessibility?.captions !== false) {
-        host._emitPresentationCaption('Spotted. Hostile lock.', { assertive: true, recipeId: 'sfx_sense_alert' });
+      this.play('sfx_sense_alert', { gain: 0.8, warning: true, critical: true, captionOwned: true });
+      if (this.state?.settings?.accessibility?.captions !== false) {
+        this._emitPresentationCaption('Spotted. Hostile lock.', { assertive: true, recipeId: 'sfx_sense_alert' });
       }
     }
-  }
+  },
 
-export function onFire(host, p) {
+  _onFire(p) {
     if (!p) return;
-    if (p.phase === 'update' && p.ownerId === host.state.playerId
-        && host.state.render?.combatBeams?.active && canRepresentCombatBeam(p)) return;
+    if (p.phase === 'update' && p.ownerId === this.state.playerId
+        && this.state.render?.combatBeams?.active && canRepresentCombatBeam(p)) return;
     // The mount fired again: release its pending spool voices (the full-rate recipe below is
     // the release body) before _maybeChargeWhine schedules the next spool.
-    if (p.ownerId != null && host.rt._railgunSpoolOwnerId === p.ownerId
-        && host.rt._railgunSpoolWeaponId === p.weaponId) host._releaseRailgunSpool();
-    const signature = resolveWeaponAudioSignature(p, host.state);
-    const owner = p.ownerId != null ? weaponReceiptOwner(host.state, p) : null;
+    if (p.ownerId != null && this.rt._railgunSpoolOwnerId === p.ownerId
+        && this.rt._railgunSpoolWeaponId === p.weaponId) this._releaseRailgunSpool();
+    const signature = resolveWeaponAudioSignature(p, this.state);
+    const owner = p.ownerId != null ? weaponReceiptOwner(this.state, p) : null;
     // Sustained hitscan emitters drone as a loop keyed by owner (stopped on combat:beamStop)
     // instead of re-striking a one-shot every fire tick. INST-34 added the heavy-beam voice, so
     // this gates on the RECIPE being a sustained beam rather than on one hardcoded id — a
     // capital beam that fell through here would machine-gun its drone at the weapon's rof.
     if (SUSTAINED_BEAM_RECIPE_IDS.has(signature.recipeId)) {
-      host._startBeam(p.ownerId, p.origin, owner, signature.recipeId, p.ownerGeneration);
+      this._startBeam(p.ownerId, p.origin, owner, signature.recipeId, p.ownerGeneration);
       return;
     }
-    const forgedRate = forgedVoiceRateScale(host.state, p.weaponId, p.ownerId);
+    const forgedRate = forgedVoiceRateScale(this.state, p.weaponId, p.ownerId);
     // Preserve a quiet bearing for a locked shooter beyond ordinary hearing.
     const cueOrigin = (p.origin && Number.isFinite(p.origin.x) && Number.isFinite(p.origin.z))
       ? p.origin
       : (owner && owner.pos) || null;
-    const listener = owner && p.ownerId !== host.state.playerId
-      ? host.state.entities?.get?.(host.state.playerId) : null;
+    const listener = owner && p.ownerId !== this.state.playerId
+      ? this.state.entities?.get?.(this.state.playerId) : null;
     const bearing = listener && lockingGunBearing(listener, owner, cueOrigin, D_FAR);
     if (bearing) {
       const cue = resolveLockingGunCue({ bearing, recipeId: signature.recipeId });
       if (cue) {
-        host.play(cue.recipeId, {
+        this.play(cue.recipeId, {
           position: cueOrigin,
           gain: signature.gain * cue.gainScale,
           rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
@@ -144,11 +143,11 @@ export function onFire(host, p) {
       }
       return;
     }
-    const playerGun = p.ownerId != null && p.ownerId === host.state.playerId;
+    const playerGun = p.ownerId != null && p.ownerId === this.state.playerId;
     // The band has stopped dead for a big release. The guns do not fill the hole.
-    const hole = host.rt.band?.stopping ? 0.4 : 1;
+    const hole = this.rt.band?.stopping ? 0.4 : 1;
     const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
-    const voice = host.play(signature.recipeId, {
+    const voice = this.play(signature.recipeId, {
       position: cueOrigin,
       gain: signature.gain * hole,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
@@ -156,32 +155,32 @@ export function onFire(host, p) {
       entity: owner,
       primary: playerGun,
     });
-    if (playerGun && voice && host.rt.voices) {
+    if (playerGun && voice && this.rt.voices) {
       // Keep the attack of each accepted discharge. Crossfade the oldest
       // decay into the new voice through the mixer's existing release lane.
       voice.gunFamily = family;
-      voice.gunAttackUntil = (host.rt.ctx?.currentTime ?? 0) + .025;
-      const bank = host.rt.gunTails ||= new Map();
+      voice.gunAttackUntil = (this.rt.ctx?.currentTime ?? 0) + .025;
+      const bank = this.rt.gunTails ||= new Map();
       let tails = bank.get(family);
       if (!tails) bank.set(family, tails = []);
       const prior = tails[tails.length - 1];
       // Within a burst, every gun speaks its attack. Let only the newest
       // voice carry the family's decay past the next attack.
       const rapidIndex = prior && voice.gunAttackUntil - prior.gunAttackUntil < .05
-        && prior.gunFamily === family ? host.rt.voices.indexOf(prior) : -1;
+        && prior.gunFamily === family ? this.rt.voices.indexOf(prior) : -1;
       if (rapidIndex >= 0) {
         tails.pop();
-        host._dropVoiceAt(rapidIndex, Math.max(prior.gunAttackUntil, host.rt.ctx?.currentTime ?? 0));
+        this._dropVoiceAt(rapidIndex, Math.max(prior.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
       }
       if (tails.length === 3) {
         const old = tails.shift();
-        const index = host.rt.voices.indexOf(old);
-        if (index >= 0 && old.gunFamily === family) host._dropVoiceAt(index, Math.max(old.gunAttackUntil, host.rt.ctx?.currentTime ?? 0));
+        const index = this.rt.voices.indexOf(old);
+        if (index >= 0 && old.gunFamily === family) this._dropVoiceAt(index, Math.max(old.gunAttackUntil, this.rt.ctx?.currentTime ?? 0));
       }
       tails.push(voice);
     }
-    if (p.volleyLayers > 0 && p.ownerId === host.state.playerId) {
-      host.play(combatVerbRecipe('volley:layer'), {
+    if (p.volleyLayers > 0 && p.ownerId === this.state.playerId) {
+      this.play(combatVerbRecipe('volley:layer'), {
         position: p.origin,
         gain: 0.34,
         playerOwned: true,
@@ -189,15 +188,15 @@ export function onFire(host, p) {
       });
     }
     // Heavy mounts earn their capacitor spool on the recharge tail (see _maybeChargeWhine).
-    host._maybeChargeWhine(p, owner);
-  }
+    this._maybeChargeWhine(p, owner);
+  },
 
-export function onHit(host, p) {
+  _onHit(p) {
     if (!p) return;
     // Ships wait for combat:damage, which knows the layer. A rock has no damage layer, so the
     // contact chip stays here as the fallback owner. When the same projectile also routed damage
     // this tick, `_onDamage` has already claimed the one voice and this handler stays silent.
-    const entities = host.state && host.state.entities;
+    const entities = this.state && this.state.entities;
     const target = p.impactTarget || (p.targetId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.targetId) : null);
     const type = target && target.type || p.type;
@@ -211,9 +210,9 @@ export function onHit(host, p) {
         : entities?.get?.(p.projectileId);
       if (projectile && (isOpticEnergyBolt(projectile) || isOpticOrdnance(projectile))) return;
     }
-    if (!host._claimImpactVoice(
+    if (!this._claimImpactVoice(
       target && target.id != null ? target.id : p.targetId,
-      host._wallClockMs(),
+      this._wallClockMs(),
       p.pos,
       'hit',
     )) return;
@@ -222,29 +221,29 @@ export function onHit(host, p) {
     const materialId = impactMaterialForTarget(target || { type: 'asteroid' }, 'hull');
     const cue = resolveImpactAudioCue({ eventClass: 'pinprick', materialId });
     const voicePerformance = impactVoicePerformance(p, null, _impactVoicePerformanceScratch);
-    host.play(resolveAudioCueRecipeId(cue.cueId) || 'sfx_mining_impact', {
+    this.play(resolveAudioCueRecipeId(cue.cueId) || 'sfx_mining_impact', {
       position: p.pos,
       gain: 0.5 * voicePerformance.gainScale,
       rate: 1.4 * voicePerformance.rateScale,
       entity: p.impactTarget ? null : target,
       velocity: p.targetVelocity || target?.vel,
-      playerOwned: !!(p.ownerId != null && host.state && p.ownerId === host.state.playerId),
+      playerOwned: !!(p.ownerId != null && this.state && p.ownerId === this.state.playerId),
     });
-  }
+  },
 
-export function onDamage(host, p) {
+  _onDamage(p) {
     if (!p) return;
-    const rt = host.rt;
-    const isPlayerHit = !!(p.isPlayer || (host.state && p.targetId != null && p.targetId === host.state.playerId));
-    if (isPlayerHit) { rt._lastDamageT = host.state.simTime; host._markMusicDirty(); }
+    const rt = this.rt;
+    const isPlayerHit = !!(p.isPlayer || (this.state && p.targetId != null && p.targetId === this.state.playerId));
+    if (isPlayerHit) { rt._lastDamageT = this.state.simTime; this._markMusicDirty(); }
 
     const layer = damageLayer(p);
     if (!layer) return;
-    const entities = host.state && host.state.entities;
+    const entities = this.state && this.state.entities;
     const target = p.targetId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.targetId)
       : null;
-    const nowMs = host._wallClockMs();
+    const nowMs = this._wallClockMs();
     if (!rt._layerVoiceBook) rt._layerVoiceBook = Object.create(null);
     // fh2-mix-self-hit-layer-read: on your own hull only the dominant layer's recipe speaks,
     // gated per target (not per layer) so a repeat tick in another layer inside the gap stays
@@ -252,14 +251,14 @@ export function onDamage(host, p) {
     let impact = null;
     let recipeId = null;
     if (isPlayerHit) {
-      const selfTargetId = p.targetId != null ? p.targetId : (host.state && host.state.playerId);
+      const selfTargetId = p.targetId != null ? p.targetId : (this.state && this.state.playerId);
       if (!admitSelfHitVoice(rt._layerVoiceBook, selfTargetId, nowMs)) return;
       recipeId = layerRecipeId(layer);
     } else {
       impact = resolveImpactDamageVoice(p, target);
       recipeId = (impact && impact.recipeId) || layerRecipeId(layer);
       if (!recipeId) return;
-      if (p.targetId != null && p.attackerId === host.state.playerId && p.weaponId) {
+      if (p.targetId != null && p.attackerId === this.state.playerId && p.weaponId) {
         const hits = rt.gunHits ||= new Map();
         const last = hits.get(p.targetId);
         if (last && last.weapon === p.weaponId && last.life === p.targetGeneration && nowMs >= last.at && nowMs - last.at < 50) return;
@@ -277,12 +276,12 @@ export function onDamage(host, p) {
     // still names the same target and contact point, so a destroyed asteroid keeps its chip voice
     // instead of falling through to a second generic layer voice.
     const onAsteroid = (!!target && target.type === 'asteroid')
-      || host._impactVoiceWasRock(p.targetId, nowMs, p.pos);
-    if (onAsteroid && !host._claimImpactVoice(p.targetId, nowMs, p.pos, 'damage')) return;
+      || this._impactVoiceWasRock(p.targetId, nowMs, p.pos);
+    if (onAsteroid && !this._claimImpactVoice(p.targetId, nowMs, p.pos, 'damage')) return;
 
-    const playerSignature = isPlayerHit ? resolvePlayerDamageAudioSignature(p, host.state) : null;
+    const playerSignature = isPlayerHit ? resolvePlayerDamageAudioSignature(p, this.state) : null;
     const hitPosition = isPlayerHit
-      ? ((playerSignature && playerSignature.position) || host._playerPos())
+      ? ((playerSignature && playerSignature.position) || this._playerPos())
       : (p.pos || p.hitPoint);
     const voicePerformance = impactVoicePerformance(p, impact, _impactVoicePerformanceScratch);
     const baseGain = onAsteroid ? 0.5 : (layer === 'armor' ? 0.8 : layer === 'shield' ? 0.7 : 0.9);
@@ -293,7 +292,7 @@ export function onDamage(host, p) {
     const attacker = p.attackerId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.attackerId)
       : null;
-    host.play(recipeId, {
+    this.play(recipeId, {
       position: hitPosition,
       gain,
       rate: playerSignature ? playerSignature.rate : baseRate * voicePerformance.rateScale,
@@ -307,37 +306,37 @@ export function onDamage(host, p) {
     });
     // After the voice plays (so the squelch window can never eat the hit itself): your own
     // engine and weapon loops bow briefly under the layer voice.
-    if (isPlayerHit) host._applyPriorityCue(selfHitPriorityCue(layer));
-  }
+    if (isPlayerHit) this._applyPriorityCue(selfHitPriorityCue(layer));
+  },
 
-export function onCutoffScreenAudio(host, p) {
-    if (!p?.screenPost || p.targetId !== host.state.playerId) return;
-    const rt = host.rt;
+  _onCutoffScreenAudio(p) {
+    if (!p?.screenPost || p.targetId !== this.state.playerId) return;
+    const rt = this.rt;
     const posts = rt._screenNotes ||= new Map();
     const key = 'choir:' + p.entityId + ':' + p.sourceGeneration;
     if (p.phase === 'screen_hold') {
-      if (host.state.tick >= p.tick + 120 || posts.has(key)) return;
+      if (this.state.tick >= p.tick + 120 || posts.has(key)) return;
       posts.set(key, p.tick + 120);
-      host.setSustainedLoop(key, { recipeId: 'sfx_field_loop_well', position: p.screenPost,
+      this.setSustainedLoop(key, { recipeId: 'sfx_field_loop_well', position: p.screenPost,
         busName: 'combat', gain: 0.32, rate: 2.5 });
     } else if (posts.delete(key)) {
       const loop = rt.loops?.['sustained_' + key];
       if (p.phase === 'screen_broken') {
-        if (loop) host._dropLoopVoice(loop);
-        host.play('sfx_field_deploy_well', { position: p.screenPost, rate: 1.7, gain: 0.62 });
-      } else host.setSustainedLoop(key, null);
+        if (loop) this._dropLoopVoice(loop);
+        this.play('sfx_field_deploy_well', { position: p.screenPost, rate: 1.7, gain: 0.62 });
+      } else this.setSustainedLoop(key, null);
     }
-  }
+  },
 
-export function onDoctrineTelegraphAudio(host, p) {
+  _onDoctrineTelegraphAudio(p) {
     // The Reaver pack call is unmistakable by law (W1): one ascending horn per caller per lead
     // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
     if (p && p.kind === 'pack_call') {
-      const nowS = Number(host.state.simTime) || 0;
-      const caller = host.state.entities?.get(p.entityId);
+      const nowS = Number(this.state.simTime) || 0;
+      const caller = this.state.entities?.get(p.entityId);
       const pos = Number.isFinite(p.x) && Number.isFinite(p.z) ? p : caller?.pos;
       if (!pos || p.entityId == null) return;
-      const heard = host.rt._packCallHorned ||= new Map();
+      const heard = this.rt._packCallHorned ||= new Map();
       let nearby = false;
       for (const [id, call] of heard) {
         if (call.until <= nowS) { heard.delete(id); continue; }
@@ -348,8 +347,8 @@ export function onDoctrineTelegraphAudio(host, p) {
       const position = { x: pos.x, z: pos.z };
       heard.set(p.entityId, { ...position, until, audible: !nearby });
       if (!nearby) {
-        host.play('sfx_pack_call_horn', { position, gain: 0.9, warning: true, captionOwned: true });
-        host._emitPresentationCaption('Calling reinforcements.', { position, channel: 'cue' });
+        this.play('sfx_pack_call_horn', { position, gain: 0.9, warning: true, captionOwned: true });
+        this._emitPresentationCaption('Calling reinforcements.', { position, channel: 'cue' });
       }
       return;
     }
@@ -358,22 +357,22 @@ export function onDoctrineTelegraphAudio(host, p) {
     // off-screen. One light, fast alert per 0.8 s, in the same alarm family as the shield-down
     // voice but a much softer register; the window keeps a rock field from turning into a siren.
     if (p && p.phase === 'incoming_mass') {
-      const nowS = Number(host.state.simTime) || 0;
-      const until = host.rt._incomingMassWarnUntil || -1e9;
+      const nowS = Number(this.state.simTime) || 0;
+      const until = this.rt._incomingMassWarnUntil || -1e9;
       if (nowS >= until) {
-        host.rt._incomingMassWarnUntil = nowS + 0.8;
-        host.play('sfx_ui_alert', { gain: 0.32, rate: 1.5 });
+        this.rt._incomingMassWarnUntil = nowS + 0.8;
+        this.play('sfx_ui_alert', { gain: 0.32, rate: 1.5 });
       }
       return;
     }
-    if (p?.waspWing != null && p.targetId === host.state.playerId && !host.rt._paused && !host.rt._lifecycleSuspended) {
-      const ship = host.state.entities.get(p.entityId);
+    if (p?.waspWing != null && p.targetId === this.state.playerId && !this.rt._paused && !this.rt._lifecycleSuspended) {
+      const ship = this.state.entities.get(p.entityId);
       if (!ship?.pos || ship.alive === false || ship.occupantGeneration !== p.sourceGeneration) return;
-      const wings = host.rt._waspPasses ||= new Map();
+      const wings = this.rt._waspPasses ||= new Map();
       const last = wings.get(p.waspWing);
-      const now = host.state.simTime;
+      const now = this.state.simTime;
       if (!last || now < last.start || now - last.start >= 1.25 || last.pending) {
-        const ear = host._playerPos();
+        const ear = this._playerPos();
         const d2 = (ship.pos.x - ear.x) ** 2 + (ship.pos.z - ear.z) ** 2;
         if (!last?.pending || last.d2 > d2) {
           wings.set(p.waspWing, { start: now, pending: true, d2, id: ship.id, generation: p.sourceGeneration });
@@ -381,29 +380,44 @@ export function onDoctrineTelegraphAudio(host, p) {
       }
     }
     if (!p || !DOCTRINE_AUDIO_SIGNATURES[p.doctrineId]) return;
-    if (p.targetId != null && p.targetId !== host.state.playerId) return;
-    const now = Number(host.state.simTime) || 0;
-    host.rt._doctrineThreatUntil = Math.max(host.rt._doctrineThreatUntil || -1e9, now + 6);
-    host._markMusicDirty();
+    if (p.targetId != null && p.targetId !== this.state.playerId) return;
+    const now = Number(this.state.simTime) || 0;
+    this.rt._doctrineThreatUntil = Math.max(this.rt._doctrineThreatUntil || -1e9, now + 6);
+    this._markMusicDirty();
     // Presentation owns the audible setup/phase family. This raw seam only keeps adaptive music
     // pressure truthful; playing here would stack a second doctrine voice under the semantic cue.
-  }
+  },
 
-export function onCommittedClearRelease(host) {
-    host.play('sfx_travel_settle', { gain: 0.5 });
-  }
+  // SF-297: the committed-clear exhale. One soft authored settle (the descending filtered sine
+  // already in the recipe book — no new sample, no banner, no toast): the release of pressure is
+  // audible breathing room, and the settle path deliberately ducks nothing. Incoming-fire alarms
+  // and priority cues keep their lanes, so a genuine clear never silences a live warning.
+  _onCommittedClearRelease() {
+    this.play('sfx_travel_settle', { gain: 0.5 });
+  },
 
-export function claimImpactVoice(host, targetId, nowMs, pos, owner) {
-    const rt = host.rt;
+  /**
+   * One asteroid-contact chip per target across `_onHit` and `_onDamage`. The projectile chip is
+   * inline; the material layer voice is presentation-deferred, so under a catch-up frame the same
+   * rock contact can arrive after `state.tick` advanced — or after the rock was destroyed and
+   * removed. The claim therefore keys on TARGET + contact position + (same tick, or a short
+   * wall-clock window for a deferred drain), never on a live `entity.type`. Same tick is always
+   * the same contact, so scheduler delay cannot split one dispatch into two voices. Whichever
+   * owner speaks first claims the target; the other yields. Ships never call this: their 40 ms
+   * layer gate in `_onDamage` stays the only floor, so two different layer contacts on one hull
+   * in a tick still each speak.
+   */
+  _claimImpactVoice(targetId, nowMs, pos, owner) {
+    const rt = this.rt;
     if (!rt || targetId == null) return true;
-    const now = Number.isFinite(nowMs) ? nowMs : host._wallClockMs();
-    const tick = host.state && Number.isFinite(host.state.tick) ? host.state.tick : -1;
+    const now = Number.isFinite(nowMs) ? nowMs : this._wallClockMs();
+    const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
     let marks = rt._impactVoiceMarks;
     if (!marks) marks = rt._impactVoiceMarks = new Map();
     const mark = marks.get(targetId);
     const sameContact = !!mark
       && (mark.tick === tick || now - mark.at < IMPACT_VOICE_WINDOW_MS)
-      && host._impactVoiceSameContact(mark, pos);
+      && this._impactVoiceSameContact(mark, pos);
     if (sameContact) {
       if (mark.owner !== owner) {
         // The other raw owner already spoke for this contact; this receipt closes the episode so
@@ -428,34 +442,43 @@ export function claimImpactVoice(host, targetId, nowMs, pos, owner) {
       if (marks.size > 64) marks.delete(marks.keys().next().value);
     }
     return true;
-  }
+  },
 
-export function impactVoiceWasRock(host, targetId, nowMs, pos) {
-    const marks = host.rt && host.rt._impactVoiceMarks;
+  // Did `_onHit` already speak for this target and contact point? Used by the deferred damage
+  // handler when the asteroid is no longer in `state.entities` (destroyed by the same shot).
+  _impactVoiceWasRock(targetId, nowMs, pos) {
+    const marks = this.rt && this.rt._impactVoiceMarks;
     if (!marks || targetId == null) return false;
     const mark = marks.get(targetId);
     if (!mark || nowMs - mark.at >= IMPACT_VOICE_WINDOW_MS) return false;
-    return host._impactVoiceSameContact(mark, pos);
-  }
+    return this._impactVoiceSameContact(mark, pos);
+  },
 
-export function impactVoiceSameContact(host, mark, pos) {
+  // The same physical contact reports the same point. A distant point on a recycled id is a
+  // different contact. Missing coordinates fail open (assume same) so a stripped receipt still
+  // keeps the one-voice law.
+  _impactVoiceSameContact(mark, pos) {
     const fx = Number(pos && pos.x);
     const fz = Number(pos && pos.z);
     if (!Number.isFinite(mark.x) || !Number.isFinite(mark.z)
       || !Number.isFinite(fx) || !Number.isFinite(fz)) return true;
     return Math.hypot(fx - mark.x, fz - mark.z) <= 60;
-  }
+  },
 
-export function admitCollisionCue(host, p) {
-    if (!host._collisionCueContacts) host._collisionCueContacts = new Map();
+  // One voice per contact.
+  // The pair+tick window collapses a sustained grind's repeat receipts: the same pair can
+  // re-contact every tick while pinned, and re-arms only after the cooldown, unless the new
+  // contact is meaningfully harder (the same escalation law the feel hit-stop uses).
+  _admitCollisionCue(p) {
+    if (!this._collisionCueContacts) this._collisionCueContacts = new Map();
     const tick = Number.isFinite(p && p.tick)
       ? Math.max(0, Math.trunc(p.tick))
-      : Math.max(0, Math.trunc(host.state && host.state.tick || 0));
-    if (Number.isFinite(host._collisionCueTick) && tick < host._collisionCueTick) {
+      : Math.max(0, Math.trunc(this.state && this.state.tick || 0));
+    if (Number.isFinite(this._collisionCueTick) && tick < this._collisionCueTick) {
       // A load or sim restart moved the tick backwards: old pair entries belong to the old epoch.
-      host._collisionCueContacts.clear();
+      this._collisionCueContacts.clear();
     }
-    host._collisionCueTick = tick;
+    this._collisionCueTick = tick;
     if (p.aId == null || p.bId == null) return true;  // unidentifiable contacts stay audible
     // physics:impact carries the pre-joined pair key (same min\0max law); the collision
     // twin and any older emitter may not, so keep the local build as the fallback. The
@@ -468,7 +491,7 @@ export function admitCollisionCue(host, p) {
       key = a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
     } else if (p.aId === p.bId) return true;
     const dp = Number.isFinite(p.dp) ? p.dp : Number.isFinite(p.impulse) ? p.impulse : 0;
-    const prev = host._collisionCueContacts.get(key);
+    const prev = this._collisionCueContacts.get(key);
     if (prev && tick - prev.tick < COLLISION_CUE_COOLDOWN_TICKS
       && !(dp > prev.dp * COLLISION_CUE_UPGRADE_RATIO)) {
       return false;
@@ -478,15 +501,15 @@ export function admitCollisionCue(host, p) {
       prev.dp = dp;
       return true;
     }
-    if (host._collisionCueContacts.size >= COLLISION_CUE_PAIR_CAP) {
-      const oldest = host._collisionCueContacts.keys().next();
-      if (!oldest.done) host._collisionCueContacts.delete(oldest.value);
+    if (this._collisionCueContacts.size >= COLLISION_CUE_PAIR_CAP) {
+      const oldest = this._collisionCueContacts.keys().next();
+      if (!oldest.done) this._collisionCueContacts.delete(oldest.value);
     }
-    host._collisionCueContacts.set(key, { tick, dp });
+    this._collisionCueContacts.set(key, { tick, dp });
     return true;
-  }
+  },
 
-export function onFloorLanding(host, p) {
+  _onFloorLanding(p) {
     if (!p || !(p.speed > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
     const cueArg = _collisionCueArg;
     const mass = Number.isFinite(p.mass) && p.mass > 0 ? p.mass : 16;
@@ -509,13 +532,13 @@ export function onFloorLanding(host, p) {
     playOpts.rate = cue.rate;
     playOpts.ladderId = cue.ladderId || undefined;
     playOpts.forcePitchSpread = true;
-    host.play(cue.recipeId, playOpts);
-  }
+    this.play(cue.recipeId, playOpts);
+  },
 
-export function onCollision(host, p) {
+  _onCollision(p) {
     if (!p) return;
-    if (!host._admitCollisionCue(p)) return;
-    const entities = host.state && host.state.entities;
+    if (!this._admitCollisionCue(p)) return;
+    const entities = this.state && this.state.entities;
     const a = !entities ? null
       : (typeof entities.get === 'function' ? entities.get(p.aId) : entities[p.aId]) || null;
     const b = !entities ? null
@@ -550,7 +573,7 @@ export function onCollision(host, p) {
     playOpts.rate = cue.rate;
     playOpts.ladderId = cue.ladderId || undefined;
     playOpts.forcePitchSpread = true;
-    const voice = host.play(cue.recipeId, playOpts);
+    const voice = this.play(cue.recipeId, playOpts);
     const aMass = Number.isFinite(cueArg.massA) ? cueArg.massA : 16;
     const bMass = Number.isFinite(cueArg.massB) ? cueArg.massB : 16;
     // The duck follows audibility: a contact beyond hearing range is culled inside play() and
@@ -560,44 +583,44 @@ export function onCollision(host, p) {
       duck.mass = Math.max(aMass, bMass);
       duck.dp = Number.isFinite(p.dp) ? p.dp : p.impulse;
       duck.importance = cue.tier === 'broadside' ? 0.9 : cue.tier === 'slam' ? 0.7 : 0.35;
-      host._applyWeightDuck(duck);
+      this._applyWeightDuck(duck);
     }
-  }
+  },
 
-export function onOpticContact(host, p) {
+  _onOpticContact(p) {
     if (!p) return;
     const recipeId = OPTIC_CONTACT_RECIPES[p.kind];
     // Burst collapse rides the shared `_heardRecipes` window (`_onVisualEventAudio` gates the
     // same way): a prism ring can light a whole lattice neighborhood in one tick, so the first
     // admitted voice of each kind speaks for the tick. `_noteRecipeHeard` runs here — before
     // `play()`'s own bookkeeping — so a muted/blocked cue still collapses the rest of the burst.
-    if (!recipeId || host._recipeHeardThisTick(recipeId)) return;
-    host._noteRecipeHeard(recipeId);
+    if (!recipeId || this._recipeHeardThisTick(recipeId)) return;
+    this._noteRecipeHeard(recipeId);
     const rays = Number.isFinite(p.rays) ? p.rays : 0;
-    host.play(recipeId, {
+    this.play(recipeId, {
       position: p.pos || null,
       // A bigger ring lands a little louder; absorb/reflect keep fixed voices.
       gain: p.kind === 'prism' ? clamp(0.72 + rays * 0.02, 0.72, 0.92) : p.kind === 'reflect' ? 0.7 : 0.8,
     });
-  }
+  },
 
-export function onOpticRekindled(host, p) {
+  _onOpticRekindled(p) {
     // A lattice healing back is a whisper under the contact family — one soft shimmer per tick
     // no matter how many cells came up, so a shelved field never announces itself as a volley.
-    if (!p || host._recipeHeardThisTick(OPTIC_REKINDLE_RECIPE)) return;
-    host._noteRecipeHeard(OPTIC_REKINDLE_RECIPE);
-    host.play(OPTIC_REKINDLE_RECIPE, { position: p.pos || null, gain: 0.32 });
-  }
+    if (!p || this._recipeHeardThisTick(OPTIC_REKINDLE_RECIPE)) return;
+    this._noteRecipeHeard(OPTIC_REKINDLE_RECIPE);
+    this.play(OPTIC_REKINDLE_RECIPE, { position: p.pos || null, gain: 0.32 });
+  },
 
-export function onKilled(host, p, mass) {
+  _onKilled(p, mass) {
     if (!p) return;
-    const rt = host.rt, ctx = rt.ctx;
+    const rt = this.rt, ctx = rt.ctx;
     // player:death owns the player's defeat sound. entity:killed is also emitted for NPC-vs-NPC
     // combat, which should remain physically audible but must never masquerade as player reward.
-    if (p.id === host.state.playerId) return;
-    const nowMs = (Number(host.state && host.state.simTime) || 0) * 1000;
+    if (p.id === this.state.playerId) return;
+    const nowMs = (Number(this.state && this.state.simTime) || 0) * 1000;
     if (rt && !killVoiceAdmitted(rt._killAdmit || (rt._killAdmit = Object.create(null)), p.id, nowMs)) return;
-    const killedByPlayer = p.killerId === host.state.playerId;
+    const killedByPlayer = p.killerId === this.state.playerId;
     const signature = FIRST_HOUR_AUDIO_SIGNATURES.enemyKill;
     if (killedByPlayer) {
       if (rt.gunTails) {
@@ -606,12 +629,12 @@ export function onKilled(host, p, mass) {
             const tail = tails[i];
             if (tail.gunAttackUntil > ctx?.currentTime) continue;
             const index = rt.voices.indexOf(tail);
-            if (index >= 0 && tail.gunFamily) host._dropVoiceAt(index);
+            if (index >= 0 && tail.gunFamily) this._dropVoiceAt(index);
             tails.splice(i, 1);
           }
         }
       }
-      host._applyPriorityCue({
+      this._applyPriorityCue({
         id: 'combat.player.kill',
         audioId: signature.recipeId,
         importance: signature.priority,
@@ -624,11 +647,11 @@ export function onKilled(host, p, mass) {
     });
     // With a haul up the clank keeps the count, so the kill ladder stops climbing. A ship the haul itself
     // broke sounds lower the more is aboard, never quieter; a gun's kill steps back behind it.
-    const aboard = killedByPlayer ? haulAtKill(host, p) : 0;
+    const aboard = killedByPlayer ? haulAtKill(this, p) : 0;
     const brokeBy = aboard > 0 ? p.provenance?.kind : null;
     const haulKill = brokeBy === 'collision' || brokeBy === 'massline_whip';
     const ladder = haulKill ? Math.max(0.7, 1 - 0.05 * aboard) : aboard > 0 ? 1 : swarmKillPitch(rt && rt._swarmChain);
-    const roomKill = body.band !== 'capital' && !haulKill && isEnvironmentalKillPayload(p, host.state.playerId);
+    const roomKill = body.band !== 'capital' && !haulKill && isEnvironmentalKillPayload(p, this.state.playerId);
     const signatureBundle = !roomKill && killedByPlayer && body.recipeId === 'sfx.killMedium';
     let recipeId = body.recipeId;
     let rate = body.rate;
@@ -641,8 +664,8 @@ export function onKilled(host, p, mass) {
       rate *= ladder;
     }
     if (body.hush && ctx) {
-      host._duckMusic(undefined, { source: 'collision' });
-      host._triggerHush({ kind: body.hush, pos: p.pos });
+      this._duckMusic(undefined, { source: 'collision' });
+      this._triggerHush({ kind: body.hush, pos: p.pos });
     }
     // One bowling throw, one room boom: victims of the same throw land inside one
     // 350 ms window, so only the first fireball speaks the punch. The stamp rides the
@@ -654,16 +677,16 @@ export function onKilled(host, p, mass) {
       if (sinceLastPunchMs >= 0 && sinceLastPunchMs < ROOM_KILL_PUNCH_COLLAPSE_MS) return;
       if (rt) rt._roomKillLastMs = nowMs;
     }
-    host.play(recipeId, {
+    this.play(recipeId, {
       position: p.presentation?.position || p.pos,
       gain: roomKill ? 0.85 : body.gain * (brokeBy === 'weapon' && body.band !== 'capital' ? 0.5 : 1),
       rate,
       critical: killedByPlayer,
       primary: killedByPlayer,
     });
-  }
+  },
 
-export function onDestroyed(host, p) {
+  _onDestroyed(p) {
     if (!p) return;
     // Roster clears (prepareRun / discardPreparedNewGameScene) emit one destroyed per entity for
     // teardown bookkeeping — they are not deaths: skip the explosion voices + station hush that
@@ -672,28 +695,43 @@ export function onDestroyed(host, p) {
     // The combat fireball owns its kill voice. This path covers other physical removals of
     // drones, wrecks and stations. Asteroids have their own asteroid:destroyed handler.
     if (p.type === 'drone' || p.type === 'wreck' || p.type === 'station') {
-      host.play(p.type === 'station' ? 'sfx_explosion_large' : 'sfx_explosion_small', { position: p.pos, gain: 0.8 });
-      if (p.type === 'station') host._triggerHush({ kind: 'structure', pos: p.pos });
+      this.play(p.type === 'station' ? 'sfx_explosion_large' : 'sfx_explosion_small', { position: p.pos, gain: 0.8 });
+      if (p.type === 'station') this._triggerHush({ kind: 'structure', pos: p.pos });
     }
-  }
+  },
 
-export function onNearMissAudio(host, p) {
-    if (!p || p.targetId !== host.state.playerId) return;
-    const rt = host.rt;
+  // =========================================================================
+  // Psychoacoustic drama layer — runtime
+  // =========================================================================
+
+  /**
+   * Hostile round crossed the player's near-miss tube. Physics already dedupes per projectile and
+   * gates by target/team; audio owns the supersonic whip-crack layered over the wide presentation
+   * whoosh. Positioned at the crossing point so the crack lands on the correct ear.
+   */
+  _onNearMissAudio(p) {
+    if (!p || p.targetId !== this.state.playerId) return;
+    const rt = this.rt;
     if (!rt || !rt.ctx || rt._paused) return;
-    const nowMs = host._wallClockMs();
+    const nowMs = this._wallClockMs();
     if (nowMs - rt._lastWhipMs < NEAR_MISS_CRACK.minGapMs) return;
     rt._lastWhipMs = nowMs;
     const crack = resolveNearMissCrack({ distance: p.distance, speed: p.speed });
-    host.play('sfx_wpn_whip_crack', {
+    this.play('sfx_wpn_whip_crack', {
       position: p.pos || null,
       gain: crack.gain,
       rate: crack.rate,
     });
-  }
+  },
 
-export function maybeChargeWhine(host, p, owner) {
-    const rt = host.rt, ctx = rt && rt.ctx;
+  /**
+   * Capacitor anticipation: combat:fire is a post-shot receipt, so the heavy mount's spool is
+   * scheduled against its fresh cooldown — the whine crests as the capacitor tops off, then a
+   * small ready tick marks the trigger live again. NPC heavies get the same treatment at
+   * distance. One spool at a time: a battery of heavies shares the anticipation.
+   */
+  _maybeChargeWhine(p, owner) {
+    const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || ctx.state !== 'running' || rt._paused) return;
     const mounts = owner && owner.data && Array.isArray(owner.data.weapons) ? owner.data.weapons : null;
     let mount = null;
@@ -718,14 +756,14 @@ export function maybeChargeWhine(host, p, owner) {
     if (!plan) return;
     if (ctx.currentTime < rt._chargeWhineUntilS) return;
     rt._chargeWhineUntilS = plan.readyAtS;
-    const isPlayer = owner && owner.id === host.state.playerId;
+    const isPlayer = owner && owner.id === this.state.playerId;
     const positional = isPlayer ? null : { position: p.origin || (owner && owner.pos) || null, entity: owner };
-    const whineVoice = host.play('sfx_wpn_capacitor_charge', {
+    const whineVoice = this.play('sfx_wpn_capacitor_charge', {
       gain: CHARGE_WHINE.whineGain,
       startTime: plan.whineAtS,
       ...(positional || {}),
     });
-    const readyVoice = host.play('sfx_wpn_capacitor_ready', {
+    const readyVoice = this.play('sfx_wpn_capacitor_ready', {
       gain: CHARGE_WHINE.readyGain,
       startTime: plan.readyAtS + 0.01,
       ...(positional || {}),
@@ -735,7 +773,7 @@ export function maybeChargeWhine(host, p, owner) {
     // spool warns in the gun's own voice before the shot. captionOwned keeps the fire
     // caption on the full-rate release, not on the charge. Voices are tracked so the next
     // combat:fire (or a vent/dry sag) releases them instead of letting them crest stale.
-    const spoolVoice = host.play(RAILGUN_SPOOL.recipeId, {
+    const spoolVoice = this.play(RAILGUN_SPOOL.recipeId, {
       gain: RAILGUN_SPOOL.spoolGain,
       rate: RAILGUN_SPOOL.spoolRate,
       startTime: plan.whineAtS,
@@ -745,66 +783,66 @@ export function maybeChargeWhine(host, p, owner) {
     rt._railgunSpoolVoices = [whineVoice, readyVoice, spoolVoice].filter(Boolean);
     rt._railgunSpoolOwnerId = p.ownerId != null ? p.ownerId : null;
     rt._railgunSpoolWeaponId = p.weaponId || null;
-  }
+  },
 
-export function onPlayerDeath(host, p) {
+  _onPlayerDeath(p) {
     // FX-22 R3 (N3): bump FIRST — a cold-buffer bark/instructor admitted just
     // before the lethal tick resolves after this handler and must drop on its
     // captured generation instead of deferring into the death cam. The death
     // sting below is a direct play() (no generation guard) scheduled after the
     // bump, so it is unaffected; respawn cues capture the new generation.
-    bumpAudioSessionGeneration(host.rt);
-    if (host.rt) {
-      host.rt._commsChatterUntilS = 0;
-      host.rt._commsImmediateUntilS = 0;
+    bumpAudioSessionGeneration(this.rt);
+    if (this.rt) {
+      this.rt._commsChatterUntilS = 0;
+      this.rt._commsImmediateUntilS = 0;
     }
     // Death is not a session boundary: only the open mic and its queue close here. The
     // duck/squelch envelopes (_commsDuckUntilS/Gain/Live, _criticalSquelchUntilMs,
     // _playerCriticalSquelchUntilMs, _lastSquelchEndTime) and _commsContext deliberately
     // survive — they are decaying same-run envelopes.
-    host._dropInstructorQueue();
-    host._resetPitCues(true);
+    this._dropInstructorQueue();
+    this._resetPitCues(true);
     // FX-22 death boundary (same run, so cooldowns survive): cues scheduled into
     // the future and notices queued before the death must not sound after respawn.
     // What is already audible keeps its authored tail under the death blast.
-    cancelPendingVoices(host.rt, { stopVoiceNow: (v) => host._stopVoiceNow(v) });
-    cancelQueuedNotices(host.rt);
+    cancelPendingVoices(this.rt, { stopVoiceNow: (v) => this._stopVoiceNow(v) });
+    cancelQueuedNotices(this.rt);
     // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
     // (player is always at center, full volume). Duck the music so it hits hard. The death hush
     // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
-    host._duckMusic(2.0, { source: 'death' });
-    host._triggerHush({ kind: 'death' });
-    host.play('sfx_player_death', { gain: 1.0, captionOwned: true });
-    host.play('sfx_death_sting', { gain: 0.8, captionOwned: true });
-    host._emitNamedCaption(DEATH_CAPTION, { assertive: true });
-  }
+    this._duckMusic(2.0, { source: 'death' });
+    this._triggerHush({ kind: 'death' });
+    this.play('sfx_player_death', { gain: 1.0, captionOwned: true });
+    this.play('sfx_death_sting', { gain: 0.8, captionOwned: true });
+    this._emitNamedCaption(DEATH_CAPTION, { assertive: true });
+  },
 
-export function onPlayerRespawn(host, p) {
-    host.rt._pitLost = false;
+  _onPlayerRespawn(p) {
+    this.rt._pitLost = false;
     // Ascending respawn chime — bright, hopeful, tells the player they're back in the fight.
     // Slight delay so the respawn visual has a beat before the audio lands. Both offsets ride
     // _defer so a session boundary mid-sequence cancels the tail instead of echoing into it.
     // One caption rides the whole answer; the fifth-up tail does not speak a second time.
-    host._emitNamedCaption(RESPAWN_CAPTION);
-    host._defer(() => {
-      host.play('sfx_respawn_chime', { gain: 0.7, captionOwned: true });
+    this._emitNamedCaption(RESPAWN_CAPTION);
+    this._defer(() => {
+      this.play('sfx_respawn_chime', { gain: 0.7, captionOwned: true });
       // Second chime a perfect fifth up for a triumphant feel
-      host._defer(() => host.play('sfx_respawn_chime', { gain: 0.5, rate: 1.5, captionOwned: true }), 180);
+      this._defer(() => this.play('sfx_respawn_chime', { gain: 0.5, rate: 1.5, captionOwned: true }), 180);
     }, 250);
-  }
+  },
 
-export function onVisualEventAudio(host, payload) {
+  _onVisualEventAudio(payload) {
     const eventId = payload && typeof payload === 'object'
       ? (payload.id || payload.eventId || payload.kind || payload.lane)
       : payload;
     const cue = resolveVisualEventCue(eventId);
     if (!cue) return;
-    const accessibility = host.state && host.state.settings && host.state.settings.accessibility;
+    const accessibility = this.state && this.state.settings && this.state.settings.accessibility;
     const captionsOn = !accessibility || accessibility.captions !== false;
     // combat:damage already spoke the layer. The juice alias must not play it again.
     const layerAlreadySpoke = typeof eventId === 'string' && eventId.startsWith('combat.damage.');
-    if (!layerAlreadySpoke && visualEventAudioAllowed(host.state && host.state.settings) && !host._recipeHeardThisTick(cue.recipeId)) {
-      host.play(cue.recipeId, {
+    if (!layerAlreadySpoke && visualEventAudioAllowed(this.state && this.state.settings) && !this._recipeHeardThisTick(cue.recipeId)) {
+      this.play(cue.recipeId, {
         gain: 0.55 + cue.importance * 0.3,
         critical: cue.importance >= 0.8,
         captionOwned: captionsOn && !!cue.caption,
@@ -812,7 +850,7 @@ export function onVisualEventAudio(host, payload) {
       });
     }
     if (captionsOn) {
-      const video = host.state && host.state.settings && host.state.settings.video;
+      const video = this.state && this.state.settings && this.state.settings.video;
       const physical = cue.recipeId === 'sfx.shieldHit'
         || cue.recipeId === 'sfx.armorHit'
         || cue.recipeId === 'sfx.hullHit'
@@ -821,7 +859,7 @@ export function onVisualEventAudio(host, payload) {
         || cue.recipeId === 'sfx.killConfirmed';
       const pictureHeld = !!(video && (video.motionReduce || video.flashReduce))
         || !!(accessibility && accessibility.flashReduce);
-      host._emitPresentationCaption(cue.caption, {
+      this._emitPresentationCaption(cue.caption, {
         assertive: cue.importance >= 0.8,
         shape: 'flash',
         physical,
@@ -829,47 +867,21 @@ export function onVisualEventAudio(host, payload) {
         position: (payload && (payload.position || payload.pos)) || null,
       });
     }
-  }
+  },
 
-export function applyWeightDuck(host, input) {
-    const rt = host.rt;
+  _applyWeightDuck(input) {
+    const rt = this.rt;
     if (!rt) return;
-    rt._weightDuckEnvelope = weightDuckEnvelope(input, host._wallClockMs());
+    rt._weightDuckEnvelope = weightDuckEnvelope(input, this._wallClockMs());
     invalidateBusGainCache(rt, 'music');
     invalidateBusGainCache(rt, 'ambient');
-  }
+  },
 
-export function recipeHeardThisTick(host, recipeId) {
-    const rt = host.rt;
+  _recipeHeardThisTick(recipeId) {
+    const rt = this.rt;
     if (!rt || !rt._heardRecipes) return false;
-    const tick = host.state && Number.isFinite(host.state.tick) ? host.state.tick : -1;
+    const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : -1;
     if (rt._heardAudioTick !== tick) return false;
     return rt._heardRecipes.has(recipeId);
-  }
-
-export const combatHandlers = {
-  _onSenseTransition: onSenseTransition,
-  _onFire: onFire,
-  _onHit: onHit,
-  _onDamage: onDamage,
-  _onCutoffScreenAudio: onCutoffScreenAudio,
-  _onDoctrineTelegraphAudio: onDoctrineTelegraphAudio,
-  _onCommittedClearRelease: onCommittedClearRelease,
-  _claimImpactVoice: claimImpactVoice,
-  _impactVoiceWasRock: impactVoiceWasRock,
-  _impactVoiceSameContact: impactVoiceSameContact,
-  _admitCollisionCue: admitCollisionCue,
-  _onFloorLanding: onFloorLanding,
-  _onCollision: onCollision,
-  _onOpticContact: onOpticContact,
-  _onOpticRekindled: onOpticRekindled,
-  _onKilled: onKilled,
-  _onDestroyed: onDestroyed,
-  _onNearMissAudio: onNearMissAudio,
-  _maybeChargeWhine: maybeChargeWhine,
-  _onPlayerDeath: onPlayerDeath,
-  _onPlayerRespawn: onPlayerRespawn,
-  _onVisualEventAudio: onVisualEventAudio,
-  _applyWeightDuck: applyWeightDuck,
-  _recipeHeardThisTick: recipeHeardThisTick,
+  },
 };

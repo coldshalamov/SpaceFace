@@ -337,11 +337,11 @@ assert(vfxSource.includes("id === 'combat.near_miss'"), 'VFX needs a bounded nea
 assert(!vfxSource.includes('} else if (p.armorHit)'), 'penetrating damage must be able to show shield and armor layers');
 assert(!vfxSource.includes('} else if (p.hullHit)'), 'penetrating damage must be able to show armor and hull layers');
 const rawTelegraphBody = audioSource.slice(
-  audioSource.indexOf('export function onDoctrineTelegraphAudio(host, p) {'),
-  audioSource.indexOf('export function onCommittedClearRelease(host) {'),
+  audioSource.indexOf('  _onDoctrineTelegraphAudio(p) {'),
+  audioSource.indexOf('  _onCommittedClearRelease() {'),
 );
 assert(rawTelegraphBody.length > 0, 'the doctrine telegraph handler must be found in src/audio/handlers/combat.js');
-assert(!rawTelegraphBody.includes('host.play('),
+assert(!rawTelegraphBody.includes('this.play('),
   'raw ai:telegraph may maintain encounter pressure but presentation must own its only audible voice');
 for (const rel of ['src/presentation/combatChoreography.js', 'src/systems/presentationOrchestrator.js']) {
   const source = readFileSync(resolve(ROOT, rel), 'utf8');

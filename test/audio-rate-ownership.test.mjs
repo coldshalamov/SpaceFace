@@ -47,7 +47,7 @@ test('remote engine sync owns only baseRate while loop positioning writes Dopple
   assert.equal(source.includes('voice._remoteRate'), false, 'the old second remote rate owner is gone');
   assert.ok(source.includes('voice.baseRate = rate;'), 'sync writes the authored base rate');
   const updates = readFileSync(new URL('../src/audio/fieldVoiceUpdates.js', import.meta.url), 'utf8');
-  assert.ok(updates.includes('host._setVoiceRate(v, baseRate * factor);'), 'loop positioning owns final Doppler rate');
+  assert.ok(updates.includes('this._setVoiceRate(v, baseRate * factor);'), 'loop positioning owns final Doppler rate');
 
   const writes = [];
   const remote = { id: 'e', type: 'ship', alive: true, pos: { x: 100, z: 0 }, vel: { x: -30, z: 0 }, activity: { pinnedExact: true } };
