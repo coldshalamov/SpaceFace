@@ -47,20 +47,6 @@ export function shouldSkipSleepingKinematics(entity, spec, opts = {}) {
   return mayRapierIslandSleep(entity, spec);
 }
 
-// Sleep stamp for a published (awake-path) body, after its writes landed. Contact wakes already
-// invalidated the first verdict, and corrections and replay writes can wake this body too. An
-// awake post-step body cannot fall back asleep mid-step, so Rapier is only asked when sleep
-// was not ruled out. Returns 1 when the body is published asleep.
-export function stampPublishedSleep(owner, rec) {
-  if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
-    const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
-      && rec.body.isSleeping() === true;
-    stampIslandSleep(owner, rec, sleeping);
-    return sleeping ? 1 : 0;
-  }
-  return rec.entity?.physicsSleeping === true ? 1 : 0;
-}
-
 export function wakeSleepingBody(owner, rec) {
   if (!rec || !rec.body) return;
   if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
@@ -128,18 +114,11 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, da
 }
 
 export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
-  if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
-  // Ineligible bodies are provably awake at this point: either created canSleep=false
-  // (cannot sleep) or woken by the keep-awake hammer in refreshBodySleepPolicy this tick.
-  if (rec._sleepAllowed === false) {
-    if (afterStep) rec._postStepAwakeConfirmed = true;
-    return false;
-  }
-  const sleeping = rec.body.isSleeping();
-  if (sleeping !== true) {
-    if (afterStep) rec._postStepAwakeConfirmed = true;
-    return false;
-  }
+  // A body denied sleep was either created incapable of sleep or explicitly
+  // woken during preparation. All other rows receive one native verdict.
+  const sleeping = rec._sleepAllowed !== false && rec.body.isSleeping?.() === true;
+  if (afterStep) rec._postStepAwakeConfirmed = !sleeping;
+  if (!sleeping) return false;
   if (rec.floorBody) return afterStep || !rec._hadCommand;
   return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
     sleeping: true,

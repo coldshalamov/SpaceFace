@@ -60,7 +60,7 @@ import {
 } from './physics/attachmentSprings.js';
 import {
   mayRapierIslandSleep, checkRestingInputs, refreshBodySleepPolicy, sleepingRecordSkipsCpu,
-  wakeSleepingBody, restoreSleepingRows, stampPublishedSleep, stampIslandSleep,
+  wakeSleepingBody, restoreSleepingRows, stampIslandSleep,
   prepareRestoredSleep, wakeLoads, wakeSweptContacts,
 } from './physics/sleepPolicy.js';
 import {
@@ -1532,7 +1532,6 @@ export class Sg02DynamicBodyOwner {
       const rec = records[row];
       outMasks[i] = 0;
       // Preserve the solver's sleep verdict before any give write can wake a body.
-      rec._postStepAwakeConfirmed = false;
       rec._postStepSleepSkip = sleepingRecordSkipsCpu(this, rec, true);
       if (rec._postStepSleepSkip) {
         invalidatePreStepYaw(rec);
@@ -1660,7 +1659,14 @@ export class Sg02DynamicBodyOwner {
       return 0;
     }
     this._publishTelemetry(rec);
-    return stampPublishedSleep(this, rec);
+    // Only active rows reach publication. A solver-confirmed awake row
+    // cannot fall asleep during corrections, but a sleeper may have woken.
+    if (typeof rec.body.isSleeping !== 'function') return rec.entity.physicsSleeping === true ? 1 : 0;
+    const sleeping = !rec._postStepAwakeConfirmed && rec._sleepAllowed !== false && rec.body.isSleeping() === true;
+    if (sleeping || rec.entity.physicsSleeping !== false || rec.entity.physicsIslandId !== rec.body.handle) {
+      stampIslandSleep(this, rec, sleeping);
+    }
+    return sleeping ? 1 : 0;
   }
 
   _stepAnchoredRecoil() {
