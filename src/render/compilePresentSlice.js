@@ -100,11 +100,7 @@ export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldF
   const budgetMs = Number.isFinite(Number(options.budgetMs))
     ? Math.max(0, Number(options.budgetMs))
     : COMPILE_PRESENT_SLICE_MS;
-  const now = typeof options.now === 'function'
-    ? options.now
-    : () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now());
+  const now = typeof options.now === 'function' ? options.now : taskNow;
   // The shared paced-ledger contract: shouldYield consults the frame's wallet so a
   // spent frame never gets this lane's whole private window on top, and debit posts
   // the spend so sibling slicers in the same frame see it. Post-item check, so
@@ -113,20 +109,18 @@ export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldF
   const debit = typeof options.debit === 'function' ? options.debit : null;
   const results = [];
   let sliceStarted = now();
-  let lastDebitAt = sliceStarted;
   for (let i = 0; i < list.length; i++) {
     if (!list[i]) continue;
     results.push(await compileOne(list[i]));
     const spent = now() - sliceStarted;
     if (i < list.length - 1 && typeof yieldFn === 'function'
         && (spent >= budgetMs || (shouldYield && shouldYield()))) {
-      if (debit) debit(now() - lastDebitAt);
+      if (debit) debit(now() - sliceStarted);
       await yieldFn();
       sliceStarted = now();
-      lastDebitAt = sliceStarted;
     }
   }
-  if (debit) debit(now() - lastDebitAt);
+  if (debit) debit(now() - sliceStarted);
   return results;
 }
 
@@ -165,77 +159,104 @@ function drawableRangeCount(geometry) {
   return 3;
 }
 
+const NOOP_RESTORE = () => {};
+
+// Authored-fallback layers stay hidden for the object's whole live life — live play never
+// unhides them. Revealing one for a touch/depth pass would upload buffers (e.g. a wreck's
+// merged proc shell) that no presented frame can ever draw.
+function isNeverLiveLayer(object) {
+  return object.userData?.authoredReadableFallbackLayer === true;
+}
+
+/** One reveal's bookkeeping. Never shared: several reveals can be awaiting restore at once. */
+function createRevealState() {
+  return { log: [], seen: new Set(), geometries: new Set() };
+}
+
+/** Pose one node for a draw, logging what restoreEntry needs to put it back. */
+function revealObject(object, { log, seen, geometries }) {
+  if (!object || seen.has(object)) return;
+  seen.add(object);
+  if (isNeverLiveLayer(object)) return;
+  const entry = { object, visible: object.visible, frustumCulled: object.frustumCulled };
+  // Sprites are drawables too (isDrawable in openingGpuAdmission includes isSprite):
+  // a torn-down sprite whose shared quad reference was nulled reaches the same
+  // WebGLGeometries.get geometry.id read in projectObject, so it takes the same
+  // hide-for-compile path as a null-geometry mesh.
+  const requiresGeometry = object.isMesh === true || object.isSkinnedMesh === true
+    || object.isInstancedMesh === true || object.isPoints === true || object.isLine === true
+    || object.isSprite === true;
+  if (requiresGeometry && 'geometry' in object && object.geometry == null) {
+    log.push(entry);
+    object.visible = false;
+    return;
+  }
+  if (object.isInstancedMesh === true) entry.count = object.count;
+  const geometry = object.geometry;
+  // A shared geometry is logged once. Restore runs oldest-first, so a second record would
+  // write the warmed values back over the originals.
+  if (geometry && !geometries.has(geometry)) {
+    geometries.add(geometry);
+    if (geometry.drawRange) {
+      entry.drawRange = geometry.drawRange;
+      entry.drawRangeStart = geometry.drawRange.start;
+      entry.drawRangeCount = geometry.drawRange.count;
+      if (!(Number(geometry.drawRange.count) > 0)) {
+        geometry.drawRange.start = 0;
+        geometry.drawRange.count = drawableRangeCount(geometry);
+      }
+    }
+    if (geometry.isInstancedBufferGeometry === true) {
+      entry.instancedGeometry = geometry;
+      entry.instanceCount = geometry.instanceCount;
+      if (!(Number(geometry.instanceCount) > 0)) geometry.instanceCount = 1;
+    }
+  }
+  log.push(entry);
+  object.visible = true;
+  if ('frustumCulled' in object) object.frustumCulled = false;
+  if (object.isInstancedMesh === true && !(Number(object.count) > 0)) object.count = 1;
+}
+
+function restoreEntry(entry) {
+  entry.object.visible = entry.visible;
+  if ('frustumCulled' in entry.object) entry.object.frustumCulled = entry.frustumCulled;
+  if (entry.count !== undefined) entry.object.count = entry.count;
+  if (entry.instancedGeometry) entry.instancedGeometry.instanceCount = entry.instanceCount;
+  if (entry.drawRange) {
+    entry.drawRange.start = entry.drawRangeStart;
+    entry.drawRange.count = entry.drawRangeCount;
+  }
+}
+
+function restoreLog(log, from = 0) {
+  for (let i = from; i < log.length; i++) restoreEntry(log[i]);
+}
+
+function* restoreLogSteps(log, every) {
+  let i = 0;
+  try {
+    for (; i < log.length; i++) {
+      if ((i % every) === 0 && i > 0) yield;
+      restoreEntry(log[i]);
+    }
+  } finally {
+    // A cancelled paced restore must not leave the remaining live pool revealed.
+    restoreLog(log, i);
+  }
+}
+
 export function revealSubjectForCompile(subject) {
-  if (!subject) return () => {};
-  const objectState = [];
-  const seen = new Set();
-  const revealedGeometries = new Set();
-  const visit = (object) => {
-    if (!object || seen.has(object)) return;
-    seen.add(object);
-    // Authored-fallback layers stay hidden for the object's whole live life â€” live play never
-    // unhides them. Revealing one for a touch/depth pass would upload buffers (e.g. a wreck's
-    // merged proc shell) that no presented frame can ever draw.
-    if (object.userData && object.userData.authoredReadableFallbackLayer === true) return;
-    // Sprites are drawables too (isDrawable in openingGpuAdmission includes isSprite):
-    // a torn-down sprite whose shared quad reference was nulled reaches the same
-    // WebGLGeometries.get geometry.id read in projectObject, so it takes the same
-    // hide-for-compile path as a null-geometry mesh.
-    const requiresGeometry = object.isMesh === true || object.isSkinnedMesh === true
-      || object.isInstancedMesh === true || object.isPoints === true || object.isLine === true
-      || object.isSprite === true;
-    if (requiresGeometry && 'geometry' in object && object.geometry == null) {
-      objectState.push({ object, visible: object.visible, frustumCulled: object.frustumCulled });
-      object.visible = false;
-      return;
-    }
-    const entry = {
-      object,
-      visible: object.visible,
-      frustumCulled: object.frustumCulled,
-    };
-    if (object.isInstancedMesh === true) entry.count = object.count;
-    const geometry = object.geometry;
-    if (geometry && !revealedGeometries.has(geometry)) {
-      revealedGeometries.add(geometry);
-      if (geometry.drawRange) {
-        entry.drawRange = geometry.drawRange;
-        entry.drawRangeStart = geometry.drawRange.start;
-        entry.drawRangeCount = geometry.drawRange.count;
-        if (!(Number(geometry.drawRange.count) > 0)) {
-          geometry.drawRange.start = 0;
-          geometry.drawRange.count = drawableRangeCount(geometry);
-        }
-      }
-      if (geometry.isInstancedBufferGeometry === true) {
-        entry.instancedGeometry = geometry;
-        entry.instanceCount = geometry.instanceCount;
-        if (!(Number(geometry.instanceCount) > 0)) geometry.instanceCount = 1;
-      }
-    }
-    objectState.push(entry);
-    object.visible = true;
-    if ('frustumCulled' in object) object.frustumCulled = false;
-    if (object.isInstancedMesh === true && !(Number(object.count) > 0)) object.count = 1;
-  };
-  const restore = () => {
-    for (const entry of objectState) {
-      entry.object.visible = entry.visible;
-      if ('frustumCulled' in entry.object) entry.object.frustumCulled = entry.frustumCulled;
-      if (entry.count !== undefined) entry.object.count = entry.count;
-      if (entry.instancedGeometry) entry.instancedGeometry.instanceCount = entry.instanceCount;
-      if (entry.drawRange) {
-        entry.drawRange.start = entry.drawRangeStart;
-        entry.drawRange.count = entry.drawRangeCount;
-      }
-    }
-  };
+  if (!subject) return NOOP_RESTORE;
+  const state = createRevealState();
+  const visit = (object) => revealObject(object, state);
+  const restore = () => restoreLog(state.log);
   try {
     visit(subject);
     if (typeof subject.traverse === 'function') subject.traverse(visit);
   } catch (err) {
     // A mid-mint throw (a hostile getter under traverse) must not leak the
-    // revealed prefix â€” the caller never receives a restore closure on throw.
+    // revealed prefix — the caller never receives a restore closure on throw.
     try { restore(); } catch (_) { /* rethrow below */ }
     throw err;
   }
@@ -243,89 +264,19 @@ export function revealSubjectForCompile(subject) {
 }
 
 /**
- * Stepped twin of revealSubjectForCompile for the whole-scene mint â€” the boot
- * cook's reveal+restore pays ~2Ã—O(scene) and was the largest unyielded
- * loading span. Identical pre-order (explicit stack; THREE's traverse is the
- * same order, and `seen` dedupes the double-visit the sync version tolerates),
- * identical visit semantics, identical restore contents. Returns
- * { restore, restoreSteps }: `restore` is the same sync closure the sync twin
- * returns; `restoreSteps` paces the restore in the same slices when the caller
- * can drive a generator.
+ * Stepped twin of revealSubjectForCompile for the whole-scene mint — the boot
+ * cook's reveal+restore pays ~2×O(scene) and was the largest unyielded
+ * loading span. Same pre-order (explicit stack; THREE's traverse is the same
+ * order) over the same per-node reveal and restore. Returns
+ * { restore, restoreSteps }: `restore` is the same synchronous restore the sync
+ * twin returns; `restoreSteps` paces it in the same slices when the caller can
+ * drive a generator.
  */
 export function* revealSubjectForCompileSteps(subject, sliceEvery = 256) {
-  if (!subject) return { restore: () => {}, restoreSteps: null };
-  const objectState = [];
-  const seen = new Set();
-  const revealedGeometries = new Set();
+  if (!subject) return { restore: NOOP_RESTORE, restoreSteps: null };
+  const state = createRevealState();
   const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  const visit = (object) => {
-    if (!object || seen.has(object)) return;
-    seen.add(object);
-    if (object.userData && object.userData.authoredReadableFallbackLayer === true) return;
-    const requiresGeometry = object.isMesh === true || object.isSkinnedMesh === true
-      || object.isInstancedMesh === true || object.isPoints === true
-      || object.isLine === true || object.isSprite === true;
-    if (requiresGeometry && 'geometry' in object && object.geometry == null) {
-      objectState.push({ object, visible: object.visible, frustumCulled: object.frustumCulled });
-      object.visible = false;
-      return;
-    }
-    const entry = {
-      object,
-      visible: object.visible,
-      frustumCulled: object.frustumCulled,
-    };
-    if (object.isInstancedMesh === true) entry.count = object.count;
-    const geometry = object.geometry;
-    if (geometry && !revealedGeometries.has(geometry)) {
-      revealedGeometries.add(geometry);
-      if (geometry.drawRange) {
-        entry.drawRange = geometry.drawRange;
-        entry.drawRangeStart = geometry.drawRange.start;
-        entry.drawRangeCount = geometry.drawRange.count;
-        if (!(Number(geometry.drawRange.count) > 0)) {
-          geometry.drawRange.start = 0;
-          geometry.drawRange.count = drawableRangeCount(geometry);
-        }
-      }
-      if (geometry.isInstancedBufferGeometry === true) {
-        entry.instancedGeometry = geometry;
-        entry.instanceCount = geometry.instanceCount;
-        if (!(Number(geometry.instanceCount) > 0)) geometry.instanceCount = 1;
-      }
-    }
-    objectState.push(entry);
-    object.visible = true;
-    if ('frustumCulled' in object) object.frustumCulled = false;
-    if (object.isInstancedMesh === true && !(Number(object.count) > 0)) object.count = 1;
-  };
-  const restoreEntry = (entry) => {
-    entry.object.visible = entry.visible;
-    if ('frustumCulled' in entry.object) entry.object.frustumCulled = entry.frustumCulled;
-    if (entry.count !== undefined) entry.object.count = entry.count;
-    if (entry.instancedGeometry) entry.instancedGeometry.instanceCount = entry.instanceCount;
-    if (entry.drawRange) {
-      entry.drawRange.start = entry.drawRangeStart;
-      entry.drawRange.count = entry.drawRangeCount;
-    }
-  };
-  const applyRestore = function* () {
-    let i = 0;
-    try {
-      for (; i < objectState.length; i++) {
-        if ((i % every) === 0 && i > 0) yield;
-        restoreEntry(objectState[i]);
-      }
-    } finally {
-      // A cancelled paced restore must not leave the remaining live pool revealed.
-      for (; i < objectState.length; i++) restoreEntry(objectState[i]);
-    }
-  };
-  const restore = () => {
-    const it = applyRestore();
-    let step = it.next();
-    while (!step.done) step = it.next();
-  };
+  const restore = () => restoreLog(state.log);
   let visited = 0;
   const stack = [subject];
   let complete = false;
@@ -333,7 +284,7 @@ export function* revealSubjectForCompileSteps(subject, sliceEvery = 256) {
     while (stack.length > 0) {
       const object = stack.pop();
       if ((++visited % every) === 0) yield;
-      visit(object);
+      revealObject(object, state);
       const children = object && object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
@@ -345,7 +296,7 @@ export function* revealSubjectForCompileSteps(subject, sliceEvery = 256) {
       try { restore(); } catch (_) { /* preserve the original interruption */ }
     }
   }
-  return { restore, restoreSteps: applyRestore() };
+  return { restore, restoreSteps: restoreLogSteps(state.log, every) };
 }
 
 /**
@@ -357,25 +308,27 @@ export function* revealSubjectForCompileSteps(subject, sliceEvery = 256) {
  * Under the loading shell the momentary reveal is never presented.
  */
 export function revealSubjectWithAncestors(subject) {
-  if (!subject) return () => {};
+  if (!subject) return NOOP_RESTORE;
   const ancestors = [];
+  const restoreAncestors = () => {
+    for (const entry of ancestors) entry.object.visible = entry.visible;
+  };
   for (let p = subject.parent; p; p = p.parent) {
-    // Authored-fallback holders obey the same rule as revealSubjectForCompile's own visit:
-    // never-live layers stay hidden. A subject parked under one cannot draw anyway.
-    if (p.userData && p.userData.authoredReadableFallbackLayer === true) continue;
+    // A subject parked under a never-live holder cannot draw anyway.
+    if (isNeverLiveLayer(p)) continue;
     ancestors.push({ object: p, visible: p.visible });
     p.visible = true;
   }
-  let restoreSubject = () => {};
+  let restoreSubject;
   try {
     restoreSubject = revealSubjectForCompile(subject);
   } catch (error) {
-    for (const entry of ancestors) entry.object.visible = entry.visible;
+    restoreAncestors();
     throw error;
   }
   return () => {
     restoreSubject();
-    for (const entry of ancestors) entry.object.visible = entry.visible;
+    restoreAncestors();
   };
 }
 
@@ -466,19 +419,15 @@ export function postTaskAtBackgroundPriority(callback) {
   postTaskAtBackgroundPriorityDirect(callback);
 }
 
+const BACKGROUND_TASK_OPTIONS = Object.freeze({ priority: 'background' });
+
 /** The dispatcher without the dwell intake: the path a post takes outside the title dwell. */
 export function postTaskAtBackgroundPriorityDirect(callback) {
   const site = armSiteLabel();
   const sched = typeof globalThis.scheduler === 'object' && globalThis.scheduler
     ? globalThis.scheduler
     : null;
-  const yieldFn = sched && typeof sched.yield === 'function'
-    ? () => sched.yield()
-    : null;
-  const postTask = sched && typeof sched.postTask === 'function'
-    ? sched.postTask.bind(sched)
-    : null;
-  if (postTask) {
+  if (sched && typeof sched.postTask === 'function') {
     let started = false;
     const run = () => {
       started = true;
@@ -488,7 +437,7 @@ export function postTaskAtBackgroundPriorityDirect(callback) {
       if (!started) setTimeout(run, 0);
     };
     try {
-      Promise.resolve(postTask(run, { priority: 'background' })).catch(error => {
+      Promise.resolve(sched.postTask(run, BACKGROUND_TASK_OPTIONS)).catch(error => {
         if (started) setTimeout(() => { throw error; }, 0);
         else fallback();
       });
@@ -499,7 +448,7 @@ export function postTaskAtBackgroundPriorityDirect(callback) {
     return;
   }
   const timed = () => runTimedBackgroundTask(callback, site);
-  if (yieldFn) Promise.resolve(yieldFn()).then(timed, timed);
+  if (sched && typeof sched.yield === 'function') Promise.resolve(sched.yield()).then(timed, timed);
   else setTimeout(timed, 0);
 }
 
@@ -572,11 +521,9 @@ export function armCallbackAfterPresent(callback, { idleBoundMs = 0 } = {}) {
     if (idleBoundMs > 0) postTaskAtBackgroundPriorityBounded(callback, idleBoundMs);
     else postTaskAtBackgroundPriority(callback);
   };
-  const raf = typeof globalThis.requestAnimationFrame === 'function'
-    ? globalThis.requestAnimationFrame.bind(globalThis)
-    : null;
-  if (raf) raf(fire);
+  const hasRaf = typeof globalThis.requestAnimationFrame === 'function';
+  if (hasRaf) globalThis.requestAnimationFrame(fire);
   // Headless / background documents can stall rAF forever. A short timeout unsticks
   // admission without putting the job on the present callback.
-  if (!fired) frameFallback = setTimeout(fire, raf ? 48 : 0);
+  if (!fired) frameFallback = setTimeout(fire, hasRaf ? 48 : 0);
 }
