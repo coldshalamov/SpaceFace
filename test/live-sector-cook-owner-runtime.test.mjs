@@ -118,7 +118,7 @@ assert.equal(ownerActiveAdmissionMatches.length, 1,
   'expected exactly one async admitted-owner continuation with an owned exact-target touch');
 [ownerActiveAdmissionNode] = ownerActiveAdmissionMatches;
 assert.ok(cookNode && pipelineNode);
-const residencySource = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+const residencySource = readFileSync(new URL('../src/render/sectorArrival.js', import.meta.url), 'utf8');
 const residencyAst = parse(residencySource, { sourceType: 'module' });
 const materializer = residencyAst.program.body.find(node => node.type === 'ExportNamedDeclaration'
   && node.declaration?.id?.name === 'createSectorEnterMaterializer').declaration;

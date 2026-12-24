@@ -11,7 +11,7 @@ export {
   computeNearMissLampFlash, computeStationDockLampFlash, applyStationDockLampFlash,
   syncShipAuxPools,
 } from './shipEffectPools.js';
-import { createSectorEnterMaterializer } from './residencyManager.js';
+import { createSectorEnterMaterializer } from './sectorArrival.js';
 import { leanFlightAdmission } from './contentManifest.js';
 
 import { nowMs, sourceSampleSeconds } from '../core/clock.js';
@@ -389,7 +389,7 @@ import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
 import { shouldFreezeFlightSubmit, shouldSkipFlightDraw } from '../core/presentationFreeze.js';
-import { drainDeferredEnterMaterializers, drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
+import { drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
 
 import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
@@ -520,25 +520,12 @@ import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockT
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
 import {
-  beginOpeningCookLedger,
-  createGpuResidencyAdmissionTracker,
-  createOpeningLoadingAdmission,
-  admitRequiredOpeningShipMeshes,
-  openingFirstPictureIsReady,
-  openingLoadingModeResetAction,
-  flightTablePending,
-  prepareMobileOpeningFirstPicture,
-  assertMobileOpeningGraphicsHealthy,
-  createSlicedYield,
-  formatOpeningCookLedger,
-  observePipelineAdmission,
-  createVeilReadiness,
-  pendingHardAdmissionGates,
-  armOpeningPublication, captureDeferredArrival, liveArrivalKey,
-  publishRequirementReadiness,
-  recordOpeningCookStep,
-  republishRequirementAfterContextReconstruction,
-  OPENING_CENSUS_SLICE_MS,
+  createGpuResidencyAdmissionTracker, createOpeningLoadingAdmission,
+  admitRequiredOpeningShipMeshes, openingFirstPictureIsReady, openingLoadingModeResetAction,
+  flightTablePending, prepareMobileOpeningFirstPicture, assertMobileOpeningGraphicsHealthy,
+  createSlicedYield, observePipelineAdmission, createVeilReadiness, pendingHardAdmissionGates,
+  armOpeningPublication, captureDeferredArrival, liveArrivalKey, publishRequirementReadiness,
+  recordOpeningCookStep, republishRequirementAfterContextReconstruction, OPENING_CENSUS_SLICE_MS,
   createPrivateSessionOwner,
 } from './pipelineReadiness.js';
 // LIFE-35B: the staged candidate's session owner (pipelineReadiness) is
@@ -592,21 +579,10 @@ import {
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from './openingLoadPolicy.js';
 import {
-  collectStartupAdmissionResourcesSteps,
-  collectStartupGeometries,
-  collectStartupGeometriesSteps,
-  collectStartupGeometryDrawables,
-  collectOpeningResidencySubjects,
-  collectStartupTextures,
-  collectStartupTexturesSteps,
-  collectUnresidentInstancedDrawables,
-  collectUnresidentInstancedDrawablesSteps,
-  hasUnresidentGeometry,
-  prepareStartupGeometryResidency,
-  captureGpuResidencyPass,
-  retryPendingExactTouch,
-  prepareStartupGpuResidency,
-  textureGpuResident,
+  collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectStartupGeometriesSteps,
+  collectStartupGeometryDrawables, collectOpeningResidencySubjects, collectStartupTextures,
+  collectStartupTexturesSteps, hasUnresidentGeometry, prepareStartupGeometryResidency,
+  captureGpuResidencyPass, retryPendingExactTouch, prepareStartupGpuResidency, textureGpuResident,
 } from './residencyManager.js';
 import {
   createResidencyManager, leanResidencyServiceDue, RESIDENCY_HELD, FLIGHT_KEEP_SECONDS,
@@ -12767,62 +12743,24 @@ export const render = {
       && payload.continuous === true
       && !(gpu && gpu.software === true);
     state.render.runArrivalMaterialization = createSectorEnterMaterializer.call(this, {
-    FIRST_FLIGHT_ROCK_COOK_CAP,
-    PACED_FRAME_BUDGET_MS,
-    RUNTIME_MESH_BUILD_BUDGET,
-    // The materializer calls this in finally, including on failure. Only
-    // its successful result below may receipt the destination.
-    armSectorArrivalPublishRelease: owner => { getLoadSession(owner).holds.firstFlightDeferred = true; },
-    asteroidFirstFlightCookKey,
-    beginOpeningCookLedger,
-    bindEnvironmentToStandardMaterials,
-    bindEnvironmentToStandardMaterialsSteps,
-    captureLiveSectorCookStale,
-    clearEntityMeshReference,
-    closeCookStepsIter,
-    collectFirstFlightCookEntities,
-    collectFirstFlightCookEntitiesSteps,
-    collectMeshPresentationEntities,
-    collectMeshPresentationEntitiesChunked,
-    collectUnresidentInstancedDrawables,
-    collectUnresidentInstancedDrawablesSteps,
-    createSlicedYield,
-    disposeObjectSteps,
-    drainDeferredEnterMaterializers,
-    enqueueMissingMeshBuilds,
-    enqueueMissingMeshBuildsSteps,
-    entityWithinPlayerRadiusScan,
-    firstFlightRockCookRadiusWu,
-    formatOpeningCookLedger,
-    freezeOpeningGraphPublication,
-    getLoadSession,
-    holdAuthoredUpgradeQueueForFirstFlight,
-    isEntityRenderRelevant,
-    laneCommandSink,
-    laneWarn,
-    makeHoldExemptScanContext,
-    noteLaneFault,
-    notePacedFrameSpend,
-    noteShadowMeshRemoved,
-    pacedFrameSpend,
-    postTaskAtBackgroundPriorityBounded,
-    prepareStartupGpuResidency,
-    promoteAsteroidFieldRock,
-    queryAsteroidFieldNearestSteps,
-    recordAuthoredAdmissionBlockingSlice,
-    recordOpeningCookStep,
-    releaseAsteroidInstancesForEntity,
-    renderer,
-    rendererGenerationIsActive,
-    resolveWorldPresentationEntity,
-    resumeAuthoredUpgradeQueueForLoadingHulls,
-    runCookSyncTwin,
-    scene,
-    state,
-    stormWarn,
-    warmNearbyLedgerRows,
-    warmNearbyLedgerRowsSteps,
-    yieldToBrowser,
+      RUNTIME_MESH_BUILD_BUDGET,
+      // The materializer calls this in finally, including on failure. Only
+      // its successful result below may receipt the destination.
+      armSectorArrivalPublishRelease: owner => { getLoadSession(owner).holds.firstFlightDeferred = true; },
+      captureLiveSectorCookStale,
+      disposeObjectSteps,
+      enqueueMissingMeshBuilds,
+      enqueueMissingMeshBuildsSteps,
+      freezeOpeningGraphPublication,
+      isEntityRenderRelevant,
+      noteShadowMeshRemoved,
+      recordAuthoredAdmissionBlockingSlice,
+      renderer,
+      rendererGenerationIsActive,
+      resolveWorldPresentationEntity,
+      runCookSyncTwin,
+      scene,
+      state,
     });
     const materializeArrival = state.render.runArrivalMaterialization;
     state.render.runArrivalMaterialization = async (...args) => {

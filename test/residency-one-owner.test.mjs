@@ -4,8 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   admitOpeningUnitsAcrossSlices, createAssetResidencyRegistry, createLiveGeometryAdmissionQueue,
-  createResidencyManager, createSectorEnterMaterializer, prepareStartupGpuResidency,
+  createResidencyManager, prepareStartupGpuResidency,
 } from '../src/render/residencyManager.js';
+import { createSectorEnterMaterializer } from '../src/render/sectorArrival.js';
 import { createShadowDepthStagingSession } from '../src/render/shadowAdmission.js';
 import { leanFlightAdmission } from '../src/render/contentManifest.js';
 
