@@ -328,13 +328,7 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     let resolved = 0;
     this._worldPoseResynced = 0;
-    const overflow = transforms.drainPoseChanges((slot) => {
-      if (!transforms.isLive(slot)) {
-        // A listed slot that left the world before it could be resolved: bindings cannot be
-        // trusted from the list alone this pass.
-        this._poseReseed = true;
-        return;
-      }
+    const reseed = transforms.drainPoseChanges((slot) => {
       const id = transforms.entityIds[slot];
       const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
       if (!entity || entity.alive === false || entity.physicsBody === false) return;
@@ -358,8 +352,8 @@ export class Sg02DynamicBodyOwner {
         table.posePending[row] = 1;
         this._posePendingRows.push(row);
       }
-    });
-    if (overflow) this._poseReseed = true;
+    }, entities);
+    if (reseed) this._poseReseed = true;
     this._worldPoseDrained = resolved;
     return resolved;
   }

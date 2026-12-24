@@ -181,26 +181,30 @@ export class TransformTable {
   /** Mark a non-world column write (prevPos) for the pose-dirty pass only. */
   notePoseStamp(s) { this.poseStamp[s] = this.poseEpoch; }
   /** Visit each world-written slot not superseded by a writeback, then open the next drain.
-   * Returns true when the bounded log overflowed and the consumer must reseed all bindings. */
-  drainPoseChanges(visit) {
+   * Request a reseed on overflow or if a still-listed entity lost its slot.
+   * A removed entity needs no work. A replacement has its own generation and mark. */
+  drainPoseChanges(visit, entities = null) {
     const log = this.poseLog, gens = this._poseLogGen, writeback = this.poseWriteback, count = this.poseLogCount;
-    let overflow = false;
+    let reseed = false;
     try {
       for (let i = 0; i < count; i++) {
         const slot = log[i];
-        if (gens[i] !== this._slotGen[slot]) continue; // predecessor's entry: slot freed since the append
+        if (gens[i] !== this._slotGen[slot]) {
+          if (!this._live[slot] && entities?.has?.(this.entityIds[slot])) reseed = true;
+          continue;
+        }
         if (writeback[slot] !== 0) continue;
         visit(slot);
       }
     } finally {
-      overflow = this.poseLogOverflow;
+      reseed ||= this.poseLogOverflow;
       this.poseLogCount = 0;
       this.poseLogOverflow = false;
       let next = (this.poseLogEpoch + 1) >>> 0;
       if (next === 0) { this._poseLogStamp.fill(0); next = 1; }
       this.poseLogEpoch = next;
     }
-    return overflow;
+    return reseed;
   }
   _resetPoseJournal() {
     // No capacity sweep: _retireSlot cleared every live slot's stamp on the way here, and the
