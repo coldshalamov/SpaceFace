@@ -1,9 +1,12 @@
-// Registers ownTreeHooks.mjs. Loaded with --import (via NODE_OPTIONS from own-tree.mjs). No-op without OWNTREE_DIR.
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
+import * as hooks from './ownTreeHooks.mjs';
 
 if (process.env.OWNTREE_DIR && process.env.OWNTREE_ROOT) {
-  register('./ownTreeHooks.mjs', {
-    parentURL: import.meta.url,
-    data: { dir: process.env.OWNTREE_DIR, root: process.env.OWNTREE_ROOT },
-  });
+  if (nodeModule.registerHooks) {
+    hooks.initialize();
+    nodeModule.registerHooks(hooks);
+  } else {
+    // Node 22.12 predates synchronous hooks.
+    nodeModule.register('./ownTreeHooks.mjs', import.meta.url);
+  }
 }

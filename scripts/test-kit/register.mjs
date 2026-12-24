@@ -1,3 +1,5 @@
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
+import { resolve } from './resolveThree.mjs';
 
-register('./resolveThree.mjs', import.meta.url);
+if (nodeModule.registerHooks) nodeModule.registerHooks({ resolve });
+else nodeModule.register('./resolveThree.mjs', import.meta.url);

@@ -36,20 +36,17 @@ function formatOf(rel) {
   return 'module';
 }
 
-export async function resolve(specifier, context, nextResolve) {
-  try {
-    return await nextResolve(specifier, context);
-  } catch (err) {
-    if (err && err.code === 'ERR_MODULE_NOT_FOUND' && context.parentURL && /^\.{0,2}\//.test(specifier)) {
-      const url = new URL(specifier, context.parentURL).href;
-      const rel = relOf(url);
-      if (byLower.has(rel)) return { url, shortCircuit: true, format: formatOf(rel) };
-    }
-    throw err;
+export function resolve(specifier, context, nextResolve) {
+  // Resolve the overlay first. Deleted modules have no disk URL for Node to resolve.
+  if (context.parentURL && /^(?:\.{0,2}\/|file:)/.test(specifier)) {
+    const url = new URL(specifier, context.parentURL).href;
+    const rel = relOf(url);
+    if (byLower.has(rel)) return { url, shortCircuit: true, format: formatOf(rel) };
   }
+  return nextResolve(specifier, context);
 }
 
-export async function load(url, context, nextLoad) {
+export function load(url, context, nextLoad) {
   const rel = relOf(url);
   const hit = byLower.get(rel);
   if (!hit) return nextLoad(url, context);

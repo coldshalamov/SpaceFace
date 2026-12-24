@@ -28,7 +28,7 @@ const vendorThreeHref = pathToFileURL(join(repoRoot, 'vendor', 'three.module.js'
 const vendorAddons = join(repoRoot, 'vendor', 'addons');
 const ADDONS_PREFIX = 'three/addons/';
 
-export async function resolve(specifier, context, nextResolve) {
+export function resolve(specifier, context, nextResolve) {
   if (specifier === 'three') return { url: vendorThreeHref, shortCircuit: true };
   if (specifier.startsWith(ADDONS_PREFIX)) {
     const rel = specifier.slice(ADDONS_PREFIX.length);

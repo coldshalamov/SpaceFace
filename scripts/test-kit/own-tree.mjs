@@ -112,7 +112,7 @@ if (wanted.length) {
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
 console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
 
-const importFlag = '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href;
+const importFlag = served.length ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';
 const env = {
   ...process.env,
   SPACEFACE_HEAVY_SLOT: '1',
