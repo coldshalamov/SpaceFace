@@ -146,13 +146,7 @@ export const aiPorts = {
           return;
         }
       }
-      let entry = row.controlEntry;
-      if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
-        entry = row.controlEntry = { entity, generation: entity.occupantGeneration, key: stableId(entity.id), request: null, core: true };
-      }
-      entry.request = request;
-      entry.core = true;
-      this._stageManeuver(entry);
+      this._stageManeuver(entity, request, row, 'pack');
     };
     this._capabilityCache = new WeakMap();
     this._subsystemFractionCacheTick = -1;
@@ -214,10 +208,8 @@ export const aiPorts = {
     });
     this._maneuverActivityOwners = new WeakMap();
     this._maneuverActivityRecords = new WeakMap();
-    this._maneuverEntryOwners = new WeakMap();
-    this._maneuverActivityReceipts = new WeakMap();
     this.helpers.aiManeuver = Object.freeze({
-      request: (request, producer) => this._requestActivityManeuver(request, producer),
+      request: (request, producer) => this._requestManeuver(request, producer, true),
       claimActivity: (entity, activity, options) => this._claimManeuverActivity(entity, activity, options),
       captureActivity: (entity) => this._captureManeuverActivity(entity),
       cancelActivity: (lease) => this._cancelManeuverActivity(lease),
@@ -282,7 +274,7 @@ export const aiPorts = {
           continue;
         }
         const helm = cast
-          ? cast.resolveHelm(entity, state, entry.core ? 'pack' : entry.producer)
+          ? cast.resolveHelm(entity, state, entry.producer)
           : null;
         if (helm && !helm.ok) {
           this._rejectManeuver(helm.reason);
@@ -317,7 +309,7 @@ export const aiPorts = {
     if (previous) this._cancelManeuverActivity(previous);
     const lease = Object.freeze({});
     this._maneuverActivityRecords.set(lease, { entity, generation: entity.occupantGeneration,
-      body: entity.physicsBody, ai, activity,
+      body: entity.physicsBody, ai, activity, receipt: null,
       onCapture: typeof options?.onCapture === 'function' ? options.onCapture : null });
     this._maneuverActivityOwners.set(entity, lease);
     return lease;
@@ -327,8 +319,8 @@ export const aiPorts = {
   // that owner's packets before capture subscribers can flush or serialize the hull.
   _captureManeuverActivity(entity) {
     const lease = entity && this._maneuverActivityOwners.get(entity);
-    const record = lease && this._maneuverActivityRecords.get(lease);
-    if (!record || !this._maneuverActivityCurrent(lease)) return null;
+    const record = this._currentManeuverActivity(lease);
+    if (!record) return null;
     return () => {
       if (this._maneuverActivityRecords.get(lease) !== record
         || getEntity(this.state, entity.id) !== entity || entity.occupantGeneration !== record.generation
@@ -345,12 +337,12 @@ export const aiPorts = {
     };
   },
 
-  _maneuverActivityCurrent(lease) {
+  _currentManeuverActivity(lease) {
     const record = lease && this._maneuverActivityRecords.get(lease);
     const e = record && record.entity;
-    return !!e && this._maneuverActivityOwners.get(e) === lease && getEntity(this.state, e.id) === e && e.occupantGeneration === record.generation
-      && e.physicsBody === record.body && e.data
-      && e.data.ai === record.ai && record.ai.activity === record.activity;
+    return e && this._maneuverActivityOwners.get(e) === lease && getEntity(this.state, e.id) === e
+      && e.occupantGeneration === record.generation && e.physicsBody === record.body
+      && e.data?.ai === record.ai && record.ai.activity === record.activity ? record : null;
   },
 
   _cast() {
@@ -377,21 +369,33 @@ export const aiPorts = {
     return { ok: true, helm: 'ai' };
   },
 
-  _stageManeuver(entry) {
-    this._maneuverEntryOwners.delete(entry);
+  // Pack and squad commands replace the same occupant slot. A new command
+  // never inherits the previous producer's activity, even on the same tick.
+  _stageManeuver(entity, request, row, producer) {
     const pending = this._pendingManeuvers;
+    let entry = row?.controlEntry;
+    const key = entry?.key ?? stableId(entity.id);
+    if (!entry && producer !== 'pack') entry = pending.get(key);
+    if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
+      entry = { entity, generation: entity.occupantGeneration, key, request, producer, lease: null };
+      if (row) row.controlEntry = entry;
+    } else {
+      entry.request = request;
+      entry.producer = producer;
+      entry.lease = null;
+    }
     const order = this._pendingOrder;
-    if (!pending.size) {
+    const size = pending.size;
+    pending.set(key, entry);
+    if (pending.size === size) return entry;
+    if (!size) {
       order.length = 0;
       this._sortPending = false;
+    } else if (!this._sortPending && compareManeuvers(order[order.length - 1], entry) > 0) {
+      this._sortPending = true;
     }
-    if (!pending.has(entry.key)) {
-      if (!this._sortPending && order.length && compareManeuvers(order[order.length - 1], entry) > 0) {
-        this._sortPending = true;
-      }
-      order.push(entry);
-    }
-    pending.set(entry.key, entry);
+    order.push(entry);
+    return entry;
   },
 
   _unstageManeuver(key) {
@@ -401,27 +405,18 @@ export const aiPorts = {
     if (at >= 0) order.splice(at, 1);
   },
 
-  _requestActivityManeuver(request, producer) {
-    const accepted = this._requestManeuver(request, producer);
-    if (!accepted) return accepted;
-    const entity = getEntity(this.state, request.entityId);
-    const lease = entity && this._maneuverActivityOwners.get(entity);
-    if (this._maneuverActivityCurrent(lease)) {
-      const entry = this._pendingManeuvers.get(stableId(request.entityId));
-      if (entry) this._maneuverEntryOwners.set(entry, lease);
-    }
-    return accepted;
+  _bindManeuverActivity(entity, entry) {
+    const lease = this._maneuverActivityOwners.get(entity);
+    if (entry && lease && this._currentManeuverActivity(lease)) entry.lease = lease;
   },
 
   _writeActivityManeuver(entity, entry, dt, state) {
-    const lease = this._maneuverEntryOwners.get(entry);
-    if (lease) {
-      if (!this._maneuverActivityCurrent(lease)) return false;
-      const receipt = writeOwnedPhysicsControl(entity, controlFromManeuver(entity, this._steeredManeuver(entity, entry.request, state), dt, state));
-      this._maneuverActivityReceipts.set(lease, receipt);
-    } else {
-      writePhysicsControl(entity, controlFromManeuver(entity, this._steeredManeuver(entity, entry.request, state), dt, state));
-    }
+    const record = entry.lease && this._currentManeuverActivity(entry.lease);
+    if (entry.lease && record?.entity !== entity) return false;
+    const request = this._steeredManeuver(entity, entry.request, state);
+    const control = controlFromManeuver(entity, request, dt, state);
+    if (record) record.receipt = writeOwnedPhysicsControl(entity, control);
+    else writePhysicsControl(entity, control);
     return true;
   },
 
@@ -453,16 +448,14 @@ export const aiPorts = {
       || entity.physicsBody !== record.body) return false;
     const key = stableId(entity.id);
     const entry = this._pendingManeuvers.get(key);
-    if (entry && this._maneuverEntryOwners.get(entry) === lease) this._unstageManeuver(key);
-    const receipt = this._maneuverActivityReceipts.get(lease);
-    if (receipt) cancelOwnedPhysicsControl(entity, receipt);
-    this._maneuverActivityReceipts.delete(lease);
+    if (entry?.lease === lease) this._unstageManeuver(key);
+    if (record.receipt) cancelOwnedPhysicsControl(entity, record.receipt);
     if (this._maneuverActivityOwners.get(entity) === lease) this._maneuverActivityOwners.delete(entity);
     this._maneuverActivityRecords.delete(lease);
     return true;
   },
 
-  _requestManeuver(request = {}, producer = 'request') {
+  _requestManeuver(request = {}, producer = 'request', activity = false) {
     const state = this.state;
     if (!usesSg02DynamicAuthority(state)) return this._rejectManeuver('physics_backend_unavailable');
     if (!sg02Ready(state)) return this._rejectManeuver('physics_owner_unavailable');
@@ -482,22 +475,15 @@ export const aiPorts = {
         // while staging nothing, so the hull keeps its momentum and impulses.
         this._diag.acceptedManeuvers++;
         this._rejectManeuver('helm_transferred');
+        if (activity) this._bindManeuverActivity(entity, this._pendingManeuvers.get(stableId(request.entityId)));
         return true;
       }
       return this._rejectManeuver(helm.reason);
     }
     const normalized = normalizeManeuverRequest(request, state.tick);
     const row = this._cast()?.rowFor(entity);
-    const key = row?.controlEntry?.key ?? stableId(normalized.entityId);
-    let entry = row?.controlEntry || this._pendingManeuvers.get(key);
-    if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
-      entry = { entity, generation: entity.occupantGeneration, key, request: null, core: false };
-      if (row) row.controlEntry = entry;
-    }
-    entry.request = normalized;
-    entry.core = false;
-    entry.producer = resolvedProducer;
-    this._stageManeuver(entry);
+    const entry = this._stageManeuver(entity, normalized, row, resolvedProducer);
+    if (activity) this._bindManeuverActivity(entity, entry);
     this._diag.acceptedManeuvers++;
     return true;
   },
