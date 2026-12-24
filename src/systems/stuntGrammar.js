@@ -4,10 +4,10 @@ import { bindStuntEvidence, unbindStuntEvidence, resetStuntEvidence, bodyLife, n
 import { admitStuntThreat } from '../combat/stuntScoring.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { StuntFlightObserver } from '../combat/stuntFlightEvidence.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { remapStuntReferences } from '../combat/stuntSaveReferences.js';
 import { restoreProjectileEvidence, pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
-import { attributeTrickKill, bankIfQuiet, createComboState, recordKill, recordTrick, recordBridge, resetRound, settleCrash, trickPay } from './stuntCombo.js';
+import { attributeTrickKill, bankIfQuiet, canBridge, createComboState, recordKill, recordTrick, recordBridge, resetRound, settleCrash, trickPay } from './stuntCombo.js';
 import { awardContractCompletion, contractCompletionsFor, heldCargoPodLot, isCivilianEntity } from '../combat/stuntContracts.js';
 import { isSalvageRightsItem, makeSalvageRightsItem } from '../data/killRewards.js';
 import { arenaLawBountyFor } from '../data/survivalArenas.js';
@@ -17,7 +17,6 @@ const payloadBytes=record=>JSON.stringify(record).length;
 // Compaction ladder, cheapest truth loss first. Histories are resampled after load; incident and
 // trick rows lose only their oldest entries; an unresolved chain is never declared complete.
 const COMPACTION_STEPS=[
-  ['histories',r=>{if(r.flight)r.flight.history=[];if(r.projectiles){r.projectiles.playerHistory=[];r.projectiles.surfaceHistory={};}}],
   ['banks',r=>{const combo=r.state?.combo;if(!combo)return;combo.banks=(combo.banks??[]).slice(-2);combo.lastTricks=(combo.lastTricks??[]).slice(-4);
     for(const bank of combo.banks)for(const act of bank.acts??[])act.evidence=(act.evidence??[]).slice(0,3);}],
   ['incidents',r=>{if(r.detector)r.detector.incidents=(r.detector.incidents??[]).slice(-64);r.state.recentTricks=(r.state.recentTricks??[]).slice(-16);}],
@@ -28,17 +27,21 @@ const COMPACTION_STEPS=[
 ];
 export function boundStuntSavePayload(record,limit=STUNT_SAVE_PAYLOAD_LIMIT) {
   if(!record||typeof record!=='object')return record;
-  // The size check already produces the exact save representation. Detach
-  // through it once, before any compaction can mutate a live history.
-  const json = JSON.stringify(record);
-  let bytes = json.length;
+  // Don't parse thousands of pose samples only to discard them. Copy the
+  // two history owners before detaching the remaining live data for editing.
+  let json = JSON.stringify(record);
+  if (json.length <= limit) return JSON.parse(json);
+  record = { ...record, compacted: ['histories'] };
+  if (record.flight) record.flight = { ...record.flight, history: [] };
+  if (record.projectiles) record.projectiles = { ...record.projectiles, playerHistory: [], surfaceHistory: {} };
+  json = JSON.stringify(record);
   record = JSON.parse(json);
-  if(bytes<=limit)return record;
-  record.compacted=[];
-  for(const [name,step] of COMPACTION_STEPS) {
-    step(record);record.compacted.push(name);
-    bytes=payloadBytes(record);
-    if(bytes<=limit)break;
+  let bytes = json.length;
+  for (const [name, step] of COMPACTION_STEPS) {
+    if (bytes <= limit) break;
+    step(record);
+    record.compacted.push(name);
+    bytes = payloadBytes(record);
   }
   record.payloadBytes=bytes;record.payloadLimit=limit;
   return record;
@@ -170,6 +173,7 @@ export const stuntGrammar={
   },
   _publishBanks(before) {
     const combo=ensure(this.state).combo;
+    if (combo.nextBankId === before + 1) return;
     for(const bank of combo.banks??[])if(bank.bankId>before)this.bus?.emit('stunt:styleBanked',bank);
   },
   /** PQ-155.03 — an authoritative recognition posts Pitborn standing plus a salvage-rights claim,
@@ -269,7 +273,8 @@ export const stuntGrammar={
       return;
     }
     this.detector.setPlayerId(s.playerId);
-    for(const trick of this.detector.processEvent(event,{...p,tick})) {
+    const receipt = p.tick === tick ? p : { ...p, tick };
+    for(const trick of this.detector.processEvent(event, receipt)) {
       const old=st.recentTricks.findIndex(t=>t.episodeId===trick.episodeId);
       const prevTrick=old>=0?st.recentTricks[old]:null;
       if(old>=0)st.recentTricks[old]=trick;
@@ -298,8 +303,7 @@ export const stuntGrammar={
     // The per-tick sweep's `lives` pass is unbounded (PQ-210.01 Crucible CPU profile); sweep it
     // every 30th sim tick. Roots/bodies/contacts/constraints stay per-tick, and the serialize
     // path prunes at cadence 1 before it reads, so nothing observable moves.
-    pruneEvidence(state, state.tick, 30);
-    if (j?.roots.size) closeFieldIntervals(state, state.tick);
+    if (pruneEvidence(state, state.tick, 30)) closeFieldIntervals(state, state.tick);
     if (j?.bridles?.size) updateTwinBridles(state, state.tick);
     for(const receipt of this.flight.update(state, j)) {
       if(receipt.escape.closeShave&&!receipt.stuntEvidence.root.needle) {
@@ -321,6 +325,7 @@ export const stuntGrammar={
     let loaded = false, pending = -1, player;
     for(const c of j?.constraints.values()??[])if(c.attached&&c.loadedTicks>0) {
       loaded=true;
+      if (!canBridge(st.combo, state.tick)) break;
       const target=state.entities.get(c.targetId),root=j.roots.get(c.rootId);
       if(target?.alive!==false&&root)recordBridge(st.combo,{kind:'loaded_constraint',tick:state.tick,setupId:root.id,
         liveHostile:isHostileForAI(state,target,player ??= state.entities.get(state.playerId)),

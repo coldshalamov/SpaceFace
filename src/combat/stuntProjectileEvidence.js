@@ -133,8 +133,6 @@ function surfaceSolution(state, entity, life, record) {
   const angular = torque && state.tick - torque.tick <= 120 && torque.ownedDegrees >= 20;
   if (!linear && !angular) return null;
   const startTick = linear ? root.tick : torque.tick;
-  const first = record.surfaceHistory[life.id]?.frames?.find(f => f.tick >= startTick && state.tick - f.tick <= 120);
-  if (!first) return null;
   const width = Math.max(0, 2 * (entity.radius ?? 0));
   const displacement = linear ? distance(root.pos, entity.pos) : 0;
   let turn = 0;
@@ -143,6 +141,8 @@ function surfaceSolution(state, entity, life, record) {
     turn = Math.min(torque.ownedDegrees, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * 180 / Math.PI);
   }
   if (!(width > 0 && (displacement >= width || turn >= 20))) return null;
+  const first = record.surfaceHistory[life.id]?.frames?.find(f => f.tick >= startTick && state.tick - f.tick <= 120);
+  if (!first) return null;
   return { solutionTick: startTick, surfaceDisplacement: displacement, surfaceTurn: turn, surfaceWidth: width,
     surfaceLife: life.id, surfaceId: entity.id, rootId: root?.id ?? null, priorPos: point(first.pos), priorRot: first.rot };
 }
@@ -187,13 +187,25 @@ function nearbyReflectors(state, origin) {
 function sampleFlight(record, state, player) {
   const tick = state.tick;
   const history = record.playerHistory;
-  history.push({ tick, lifeId: bodyLife(player, state).id, pos: point(player.pos), velocity: point(player.vel) });
-  if (history.length > LIMITS.history) history.shift();
+  // Only the journal owns these samples. Shots copy their solution and
+  // restored histories start empty, so the evicted frame can be refilled.
+  const sample = history.length === LIMITS.history ? history.shift() : { tick, lifeId: null, pos: {}, velocity: {} };
+  sample.tick = tick;
+  sample.lifeId = bodyLife(player, state).id;
+  sample.pos.x = player.pos.x;
+  sample.pos.z = player.pos.z;
+  sample.velocity.x = player.vel.x;
+  sample.velocity.z = player.vel.z;
+  history.push(sample);
   for (const entity of nearbyReflectors(state, player.pos)) {
     const life = bodyLife(entity, state);
     const row = record.surfaceHistory[life.id] ||= { id: entity.id, lifeId: life.id, frames: [] };
-    row.frames.push({ tick, pos: point(entity.pos), rot: entity.rot || 0 });
-    if (row.frames.length > LIMITS.history) row.frames.shift();
+    const frame = row.frames.length === LIMITS.history ? row.frames.shift() : { tick, pos: {}, rot: 0 };
+    frame.tick = tick;
+    frame.pos.x = entity.pos.x;
+    frame.pos.z = entity.pos.z;
+    frame.rot = entity.rot || 0;
+    row.frames.push(frame);
   }
 }
 
@@ -385,15 +397,51 @@ const receipt={id:contact.id,tick:contact.tick,targetId:contact.targetId,targetN
 victimLife:{lifeId:contact.targetLife,threatClass:state.entities.get(contact.targetId)?.data?.stuntThreat?.threatClass??'none',dead:!!contact.death},surface:'projectile',
 stuntEvidence:{revision:EVIDENCE_REVISION,root:snapshot,path:{tick:reflected?.tick??root.tick,edges,closingSpeed,usefulDeltaV:length(root.dv),momentum:contact.aRef.mass*closingSpeed},contact:{aId:shot.id,bId:contact.targetId,aPos:contact.aPos,bPos:contact.bPos,aRef:contact.aRef,bRef:contact.bRef,beforeA:contact.beforeA,beforeB:contact.beforeB,normal:contact.normal}}};
 contact.emitted=true;bus?.emit?.('combat:projectileConsequence',receipt);return receipt;}
-export function serializeProjectileEvidence(state){return own(state)?clone(own(state)):null;}
-export function restoreProjectileEvidence(state,raw,remap=null,{append=false}={}){const j=journalFor(state);if(!j||raw?.revision!==2)return;const data=clone(raw),mapped=id=>remap?.get(String(id))??id;
-for(const [id,shot] of Object.entries(data.shots||{})){shot.id=mapped(shot.id);shot.ownerId=mapped(shot.ownerId);const body=state.entities.get(shot.id),owner=state.entities.get(shot.ownerId);if(bodyLife(body,state)?.id!==shot.lifeId||bodyLife(owner,state)?.id!==shot.ownerLife||state.tick-shot.tick>480){delete data.shots[id];continue;}bindShotRow(shot, body, state);for(const n of shot.reflections||[]){n.entityId=mapped(n.entityId);n.surfaceId=mapped(n.surfaceId);for(const t of n.targets||[])t.id=mapped(t.id);}}
-for(const [id,c] of Object.entries(data.contacts||{})){c.projectileId=mapped(c.projectileId);c.targetId=mapped(c.targetId);if(!(data.shots[c.projectileLife]||append&&j.projectiles?.shots?.[c.projectileLife])||bodyLife(state.entities.get(c.targetId),state)?.id!==c.targetLife)delete data.contacts[id];}
-data.playerHistory=[];data.surfaceHistory={};data.lastTick=-1;
-if(append&&j.projectiles){
-  const current=j.projectiles;
+export function serializeProjectileEvidence(state) {
+  const record = own(state);
+  return record ? clone(record) : null;
+}
+export function restoreProjectileEvidence(state, raw, remap = null, { append = false } = {}) {
+  const j = journalFor(state);
+  if (!j || raw?.revision !== 2) return;
+  const data = clone({ ...raw, playerHistory: [], surfaceHistory: {}, lastTick: -1 });
+  const mapped = id => remap?.get(String(id)) ?? id;
+  for (const [id, shot] of Object.entries(data.shots ?? {})) {
+    shot.id = mapped(shot.id);
+    shot.ownerId = mapped(shot.ownerId);
+    const body = state.entities.get(shot.id), owner = state.entities.get(shot.ownerId);
+    if (bodyLife(body, state)?.id !== shot.lifeId || bodyLife(owner, state)?.id !== shot.ownerLife || state.tick - shot.tick > 480) {
+      delete data.shots[id];
+      continue;
+    }
+    bindShotRow(shot, body, state);
+    for (const n of shot.reflections ?? []) {
+      n.entityId = mapped(n.entityId);
+      n.surfaceId = mapped(n.surfaceId);
+      for (const t of n.targets ?? []) t.id = mapped(t.id);
+    }
+  }
+  for (const [id, c] of Object.entries(data.contacts ?? {})) {
+    c.projectileId = mapped(c.projectileId);
+    c.targetId = mapped(c.targetId);
+    const shot = data.shots[c.projectileLife] || (append && j.projectiles?.shots?.[c.projectileLife]);
+    if (!shot || bodyLife(state.entities.get(c.targetId), state)?.id !== c.targetLife) delete data.contacts[id];
+  }
+  if (!append || !j.projectiles) {
+    j.projectiles = data;
+    return;
+  }
+  const current = j.projectiles;
   shotOrders.delete(current.shots);
-  for(const [id,shot] of Object.entries(data.shots||{}))if(!current.shots[id]&&Object.keys(current.shots).length<LIMITS.shots)current.shots[id]=shot;
-  for(const [id,contact] of Object.entries(data.contacts||{}))if(!current.contacts[id]&&Object.keys(current.contacts).length<LIMITS.contacts)current.contacts[id]=contact;
-}else j.projectiles=data;}
+  for (const key of ['shots', 'contacts']) {
+    const target = current[key];
+    let room = LIMITS[key] - Object.keys(target).length;
+    for (const id in data[key]) {
+      if (room <= 0) break;
+      if (target[id]) continue;
+      target[id] = data[key][id];
+      room--;
+    }
+  }
+}
 export function pendingProjectileBodyIds(state){const record=own(state),ids=new Set();for(const shot of Object.values(record?.shots||{})){ids.add(shot.id);ids.add(shot.ownerId);for(const reflection of shot.reflections||[]){ids.add(reflection.surfaceId);for(const target of reflection.targets||[])ids.add(target.id);}}for(const c of Object.values(record?.contacts||{}))ids.add(c.targetId);return ids;}

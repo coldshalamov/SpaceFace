@@ -1,8 +1,8 @@
 // Observes completed evasions from fixed-tick body trajectories. Never writes physics or input.
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
-import { queryLane } from '../core/entityQuery.js';
+import { entityIndexFresh, queryMapCandidates } from '../core/entityQuery.js';
 
 const pt=p=>({x:p.x,z:p.z});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -143,16 +143,18 @@ export class StuntFlightObserver {
     // Threat order determines both life numbers and which twelve tracks are admitted.
     const owners = this._ownerHostility;
     owners.clear();
-    const ships = queryLane(state, 'shipLike', threatShipScratch, 'map');
+    const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
+    // Map order matters at admission, but only craft targeting the player
+    // need insertion stamps, sorting, or a threat test.
+    const lane = entityIndexFresh(state) ? state.entityIndex.shipLike : null;
+    const ships = queryMapCandidates(state, Array.isArray(lane) ? lane : null, e =>
+      (e.type === 'ship' || e.type === 'drone') &&
+      (e.data?.ai?.activity?.targetId === playerId || e.data?.combat?.targetId === playerId), threatShipScratch);
     const tracksEmpty = this.tracks.size === 0;
     const store = orderedProjectileStoreFor(state);
-    const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
     const scanThreat = (e, slot = -1) => {
-      if(!e.pos||!e.vel||e.id===playerId)return;
-      if (e.type !== 'projectile' && e.data?.ai?.activity?.targetId !== playerId
-          && e.data?.combat?.targetId !== playerId) return;
       const ownerId = slot >= 0 ? store.owner[slot] : e.ownerId;
-      if(ownerId===playerId)return;
+      if (ownerId === playerId || e.id === playerId || !e.pos || !e.vel) return;
       const flown = slot >= 0 && store.flightReady[slot];
       const dx=(flown ? store.x[slot]+store.ox : e.pos.x)-px;
       const dz=(flown ? store.z[slot]+store.oz : e.pos.z)-pz;

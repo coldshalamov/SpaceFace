@@ -184,12 +184,14 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   }
   pruneEvidence(state, tick);
   if (j.roots.size + (j.pendingRootTicks?.size || 0) >= EVIDENCE_LIMITS.episodes) { j.withheld++; return null; }
-  const playerBody=state.entities?.get?.(state.playerId);
-  const root = { id: `root:${++j.sequence}`, actorId, sourceId: entity.id, sourceLife: life.id, tick,
+  const playerBody = state.entities?.get?.(state.playerId);
+  const id = `root:${++j.sequence}`;
+  const playerLife = bodyLife(playerBody, state);
+  const root = { id, actorId, sourceId: entity.id, sourceLife: life.id, tick,
     kind, weaponId: provenance.weaponId ?? null, pos: point(entity.pos), before: point(before), after: point(after), dv,
     reference: { mass: life.mass, hull: life.hull, cruise: life.cruise, radius: life.radius, length: life.length },
-    playerMass: bodyLife(playerBody, state)?.dryMass ?? 0,
-    playerLength: bodyLife(playerBody, state)?.length ?? 0, encounterId:life.encounterId,
+    playerMass: playerLife?.dryMass ?? 0,
+    playerLength: playerLife?.length ?? 0, encounterId:life.encounterId,
     sourceName: life.name, sceneReferenceMass:j.referenceMass, referenceMomentum:0.2*j.referenceMass*j.referenceCruise,
     sourceType: entity.type, sourceDeathTick: life.deathTick,sourceHostile:isHostileForAI(state,entity,playerBody),
     sourceFactionId: life.factionId??null, sourceCargo: life.cargo?{...life.cargo}:null,
@@ -464,7 +466,11 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   const j = journalFor(state); if (!j) return;
   // Map.forEach passes the key separately. Iterating entries here used to
   // allocate a pair for every live contact and body on every simulation step.
-  j.roots.forEach((r, id) => { if (tick - r.tick > 480 || tick < r.tick) j.roots.delete(id); });
+  let closingField = false;
+  j.roots.forEach((r, id) => {
+    if (tick - r.tick > 480 || tick < r.tick) j.roots.delete(id);
+    else if (r.fieldActive && !(r.fieldActive.lastTick >= tick - 1)) closingField = true;
+  });
   j.pendingRootTicks?.forEach((saved, id) => { if (tick - saved > 480 || tick < saved) j.pendingRootTicks.delete(id); });
   j.bodies.forEach((b, id) => { if (!j.roots.has(b.rootId)) j.bodies.delete(id); });
   j.contacts.prune(tick);
@@ -486,6 +492,9 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
       }
     });
   }
+  // The live tick closes fields after stale influences have been removed.
+  // No second pass over the roots is needed until a field interval ends.
+  return closingField;
 }
 export function closeFieldIntervals(state,tick) {
   const j=journalFor(state);if(!j)return;
@@ -509,10 +518,17 @@ export function closeFieldIntervals(state,tick) {
 export function serializeStuntEvidence(state,extraIds=[]) {
   const j=journalFor(state);if(!j)return null;
   pruneEvidence(state,state.tick);
-  const ids=pendingStuntBodyIds(state);ids.add(state.playerId);for(const id of extraIds)ids.add(id);
-  return {revision:2,sequence:j.sequence,referenceMass:j.referenceMass,referenceCruise:j.referenceCruise,
-    lives:[...j.lives].filter(([,l])=>ids.has(l.entity.id)).map(([key,l])=>[key,{...l,entity:undefined,entityId:l.entity.id,
-      position:point(l.entity.pos),velocity:point(l.entity.vel),entityType:l.entity.type}]),
+  const ids = pendingReferences(state, j, false);
+  ids.add(state.playerId);
+  for (const id of extraIds) ids.add(id);
+  const lives = [];
+  j.lives.forEach((life, key) => {
+    const e = life.entity;
+    if (!ids.has(e.id) && !j.bodies.has(life.id)) return;
+    lives.push([key, { ...life, entity: undefined, entityId: e.id,
+      position: point(e.pos), velocity: point(e.vel), entityType: e.type }]);
+  });
+  return {revision:2,sequence:j.sequence,referenceMass:j.referenceMass,referenceCruise:j.referenceCruise, lives,
     roots:[...j.roots],bodies:[...j.bodies],constraints:[...j.constraints],withheld:j.withheld};
 }
 export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
@@ -548,14 +564,23 @@ export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
   return j;
 }
 export function pendingStuntBodyIds(state) {
-  const out=new Set(),j=journalFor(state);
+  return pendingReferences(state, journalFor(state), true);
+}
+
+function pendingReferences(state, j, includeLives) {
+  const out = new Set();
   for(const field of Object.values(state.fields?.deployed??{}))if(field.emitterId!=null)out.add(field.emitterId);
   for(const episode of Object.values(state.story?.titles?.stuntWitnessing?.episodes??{}))
     for(const observer of Object.values(episode.observers??{}))if(observer.id!=null)out.add(observer.id);
   for(const report of state.story?.titles?.stuntWitnessing?.reports??[]){out.add(report.senderId);out.add(report.receiverId);}
   for(const bark of state.barkDirector?.stuntRecognition?.pending??[])if(bark.speakerId!=null)out.add(bark.speakerId);
-  for(const life of j?.lives.values()??[]) if(j.bodies.has(life.id))out.add(life.entity.id);
-  for(const c of j?.constraints.values()??[])if(j.roots.has(c.rootId)){out.add(c.actorId);out.add(c.targetId);}
+  if (includeLives && j?.bodies.size) {
+    for (const life of j.lives.values()) if (j.bodies.has(life.id)) out.add(life.entity.id);
+  }
+  for (const c of j?.constraints.values() ?? []) if (j.roots.has(c.rootId)) {
+    out.add(c.actorId);
+    out.add(c.targetId);
+  }
   return out;
 }
 
