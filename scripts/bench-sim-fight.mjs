@@ -45,6 +45,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { deserialize } from 'node:v8';
 import { loadBenchRows } from './lib/bench-rows/index.mjs';
 
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
@@ -95,7 +96,7 @@ if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || 
 if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
 const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
 const installedSources = SOURCE_ARM
-  ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
+  ? sourceOverlay.installBenchSourceSnapshot(ROOT, deserialize(readFileSync(0)))
   : null;
 const { parseLoadArgs, rankNodesFor, createGodLoadHolder } = await import('./lib/simBenchGodLoad.mjs');
 const LOAD = parseLoadArgs(argv);
@@ -1302,7 +1303,7 @@ if (SOURCE_AB) {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
         cwd: ROOT,
-        input: JSON.stringify(on ? snapshots.candidate : snapshots.baseline),
+        input: on ? snapshots.candidate.input : snapshots.baseline.input,
       });
       if (arm.error) throw arm.error;
       if (arm.stderr) process.stderr.write(arm.stderr);

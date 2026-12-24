@@ -1,3 +1,4 @@
+import { serialize } from 'node:v8';
 import { readGitCatFileBatch } from './gitCatFileBatch.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -62,23 +63,26 @@ export async function captureBenchSourceSnapshots(root, ref, list = 'changed') {
       if (!changed || error.code !== 'ENOENT' || !prior) throw error;
     }
     if (!prior && !changed) throw new Error(`Missing source module ${file} at ${ref}`);
-    baseline.files.push([file, prior?.toString('base64') ?? null]);
-    candidate.files.push([file, live?.toString('base64') ?? null]);
+    baseline.files.push([file, prior ?? null]);
+    candidate.files.push([file, live]);
   }
-  return { baseline, candidate };
+  // Private pipe to children of this exact Node executable. Encode each arm
+  // once across all rounds and pass the source bytes through without base64.
+  const pack = snapshot => ({ revision: snapshot.revision, input: serialize(snapshot) });
+  return { baseline: pack(baseline), candidate: pack(candidate) };
 }
 
-export function installBenchSourceSnapshot(root, snapshot) {
+export function installBenchSourceSnapshot(root, { kind, revision, changed, files: modules }) {
   if (typeof nodeModule.registerHooks !== 'function') {
     throw new Error('Source comparison requires Node with node:module.registerHooks');
   }
-  sourceFiles(snapshot.files.map(([file]) => file));
+  sourceFiles(modules.map(([file]) => file));
   const checkout = realpathSync(root);
   const sources = new Map();
   const files = [];
-  for (const [file, encoded] of snapshot.files) {
+  for (const [file, source] of modules) {
     const url = pathToFileURL(resolve(checkout, file)).href;
-    sources.set(url, { file, source: encoded === null ? null : Buffer.from(encoded, 'base64'), loaded: false });
+    sources.set(url, { file, source, loaded: false });
   }
   const hook = nodeModule.registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -86,7 +90,7 @@ export function installBenchSourceSnapshot(root, snapshot) {
         const url = new URL(specifier, context.parentURL).href;
         const row = sources.get(url.split(/[?#]/, 1)[0]);
         if (row) {
-          if (!row.source) throw new Error(`${row.file} is absent in ${snapshot.kind} snapshot`);
+          if (!row.source) throw new Error(`${row.file} is absent in ${kind} snapshot`);
           return { url, shortCircuit: true, format: 'module' };
         }
       }
@@ -103,11 +107,12 @@ export function installBenchSourceSnapshot(root, snapshot) {
   return {
     finish() {
       hook.deregister();
-      if (!snapshot.changed) {
+      if (!changed) {
         const missing = [...sources.values()].filter(row => !row.loaded).map(row => row.file);
         if (missing.length) throw new Error(`Source modules not loaded by the benchmark: ${missing.join(', ')}`);
       }
-      return { kind: snapshot.kind, revision: snapshot.revision, files };
+      sources.clear();
+      return { kind, revision, files };
     },
   };
 }
