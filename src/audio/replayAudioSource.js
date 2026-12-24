@@ -1,8 +1,6 @@
-// Replay tap source, moved out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO). Takes the
-// audio host as its argument; audioSystem.getReplayAudioSource stays a one-line call.
+// The recorder already has the live state. It can load before the audio system.
 // A recorder may tap this already gesture-started graph. It never unlocks or connects audio.
-export function replayAudioSource(host) {
-  const rt = host.rt;
+export function replayAudioSource(state, rt = state?.audioRuntime) {
   if (!rt?.ctx || rt.ctx.state !== 'running' || !rt.masterGain) return null;
-  return { context: rt.ctx, node: rt.masterGain, tick: host.state?.tick || 0, simTime: host.state?.simTime || 0 };
+  return { context: rt.ctx, node: rt.masterGain, tick: state?.tick || 0, simTime: state?.simTime || 0 };
 }

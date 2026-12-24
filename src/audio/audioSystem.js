@@ -153,7 +153,7 @@ import { resolveBarkVoice, resolveInstructorVoice, resolveBarkSampleBinding, wit
 
 // A recorder may tap this already gesture-started graph. It never unlocks or connects audio.
 export function getReplayAudioSource() {
-  return replayAudioSource(audio);
+  return replayAudioSource(audio.state, audio.rt);
 }
 import { leftoverMechanicLines } from '../story/mechanicVoice.js';
 import { resolveAccessibilityCue, fieldDeployCaption, JUMP_SPOOL_CAPTION_TEXT } from '../ui/captions.js';

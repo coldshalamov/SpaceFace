@@ -12,6 +12,20 @@ import { laneKeepalive } from '../core/simLaneCommands.js';
 import { ensurePerfRuntime, perfNow } from '../core/perfRuntime.js';
 import { runRenderUpdatePhase } from '../core/renderUpdatePhase.js';
 
+import { setBackgroundIntake } from '../render/compilePresentSlice.js';
+import { setStarPrepIntake } from '../render/spaceBackground.js';
+import { setFloorMarksIdleIntake } from '../render/floorMarks.js';
+import { setHiddenBacklogIntake } from '../ui/orrery/typeGovernor.js';
+
+// Keep title setup on the presentation side. Importing these owners from
+// the startup shell also loads the starfield and every floor effect there.
+export function setTitleTaskIntake(intake) {
+  setBackgroundIntake(intake);
+  setStarPrepIntake(intake);
+  setFloorMarksIdleIntake(intake);
+  setHiddenBacklogIntake(intake);
+}
+
 // <generated:system-bindings>
 // Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.
 import { render } from '../render/renderer.js';

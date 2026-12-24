@@ -44,7 +44,7 @@ import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import {
-  retireUiStageForContextLoss, resumeUiStageAfterContextRestore, uiStageRequestFor, uiStageResident,
+  releaseUiStage, retireUiStageForContextLoss, resumeUiStageAfterContextRestore, uiStageRequestFor, uiStageResident,
 } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { createYieldGateLane } from './titleDwellLanes.js';
@@ -185,6 +185,7 @@ import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
   authoredCompositionFingerprintForEntity,
   authoredCriticalVisualReadiness,
+  isAuthoredPartLibraryUsable,
   authoredPrewarmRequestsForEntities,
   collectAuthoredInstancePoolRoots,
   pendingAuthoredInstancePoolPromotions,
@@ -6338,12 +6339,12 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
   'touchSubjectExactTarget', 'openingResourceContext', 'pendingPoolPromotions',
   'beginOpeningLoadingAdmission', 'prepareRequiredOpeningShipMeshes', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
-  'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
+  'releaseUiStage', 'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
   'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
-  'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
+  'isAuthoredPartLibraryUsable', 'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
@@ -7475,6 +7476,8 @@ export const render = {
     // depth sheets above/below the plane. Render-only: zero collision, fills the frame's black.
     farPlaneLife.init(scene, state, bus);
     state.render.spaceBg = spaceBg;
+    state.render.releaseUiStage = releaseUiStage;
+    state.render.isAuthoredPartLibraryUsable = isAuthoredPartLibraryUsable;
     // HITCH-HUNT-2: the session's first sector entry builds its star field inside the launch
     // press (149 ms of a 386 ms freeze). Build the likely first skies at the title, in idle time.
     prepareOpeningSkyFields(spaceBg);

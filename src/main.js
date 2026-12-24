@@ -71,10 +71,6 @@ import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './rend
 import * as pipelineReadiness from './render/pipelineReadiness.js';
 import { createCanvasDrainLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
 import { registerTitleWarmLanes } from './render/titlePipelineWarm.js';
-import { setBackgroundIntake } from './render/compilePresentSlice.js';
-import { setStarPrepIntake } from './render/spaceBackground.js';
-import { setFloorMarksIdleIntake } from './render/floorMarks.js';
-import { setHiddenBacklogIntake } from './ui/orrery/typeGovernor.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter, installLoadingReadiness, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from './ui/bindings.js';
@@ -84,7 +80,6 @@ import { installSlowFrameOffer, SLOW_OFFER_ACTION_ID } from './render/slowFrameO
 import { createRuntimeFailurePresenter, describeBootFailure } from './ui/runtimeFailurePresenter.js';
 import { presentWorkerRestartFailure } from './ui/bootStartupFailure.js';
 import { installGlobalErrorBoundary, attachErrorBoundary, recordRuntimeError } from './core/errorBoundary.js';
-import { authoredCriticalVisualReadiness, describeAuthoredUpgradeQueue, isAuthoredPartLibraryUsable } from './render/partsLibrary.js';
 import { bootMark, bootMarkOnce } from './core/bootTimeline.js';
 import { createSingleFlightEntry } from './core/singleFlightEntry.js';
 import { requiresRuckusWarmForNewGame, warmRuckusModel } from './render/characters/ruckusModel.js';
@@ -94,7 +89,6 @@ import {
   waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint,
 } from './render/pipelineReadiness.js';
-import { releaseUiStage } from './render/uiStage.js';
 import { SCENARIO_47A_CONTRACT_PATH } from './data/scenarios/47aLiveScene.js';
 import { loadModelTruthCensusRelease } from './data/modelTruth.js';
 import { fetchBootText } from './runtime/bootFetch.js';
@@ -379,7 +373,7 @@ async function bootBody(handoff = null) {
     // One ctx too: the title's screen manager and its screens already hold it.
     const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
 
-    const { createPresentationRegistry } = await import('./runtime/presentationRegistry.js');
+    const { createPresentationRegistry, setTitleTaskIntake } = await import('./runtime/presentationRegistry.js');
     const registry = createPresentationRegistry(ctx);
     ctx.registry = registry;
     let restartPresentation;
@@ -874,10 +868,7 @@ async function bootBody(handoff = null) {
     // governor's hidden backlog); outside the dwell each posts exactly as before.
     const dwellTasks = createTaskIntakeLane({ runner: dwellRunner, now: () => performance.now() });
     dwellRunner.registerLane(dwellTasks.lane);
-    setBackgroundIntake(dwellTasks.intake);
-    setStarPrepIntake(dwellTasks.intake);
-    setFloorMarksIdleIntake(dwellTasks.intake);
-    setHiddenBacklogIntake(dwellTasks.intake);
+    setTitleTaskIntake(dwellTasks.intake);
     for (const evt of ['mode:changed', 'ui:screenTop', 'dock:docked', 'dock:undocked']) bus.on(evt, () => dwellRunner.wake());
 
     // Claim the title's pending callback. The same host survives a worker replacement.
@@ -980,7 +971,7 @@ async function bootBody(handoff = null) {
       // engine deliberately never satisfies (distant NPCs stay dormant by design, pinned by
       // test/asset-npc-authored-binding.test.mjs). Publishing the real contract is what stops
       // that divergence recurring: harnesses consume this, they do not re-derive it.
-      window.SF.authoredVisualReadiness = () => authoredVisualReadiness(state);
+      window.SF.authoredVisualReadiness = () => state.render.authoredVisualReadiness();
       // PQ-172.00: user content packs validated+merged at module-eval time — the settings
       // Gameplay tab is the player-facing list; this is the probe/diagnostic surface.
       window.SF.userMods = { list: listUserMods, dir: userContentDirLabel() };
@@ -1355,7 +1346,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       bus, runTransitionGuard, transitionToken, 'new-game',
       'authored-visuals', 0.5, 'Building the opening scene',
       () => {
-        const readiness = authoredCriticalVisualReadiness(state);
+        const readiness = state.render?.authoredVisualReadiness?.();
         const pending = readiness && Array.isArray(readiness.openingPending)
           ? readiness.openingPending.length
           : 0;
@@ -1637,7 +1628,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     });
     if (await afterPresent(paintWait) === null || !isCurrent()) return { stale: true };
     const stopVisualsPulse = startGatePulse('authored-visuals', 0.5, 'Building the opening scene', () => {
-      const readiness = authoredCriticalVisualReadiness(state);
+      const readiness = state.render?.authoredVisualReadiness?.();
       const pending = readiness && Array.isArray(readiness.openingPending)
         ? readiness.openingPending.length
         : 0;
@@ -1733,7 +1724,7 @@ function enterLoadingMode(state, bus, replayToken) {
   const previousMode = state.mode;
   const successorGeneration = state.render?.admissionRunGeneration;
   laneSetMode(state, bus, 'loading', replayToken?.serial, successorGeneration);
-  try { releaseUiStage('loading-started'); } catch (_) { /* stage may not be mounted */ }
+  try { state.render?.releaseUiStage?.('loading-started'); } catch (_) { /* stage may not be mounted */ }
   // The frozen canvas holds its last presented frame for the whole load. If any cover lifts a
   // beat before the first flight present, that frame is what shows — so make the held frame a
   // deliberate black, matching the veil, instead of whatever the menu era last drew.
@@ -1857,9 +1848,9 @@ async function waitForAuthoredPartLibrary(state) {
   const TIMED_OUT = Symbol('authored-library-timed-out');
   const prepare = async () => {
     const value = await Promise.resolve(render?.authoredPartLibraryReady).catch(() => null);
-    if (isAuthoredPartLibraryUsable(value)) return true;
+    if (render.isAuthoredPartLibraryUsable(value)) return true;
     if (!waiting || !current() || typeof render?.retryAuthoredPartLibrary !== 'function') return false;
-    return isAuthoredPartLibraryUsable(await render.retryAuthoredPartLibrary());
+    return render.isAuthoredPartLibraryUsable(await render.retryAuthoredPartLibrary());
   };
   // A stale bootstrap inventory does not invalidate already resident hulls.
   // Keep the retry inside one window, then admit the actual roster.
@@ -1878,7 +1869,7 @@ async function waitForAuthoredPartLibrary(state) {
 async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null) {
   const started = nowMs();
   const VISUAL_WAIT_MS = 25000;
-  let readiness = authoredVisualReadiness(state);
+  let readiness = state.render.authoredVisualReadiness();
   // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
   // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
   while (!readiness.pipelineReady) {
@@ -1887,17 +1878,13 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null) {
         && typeof state.render?.prepareRequiredOpeningShipMeshes === 'function') return true;
     if (await afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal }) === null) return false;
     if (isCurrent && !isCurrent()) return false;
-    readiness = authoredVisualReadiness(state);
+    readiness = state.render.authoredVisualReadiness();
     if (!readiness.pipelineReady && nowMs() - started > VISUAL_WAIT_MS) {
       failOpeningWait(state, 'authored-visuals',
         { pipelineReady: false, playerStatus: readiness.playerStatus }, VISUAL_WAIT_MS);
     }
   }
   return true;
-}
-
-function authoredVisualReadiness(state) {
-  return authoredCriticalVisualReadiness(state);
 }
 
 // Boot-timeline frame witnesses. Armed at every flight entry: the first presented frame
@@ -1932,8 +1919,8 @@ function noteFlightFrameMarks(state) {
     }
   }
   if (upgradeDrainMarkPending) {
-    const queue = describeAuthoredUpgradeQueue(state.render?.scene);
-    if (queue.present && queue.pending === 0 && queue.inFlight === 0 && queue.compiling === 0) {
+    const queue = state.render?.openingAuthoredQueueDiagnostics?.();
+    if (queue?.present && queue.pending === 0 && queue.inFlight === 0 && queue.compiling === 0) {
       upgradeDrainMarkPending = false;
       bootMark('upgrade-queue-drained');
     }
