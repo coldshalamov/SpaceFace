@@ -22,6 +22,7 @@
 // Determinism: state.tick / state.simTime only; every body list walk is in entity-list order.
 // Nothing here is persisted — a save mid-fight re-arms from the live wave and hull next tick.
 
+import { finite } from '../core/math.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -62,10 +63,6 @@ import {
 } from '../data/swarmBossTricks.js';
 import { runBossFor } from './survivalCircuit.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)

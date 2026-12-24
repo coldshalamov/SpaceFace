@@ -42,6 +42,7 @@
 // materialize, and routePosition then fail safe (no-op / null) so a bad save can never move an NPC
 // to an unrelated origin or spawn a convoy from nowhere.
 
+import { finite } from '../core/math.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 
 export const NPC_JOB_SCHEMA = 'npc_jobs_v1';
@@ -254,10 +255,6 @@ const LEGAL_PHASES_BY_KIND = Object.fromEntries(
 );
 
 // ─── Small pure helpers ───────────────────────────────────────────────────────────────────────────
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 /** Finite AND non-negative — used for simTime, which must never go backwards even from a bad save. */
 function nonNegFinite(value, fallback = 0) {

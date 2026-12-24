@@ -3,14 +3,13 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../core/math.js';
 import { combatPressureThreat, pressureBedGainForThreat, PRESSURE_MIX, resolveBreachState, HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE } from './audioSystem.js';
 import { captionRefusal } from './combatVerbCues.js';
 import { readPublishedThrottle } from './elementaryVoices.js';
 import { getNoiseBuffer } from './synth.js';
 import { stepCueGain, CUE_GAIN } from '../presentation/throttleAnswer.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export function updatePressureLayer(host) {
     const rt = host.rt, ctx = rt && rt.ctx;

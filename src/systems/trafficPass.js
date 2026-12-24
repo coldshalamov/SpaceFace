@@ -1,4 +1,5 @@
 // Shared motion for passing horns and the closer lamp-flash response.
+import { numberOr as finite } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 
 export const TRAFFIC_PASS_TUNING = Object.freeze({
@@ -12,11 +13,6 @@ export const TRAFFIC_PASS_TUNING = Object.freeze({
   hullCooldownS: 3.5,   // one pass, one reaction
   memoryS: 45,          // repeats inside this window escalate
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function reachOf(entity) {
   return Math.max(0, finite(entity && entity.radius, 0));

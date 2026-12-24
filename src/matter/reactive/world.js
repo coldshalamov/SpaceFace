@@ -1,6 +1,8 @@
 // Reactive-matter world. Material state lives here. Positions change only when
 // a caller (the witness, or later Rapier) applies the impulses step() returns.
 
+import { numberOr as finite } from '../../core/math.js';
+export { finite };
 import { mulberry32, mulberry32FromContinuation } from '../../core/rng.js';
 import {
   REACTIVE_BUDGETS,
@@ -9,11 +11,6 @@ import {
 import { modelById } from '../../data/reactiveMatter/models.js';
 
 const BUDGET = REACTIVE_BUDGETS;
-
-export function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 export function clamp(value, lo, hi) {
   if (value < lo) return lo;

@@ -3,6 +3,7 @@
 // The deterministic radio system emits presentation intent; this module owns only cosmetic Web
 // Audio nodes. A retune replaces one small graph, while signal-strength changes reuse that graph.
 
+import { clamp01 } from '../core/math.js';
 import { createScoreDirector } from './scoreDirector.js';
 import { createRoomToneRuntime } from './roomTone.js';
 import { peekComposedBedPcm, primeComposedSectorBeds, requestComposedBedPcm } from './sectorScoreBeds.js';
@@ -323,7 +324,6 @@ function makeNoiseBuffer(ctx, random) {
 
 function profile(value) { return Object.freeze({ ...value }); }
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
 function setTarget(param, value, now, timeConstant) {
   if (!param) return;
   try {

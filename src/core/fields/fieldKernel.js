@@ -14,6 +14,7 @@
 // the COUPLING term (couplingScale scales a_effective DOWN with mass), never in the acceleration
 // cap. The cap (FIELD_MAX_ACCEL) is a separate safety bound on the summed total.
 
+import { finite, positive } from '../math.js';
 import {
   FIELD_KINDS,
   FIELD_COUPLING,
@@ -23,12 +24,6 @@ import {
 import { environmentResponse, isEnvironmentalBody } from '../physicalResponse.js';
 import { normalizeKilnbackThermalRecipe } from '../../data/kilnback.js';
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
 function clamp(value, lo, hi) {
   return Math.max(lo, Math.min(hi, value));
 }

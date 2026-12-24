@@ -24,6 +24,7 @@
 // state.simTime — no wall time, no ambient randomness; a given seed/wave/anchor
 // produces the same lane, the same timetable, and the same string ids.
 
+import { finite } from '../core/math.js';
 import { Masks } from '../core/entity.js';
 import {
   writePhysicsControl,
@@ -90,10 +91,6 @@ const FREIGHT_LOOSE_TYPES = new Set([
 ]);
 const FREIGHT_OWNER = 'survival-freight';
 const FREIGHT_HORN = 'sfx_hauler_foghorn';
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)

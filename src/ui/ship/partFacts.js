@@ -24,6 +24,7 @@
 // every fittable part. A slot type is a fitting constraint, so the chooser has no cross-slot
 // browse today; do not describe this as a catalogue-wide sort.
 
+import { numberOr as finite } from '../../core/math.js';
 import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { BOMB_DEFS, BOMB_IDS } from '../../data/bombs.js';
@@ -82,11 +83,6 @@ export const PART_DISPLAY_NAMES = Object.freeze({
   mod_cloak_mk1: 'Shroud Cloak',
   mod_cloak_mk2: 'Shroud Cloak',
 });
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 /** Mk I / Mk II / Mk III for a numeric tier. Unknown tiers read as Mk I — never a bare digit. */
 export function tierWordFor(tier) {

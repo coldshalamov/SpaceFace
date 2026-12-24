@@ -8,15 +8,12 @@
 // The lock itself is made by combat/targetSelect.js (Tab / Shift-Tab) and read from
 // state.player.targetId. The one write is `publishAimLead` below: the sim's lead, offered to the
 // readers that live off the sim thread (the HUD, the radar, the reticle) as a mirrored offset.
+import { finite } from '../core/math.js';
 import { playerAimLeadSpeed, primaryProjectileMount, solveMountLead } from './aimAssist.js';
 import { modelTruthShotOrigin } from '../data/modelTruth.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
 
 function playerOf(state) {
   return state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;

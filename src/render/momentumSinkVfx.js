@@ -1,3 +1,4 @@
+import { clamp } from '../core/math.js';
 import { DEFAULT_VFX_ADMISSION_PRIORITY } from '../presentation/vfxAdmissionPriority.js';
 
 export const MOMENTUM_SINK_VFX_HZ = 12;
@@ -285,8 +286,4 @@ function finiteXZ(value) {
 
 function clamp01(value) {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

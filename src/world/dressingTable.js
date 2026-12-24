@@ -1,5 +1,6 @@
 // Presenter/atlas dressing. POI markers, landmarks, and band props are not combat entities.
 
+import { finite } from '../core/math.js';
 import { allocateEntityId, clearEntityRuntime, Masks } from '../core/entity.js';
 import { initializePresentationAdmission } from '../core/presentationAdmission.js';
 import { racingDressingSpec } from './racingCorridor.js';
@@ -44,10 +45,6 @@ function publishDressingPhysicsChange(physical, row) {
   } else if (physical.rows.delete(row)) {
     physical.version++;
   }
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 export function ensureDressingTable(state) {

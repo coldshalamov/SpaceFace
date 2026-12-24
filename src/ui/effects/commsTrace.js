@@ -1,3 +1,4 @@
+import { finite } from '../../core/math.js';
 import { createMorphLabel } from './morphLabel.js';
 import { prefersReducedMotion } from './effectRuntime.js';
 import { crestSvg } from '../orrery/crests.js';
@@ -13,10 +14,6 @@ export const CUE = Object.freeze({
 const DEFAULT_FACTION = 'faction_scn';
 const TRACE_BINS = 16;
 const TRACE_GLYPHS = ['.', ':', '-', '=', '+', '*', '#', '%', '@'];
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp01(value) {
   const n = finite(value, 0);

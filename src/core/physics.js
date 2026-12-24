@@ -1,3 +1,4 @@
+import { clamp01 } from './math.js';
 import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
@@ -2697,10 +2698,6 @@ function segmentCircleHitInto(out, start, end, center, radius) {
   out.nx = nx;
   out.nz = nz;
   return true;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 // FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The

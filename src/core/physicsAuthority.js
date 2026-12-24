@@ -4,6 +4,7 @@
 // physics system should consume those commands and mutate body/entity motion. WeakMaps keep transient
 // commands and measured telemetry out of saves, replays, and renderer-facing entity graphs.
 
+import { finite, positive } from './math.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { rockSubstanceFor } from '../data/rockSubstances.js';
 import { PLAYER_EXTERNAL_RESPONSE, isAnchoredPhysicalBody } from './physicalResponse.js';
@@ -1093,14 +1094,6 @@ export function substanceFor(entity) {
   const shape = (authored && authored.shape) ? String(authored.shape) : (isCraft ? 'capsule' : 'ball');
   const dynamic = bodyIsDynamic(entity, authored);
   return { shape, material, dynamic, sensor: material === 'sensor' };
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function clamp(value, lo, hi) {

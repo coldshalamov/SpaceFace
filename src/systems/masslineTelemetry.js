@@ -1,3 +1,4 @@
+import { clamp01 } from '../core/math.js';
 import { writePayloadReleaseGhost } from '../presentation/releaseGhost.js';
 import { massDeclarationForTarget, massDiscrepancy, physicalMassT } from './cargoCustody.js';
 
@@ -497,8 +498,6 @@ function playerRelVel(state, axis) {
   if (!player || !player.vel || !target || !target.vel) return 0;
   return finite(player.vel[axis], 0) - finite(target.vel[axis], 0);
 }
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // Per-latch snap-catch state. stage: 'armed' (just latched) -> 'candidate' (went taut fast on a
 // moving catch) -> completed (landed) / disqualified (window expired or stalled to slack).

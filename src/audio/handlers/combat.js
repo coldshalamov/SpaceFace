@@ -3,6 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../../core/math.js';
 import { resolveWeaponAudioSignature, SUSTAINED_BEAM_RECIPE_IDS, resolveAudioCueRecipeId, resolveImpactDamageVoice, resolvePlayerDamageAudioSignature, killVoiceAdmitted, resolveKillMassVoice, ROOM_KILL_PUNCH_COLLAPSE_MS, NEAR_MISS_CRACK, resolveNearMissCrack, DEATH_CAPTION, RESPAWN_CAPTION, IMPACT_VOICE_WINDOW_MS, resolveChargeWhine, CHARGE_WHINE } from '../audioSystem.js';
 import { _collisionCueArg, resolveCollisionCue, _collisionPlayOpts, _collisionDuckArg, OPTIC_CONTACT_RECIPES, OPTIC_REKINDLE_RECIPE, COLLISION_CUE_COOLDOWN_TICKS, COLLISION_CUE_UPGRADE_RATIO, COLLISION_CUE_PAIR_CAP } from '../collisionCueAudio.js';
 import { isEnvironmentalKillPayload } from '../combatJuiceCues.js';
@@ -23,8 +24,6 @@ import { TABLE_HEARING_FAR_WU } from '../../render/tabletopPolicy.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { swarmForgeRecord } from '../../systems/playerModifiers.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 

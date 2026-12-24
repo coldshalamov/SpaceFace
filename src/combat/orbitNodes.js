@@ -2,6 +2,7 @@
 // Nodes spend the shared lineage proc budget. Placement is phase + index, never a roll.
 // Efficacy requires active host positioning — a parked ring is not an aura.
 
+import { finite } from '../core/math.js';
 import { createFieldKernel } from '../core/fields/fieldKernel.js';
 import { FIELD_KINDS } from '../data/fields.js';
 import { PROC_COSTS, trySpawnDescendant } from './attackLineage.js';
@@ -19,10 +20,6 @@ export const ORBIT_DEFAULT_STRENGTH = 40;
 
 const TAU = Math.PI * 2;
 const TICKS_PER_SECOND = 60;
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function orbitOf(spec) {
   return spec && spec.propagation && spec.propagation.orbit

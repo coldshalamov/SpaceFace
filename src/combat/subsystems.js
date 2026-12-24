@@ -1,3 +1,4 @@
+import { clamp01 } from '../core/math.js';
 import { appendCombatTrace } from './trace.js';
 import { STATUS_DEFS, SUBSYSTEM_DEFS } from '../data/combatDefs.js';
 
@@ -392,8 +393,4 @@ function weightedMultiplier(weights, multipliers) {
     weighted += amount * (Number.isFinite(multipliers[channel]) ? multipliers[channel] : 1);
   }
   return total > 0 ? weighted / total : 1;
-}
-
-function clamp01(value) {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
 }

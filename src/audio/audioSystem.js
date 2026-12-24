@@ -13,6 +13,7 @@
 // Early events before the first user gesture are dropped (one-shots) or remembered as desired
 // loop/alarm state and (re)started once audio resumes.
 
+import { clamp } from '../core/math.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { RECIPES } from '../data/audioRecipes.js';
 import { castPortraitFor } from '../ui/speakerCard.js';
@@ -368,7 +369,6 @@ export function resolveFirstHourAudioSignature(cueId) {
 }
 
 function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 // Where each slider sits on a fresh profile: `fader` reads that position as full level.
 const SLIDER_NORMAL = Object.freeze(defaultSettings().audio);
 

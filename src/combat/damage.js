@@ -1,3 +1,4 @@
+import { clamp01, clamp } from '../core/math.js';
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 import { haulTakesNoDamage } from '../data/haul.js';
 import { heldBodyGripFactor } from './heldBodyGrip.js';
@@ -1528,12 +1529,4 @@ function pilotAmbushScale(state) {
   if (!Number.isFinite(until)) return 1;
   const now = Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60;
   return now <= until && pilotHas(state, 'ghost_ambush') ? 3 : 1;
-}
-
-function clamp01(value) {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

@@ -19,6 +19,7 @@
 // instance, feeds it observations, and reads remembered contacts back through
 // `projectTrack`. No DOM code; it can feed canvas, WebGL or accessibility views.
 
+import { finite } from '../../core/math.js';
 import {
   sectorGlobalOrigin,
   sectorLocalToGlobalForSector,
@@ -992,4 +993,3 @@ function distance(a,b){return Math.hypot(finite(a&&a.x)-finite(b&&b.x),finite(a&
 function structuredCloneSafe(value){return value==null?value:JSON.parse(JSON.stringify(value));}
 function nonNegative(v,fallback){return Number.isFinite(v)?Math.max(0,v):fallback;}
 function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
-function finite(v,fallback=0){return Number.isFinite(v)?v:fallback;}

@@ -4,6 +4,7 @@
 // actual yaw/thruster authority through the physics command membrane, never a hidden gyro.
 // The player ship never tumbles. RCS disruption is a named non-impulse exception with its
 // authored ~1.6 s drift semantics, still written here so there is one control owner.
+import { finite } from '../core/math.js';
 import { WEAPONS } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
@@ -1422,7 +1423,6 @@ function numericParity(value) {
 }
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 function positive(value, fallback = 1) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }

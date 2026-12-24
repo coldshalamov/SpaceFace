@@ -18,6 +18,7 @@
 // bore. The caller paints that body. This module does not write heat, cargo,
 // credits, or machine stats, and it does not roll state.rng.
 
+import { numberOr as finite } from '../core/math.js';
 import { CONTACT_RULES, SITE_MACHINE_BY_ID } from '../data/sites.js';
 
 /** Sim seconds on the site tick. Rumble first, so the fall is not the first sign. */
@@ -31,11 +32,6 @@ function heavyDrawMW() {
   const draw = refinery && typeof refinery.power === 'number' ? -refinery.power : 0;
   // The catalog refinery draws 8. The fallback only matters if that row is missing.
   return draw > 0 ? draw : 8;
-}
-
-function finite(v, fallback = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function inBounds(col, row, cols, rows) {

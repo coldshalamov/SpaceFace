@@ -3,6 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../core/math.js';
 import { entityNeedsExactAudio } from './audioActiveSet.js';
 import { originShiftReset, AUDIO_RECIPE_BY_ID, resolveAnomalyEvidenceCue, voiceInheritsOwner } from './audioSystem.js';
 import { planGateThroat, admitGateThroatCaption, GATE_THROAT_GAIN_FLOOR, GATE_THROAT_PEAK } from './gateThroatVoice.js';
@@ -12,8 +13,6 @@ import { dopplerFactor } from './hitVoice.js';
 import { emitAdmittedRecipeCaption } from './recipeCaptions.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
 import { weaponOwnerForLife } from '../runtime/requiredWeaponOutcomes.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
 // fields synchronously, so one shared options object serves every call site.

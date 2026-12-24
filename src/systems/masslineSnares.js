@@ -8,6 +8,7 @@
 // writes position, velocity, facing, thrust, or a hidden gyro. There is no radius slow, aim lock,
 // steering assist, or brake.
 
+import { numberOr as finite } from '../core/math.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { Masks } from '../core/entity.js';
@@ -882,11 +883,6 @@ function compareIds(a, b) {
   const left = String(a);
   const right = String(b);
   return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
 }
 
 function clamp(value, min, max) {

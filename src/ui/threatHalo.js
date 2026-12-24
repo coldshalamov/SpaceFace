@@ -1,3 +1,4 @@
+import { clamp } from '../core/math.js';
 import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../runtime/requiredCombatOutcomes.js';
 import { publishedWardTarget, refreshWardScreenPublication } from '../ai/specialistCounterplay.js';
@@ -463,10 +464,6 @@ export function detonatorFuseThreat(entity, cue, distSq) {
   const blast = Number.isFinite(spec.blastRadius) ? spec.blastRadius : 96;
   const band = Math.max(0, trigger + blast);
   return Number.isFinite(distSq) && distSq <= band * band;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : (value > max ? max : value);
 }
 
 // Live ORRERY furniture anchors, mirrored from the owners' own constants so the layout pass stays

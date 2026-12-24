@@ -1,3 +1,4 @@
+import { positive } from '../core/math.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { SWARM_FORTIFY_SCHEMA_VERSION, swarmFortifyDevice } from '../data/swarmFortify.js';
@@ -428,10 +429,6 @@ function fireKineticTurret({ state, bus, registry, turret, target, effect }) {
 
 function isDue(timers, key, tick) {
   return Number.isInteger(tick) && (!timers.has(key) || tick >= timers.get(key));
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function positiveInt(value, fallback) {

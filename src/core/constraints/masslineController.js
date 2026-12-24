@@ -12,6 +12,7 @@
 //      near-break warning for a full window. The attachment authority
 //      (combat/attachments.js) is the only caller that acts on the verdict.
 
+import { finite, positive } from '../math.js';
 import { LINE_CLASS_BUDGET_MULT } from '../../data/lineProgression.js';
 
 export const MASSLINE_SCHEMA_VERSION = 2;
@@ -318,5 +319,3 @@ function normalizeCommand(command = {}) {
 function approach(cur, target, amount) { return moveToward(cur, target, Math.abs(amount)); }
 function moveToward(cur, target, amount) { const d = target - cur; return Math.abs(d) <= amount ? target : cur + Math.sign(d) * amount; }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

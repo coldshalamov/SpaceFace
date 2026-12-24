@@ -5,6 +5,7 @@
 // - Emits candidate receipts only. It never settles cargo, credits, reputation,
 //   WANTED heat, missions, patrols, or saves.
 
+import { finite } from '../core/math.js';
 import { Masks } from '../core/entity.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
@@ -224,10 +225,6 @@ export function berthWorkerRecordId(seed) {
     RECORD_KIND.NPC,
     BREAKAWAY_BERTH.worker.worldRecordSlotId,
   );
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function cleanScheduleId(value) {

@@ -2,6 +2,7 @@
 // Field rocks, dressing rows, and far-actor rows keep reserved ids and may draw, but they are not
 // GameState.entityList members until promote (mine / ram / tether / decode-runway traffic).
 
+import { finite } from '../core/math.js';
 import { clearEntityRuntime } from '../core/entity.js';
 import { ASTEROID_FIELD_CELL, getAsteroidFieldRock, queryAsteroidField, queryAsteroidFieldSteps } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
@@ -205,10 +206,6 @@ export function presentationGlassCorner(state) {
   const tilt = Number.isFinite(camera.tilt) ? camera.tilt : 60;
   const aspect = Number.isFinite(camera.aspect) && camera.aspect > 0 ? camera.aspect : 16 / 9;
   return glassCornerWu(prefetchZoom, fov, aspect, tilt);
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**

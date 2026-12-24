@@ -48,6 +48,7 @@
 // channel; when the player enters S, a salvage wreck carries a scanLabel/log referencing that loss.
 // No recorded loss ⇒ generic wreck (unchanged).
 
+import { clamp } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { lostShipmentPressure } from './economyCycles.js';
@@ -199,10 +200,6 @@ function ownLossForWreck(entity, state, sectorId) {
     return loss;
   }
   return null;
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 function laneKeyFor(entry) {

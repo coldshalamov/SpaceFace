@@ -4,6 +4,7 @@
 // arbiter and emits audio-bed intents. The numbers station cannot create a wreck rumor: it waits
 // for a matching, root-supplied canonical band:bearingResolved receipt.
 
+import { clamp01 } from '../core/math.js';
 import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { weatherForecast } from '../data/seasonalWeather.js';
@@ -1827,7 +1828,6 @@ function normalizeBearingReceipt(value) {
 function clonePlain(value) { return JSON.parse(JSON.stringify(value)); }
 function nonNegativeInt(value) { return Math.max(0, Number.isInteger(value) ? value : 0); }
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
 function stringOrNull(value) { return typeof value === 'string' && value ? value : null; }
 function nonEmpty(value) { return typeof value === 'string' && value.trim() ? value.trim() : null; }
 

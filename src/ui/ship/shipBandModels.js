@@ -1,3 +1,4 @@
+import { numberOr as finite } from '../../core/math.js';
 import { SHIPS } from '../../data/ships.js';
 import { MODULES } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
@@ -81,11 +82,6 @@ function shortestNodeForModule(moduleId) {
     }
   }
   return best;
-}
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
 }
 
 function clamp(value, min, max) {

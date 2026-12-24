@@ -19,6 +19,7 @@
 // station view roots, in the stationNightLights.js habit: a 1 s traverse finds the
 // fixture nodes, per-frame reads are plain getWorldPosition calls on the ≤4 selected.
 // Yard hulls with a docking plate but no modelled fixtures get a pair of work masts.
+import { finite } from '../core/math.js';
 import * as THREE from 'three';
 
 import { hash32, mulberry32 } from '../core/rng.js';
@@ -219,10 +220,6 @@ function fixtureNodeScore(name) {
   if (name.includes('floodlamp')) score += 4;
   if (name.includes('LOD0')) score += 2;
   return score;
-}
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
 }
 
 /**

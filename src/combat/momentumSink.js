@@ -1,3 +1,4 @@
+import { clamp, numberOr as finite } from '../core/math.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import { appendCombatTrace } from './trace.js';
@@ -118,13 +119,4 @@ function authoredMass(entity) {
 function positive(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : fallback;
-}
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

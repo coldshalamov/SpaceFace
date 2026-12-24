@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import * as THREE from 'three';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -27,7 +28,6 @@ export function ironKrakenDeathProfile(receipt, entity) {
   return identity ? ironKrakenProfileFor(identity) : ironKrakenProfileFor(entity) || null;
 }
 
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
 function hash(value) {
   let h = 2166136261;
   for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);

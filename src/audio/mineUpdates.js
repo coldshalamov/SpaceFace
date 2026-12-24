@@ -3,10 +3,9 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../core/math.js';
 import { MINE_BUS_PEAK, MINE_BED_FADE_IN_S, MINE_BED_PEAK, mineGrindLayers, MINE_HEAT_CRITICAL, MINE_HEAT_RELIEF, drillGrindMix, DRILL_GRIND_LOOP_ID, MINE_GRIND_PEAK, MINE_GRIND_LAYERS, MINE_BED_FADE_OUT_S } from './audioSystem.js';
 import { getNoiseBuffer } from './synth.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export function updateMine(host, dt, now) {
     const rt = host.rt;

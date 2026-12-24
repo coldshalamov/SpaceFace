@@ -21,6 +21,7 @@
 // No AI reads around the gate; nothing here rewrites hostility. Runtime is unsaved (reload =
 // decloaked with a full charge — noted in the ledger). Fitted-module detection reads the
 // owned-ship fittings directly so ships.js's derived shape stays untouched.
+import { finite, positive } from '../core/math.js';
 import { MODULES } from '../data/modules.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -505,7 +506,3 @@ export function coldBesideEntities(state, rangeWU = GHOST_LISTEN_RANGE_WU) {
   }
   return beside;
 }
-
-
-function positive(v, fb) { return Number.isFinite(v) && v > 0 ? v : fb; }
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }

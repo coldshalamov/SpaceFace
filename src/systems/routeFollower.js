@@ -54,6 +54,7 @@
 // Determinism: no Math.random, no Date.now. This system is absent from `scripts/sf-sim.mjs`'s curated
 // systems array, so it cannot move the 47a golden (verified empirically with check:sim:compare).
 
+import { finite } from '../core/math.js';
 import { buildAtlasIndex, gateNodeId } from '../core/atlasIndex.js';
 import { gateAuditFor, gateTransitClosed } from '../data/worldPressure.js';
 import { estimateBrakingSolution } from '../core/flight/flightTelemetry.js';
@@ -89,10 +90,6 @@ const GATE_ARRIVAL_RADIUS = 260;
 /** Arrival radius for the final destination anchor — tighter, because this is where the player
  *  actually wants to be, not a doorway they are passing through. */
 const DESTINATION_ARRIVAL_RADIUS = 180;
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function hasXZ(p) {
   return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);

@@ -7,6 +7,7 @@
 // reads the current live player entity: unique verbs use core/fittedModules.js, while ordinary
 // capability stats are resolved by ships into data.derived.
 
+import { finite } from '../core/math.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { reserveProjectileCapacity } from '../combat/projectileFlight.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
@@ -774,10 +775,6 @@ function clonePlain(value) {
 function nonNegativeInt(value) {
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 ? number : 0;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function positive(value, fallback = 1) {

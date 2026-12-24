@@ -46,6 +46,7 @@
 // sample scratch and the kill receipt scratch are all retained; a step allocates nothing. The
 // renderer consumes the same retained buffers through the published view.
 
+import { finite } from '../core/math.js';
 import { mulberry32 } from '../core/rng.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
@@ -236,10 +237,6 @@ export function broodStreamSeed(seed, wave) {
     h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
   }
   return (h >>> 0) || 1;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 const GATE_RING = Object.freeze(['front', 'ne', 'diagonal_b', 'se', 'rear', 'sw', 'diagonal_a', 'nw']);

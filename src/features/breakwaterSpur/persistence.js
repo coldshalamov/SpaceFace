@@ -7,6 +7,7 @@
 // (like shipbreakingYardSavePlanEntry); this adapter is the concrete candidate
 // seam so the feature works before the controller lands that one line.
 
+import { finite } from '../../core/math.js';
 import {
   BREAKWATER_ROW_VERSION, BREAKWATER_SAVE_SECTION, BREAKWATER_PHASE,
   BREAKWATER_CHARTER, BREAKWATER_STOCK, BREAKWATER_BOUNDS,
@@ -18,7 +19,6 @@ import { registerSaveSection } from '../../save/registry.js';
 const PH = BREAKWATER_PHASE;
 const installed = new WeakMap();
 
-function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 function bool(v) { return v === true; }
 function str(v, fallback = '') { return typeof v === 'string' ? v : fallback; }
 

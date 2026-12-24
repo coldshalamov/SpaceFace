@@ -3,6 +3,7 @@
 // Copy stays authored in data/flavor/040-band.js. This module adds tuner/signal policy and pure
 // deterministic selectors; it does not publish unique-wreck rumors or consume the shared sim RNG.
 
+import { clamp01 } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
 import { pickTownRadioLine } from './townRadioVoice.js';
@@ -210,5 +211,4 @@ function freezeRule(rule) {
 }
 
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
 function rounded(value) { return Math.round(value * 1000) / 1000; }

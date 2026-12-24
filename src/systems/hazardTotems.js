@@ -29,6 +29,7 @@
 // destroy). Spawning happens on 'survivalArena:installed' — inside round planning, behind the
 // loading veil — so the body is built before the first frame of the round.
 
+import { finite } from '../core/math.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { selectChainTarget } from '../combat/attackChain.js';
@@ -79,10 +80,6 @@ export const HAZARD_DOSE_EVENT = 'hazard:doseTick';
 /** The state key the one shield query reads towable bubbles from (src/combat/pylonShieldQuery.js). */
 export const SHIELD_BELL_MIRROR_KEY = 'shieldBells';
 const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : (Number(state && state.tick) || 0) / 60;

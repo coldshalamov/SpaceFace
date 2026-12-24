@@ -3,6 +3,7 @@
 // geometry and cadence, and goes through the mines system's `helpers.placeMine` — the same owner
 // the minefield_wake encounter uses. It never writes entities, physics, or damage directly.
 
+import { finite } from '../core/math.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { isSwarmSpecialistRun, swarmMineWakeSalvoLayout, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
@@ -25,10 +26,6 @@ const SALVO_DEBRIS_SKIN_PAD_WU = 6;
 const debrisScanTypes = Object.freeze(['asteroid', 'wreck']);
 const debrisScratch = [];
 const mineCountScratch = [];
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function isDriftingDebris(e) {
   return !!e && e.alive !== false && (e.type === 'asteroid' || e.type === 'wreck')

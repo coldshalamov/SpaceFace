@@ -18,15 +18,11 @@
 // is absent) answers nothing: the request returns false and the caller's reaction stays silent,
 // so there is never a second intent writer on a job hull.
 
+import { numberOr as finite } from '../core/math.js';
 import { routeIntentSlot } from './aiPorts.js';
 import { clearAITrigger } from './aiFireIntent.js';
 
 export const TRAFFIC_REACTION_HOLDER = 'traffic:reaction';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function reactionClaimId(entity) {
   return `traffic-reaction:${entity && entity.id}`;

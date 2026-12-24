@@ -2,6 +2,7 @@
 // state passed to them. They never call RNG, emit events, retain gameplay references, or consult
 // wall-clock time; presentation alignment metadata is supplied by the caller.
 
+import { finite } from '../core/math.js';
 import { fnv1a } from '../save/checksum.js';
 
 const CANONICAL_ROOT_KEYS = Object.freeze([
@@ -168,10 +169,6 @@ function timeOf(state) {
 
 function nonNegativeInt(value) {
   return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function round6(value) {

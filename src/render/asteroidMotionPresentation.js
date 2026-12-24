@@ -23,6 +23,7 @@
 //
 // PURE RENDER-ONLY PRESENTATION: Never alters physics positions/radii, zero per-frame garbage.
 
+import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 
@@ -37,10 +38,6 @@ function hashId(id) {
     h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   }
   return h;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 // Max axis swell of a fully fractured rock (2.5% — a worked rock reads strained, never ballooned).

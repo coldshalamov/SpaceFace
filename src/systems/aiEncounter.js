@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { AI_CONTRACT_VERSION, wrapAngle } from '../ai/contracts.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { shovePanicLive } from '../ai/shovePanic.js';
@@ -885,10 +886,6 @@ function mergeCapabilities(...lists) {
     }
   }
   return [...out].sort();
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function finiteInt(value, fallback = 0) {

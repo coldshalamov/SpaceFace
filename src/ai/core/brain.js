@@ -27,6 +27,7 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
+import { finite, clamp } from '../../core/math.js';
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId, resultFreezer } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
 import { queryStepObstacles, stepSpatialCellSize } from '../../core/spatialQuery.js';
@@ -154,9 +155,6 @@ const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 
 const PLANT_BRAKE = 3;
 const EMPTY = Object.freeze([]);
-
-function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {

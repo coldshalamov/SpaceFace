@@ -22,6 +22,7 @@
 // travelTimeS) evaluated against state.simTime. No rng, no wall clock, no accumulation drift.
 // The 47a golden never presses deploy, so the system is a strict no-op there.
 
+import { finite } from '../core/math.js';
 import { selectRopePivot } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { powerPressPoint } from '../data/powerVerbBindings.js';
@@ -133,10 +134,6 @@ function ensurePlayerSeed(state) {
   if (ps && Number.isFinite(ps.cooldownUntil)) return ps;
   player.massSeed = { cooldownUntil: 0 };
   return player.massSeed;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function nowOf(state) {

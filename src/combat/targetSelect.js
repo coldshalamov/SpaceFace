@@ -16,6 +16,7 @@
 // locked hostile dies (objects never auto-advance). The old automatic acquisition is gone: a lock
 // exists because the pilot pressed Tab, or because a stick-aim mode (G, an idle pad stick) needs a
 // body to follow and asks for the nearest hostile.
+import { finite } from '../core/math.js';
 import { SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
@@ -42,10 +43,6 @@ const selectableScratch = [];
 
 function playerOf(state) {
   return state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-}
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
 }
 
 function inRange(player, e) {

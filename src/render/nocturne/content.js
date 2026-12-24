@@ -1,6 +1,7 @@
 // Render-only bridge from world entities / authored model sockets into NOCTURNE.
 // Census is bounded and runs at 4 Hz. Hierarchies are inspected only when a model is admitted or
 // replaced; frame updates touch admitted sources and their socket parent chains, never the scene.
+import { finite } from '../../core/math.js';
 import { Box3, Color, Object3D, Vector3 } from 'three';
 
 const _mastBox = new Box3(), _mastSize = new Vector3();
@@ -18,7 +19,6 @@ const ZERO3 = Object.freeze([0, 0, 0]);
 const TAU = Math.PI * 2;
 const DARK_POWER = new Set(['off', 'offline', 'failed', 'destroyed', 'unpowered']);
 function clamp01(value) { return Math.max(0, Math.min(1, value)); }
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
 function idHash(id) {
   const text = String(id); let hash = 2166136261;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);

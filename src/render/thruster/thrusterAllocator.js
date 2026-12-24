@@ -16,6 +16,7 @@
  *     'rcs-bow-port', 'rcs-bow-starboard', 'rcs-stern-port', 'rcs-stern-starboard')
  */
 
+import { finite, clamp, positive } from '../../core/math.js';
 import { resolveActuatorScale } from '../rcsJets.js';
 
 export const THRUSTER_ROLES = Object.freeze({
@@ -771,7 +772,3 @@ export function netForceDirectionErrorDeg(allocation) {
   );
   return (Math.acos(cosA) * 180) / Math.PI;
 }
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

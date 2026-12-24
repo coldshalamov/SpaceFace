@@ -23,6 +23,7 @@
 //   Thief drop:  "Take it! I'm out!"                  (4 words)
 //   Owner thanks:"Much obliged! You saved my haul."   (6 words)
 
+import { numberOr as finite } from '../core/math.js';
 import { isCivilianShip, isEntityDisabled } from './trafficReactionRole.js';
 export { isCivilianShip, isEntityDisabled };
 import { occupantGenerationOf } from '../core/entity.js';
@@ -62,11 +63,6 @@ export const SCRAMBLE_THIEF_DROP_LINE = "Take it! I'm out!";
 // entity:destroyed also fires on mass teardown (save restore, run reset); a pod spawn has
 // no business mutating a dying roster — the carried cargo goes down with the wreck.
 const TEARDOWN_DESTROY_REASONS = new Set(['save_restore', 'run_reset', 'sector_transition']);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * True when the entity is a loose scoopable cargo pod — both real spill shapes:

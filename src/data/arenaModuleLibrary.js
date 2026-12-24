@@ -8,6 +8,7 @@
 // documented fallback: previewArenaModule returns { ok:false } for them and
 // simulateAuthoredRecipe still plans the wave, estimating against a null install.
 
+import { finite } from '../core/math.js';
 import { TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { restartedCyclePhase } from './foundryMachineCycle.js';
 import '../combat/attackSpec.js';
@@ -67,10 +68,6 @@ export const ARENA_MODULE_LIBRARY = Object.freeze([
 export const ARENA_MODULE_BY_ID = Object.freeze(Object.fromEntries(
   ARENA_MODULE_LIBRARY.map((mod) => [mod.id, mod]),
 ));
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function vec(value, fallbackX = 0, fallbackZ = 0) {
   return {

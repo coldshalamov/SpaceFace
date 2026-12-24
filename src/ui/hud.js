@@ -14,6 +14,7 @@
 //
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
+import { clamp01 } from '../core/math.js';
 import { drawnBodyForId } from './line/model.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
 import { lineBodyMassT, lineRelationWord } from './lineRelation.js';
@@ -1543,7 +1544,6 @@ export function masslineTetherStatus(tether) {
   };
 }
 
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 // Preserve the threat ring's tenth-pixel endpoint grid in its 120px instrument space.
 function threatArcEndpoint(angle) {
   return Math.atan2(Math.round(480 * Math.sin(angle)), Math.round(480 * Math.cos(angle)));

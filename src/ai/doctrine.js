@@ -1,3 +1,4 @@
+import { positive } from '../core/math.js';
 import {
   ActivityKind,
   RulesOfEngagement,
@@ -559,8 +560,4 @@ function appendReason(reasons, reason) {
 function normalizeVec(value) {
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
   return Object.freeze({ x: finite(value.x), z: finite(value.z) });
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }

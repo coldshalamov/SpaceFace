@@ -18,6 +18,7 @@
 //   the hall's stored light-direction field, then the hall's own lamps, then the key light.
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
+import { finite, clamp01, clamp } from '../core/math.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
@@ -182,18 +183,6 @@ const DEFAULT_KEY_LIGHT_Y = FOUNDRY_LIGHT.keyOffset.y;
 const DEFAULT_KEY_LIGHT_Z = FOUNDRY_LIGHT.keyOffset.z;
 
 // ---- Pure helpers ------------------------------------------------------------------------------
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
 
 function smoothstep(edge0, edge1, x) {
   const t = clamp01((x - edge0) / (edge1 - edge0 || 1));

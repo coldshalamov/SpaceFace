@@ -1,5 +1,6 @@
 // Radio controls read tuning receipts and send channel requests to the radio system.
 
+import { clamp01 } from '../core/math.js';
 import { BAND_CHANNEL_BY_ID, TUNABLE_BAND_CHANNELS } from '../data/bandRadio.js';
 import QUIESSENCE_PACK from '../data/flavor/060-quiessence.js';
 import { createHudDragController } from './hudLayout.js';
@@ -397,4 +398,3 @@ function inertBandHud() {
   return { root: null, button: null, update() {}, destroy() {} };
 }
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }

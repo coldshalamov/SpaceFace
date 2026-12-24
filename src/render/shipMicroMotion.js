@@ -76,6 +76,7 @@
 //      correction. `combat:tumbled` adds a precession wobble to the same child channel so a hull
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
+import { clamp01, clamp } from '../core/math.js';
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import {
@@ -319,14 +320,6 @@ function wrapAngle(a) {
   let res = (a + Math.PI) % (Math.PI * 2);
   if (res < 0) res += Math.PI * 2;
   return res - Math.PI;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 /**

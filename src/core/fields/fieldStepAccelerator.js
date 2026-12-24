@@ -1,6 +1,7 @@
 // Shared spatial membership, cached body profiles, and zero-allocation force pass
 // for src/systems/fields.js. Keeps field priority and force arithmetic in the kernel.
 
+import { finite, positive } from '../math.js';
 import { gatherStepRadius, orderStepBodies, queryStepRadius } from '../spatialQuery.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
 import { fieldContainsPoint, sampleFieldAcceleration } from './fieldKernel.js';
@@ -72,14 +73,6 @@ for (let i = 0; i < WEAPONS.length; i++) {
   if (def.mods && Number.isFinite(def.mods.pullCollector) && def.mods.pullCollector > 0) {
     PULL_COLLECTOR_IDS.add(def.id);
   }
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function compareEntityIds(a, b) {

@@ -3,6 +3,7 @@
 // Consumers: shipPitchPresentation (pose), vfx (continuous thrash / neon force cues), feel (punches).
 // Simulation authority for tumble scheduling and player immunity remains in tumbleStates / combat.
 
+import { finite } from '../core/math.js';
 import { powerIdentity } from '../data/vfxProfiles.js';
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
 import { worldNowFor } from './worldFrame.js';
@@ -835,10 +836,6 @@ function punch(id, fields) {
     vig: fields.vig,
     suppress: false,
   });
-}
-
-function finite(v, fb = 0) {
-  return Number.isFinite(v) ? v : fb;
 }
 
 function clamp01(x) {

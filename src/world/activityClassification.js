@@ -2,6 +2,7 @@
 // activityRuntime applies them to the Rapier/AI active set; this file does not
 // mutate entities or bodies.
 
+import { finite } from '../core/math.js';
 import { isRoutineConvoy } from './convoyResidency.js';
 
 export const SIM_TIER = Object.freeze({
@@ -52,10 +53,6 @@ export const BAND_REBASE_WU = 512;
 // A gap longer than this many sim-seconds between two checks of a retained stamp
 // spans skipped epochs (catch-up bursts, pauses, irregular mirror gaps): re-evaluate.
 export const SETTLED_EPOCH_GAP_S = 0.5;
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function hypot2(ax, az, bx, bz) {
   const dx = finite(ax) - finite(bx);

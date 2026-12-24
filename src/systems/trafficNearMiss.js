@@ -17,6 +17,7 @@
 // that never enters the save. Deterministic: side choice and line index come from hash32.
 // A slow drift, a parked player, a hull already fleeing violence, a disabled or towed hull and the
 // law's own hulls never react. A pass is not a crime: nothing here touches heat, standing or hostility.
+import { numberOr as finite } from '../core/math.js';
 import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './trafficPass.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { bubblesFor } from '../data/stationBubbles.js';
@@ -35,11 +36,6 @@ export const NEAR_MISS_TUNING = Object.freeze({
 
 // A hull whose whole momentum is a timetable leans on the horn but does not jink off its lane.
 const NO_SWERVE_ROLES = new Set(['express']);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 export function predictPlayerPass(player, hull, tuning = NEAR_MISS_TUNING) {
   return predictTrafficPass(player, hull, tuning, false);

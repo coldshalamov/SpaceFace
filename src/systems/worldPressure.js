@@ -27,6 +27,7 @@
 // news:publish, comms:log, sectorsim:impulse, worldPressure:* events. Deterministic:
 // no RNG, no wall clock — everything keys off state.simTime and persisted facts.
 
+import { clamp01 } from '../core/math.js';
 import { queryLane } from '../core/entityQuery.js';
 import { SECTORS } from '../data/sectors.js';
 import { CAL_DAY_S, calendarDay } from '../data/worldCalendar.js';
@@ -46,8 +47,6 @@ import {
 import { ensureVergeState } from './faction_verge.js';
 
 const MAX_LAW_ZONE_WAKE = 64;   // bound this system's own contribution to verge.lawZones
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 /** Unclaimed wreck count for the tide: markers still carrying a salvage pool. */
 function unclaimedWreckUnits(markers) {

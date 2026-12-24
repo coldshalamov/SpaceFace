@@ -1,3 +1,4 @@
+import { numberOr as finite } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
 import { fitCanvas } from '../kit/canvas.js';
 import { dressLampKey } from '../orrery/lampKey.js';
@@ -645,11 +646,6 @@ const MASSLINE_RUNG_HEAD_BY_ID = Object.freeze({
 const TETHER_STANDARD = ATTACHMENT_DEFS.find((def) => def && def.id === 'tether_standard');
 const BASE_TETHER_LEN = Math.max(90, finite(TETHER_STANDARD && TETHER_STANDARD.maxLength, 390));
 const DEFAULT_DRONE = ENEMY_TYPES.find((row) => row && WEAK_POINTS_BY_CLASS[row.shipClass]) || ENEMY_TYPES[0] || null;
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));

@@ -19,6 +19,7 @@
 // the station approach bed leans. Bounded: only the nearest live gate inside hearing speaks.
 // The caller passes a scratch `out` object, so the planner allocates nothing per frame.
 
+import { clamp } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 
 /** Hearing radius: a gate is a big machine (dock radius 70–80 wu, place scale ~5). */
@@ -54,10 +55,6 @@ const HOUSE_LEAN = Object.freeze({
 });
 /** ± spread of the per-gate stable pitch seed. */
 const RATE_JITTER = 0.04;
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : (v > hi ? hi : v);
-}
 
 /** 'gate' | 'wormhole' for a live gate body, else null. Wormholes are gates too (isGate). */
 export function gateThroatKind(entity) {

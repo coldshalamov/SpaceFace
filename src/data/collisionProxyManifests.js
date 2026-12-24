@@ -24,6 +24,7 @@
 // it never teleports, never writes velocity directly, and never seizes control (player input always
 // blends). Stations WITHOUT a manifest keep the legacy center-radius dock behavior untouched.
 
+import { finite, positive } from '../core/math.js';
 import { ceresWorkfleetSlide, ceresWorkfleetSlideRole, poseCeresWorkfleetPrimitive } from './ceresWorkfleetArticulation.js';
 import {
   modelTruthPlanarRadius,
@@ -1399,12 +1400,4 @@ function wrapDeg180(deg) {
 
 function clamp(value, lo, hi) {
   return Math.max(lo, Math.min(hi, value));
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }

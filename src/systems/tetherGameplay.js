@@ -9,6 +9,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
+import { positive } from '../core/math.js';
 import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
   liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates,
@@ -4283,8 +4284,4 @@ function closestPointOnSegment(px, pz, ax, az, bx, bz) {
   if (len2 <= 1e-9) return { x: ax, z: az, t: 0 };
   const t = clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1);
   return { x: ax + dx * t, z: az + dz * t, t };
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }

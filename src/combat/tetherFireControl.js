@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { solveCadenceRelease } from './masslineReleaseGeometry.js';
 import { usesOrdnance } from '../data/weapons.js';
 import { solveLeadSolution } from './leadAngle.js';
@@ -45,8 +46,6 @@ export const RELEASE_PREDICTOR_SAMPLE_TICKS = 4;
 export const ASSIST_FORGIVENESS = 1.6;
 export const SOLUTION_TOL_MIN_RAD = 0.5 * Math.PI / 180;
 export const SOLUTION_TOL_MAX_RAD = 12 * Math.PI / 180;
-
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 
 function wrapPi(a) {
   a = a % TWO_PI;

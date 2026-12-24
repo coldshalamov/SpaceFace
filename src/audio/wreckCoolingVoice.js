@@ -22,6 +22,7 @@
 // nearest WRECK_COOL_VOICE_CAP hot hulks inside WRECK_COOL_HEARING_WU speak; the rest of a
 // wreck field waits its turn. The caller writes into a pooled row array — no per-frame objects.
 
+import { clamp } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { WRECK_BURN_S, WRECK_COOL_S, resolveWreckAgeS } from '../render/vfx/wreckAftermathState.js';
 
@@ -59,10 +60,6 @@ const GROAN_GAIN = 0.42;
 
 function unit(h) {
   return (h >>> 0) / 4294967296;
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : (v > hi ? hi : v);
 }
 
 /**

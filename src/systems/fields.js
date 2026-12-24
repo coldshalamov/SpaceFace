@@ -1,3 +1,4 @@
+import { finite, positive } from '../core/math.js';
 import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
@@ -181,8 +182,6 @@ function anyNpcFieldRoleInterest(state) {
   return false;
 }
 
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
-
 /**
  * Read-only: the station a traffic hull is bound for. Traffic's freighter record carries the
  * station ENTITY id; the receipt names the stable `data.stationId`. Receipt-time only (rare).
@@ -199,7 +198,6 @@ function haulerDestinationStationId(state, hull) {
   }
   return null;
 }
-function positive(value, fallback) { return Number.isFinite(value) && value > 0 ? value : fallback; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60; }
 
 // INF-042 lifecycle: a deployed Well or Repulsor builds, sustains, and dissipates. The kernel

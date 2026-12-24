@@ -4,6 +4,7 @@
 // repair/fuel application only by the station yard (_applyJobDelta). This
 // module owns quotes and the spur's finite stock ledger — nothing else.
 
+import { finite } from '../../core/math.js';
 import {
   BREAKWATER_OWNER, BREAKWATER_STOCK, BREAKWATER_COOP_JOBS,
   BREAKWATER_BONDED, BREAKWATER_CHARTER,
@@ -14,8 +15,6 @@ import { cartridgesSeated } from './project.js';
 
 const REPAIR_CR_PER_HP = 0.9;   // canonical economy rate (SERVICE_PRICES.repairCrPerHp)
 const FUEL_CR_PER_UNIT = 3;     // canonical economy rate (SERVICE_PRICES.fuelCrPerUnit)
-
-function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 
 // Same integer-unit quote and rounded debit as the actual service writer.
 export function breakwaterServicePrice(kind, units) {

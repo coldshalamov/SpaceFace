@@ -28,6 +28,7 @@
 // the per-step body work (train, drag, veil, staple, momentum) ticks beside
 // the massline owners on the table clock.
 
+import { finite } from '../core/math.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { PHYSICAL_BREAKUP_LAW } from './hullFracture.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -140,10 +141,6 @@ const candidateScratch = [];
 const wingScratch = [];
 const sweepScratch = [];
 const riderScratch = [];
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function num(value) { return Number.isFinite(value) ? value : 0; }
 

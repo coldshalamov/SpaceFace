@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, gridDiscFits, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
 import { isTallyCourier, tallyPauseId } from '../data/tethysTallyPassage.js';
 import {claimsTallyAssessor,canPromoteTallyAssessor,decorateTallyAssessorSpec} from './tallyThreeIdentity.js';
@@ -181,10 +182,6 @@ function absorbFarBoundaryEntities(state, store) {
   for (const entity of getActivityFarBoundaryEntities(state)) add(entity);
 }
 
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
 
 
 export function ensureFarActorTable(state) {

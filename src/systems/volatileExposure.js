@@ -36,6 +36,7 @@
 // Determinism: state.simTime/state.tick only, hash32-seeded scatter, no Math.random, no wall
 // clock. Presentation observes accepted facts (bus events + presentation:vfxCue lane).
 
+import { clamp01 } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
@@ -91,10 +92,6 @@ const _nearScratch = [];
 
 function nowOf(state) {
   return Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 function isExplosiveVolatilePod(entity) {

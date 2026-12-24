@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // PQ-009 / SF-09: contact momentum -> combat and control consequences.
 //
@@ -1862,10 +1863,6 @@ const _impulseDirScratch = { x: 0, z: 0 };
 const _hitSidePos = { pos: null };
 const _slamArg = { closingSpeed: 0, tick: 0, contact: null, striker: null, thrown: false };
 const _traceArg = {};
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 // A ship or drone the pilot is fighting. Read after a kill too, so it never asks for a live one.
 function isHostileShip(state, entity) {

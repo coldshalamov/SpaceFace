@@ -1,6 +1,7 @@
 // The one motor: desired velocity plus facing in, normalized control out. Every core row —
 // pack or doctrine — drives its hull through this single writer, so there is exactly one place
 // where slew, turn-before-burn and brake limits live.
+import { clamp } from '../../core/math.js';
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle } from '../contracts.js';
 
 import { measureYawRate, smoothControls, yawRateTorqueFor } from '../steeringMotor.js';
@@ -19,7 +20,6 @@ const REF_FWD_ACCEL = 96;
 const REF_LAT_ACCEL = 52;
 const TURN_FIRST_ANGLE = 1.3;
 
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 /** Persistent mutable control request: one allocation per row, rewritten in place each tick. */
 export function writeControlRequest(rec, entityId, tick, kind, heading, reason,
   forward = 0, right = 0, yaw = 0, boost = false, brake = false) {

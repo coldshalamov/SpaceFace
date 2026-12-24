@@ -18,6 +18,7 @@
 // Listens to the player's own cut (`tether:cut`, emitted by tetherGameplay._cutActive before the
 // tether mirror clears, so strain, load and phase still describe the line that let go). Writes only
 // its own state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema).
+import { finite } from '../core/math.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -253,5 +254,4 @@ function ensureThrowSubtree(state) {
   return root.throw;
 }
 
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 function clamp01(v) { return Math.max(0, Math.min(1, finite(v))); }

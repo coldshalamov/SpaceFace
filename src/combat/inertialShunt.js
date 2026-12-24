@@ -1,6 +1,7 @@
 // PQ-026.02 — Inertial shunt: on a ram, dump the fitted hull's closing speed into the other body.
 // Pure planner. Weapons.js is the only caller that queues the impulses.
 
+import { finite } from '../core/math.js';
 import { deliverPhysicalImpulse } from './physicalEffects.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -10,10 +11,6 @@ import {
 } from '../data/combatDefs.js';
 
 const SHUNT_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'cargo_pod', 'pickup', 'mine', 'payload', 'station', 'gate', 'structure']);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function positive(value, fallback = 1) {
   return Number.isFinite(value) && value > 0 ? value : fallback;

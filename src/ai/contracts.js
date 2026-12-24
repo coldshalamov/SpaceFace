@@ -1,4 +1,6 @@
 // SG-06 tactical AI contracts. This module contains no game-state access and no side effects.
+import { finite, clamp } from '../core/math.js';
+export { finite, clamp };
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 
 export const AI_CONTRACT_VERSION = 1;
@@ -251,16 +253,8 @@ export function hashUnit(seed, ...parts) {
   return (h >>> 0) / 0x100000000;
 }
 
-export function clamp(value, min, max) {
-  return value < min ? min : (value > max ? max : value);
-}
-
 export function saturate(value) {
   return clamp(value, 0, 1);
-}
-
-export function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export function finiteInt(value, fallback = 0) {

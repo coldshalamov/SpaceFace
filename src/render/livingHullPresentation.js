@@ -1,6 +1,7 @@
 // Render-only adapter for the Living Hull record. One controller is retained for the renderer's
 // lifetime and reparented across player mesh rebuilds, so rare history changes never construct a
 // material, geometry, shader program, or instance buffer during ordinary flight.
+import { numberOr as finite } from '../core/math.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -25,11 +26,6 @@ const EMPTY_LINE = '';
 function clampInteger(value, max) {
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, Math.min(max, Math.floor(number))) : 0;
-}
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
 }
 
 function configureDecalMaterial(material) {

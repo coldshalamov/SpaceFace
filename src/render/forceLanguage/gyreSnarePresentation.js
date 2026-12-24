@@ -1,3 +1,4 @@
+import { finite, clamp01 } from '../../core/math.js';
 import * as THREE from 'three';
 import { powerIdentity } from '../../data/vfxProfiles.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
@@ -20,9 +21,6 @@ import { createTransportTracks } from '../vfx/actionPrimitives.js';
  * state, never listens for game events it could derive from the mirror. Sleeps (quiet
  * latch) the moment the lash is off and no ball is still flying.
  */
-
-function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // Same materials and UV convention as the original planes. One draw for
 // all occupied chords, one for both filaments and their mechanical pads.

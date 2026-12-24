@@ -28,6 +28,7 @@
 // headline number stays a whole 1–10. That is deliberate: a part that moves a bar by 0.4 must be
 // visible, and "+0.4" is still a number on a scale the player can see the end of.
 
+import { numberOr as finite } from '../../core/math.js';
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
@@ -145,11 +146,6 @@ export function generalistGlossForMean(mean) {
 
 /** How flat the stat spread has to be before the sheet calls a hull an All-Rounder. */
 export const GENERALIST_SPREAD = 2;
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));

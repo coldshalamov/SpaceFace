@@ -2,6 +2,7 @@
 // existing camera, audio, UI, and accessibility buses. This stays DOM/Three/WebAudio-free so the
 // same contract is testable in headless replay.
 
+import { finite } from '../core/math.js';
 import { deriveVfxAdmissionMetadata } from '../presentation/vfxAdmissionPriority.js';
 import {
   classifyImpactAudioEvent,
@@ -1019,10 +1020,6 @@ function scenarioAudioPosition(cue) {
 function copyObject(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return { ...value };
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function clamp01(value) {

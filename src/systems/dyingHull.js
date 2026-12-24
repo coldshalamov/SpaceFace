@@ -33,6 +33,7 @@
 // WAVES / RUNS NEVER STALL: the successor is a `wreck`, not a combatant. Every run owner counted the
 // kill on the kill tick; a dying wreck is not in any hostile census, so no wave waits on it.
 //
+import { numberOr as finite } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import {
   ensurePhysicsBodySpec,
@@ -98,11 +99,6 @@ const KILL_NOTE_TTL_TICKS = 4;
 const KILL_NOTE_CAP = 64;
 const RECORD_CAP = 24; // simultaneous dying hulls; the oldest ruptures early rather than pile up
 const LATE_RUPTURE_S = 1.5; // resumed from a long pause/dock: skip the staged beat, still rupture once
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function clamp(value, lo, hi) {
   return Math.max(lo, Math.min(hi, value));

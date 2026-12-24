@@ -14,6 +14,7 @@
 // Accessibility: reduced motion drops the per-body idle bob — positions, headings, telegraphs
 // and population stay exact.
 
+import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
   BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
@@ -83,10 +84,6 @@ export const BROOD_FLUSH_AGGRESSION_RGB = Object.freeze([1.0, 0.3, 0.16]);
 const FLUSH_PANIC_HZ = 1.8;      // the flare's urgent pulse
 const FLUSH_GRIEF_PERIOD_S = 2.4; // the mourning breath
 const FLUSH_AGGRESSION_HZ = 2.6; // the rush's hotter beat — angrier than the panic flare
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /**
  * The filament flush for one body of the pack. Pure function of (kind, simTime, phase,
@@ -786,4 +783,3 @@ export function createBroodPresentation(scene, capacity = 400) {
 
   return { mesh, rings, pools, lanes, lobs, segs, mlinks, mbeams, mauras, update, dispose };
 }
-

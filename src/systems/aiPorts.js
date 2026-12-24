@@ -1,3 +1,4 @@
+import { finite, clamp, positive } from '../core/math.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { SensorRows, sensorRow } from '../ai/core/worldView.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
@@ -2442,20 +2443,8 @@ function fraction(value, max, fallback) {
   return clamp(finite(value, denom) / denom, 0, 1);
 }
 
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function finiteInt(value, fallback = 0) {
   return Number.isInteger(value) ? value : fallback;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }
 
 function identity(value) {

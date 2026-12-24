@@ -18,6 +18,7 @@
 // harness list, so the 47a golden never executes it; stations without a manifest are skipped and
 // legacy radius docking is untouched (physics.updateDockRange owns the dock:range gate).
 
+import { finite, positive } from '../core/math.js';
 import {
   berthFitsHull,
   computeCaptureAssist,
@@ -408,14 +409,6 @@ function corridorScale(manifest, station) {
   const data = station && station.data || {};
   const reference = manifest.referenceRadius === 'dockRadius' ? data.dockRadius : null;
   return positive(reference, positive(station && station.radius, 1));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function clamp01(value) {

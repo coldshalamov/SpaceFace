@@ -17,6 +17,7 @@
 // `scripts/lib/bench/scenarios/fit.capability_verbs.mjs` drives the real kernels at the predicted
 // speed minus one and plus one and shows the verb flipping.
 
+import { numberOr as finite } from '../core/math.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
@@ -89,11 +90,6 @@ function towUnderWayAccelFor(derived) {
     return CAPABILITY_LAW.towUnderWaySpeed / CAPABILITY_LAW.towUnderWaySecondsTug;
   }
   return TOW_UNDER_WAY_ACCEL;
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function round(value, digits = 1) {

@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { ninthMouthRecordHasCustody } from './ceresNinthMouthBodies.js';
 import { ceresWorkfleetRecordHasCustody } from '../data/ceresWorkfleetHardware.js';
 import { lanternWardRecordHasCustody } from '../data/lanternWardHardware.js';
@@ -16,10 +17,6 @@ export const INTENT_KIND = Object.freeze({
 });
 
 const INTENT_KINDS = new Set(Object.values(INTENT_KIND));
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function clamp(n, lo, hi) {
   return Math.max(lo, Math.min(hi, n));

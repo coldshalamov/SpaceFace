@@ -1,3 +1,4 @@
+import { numberOr as finite } from '../../../core/math.js';
 import { shipworksFrameHtml } from '../../views/stationFrames.js';
 import { injectOrreryShipworks, powerDialSvg } from '../../orrery/shipworksLayouts.js';
 import { injectOrreryStationShipworks } from '../../orrery/station-shipworksLayouts.js';
@@ -334,11 +335,6 @@ export function fitOfferChipHtml(d, hints, purchase, equipped, credits, firstBuy
 const shipName = (id) => { const s = SHIP_BY_ID.get(id); return s ? s.name : id; };
 const UI_SWITCH_DETENT_CUE = 'sfx_ui_switch_detent';
 const UI_DRAWER_LATCH_CUE = 'sfx_ui_drawer_latch';
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 /** Read the cargo owner's actual per-hull and reserved-freight rules for the activation choice. */
 export function hullSwitchCargoGuidance(state, targetIndex) {

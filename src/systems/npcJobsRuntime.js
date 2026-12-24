@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { submitRouteIntent } from './aiPorts.js';
 import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../features/cinderglassJob/physical.js';
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
@@ -593,10 +594,6 @@ const CERES_REAL_TARGET_SPECS = Object.freeze([
 
 const CERES_ESCORT_SLOT = ceresActivitySlot(CERES_ESCORT_SLOT_ID);
 const CERES_ESCORT_WARD_SLOT = ceresActivitySlot(CERES_ESCORT_WARD_SLOT_ID);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -7609,4 +7606,3 @@ export const npcJobsRuntime = {
 };
 
 export default npcJobsRuntime;
-

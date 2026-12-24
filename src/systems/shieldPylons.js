@@ -32,6 +32,7 @@
 // endpoint entities are not `flags.persistent`, so a save carries neither (save policy: every pair is
 // cleared on save:loaded, sector change, new game, death and docking).
 
+import { finite } from '../core/math.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
@@ -58,7 +59,6 @@ const SPAWN_AIM_PAD = 6;
 const RECALL_AIM_RADIUS = 14;
 const BODY_REACH_PAD = 6;
 
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60; }
 
 // ── fitting ───────────────────────────────────────────────────────────────────────────────────

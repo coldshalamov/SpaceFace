@@ -5,6 +5,20 @@ import { wrapAngle } from './rng.js';
 export const TAU = Math.PI * 2;
 export const DEG = Math.PI / 180;
 
+// Simulation values use finite. Only use numberOr at a boundary that
+// accepts numeric strings, booleans or null as numbers.
+export function finite(value, fallback = 0) {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+export function numberOr(value, fallback = 0) {
+  return finite(Number(value), fallback);
+}
+
+export function positive(value, fallback) {
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

@@ -14,6 +14,7 @@
 // - Near miss plant evaluates passes within a ship length (clearance <= 24 wu) at speed.
 // - General horn ladder (trafficNearMiss) handles wider passes (up to 42 wu).
 
+import { numberOr as finite } from '../core/math.js';
 import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './trafficPass.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isShipDisabled, isSurvivalCohort, reactionRole } from './trafficReactionRole.js';
@@ -33,11 +34,6 @@ export const NEAR_MISS_PLANT_TUNING = Object.freeze({
 export const NEAR_MISS_PLANT_BARK = "Lane's not yours, pal!";
 export const NEAR_MISS_REPORT_BARK = 'Reporting reckless pilot to Control!';
 export const NEAR_MISS_CONTROL_LOG = 'CONTROL: reckless flight report logged.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Returns true if the entity is an eligible civilian ship that can react to a near miss.

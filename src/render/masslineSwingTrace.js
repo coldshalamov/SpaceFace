@@ -9,6 +9,7 @@
 // adapter supplies presented anchor positions each frame and binds the returned typed arrays to a
 // BufferGeometry once at init. Simulation, physics, and tether ownership stay with their modules.
 
+import { finite } from '../core/math.js';
 import { HAUL } from '../data/haul.js';
 
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
@@ -357,9 +358,6 @@ function writeHalf(out, quad, near, far, y, side) {
   }
 }
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 function clamp01(value) {
   return clamp(value, 0, 1);
 }

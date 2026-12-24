@@ -1,3 +1,4 @@
+import { numberOr as finite } from '../../core/math.js';
 import { SHIPS } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { hash32 } from '../../core/rng.js';
@@ -51,11 +52,6 @@ const APPLY_REASON_LABELS = Object.freeze({
   invalid_preset: 'Preset data is invalid',
   hull_mismatch: 'Preset is for a different hull',
 });
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 function asPresetFittings(value) {
   if (!Array.isArray(value)) return [];

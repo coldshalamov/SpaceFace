@@ -19,6 +19,7 @@
 //   - The battery is the hull's own live direct-fire turrets (the flak/PD turret and the other
 //     auto_turret mounts). Beams and ordnance are not part of it; a hull with none has nothing
 //     to rake with.
+import { finite } from '../core/math.js';
 import { WEAPONS } from '../data/weapons.js';
 import { wrapAngle } from './contracts.js';
 
@@ -37,8 +38,6 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const RAY_PAD_WU = 2;
 const SEED_KEY = 'tumbleRakeSeed';
 const RECORD_KEY = 'tumbleRake';
-
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 
 function massOf(entity) {
   const m = entity && (entity.physicsBody && entity.physicsBody.mass || entity.mass);

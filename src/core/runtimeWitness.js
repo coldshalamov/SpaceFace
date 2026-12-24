@@ -1,5 +1,6 @@
 // 1 Hz flight recorder for agents. Source inspection cannot see a frozen canvas or a hitch.
 // window.__SF_WITNESS__ is the live surface; probes write a plain-language report from it.
+import { numberOr as finite } from './math.js';
 import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from './hitchClassifier.js';
 import { normalizeWorldResolution, worldRasterPlan } from './videoSettingsDefaults.js';
 
@@ -17,11 +18,6 @@ const PHASE_NAMES = Object.freeze([
   'ui',
   'admission',
 ]);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function hypot2(x, z) {
   return Math.hypot(finite(x), finite(z));

@@ -1,3 +1,4 @@
+import { finite, positive } from '../math.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { FIELD_DEFS, fieldVolumeOf } from '../../data/fields.js';
 import { sampleFieldAcceleration, wellUsesVelocityTerm } from './fieldKernel.js';
@@ -15,9 +16,6 @@ export const FIELD_EMITTER_TYPE = 'fieldEmitter';
 // The well's velocity-dependent convergence applies to craft; loose bodies and
 // projectiles retain their authored positional pull.
 export const FIELD_VELOCITY_TERM_TYPES = Object.freeze(new Set(['ship', 'drone']));
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
-function positive(value, fallback) { return Number.isFinite(value) && value > 0 ? value : fallback; }
-
 export const FIELD_WINDUP_S = 0.4;
 export const FIELD_DISSIPATE_S = 0.6;
 export const FIELD_PHASE_WINDING = 'winding';

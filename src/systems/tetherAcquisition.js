@@ -1,4 +1,6 @@
 // The pointer preview and the fixed-tick latch use the same reach, occlusion and target ordering.
+import { finite } from '../core/math.js';
+export { finite };
 import { openingLessonRock } from '../onboarding/openingQuiet.js';
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
@@ -920,8 +922,4 @@ export function surfacePointToward(entity, worldPoint) {
 export function distance2d(a, b) {
   if (!a || !b) return Number.NaN;
   return Math.hypot(finite(a.x) - finite(b.x), finite(a.z) - finite(b.z));
-}
-
-export function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }

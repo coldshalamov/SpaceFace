@@ -21,6 +21,7 @@
 // Determinism: no rng, no wall clock — all wobble is a pure function of state.simTime and
 // the (deterministic-order) spatial query results.
 
+import { finite, clamp } from '../core/math.js';
 import { queryPhysicalBodies, deliverPhysicalImpulse } from '../combat/physicalEffects.js';
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import {
@@ -83,9 +84,6 @@ const ACCRETION_YAW_DAMP_PER_S = 4.5; // counter-torque grade at full stuck mass
 const ACCRETION_LIN_DAMP_PER_S = 0.5;
 const ACCRETION_IMPACT_SCALE_PER_FRAC = 2; // ram scale 1 → 3× across the stuck-mass cap
 const ACCRETION_STICK_K_MULT = 2.2;        // hull slot spring vs the loose orbit spring
-
-function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // The shared matter predicates (src/matter/aggregateEligibility.js) — Gyre and the Pull collector
 // ask the same questions in the same order and speak the same refusal vocabulary.

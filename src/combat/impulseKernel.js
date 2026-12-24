@@ -3,6 +3,7 @@
 // This module computes identity and receipts only. It never mutates entity motion, health, combat
 // state, or presentation. Runtime consumers must route its outputs through the physics/combat
 // owners. Recent impulse attribution is held in WeakMaps so save/replay entity graphs stay clean.
+import { finite, positive } from '../core/math.js';
 import { isTumbling } from './tumbleStatus.js';
 
 const RECENT_IMPULSES = new WeakMap();
@@ -1331,14 +1332,6 @@ function freezeDirection(value) {
 function stableTag(value) {
   const text = String(value || '');
   return /^[a-z0-9_]+$/.test(text) ? text : '';
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function nonNegative(value) {

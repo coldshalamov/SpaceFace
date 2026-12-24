@@ -23,6 +23,7 @@
 // whip feedback/damage consumer (rung 14) read after the fact; each record carries tick/time so
 // consumers can window them. Only the log cap trims them.
 
+import { clamp01 } from '../core/math.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -620,8 +621,6 @@ function freshRuntime() {
     latest: null,
   };
 }
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // INF-044 — contact geometry for a whip impact, read once at the emit site from the two
 // bodies the observer already holds. No collision math is invented here: the mass and the

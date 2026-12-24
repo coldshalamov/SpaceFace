@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { createEnemyMindPort } from '../ai/enemyMind/port.js';
 import { enemyMindAllowsFire, SPECIALIST_DOCTRINES } from '../ai/enemyMind/adapter.js';
 import { nemesisFireAllowed } from '../ai/nemesisTactics.js';
@@ -333,10 +334,6 @@ function heavyMotionForEntity(entity) {
   const hull = SHIP_BY_ID.get(hullIdFromEntity(entity));
   if (!Number.isFinite(mass) && finite(hull?.mass) < HEAVY_MASS_THRESHOLD) return null;
   return hull?.heavyMotion || DEFAULT_HEAVY_MOTION;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 /**

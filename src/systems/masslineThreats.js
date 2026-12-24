@@ -23,6 +23,7 @@
 //     the commit window. Carries `position` = the bite point on the player's rope so the cue is a
 //     located warning on the threatened segment, not a general enemy alarm. Re-arms only after
 //     the cutter leaves the window for ~0.5 s.
+import { clamp01 } from '../core/math.js';
 import { isHostileToPlayer } from './scanner.js';
 import { readTautHostileSweepCrossing, readHostileSweepCommit } from './tetherGameplay.js';
 import { hasStepSpatialQuery, queryStepRadius } from '../core/spatialQuery.js';
@@ -315,8 +316,6 @@ function writeInactive(runtime) {
   runtime.latest = null;
   runtime.sweepCommit = null;
 }
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 function finite(value, fallback) {
   return Number.isFinite(value) ? value : fallback;

@@ -20,6 +20,7 @@
 //
 // Tunables kept conservative so a casual smuggler isn't perma-hunted, but a murderous pirate feels
 // real consequences. All clamp at 1.
+import { clamp01 } from '../core/math.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
@@ -155,8 +156,6 @@ export const ASSAULT_EPISODE_GAP_S = 8;
 export const HEAT_UNSEEN_RADIUS_WU = 450; // the law's own witness radius (lawSecurity)
 export const HEAT_ROCK_FIELD_RADIUS_WU = 350;
 export const HEAT_ROCK_FIELD_MIN_ROCKS = 3;
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 /**
  * Applied-incident ids, READ without creating.

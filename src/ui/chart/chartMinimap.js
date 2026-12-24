@@ -1,3 +1,4 @@
+import { clamp } from '../../core/math.js';
 import { ChartCamera } from './chartCamera.js';
 import { collectChartMarks } from './chartLayers.js';
 
@@ -258,10 +259,6 @@ export const MINIMAP_SIGIL_LEGEND = Object.freeze([
 
 export { isRockRecord };
 
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 function distance2d(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));

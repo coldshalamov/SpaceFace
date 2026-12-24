@@ -14,6 +14,7 @@
 // Deterministic: uses state.simTime and state.rng only. No wall time or ambient randomness.
 // Preserves single intent writer: mixed into traffic.js as rubberneckersOps.
 
+import { numberOr as finite } from '../core/math.js';
 import { isCivilianShip, isEntityDisabled } from './trafficReactionRole.js';
 export { isCivilianShip };
 import { occupantGenerationOf } from '../core/entity.js';
@@ -48,11 +49,6 @@ export const RUBBERNECKERS_TUNING = Object.freeze({
   slowThrottle: 0.12,          // crawl throttle while looking
   memoryCap: 48,
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 export const rubberneckersOps = {
   _initRubberneckers(ctx = {}) {

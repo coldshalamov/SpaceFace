@@ -11,6 +11,7 @@
 // Deterministic: uses state.simTime for timing and state.rng for any variance.
 // Preserves single intent writer: mixed into traffic.js so traffic owns the civilian's intent.
 
+import { numberOr as finite } from '../core/math.js';
 import { isRoadCivilian as isCivilianShip } from './trafficReactionRole.js';
 export { isCivilianShip };
 import { occupantGenerationOf } from '../core/entity.js';
@@ -26,11 +27,6 @@ export const ROAD_RAGE_TUNING = Object.freeze({
   connectDistanceMarginWu: 4, // physical connection clearance margin: dist <= (r1 + r2 + margin)
   memoryCap: 64,              // bounded memory footprint
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 // A gun hit, a bomb blast, a hull-grip hold, a tether share or a gravity well also publish a
 // hitstun receipt for the player, but none of them is a Shove. Repulsor/Shove fields ('weapon'

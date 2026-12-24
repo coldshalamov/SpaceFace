@@ -13,6 +13,7 @@
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
+import { finite } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
@@ -400,8 +401,6 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   }
   return out;
 }
-
-function finite(n, d = 0) { return Number.isFinite(n) ? n : d; }
 
 /** The travel drive as the sim publishes it, or null when the drive axis is off. */
 function travelDriveOf(state) {

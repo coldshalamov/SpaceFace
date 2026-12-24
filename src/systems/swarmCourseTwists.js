@@ -18,6 +18,7 @@
 // Lifecycle mirrors the wave owner: planned (arm, resolve the twist) → started (activate)
 // → cleared/ended/loaded (teardown; nothing survives a boundary or a save round-trip).
 
+import { finite } from '../core/math.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import {
   swarmTwistFor,
@@ -47,10 +48,6 @@ import { createRoundLedger } from './swarmRoundLedger.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { swarmRoundBudget } from '../data/swarmCourseCast.js';
 import { swarmKillClass } from './survivalRewards.js';
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)

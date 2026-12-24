@@ -30,6 +30,7 @@
 // heat/stage in their existing persistent entity envelope; ordinary ship heat/stage — seconds-lived,
 // escape-window-forgiving scalars — reset. No save version bump, no golden hash movement.
 
+import { finite } from '../core/math.js';
 import { PLANET_SITE, planetSitesForSector, classifyPlanetRegion, PLANET_REGION_RANK, ANVIL_SLING_WITNESS, anvilSlingWitnessPose, anvilOrchardFramePosition } from '../data/planets.js';
 import { SECTOR_ZONES } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
@@ -62,7 +63,6 @@ export function consumePlayerOrchardFeedReceipt(receipt, state, player, frame, s
   return true;
 }
 
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60; }
 function boundLife(entity, id, generation) {
   return !!entity && entity.id === id && Number.isSafeInteger(generation) && generation > 0

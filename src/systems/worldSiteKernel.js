@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.js';
 // PQ-017 — pure deterministic grammar/reducer for persistent World Sites.
 // No registry slot, bus access, ambient randomness, physics writes, or cross-domain state writes.
@@ -1254,7 +1255,6 @@ function finiteSequence(value) {
   return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 function positiveInt(value) { return Number.isInteger(value) && value > 0; }
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
 function finiteNonNegative(value, fallback = 0) {
   return Number.isFinite(value) && value >= 0 ? value : Math.max(0, finite(fallback, 0));
 }

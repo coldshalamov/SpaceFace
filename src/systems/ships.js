@@ -1,6 +1,7 @@
 // Owns the active hull, fitting, yard and research transactions. The worker
 // and previews share one set of builders in shipSpec.js. Existing callers
 // can still read those helpers here without creating another stats cache.
+import { clamp01 } from '../core/math.js';
 import { SHIP_BY_ID, shipDefinitionFor } from '../data/ships.js';
 import { adventureRigQuote, isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { SAUCER_ID, saucerFittingRefusal } from '../data/saucer.js';
@@ -2699,8 +2700,6 @@ function purchasedHullNameField(def) {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
   return def.name !== fromId ? { name: def.name } : {};
 }
-
-function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /** Best-effort identity when a save carries a hull outside the live lattice (legacy / missing). */
 function legacyRoleIdentity(defId) {

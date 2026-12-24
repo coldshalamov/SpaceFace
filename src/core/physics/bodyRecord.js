@@ -1,4 +1,6 @@
 // Body record layout and native operations shared by the owner, springs and sleep policy.
+import { positive } from '../math.js';
+export { positive };
 import { PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_QW, bodyTranslation, bodyLinvel, bodyVelocityAtPoint } from '../rapierBodyIO.js';
 import { occupantGenerationOf } from '../entity.js';
 
@@ -102,10 +104,6 @@ export function stageYaw(data, o, yaw) {
 
 export function zero3() {
   return { x: 0, y: 0, z: 0 };
-}
-
-export function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 export function clamp(value, lo, hi) {

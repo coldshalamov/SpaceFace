@@ -11,6 +11,7 @@
 // Deterministic: uses state.simTime only. No wall time or ambient randomness.
 // Preserves single intent writer: mixed into traffic.js as tailgaterOps.
 
+import { numberOr as finite } from '../core/math.js';
 import { reactionRole, isShipDisabled } from './trafficReactionRole.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
@@ -61,11 +62,6 @@ function chase(host, e, dx, dz, duration) {
   return requestTrafficReaction(host, e, {
     moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: false,
   }, duration);
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**

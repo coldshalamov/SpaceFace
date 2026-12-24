@@ -3,6 +3,7 @@
 // Pure math + state steppers: no Three.js, no DOM, no simulation writes, allocation-free per frame.
 // Reads all tuning from src/data/cameraFraming.js.
 
+import { clamp } from '../core/math.js';
 import {
   CAMERA_FRAMING_CONFIG,
   resolveCameraFramingOptions,
@@ -47,10 +48,6 @@ function ascending(a, b) {
 function medianOf(sorted) {
   const mid = sorted.length >> 1;
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : (value > max ? max : value);
 }
 
 function clamp01(value) {

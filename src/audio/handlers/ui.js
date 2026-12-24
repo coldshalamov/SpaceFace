@@ -3,6 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../../core/math.js';
 import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId, MINE_OWNED_PRESENTATION_CUES, resolveFirstHourAudioSignature, MOMENT_CUE_GATES, momentCueMemory, momentCueAllowed, keyedIntervalRate, momentCueRecord, arbitrateCommsLine, INSTRUCTOR_REPEAT_WINDOW_S, BARK_PUNCT, INSTRUCTOR_BUFFER_WAIT_MS, COMMS_DUCK, admitStuntHush, BARK_CHATTER, BARK_BUFFER_WAIT_MS } from '../audioSystem.js';
 import { barkPlaybackRate, requestBarkBufferWithin, cachedBarkBuffer } from '../barkPcmCache.js';
 import { resolveBarkVoice, resolveInstructorVoice, withRadioBand } from '../barkVoice.js';
@@ -15,8 +16,6 @@ import { resolveThemeMatrix } from '../themeMatrix.js';
 import { AUDIO_CUE_TO_RECIPE, BAND_CUES } from '../../data/audioCueRecipes.js';
 import { TABLE_HEARING_PAN_WU } from '../../render/tabletopPolicy.js';
 import { isSwarmGlass } from '../../ui/swarmGlass.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 

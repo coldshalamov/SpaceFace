@@ -2,6 +2,7 @@
 // names the Rapier/AI active set. Does not despawn, hide, or reroll identities.
 // Visibility never equals death; pins and physics-reach decide fidelity.
 
+import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
@@ -65,10 +66,6 @@ export function registerActivityPresentationMirror(entities) {
 // the lookup that way; both paths now cost the same.
 class ActivityIdSet extends Set {
   includes(id) { return this.has(id); }
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function isExactTier(tier) {

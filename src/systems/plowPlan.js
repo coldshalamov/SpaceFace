@@ -1,4 +1,6 @@
 // Shared capture and launch math for the pilot preview and the simulation.
+import { finite } from '../core/math.js';
+export { finite };
 import { FIELD_DEFS } from '../data/fields.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
@@ -9,7 +11,6 @@ import { haulHolds } from '../combat/haulState.js';
 const SHIP_TYPES = new Set(['ship', 'station', 'turret']);
 const NEVER_TYPES = new Set(['projectile', 'pickup', 'massSeed', 'charge', 'bomb', 'mine', 'beacon', 'fx', 'planet', 'field_emitter']);
 
-export function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 /** The mass the solver uses (the authored body spec), so an impulse buys the velocity we asked for. */
 export function bodyMass(e) {
   const spec = resolvePhysicsBodySpec(e);

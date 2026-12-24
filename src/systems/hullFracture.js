@@ -4,6 +4,7 @@
 // A closing-speed note is taken before impact damage routes so mining can yield the single-wreck
 // spawn to two wreck pieces along one catalog seam. Not a general destruction solver.
 
+import { finite } from '../core/math.js';
 import { checkPoolCaps } from '../core/poolCaps.js';
 import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/physics/nativeBudgets.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
@@ -449,10 +450,6 @@ export function hotDebrisContactScale(entity, nowSimTime) {
   const vz = Number(entity.vel && entity.vel.z) || 0;
   if (Math.hypot(vx, vz) < CAPITAL_HOT_DEBRIS_LAW.settleSpeedWU) return 0;
   return Math.max(0, Math.min(1, 1 - age / span));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export function breakupConsumed(entity) {

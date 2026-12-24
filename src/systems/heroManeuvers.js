@@ -1,5 +1,6 @@
 // M-02 Boomerang Bomb Run. The system owns only the temporary flight-control lease and
 // choreography clock. V3/Rapier move the hull; bombs creates ordnance; phaseBlink adopts return.
+import { numberOr as finite } from '../core/math.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { BOOMERANG_BOMB_RUN as T, PINBALL_RUSH as P } from '../data/heroManeuvers.js';
@@ -22,11 +23,6 @@ const _approachScratch = [];
 const APPROACH_TYPES = Object.freeze(['asteroid', 'station', 'wreck', 'planet']);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const START_CUE = 'sfx_massline_release';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 

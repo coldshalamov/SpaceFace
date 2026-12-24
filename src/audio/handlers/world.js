@@ -3,6 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
+import { clamp } from '../../core/math.js';
 import { AUDIO_RECIPE_BY_ID, discoveryMotifVoices, PLANET_EVENT_AUDIO, PLANET_PLUNGE_VOICE, TRADE_REFUSAL_WORD, resolveCeresWorkAudioCue, CLAIM_RAID_WARNING_GAIN, SERVICE_BERTH_CUES, SERVICE_BERTH_REGISTERS, serviceDecantCue, serviceMomentCaption, serviceCompletedCue, factionStandingCue, FACTION_STANDING_WINDOW_S, UNIQUE_LOOT_CUES, BUILD_IDENTITY_REVEAL_CUE, wantedHeatCaption, FUEL_THIN_GAIN } from '../audioSystem.js';
 import { stationIdentNotes } from '../outputMix.js';
 import { wantedMotifRate } from '../themeMatrix.js';
@@ -18,8 +19,6 @@ import { blowStrength } from '../../render/vfx/crushRead.js';
 import { leftoverMechanicLines } from '../../story/mechanicVoice.js';
 import { heatLevelFor } from '../../systems/heat.js';
 import { indexedWorldRecordEntity } from '../../world/livingWorldViews.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // Pocket beat wake (WF-13): a staged causal-chain beat is heard from its actor out to this
 // radius — inside the tabletop distance model's own far cull, so position carries the rest.

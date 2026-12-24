@@ -1,3 +1,4 @@
+import { finite } from '../core/math.js';
 import { recordNativeFieldLife, recordFieldPromotion } from './fieldRockIdentity.js';
 export { fieldRockPresentationLife, nativeFieldRockLife, promotedFieldRockSourceLife, isPromotedFieldRock } from './fieldRockIdentity.js';
 import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
@@ -30,10 +31,6 @@ export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
 const fieldCollisionBounds = new WeakMap();
 export const ASTEROID_FIELD_CELL = 220;
 const CANONICAL_OPTIC_STRUCTURES = new Set(OPTIC_STRUCTURES.map(spec => spec.id));
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
 
 export function ensureAsteroidField(state) {
   if (!state || typeof state !== 'object') return null;

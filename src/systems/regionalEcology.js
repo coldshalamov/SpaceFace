@@ -5,6 +5,7 @@
 // helpers below for traffic/resource/law/encounter inputs. This system never spawns, damages,
 // authorizes hostility, writes cargo/credits/reputation, or produces ambient alarms.
 
+import { clamp } from '../core/math.js';
 import {
   getRegionalEcologyProfile,
   REGIONAL_ECOLOGY_SCHEMA_VERSION,
@@ -50,10 +51,6 @@ const CAUSE_WOUND_PRESSURE = Object.freeze({
 });
 const WOUND_DANGER_MAX = 0.12;
 const WOUND_LAW_MAX = 0.10;
-
-function clamp(value, lo, hi) {
-  return value < lo ? lo : value > hi ? hi : value;
-}
 
 function woundPressureFor(openCauses) {
   let danger = 0;
