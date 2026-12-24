@@ -166,21 +166,9 @@ export function stampShadowCasterPolicyLodLevel(root, lodLevel) {
   if (state) state.lodLevel = normalizeLodLevel(lodLevel);
 }
 
-function writeCasterPose(target, root) {
-  const position = root.position;
-  const quaternion = root.quaternion;
-  const scale = root.scale;
-  target.x = Number(position?.x) || 0;
-  target.y = Number(position?.y) || 0;
-  target.z = Number(position?.z) || 0;
-  target.qx = Number(quaternion?.x) || 0;
-  target.qy = Number(quaternion?.y) || 0;
-  target.qz = Number(quaternion?.z) || 0;
-  target.qw = Number.isFinite(Number(quaternion?.w)) ? Number(quaternion.w) : 1;
-  target.sx = Number.isFinite(Number(scale?.x)) ? Number(scale.x) : 1;
-  target.sy = Number.isFinite(Number(scale?.y)) ? Number(scale.y) : 1;
-  target.sz = Number.isFinite(Number(scale?.z)) ? Number(scale.z) : 1;
-  target.visible = root.visible !== false;
+function unitOrValue(input) {
+  const n = Number(input);
+  return Number.isFinite(n) ? n : 1;
 }
 
 /**
@@ -194,51 +182,41 @@ export function noteRealtimeShadowCasterPose(root, options = {}) {
     state.pose = null;
     return false;
   }
-  const texel = shadowTexelWorldSize(options.extent, options.mapSize);
-  const radiusValue = Number(options.visualRadius);
-  const radius = Number.isFinite(radiusValue) && radiusValue > 0 ? radiusValue : 1;
-  const previous = state.pose;
-  if (!previous) {
-    state.pose = {};
-    writeCasterPose(state.pose, root);
-    return true;
+  const { position, quaternion, scale } = root;
+  const x = Number(position?.x) || 0, y = Number(position?.y) || 0, z = Number(position?.z) || 0;
+  const qx = Number(quaternion?.x) || 0, qy = Number(quaternion?.y) || 0, qz = Number(quaternion?.z) || 0;
+  const qw = unitOrValue(quaternion?.w);
+  const sx = unitOrValue(scale?.x), sy = unitOrValue(scale?.y), sz = unitOrValue(scale?.z);
+  const visible = root.visible !== false;
+  const last = state.pose;
+  if (last && last.visible === visible) {
+    const texel = shadowTexelWorldSize(options.extent, options.mapSize);
+    const value = Number(options.visualRadius);
+    const radius = Number.isFinite(value) && value > 0 ? value : 1;
+    // Translation alone usually settles a moving hull. Retain the exact
+    // angular threshold for slow turns and sub-texel accumulation.
+    if (Math.max(Math.abs(x - last.x), Math.abs(y - last.y), Math.abs(z - last.z)) < texel
+        && radius * Math.max(Math.abs(sx - last.sx), Math.abs(sy - last.sy), Math.abs(sz - last.sz)) < texel) {
+      const dot = Math.min(1, Math.abs(qx * last.qx + qy * last.qy + qz * last.qz + qw * last.qw));
+      if (radius * (2 * Math.acos(dot)) < texel) return false;
+    }
   }
-
-  const position = root.position;
-  const quaternion = root.quaternion;
-  const scale = root.scale;
-  const x = Number(position?.x) || 0;
-  const y = Number(position?.y) || 0;
-  const z = Number(position?.z) || 0;
-  const qx = Number(quaternion?.x) || 0;
-  const qy = Number(quaternion?.y) || 0;
-  const qz = Number(quaternion?.z) || 0;
-  const qw = Number.isFinite(Number(quaternion?.w)) ? Number(quaternion.w) : 1;
-  const sx = Number.isFinite(Number(scale?.x)) ? Number(scale.x) : 1;
-  const sy = Number.isFinite(Number(scale?.y)) ? Number(scale.y) : 1;
-  const sz = Number.isFinite(Number(scale?.z)) ? Number(scale.z) : 1;
-  const linearMotion = Math.max(
-    Math.abs(x - previous.x),
-    Math.abs(y - previous.y),
-    Math.abs(z - previous.z),
-  );
-  const scaleMotion = radius * Math.max(
-    Math.abs(sx - previous.sx),
-    Math.abs(sy - previous.sy),
-    Math.abs(sz - previous.sz),
-  );
-  const dot = Math.min(1, Math.abs(
-    qx * previous.qx + qy * previous.qy + qz * previous.qz + qw * previous.qw
-  ));
-  const angularMotion = radius * (2 * Math.acos(dot));
-  const visibilityChanged = (root.visible !== false) !== previous.visible;
-  if (!visibilityChanged
-      && linearMotion < texel
-      && scaleMotion < texel
-      && angularMotion < texel) return false;
-
-  writeCasterPose(previous, root);
+  const pose = last || (state.pose = {});
+  pose.x = x; pose.y = y; pose.z = z;
+  pose.qx = qx; pose.qy = qy; pose.qz = qz; pose.qw = qw;
+  pose.sx = sx; pose.sy = sy; pose.sz = sz;
+  pose.visible = visible;
   return true;
+}
+
+// Glass conversion clears transmission, so a shared material fails the
+// canopy gate on its next use. No deduplication set or temporary arrays.
+function opaqueShadowMaterial(material, tags) {
+  if (!material) return false;
+  if (isCanopyMaterial(material, tags)) applyRealtimeCanopyPolicy(material);
+  return !material.transparent && material.depthWrite !== false
+    && (material.opacity == null || material.opacity >= 1)
+    && material.blending === THREE.NormalBlending;
 }
 
 // The per-node verdict is shared verbatim by the sync traverse and the stepped
@@ -279,12 +257,6 @@ function makeShadowPolicyWalker(root, lodLevel, options) {
   // letting them re-traverse. Counts non-mesh objects like countShadowReceivers.
   const preCountRoot = options && options.preCountRoot;
   let preReceiverCount = 0;
-  // The canopy pass folds into this traverse: applying it per-mesh before that
-  // mesh's receiver math preserves the old two-pass order (its material writes
-  // — transmission→0, transparent, depthWrite false — feed the opaqueReceiver
-  // check below) while paying one walk instead of two. Materials dedupe through
-  // the same changed-set the standalone pass uses.
-  const canopyChanged = new Set();
   const visit = (object) => {
     if (preCountRoot && object && object.receiveShadow === true) {
       for (let p = object; p; p = p.parent) {
@@ -293,43 +265,24 @@ function makeShadowPolicyWalker(root, lodLevel, options) {
       }
     }
     if (!object.isMesh) return;
-    const canopyTags = object.userData && object.userData.spacefaceTags || {};
-    const canopyMaterials = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of canopyMaterials) {
-      if (!isCanopyMaterial(material, canopyTags) || canopyChanged.has(material)) continue;
-      canopyChanged.add(material);
-      applyRealtimeCanopyPolicy(material);
-    }
-    if (!object.visible) {
+    const { material, userData } = object;
+    const tags = userData?.spacefaceTags;
+    let opaqueReceiver = false;
+    if (Array.isArray(material)) {
+      // All groups still need canopy conversion even after finding a caster.
+      for (const group of material) if (opaqueShadowMaterial(group, tags)) opaqueReceiver = true;
+    } else opaqueReceiver = opaqueShadowMaterial(material, tags);
+    if (!object.visible || userData?.spacefaceNoShadow) {
       object.castShadow = false;
       noteReceiver(object, false);
       return;
     }
-    if (object.userData && object.userData.spacefaceNoShadow) {
-      object.castShadow = false;
-      noteReceiver(object, false);
-      return;
-    }
-    if (object.userData && object.userData.sharedContactShadow) {
+    // Contact decals and fallback geometry retain their receiver settings
+    // but never request an unprepared depth variant inside a frame.
+    if (userData?.sharedContactShadow || userData?.authoredReadableFallbackLayer === true) {
       object.castShadow = false;
       return;
     }
-    if (object.userData && object.userData.authoredReadableFallbackLayer === true) {
-      // The procedural fallback layer is excluded from every depth-staging
-      // collector, so its depth variant can never link — casting it would mint
-      // the program inside a presented frame (the cold link the arm exists to
-      // prevent). Receiving stays live so the fallback reads normally.
-      object.castShadow = false;
-      return;
-    }
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    const opaqueReceiver = materials.some((material) => (
-      material
-      && !material.transparent
-      && material.depthWrite !== false
-      && (material.opacity == null || material.opacity >= 1)
-      && material.blending === THREE.NormalBlending
-    ));
     // Far / low-LOD roots keep receiveShadow so entering the local box looks correct immediately,
     // but they do not enter the directional shadow-map caster set.
     // Color leaves covered by a merged station shell receive light normally.
