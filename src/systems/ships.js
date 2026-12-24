@@ -11,7 +11,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../data/starterJobs.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { counted, pluralWord } from '../core/numberFormat.js';
-import { slotsNeededForHold } from './cargo.js';
+import { slotsNeededForHold } from './cargoHold.js';
 import { STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
 import { LINE_META_UNLOCK_BY_ID, lineHeadBehavior, lineMetaEarned, normalizeModuleProvenance } from '../data/lineProgression.js';
 import { findCatalystFitConflict } from '../features/kineticCatalysts/fitting.js';

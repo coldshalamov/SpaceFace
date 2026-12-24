@@ -55,7 +55,7 @@ import {
 import {
   massDeclarationForTarget, massDiscrepancy, normalizeMassScaleState, physicalMassT,
 } from './cargoCustody.js';
-import { slotFitFor } from './cargo.js';
+import { slotFitFor } from './cargoHold.js';
 import { openingTicketSettled } from '../data/starterJobs.js';
 
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));

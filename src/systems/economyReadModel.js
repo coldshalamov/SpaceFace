@@ -7,7 +7,8 @@ import { normalizedTradeQuantity, settleCredits, commodityStandingMultipliers } 
 import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import { liveStationConditions, stationServiceMult, stationTradeMultParts, fuelTankBuyMult } from '../economy/stationConditions.js';
 import { RECIPES } from '../data/mining.js';
-import { reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';
+import { reservedCargoQuantity, sellableCargoQuantity } from './cargoReservations.js';
+import { slotFitFor } from './cargoHold.js';
 import {
   DENT_DEV_LO, DENT_DEV_HI, marketMidAt, marketAvgMidAt, eventSpreadAt, eventsAffecting,
   shelfUnitsAt, marketContextFor, listingDefFor,

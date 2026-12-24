@@ -16,7 +16,8 @@ import { quoteProvenance } from '../marketIntelligence.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
 import { SECTORS } from '../../data/sectors.js';
 import { effectiveSectorFor } from '../../systems/sectorForecast.js';
-import { isUnsellableCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
+import { isUnsellableCargo, sellableCargoQuantity } from '../../systems/cargoReservations.js';
+import { slotFitFor } from '../../systems/cargoHold.js';
 import { formatCount } from '../numberFormat.js';
 
 const STATION_SECTOR = new Map();

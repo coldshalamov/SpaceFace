@@ -9,7 +9,7 @@ import {
   BREAKWATER_OWNER, BREAKWATER_STOCK, BREAKWATER_COOP_JOBS,
   BREAKWATER_BONDED, BREAKWATER_CHARTER,
 } from './definition.js';
-import { sellableCargoQuantity } from '../../systems/cargo.js';
+import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { quoteMissionEconomics } from '../../economy/economyMissionTerms.js';
 import { cartridgesSeated } from './project.js';
 

@@ -1,6 +1,6 @@
 // The owner and the presentation mirror share these calculations. Only the owner installs simulation commands.
 import { COLS, ROWS } from './drillFieldModel.js';
-import { cargoUnitVolume, slotFitFor, unitsPerSlotFor } from './cargo.js';
+import { cargoUnitVolume, slotFitFor, unitsPerSlotFor } from './cargoHold.js';
 import { fillSlots } from '../data/cargoSlots.js';
 
 export const TILE = 40;

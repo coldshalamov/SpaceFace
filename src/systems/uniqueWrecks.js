@@ -47,7 +47,7 @@ import {
   PLAYER_WRECK_ENCOUNTER_ID,
 } from './aftermathWrecks.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { unitsPerSlotFor } from './cargo.js';
+import { unitsPerSlotFor } from './cargoHold.js';
 import { fillSlots } from '../data/cargoSlots.js';
 import { createChoirReliefBerth, normalizeChoirRelief } from './choirReliefBerth.js';
 import { createMemorialThief, normalizeMemorialThief } from './memorialThief.js';

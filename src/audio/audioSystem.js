@@ -90,7 +90,7 @@ import {
   resolveLineReleaseTwang,
   resolveBombBlinkStep,
 } from './massAwareSound.js';
-import { tetherBreakCueForReason } from '../systems/presentationOrchestrator.js';
+import { tetherBreakCueForReason } from '../systems/tetherBreakCues.js';
 import { bindStartupAudio } from '../ui/uiFrameClock.js';
 import { entityIndexLaneVersion, indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationReads.js';

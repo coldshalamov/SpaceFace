@@ -12,7 +12,7 @@ import { resolveClearSpawnPos } from './spawnClearance.js';
 import { authoredFurnaceWorksite, furnaceAccounting, isFurnaceOwnedLot, furnaceLots, furnaceReceiptMatches, furnaceLotCallout, newFurnaceCasingRecord } from '../missions/furnaceWorksite.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
-import { releasableContractUnits } from './cargo.js';
+import { releasableContractUnits } from './cargoReservations.js';
 import { reckoningKilled } from '../missions/reckoningRuntime.js';
 import { b2RescueActorCount, mutationRecoveryTarget } from './missionShared.js';
 import { compactKillCausality, killCauseFamily } from '../combat/killCausality.js';

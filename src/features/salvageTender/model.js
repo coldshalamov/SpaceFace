@@ -1,6 +1,6 @@
 // Morrowlight owns progression and remembered work, never the player's wallet or hold.
 // Physical records are a sidecar to real persistent bodies, not a second inventory.
-import { freshTenderPhysical, normalizeTenderPhysical } from './physical.js';
+import { freshTenderPhysical, normalizeTenderPhysical } from './physicalState.js';
 
 export const TENDER_CONFIG = Object.freeze({
   id: 'personal-salvage-tender:v1', owner: 'salvageTender', name: 'Morrowlight',

@@ -1,7 +1,7 @@
 // Read-only tender projection. The ordinary cargo, hull and physical manifest owners stay authoritative.
 import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
-import { sellableCargoQuantity } from '../../systems/cargo.js';
+import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { captureEntitySelection } from '../../ui/sim/stableSelection.js';
 import { TENDER_CONFIG, TENDER_STAGES } from './model.js';
 export { salvageTenderWholeShipVisual, salvageTenderRequiresAuthoredHull } from './visualIdentity.js';
