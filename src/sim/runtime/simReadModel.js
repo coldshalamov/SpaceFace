@@ -1868,75 +1868,36 @@ function isCanonicalObject(v) {
     && !ArrayBuffer.isView(v) && !(v instanceof ArrayBuffer);
 }
 
-// Combat trace is an append-only producer-owned record.  Its public shape is
-// deliberately checked before using the watermark: loaded/diagnostic objects
-// with an unknown field or malformed producer field continue through the
-// ordinary exact canonical walk.  The watermark is only a work-elision hint;
-// it never crosses the wire and never replaces the full signature/payload.
-const COMBAT_TRACE_KEYS = Object.freeze([
-  'nextSeq', 'capacity', 'events', 'dropped', 'hashU32', 'digest',
-]);
-const COMBAT_TRACE_KEY_SET = new Set(COMBAT_TRACE_KEYS);
+// Only the full diagnostic trace benefits from a signature watermark. The
+// live pause projection reads backward to its first hit and signs that tiny
+// receipt directly. It never copies the history or retains evicted events.
+const COMBAT_TRACE_KEYS = ['nextSeq', 'capacity', 'events', 'dropped', 'hashU32', 'digest'];
 
-function combatTraceWatermark(trace, previous = null, playerId = null) {
-  if (!isCanonicalObject(trace) || !Array.isArray(trace.events)) return null;
-  const keys = Object.keys(trace);
-  if (keys.length !== COMBAT_TRACE_KEYS.length
-      || keys.some((key) => !COMBAT_TRACE_KEY_SET.has(key))) return null;
-  if (!Number.isSafeInteger(trace.nextSeq) || trace.nextSeq < 1
+function combatTraceWatermark(trace, previous, playerId) {
+  if (!isCanonicalObject(trace) || !Array.isArray(trace.events)
+      || !Number.isSafeInteger(trace.nextSeq) || trace.nextSeq < 1
       || !Number.isSafeInteger(trace.capacity) || trace.capacity < 1
       || !Number.isSafeInteger(trace.dropped) || trace.dropped < 0
       || !Number.isInteger(trace.hashU32) || trace.hashU32 < 0 || trace.hashU32 > 0xffffffff
       || typeof trace.digest !== 'string' || !/^[0-9a-f]{8}$/.test(trace.digest)
       || trace.events.length > trace.capacity) return null;
-
-  const events = trace.events;
-  const firstEvent = events[0];
-  const lastEvent = events.length ? events[events.length - 1] : undefined;
-  // appendCombatTrace creates canonical plain event objects and never edits an
-  // existing event.  Validate a new/replaced event array once; subsequent
-  // unchanged passes use identity plus the producer watermarks below.
-  const eventArrayReplaced = !previous || previous.trace !== trace || previous.events !== events
-    || previous.eventLength !== events.length
-    || previous.firstEvent !== firstEvent || previous.lastEvent !== lastEvent;
-  if (eventArrayReplaced) {
-    for (const event of events) {
-      if (!isCanonicalObject(event)) return null;
-    }
+  const keys = Object.keys(trace);
+  if (keys.length !== COMBAT_TRACE_KEYS.length) return null;
+  for (const key of keys) if (!COMBAT_TRACE_KEYS.includes(key)) return null;
+  const { events, nextSeq, capacity, dropped, hashU32, digest } = trace;
+  // Canonical producer events are append-only. Check every retained identity
+  // so even a middle replacement with unchanged counters forces a fresh sign.
+  let same = previous && previous.trace === trace && previous.events === events
+    && previous.playerId === playerId && previous.nextSeq === nextSeq
+    && previous.capacity === capacity && previous.dropped === dropped
+    && previous.hashU32 === hashU32 && previous.digest === digest
+    && previous.refs.length === events.length;
+  for (let i = 0; i < events.length; i++) {
+    if (same && previous.refs[i] === events[i]) continue;
+    if (!isCanonicalObject(events[i])) return null;
+    same = false;
   }
-  return {
-    trace,
-    events,
-    playerId: playerId == null ? null : playerId,
-    eventLength: events.length,
-    firstEvent,
-    lastEvent,
-    nextSeq: trace.nextSeq,
-    dropped: trace.dropped,
-    capacity: trace.capacity,
-    hashU32: trace.hashU32,
-    digest: trace.digest,
-  };
-}
-
-function sameCombatTraceWatermark(a, b) {
-  if (!a || !b
-      || a.trace !== b.trace
-      || a.events !== b.events
-      || a.playerId !== b.playerId
-      || a.eventLength !== b.eventLength
-      || a.firstEvent !== b.firstEvent
-      || a.lastEvent !== b.lastEvent
-      || a.nextSeq !== b.nextSeq
-      || a.dropped !== b.dropped
-      || a.capacity !== b.capacity
-      || a.hashU32 !== b.hashU32
-      || a.digest !== b.digest) return false;
-  if (!Array.isArray(a.eventRefs) || a.eventRefs.length !== b.eventLength) return false;
-  for (let i = 0; i < b.events.length; i++) {
-    if (a.eventRefs[i] !== b.events[i]) return false;
-  }
-  return true;
+  return same ? previous : { trace, events, playerId, nextSeq, capacity, dropped, hashU32, digest, refs: events.slice() };
 }
 
 function isCombatTracePath(segs) {
@@ -2411,9 +2372,63 @@ function domainPathMetadata(path, segs) {
     isRunSpawnedThreat: root === 'run' && segs[1] === 'spawnedThreat',
     cadence: domainCadenceFor(root === 'run' && segs.length === 2 ? path : root),
     configRevision: -1,
-    expand: false,
-    leafRule: null,
+    expand: false, leafRule: null, observeEdge: false, trackSource: false, alwaysSign: false,
+    minimum: 0, firstInterval: 1, interval: 1, phase: 0, scheduledBytes: -1,
   };
+}
+
+// Only these paths have a lifecycle edge that can bypass a scheduled sign.
+// Keep the observation before the cadence gate, even on forced publications.
+function observeDomainEdge(node, metadata, value, npcRevision, run, state) {
+  if (metadata.isCombatTrace) {
+    const watermark = node.combatTraceWatermark;
+    if (!watermark) return false;
+    if (watermark.trace !== value || watermark.events !== value?.events) {
+      node.combatTraceWatermark = null; // release replaced graphs before a cold sign
+      return false;
+    }
+    return watermark.playerId !== (state?.playerId ?? null);
+  }
+  if (metadata.isNpcJobsById && Number.isSafeInteger(npcRevision)) {
+    const changed = node.npcJobsRevision !== npcRevision;
+    node.npcJobsRevision = npcRevision;
+    return changed;
+  }
+  if (metadata.isRunSpawnedThreat) {
+    // The first positive census of each active wave travels with its phase.
+    if (run?.phase !== 'active' || !Number.isSafeInteger(run.wave)) node.runAdmissionWave = null;
+    else if (Number.isFinite(value) && value > 0 && node.runAdmissionWave !== run.wave) {
+      node.runAdmissionWave = run.wave;
+      return true;
+    }
+  }
+  return false;
+}
+
+// One schedule per spelling of a wire path. A diagnostic profile can alias a
+// root and a child, so share the signature, never their cadence decisions.
+function configureDomainPath(metadata, path, segs) {
+  metadata.expand = segs.length - 1 < expandDepthFor(segs);
+  const rule = builtinDomainLeafViewFor(segs) || (metadata.isCombatTrace && activeDomainConfig.combatTraceProjection
+    ? COMBAT_TRACE_PRESENTATION_RULE : configuredDomainLeafViewFor(segs));
+  metadata.leafRule = rule;
+  metadata.observeEdge = metadata.isCombatTrace || metadata.isNpcJobsById || metadata.isRunSpawnedThreat;
+  metadata.trackSource = rule?.project === 'marketLive' || path === 'counterweightCircuitGhost';
+  metadata.alwaysSign = metadata.isCombatAttachments || path === 'sites.anvilOrchard' || !!rule?.hotPresentation;
+  metadata.minimum = Number.isFinite(rule?.minCadenceTicks) ? Math.max(1, Math.floor(rule.minCadenceTicks)) : 0;
+  metadata.firstInterval = rule?.deferFirstSign ? Math.max(1, rule.firstSignTicks || metadata.cadence) : 1;
+  metadata.scheduledBytes = -1;
+  metadata.configRevision = domainConfigRevision;
+}
+
+function scheduleDomainPath(metadata, node) {
+  const tier = metadata.leafRule?.project === 'capitalBossPresentation' ? 1
+    : node.bytes > DOMAIN_COLD_BYTES ? DOMAIN_COLD_TICKS : node.bytes > DOMAIN_WARM_BYTES ? DOMAIN_WARM_TICKS : 1;
+  const interval = Math.max(tier, metadata.cadence, metadata.minimum);
+  metadata.interval = interval;
+  metadata.phase = !activeDomainConfig.staggerCold && tier === DOMAIN_COLD_TICKS && interval === DOMAIN_COLD_TICKS
+    ? DOMAIN_COLD_OFFSET : node.slot % interval;
+  metadata.scheduledBytes = node.bytes;
 }
 
 export function createDomainDiffer(options = {}) {
@@ -2483,7 +2498,6 @@ export function createDomainDiffer(options = {}) {
       _enumSeen: 0,
       ownerSnapshotSource: undefined,
       combatTraceWatermark: null,
-      combatTraceEventRefs: null,
       signedScalar: NO_SIGNED_SCALAR,
       bytes: 0,
       h1: 0,
@@ -2525,19 +2539,13 @@ export function createDomainDiffer(options = {}) {
 
   function walk(node, v, tick, updates, stats, npcJobsRevision, runContext, state,
     walkSegs = node.segs) {
-    const playerId = state && state.playerId;
     const path = node.path;
     const segs = walkSegs;
     const aliased = segs !== node.segs;
     const metadata = staticMetadataFor(node, segs);
     // Profiles are installed at boot, or replaced explicitly for diagnostics.
     // Resolve each wire path once per profile, including its aliased spelling.
-    if (metadata.configRevision !== domainConfigRevision) {
-      metadata.expand = segs.length - 1 < expandDepthFor(segs);
-      metadata.leafRule = builtinDomainLeafViewFor(segs) || (metadata.isCombatTrace && activeDomainConfig.combatTraceProjection
-        ? COMBAT_TRACE_PRESENTATION_RULE : configuredDomainLeafViewFor(segs));
-      metadata.configRevision = domainConfigRevision;
-    }
+    if (metadata.configRevision !== domainConfigRevision) configureDomainPath(metadata, path, segs);
     // These owners publish detached immutable snapshots only at settlement. A fresh result
     // or stock/hold receipt must arrive before its event opens a screen, even for a cold leaf.
     const freshOwnerSnapshot = metadata.ownerSnapshot && node.ownerSnapshotSource !== v;
@@ -2551,16 +2559,10 @@ export function createDomainDiffer(options = {}) {
           updates.push({ segs, v: {}, bytes: 2 });
           stats.shipBytes += 2;
           stats.ships++;
-          // The last scalar signature no longer describes the published container. Invalidate
-          // it even for an empty dictionary, so null -> {} -> null publishes the second null.
-          node.lastSign = -1;
-          node.digest = null;
-          node.h1 = 0;
-          node.h2 = 0;
-          node.h3 = 0;
         }
-        if (segs[0] === 'run' && segs.length === 1) {
-          // A reset/null run must enumerate the new identity on its first reply.
+        if (metadata.isCombatAttachments || (segs[0] === 'run' && segs.length === 1)) {
+          // An empty dictionary or reset run supersedes a previous null.
+          // Invalidate it so the next null also reaches the page.
           node.lastSign = -1;
           node.digest = null;
           node.h1 = 0;
@@ -2640,103 +2642,19 @@ export function createDomainDiffer(options = {}) {
     node.leaf = true;
     const isCombatTrace = metadata.isCombatTrace;
     const leafRule = metadata.leafRule;
-    // Do not retain a replaced live trace/event array until its next cold slot.
-    // The replacement still follows the normal cadence, but dropping the old
-    // references here keeps reset/load graphs collectible immediately.
-    if (isCombatTrace && node.combatTraceWatermark
-        && (!v || typeof v !== 'object'
-          || node.combatTraceWatermark.trace !== v
-          || node.combatTraceWatermark.events !== v.events)) {
-      node.combatTraceWatermark = null;
-      node.combatTraceEventRefs = null;
-    }
-    // npcJobsRuntime already increments this small revision on create/delete/reset.  Use that
-    // existing lifecycle signal to bypass the large-leaf cadence for structural changes, while
-    // leaving ordinary phase/progress changes on their bounded cold cadence.  This avoids a
-    // per-tick Object.keys membership scan and keeps the authoritative worker object untouched.
-    const npcJobsRevisionChanged = metadata.isNpcJobsById
-      && Number.isSafeInteger(npcJobsRevision)
-      && node.npcJobsRevision !== npcJobsRevision;
-    if (metadata.isNpcJobsById && Number.isSafeInteger(npcJobsRevision)) {
-      node.npcJobsRevision = npcJobsRevision;
-    }
-    const normalizedPlayerId = playerId == null ? null : playerId;
-    const combatTracePlayerChanged = isCombatTrace && node.combatTraceWatermark
-      && node.combatTraceWatermark.playerId !== normalizedPlayerId;
-    const cadence = metadata.cadence;
-    const minCadenceTicks = leafRule && Number.isFinite(leafRule.minCadenceTicks)
-      ? Math.max(1, Math.floor(leafRule.minCadenceTicks)) : 0;
-    // A replaced station object is a reset/rebind boundary. Keep its first
-    // mint immediate even when the old path had a recent market-live sign;
-    // ordinary in-place market updates still use the explicit lower bound.
-    const marketLiveSourceChanged = leafRule && leafRule.project === 'marketLive'
-      && node.lastSign >= 0 && node.marketLiveSource !== v;
-    // The selected PB tape is immutable for an attempt. Ship its start/clear edge immediately,
-    // but do not re-sign a large unchanged tape on every simulation reply.
-    const circuitGhostChanged = path === 'counterweightCircuitGhost'
-      && node.lastSign >= 0 && node.circuitGhostSource !== v;
-    // The first admitted threat in an active wave is a bootstrap edge, not a
-    // recurring progress sample.  A new game can leave the run root already
-    // expanded with spawnedThreat=0; if the worker then reaches active and
-    // admits its opening batch before the paced slot for this leaf, the phase
-    // update can arrive while the public census remains zero for the whole
-    // presentation window.  Ship that one positive edge immediately, while
-    // keeping later within-wave count changes on the existing root cadence.
-    let runAdmissionBootstrap = false;
-    if (metadata.isRunSpawnedThreat) {
-      const activeWave = runContext && runContext.phase === 'active'
-        && Number.isSafeInteger(runContext.wave) ? runContext.wave : null;
-      if (activeWave === null) {
-        node.runAdmissionWave = null;
-      } else if (Number.isFinite(v) && v > 0 && node.runAdmissionWave !== activeWave) {
-        node.runAdmissionWave = activeWave;
-        runAdmissionBootstrap = true;
-      }
-    }
-    // Active cable loads and cuts belong to the same reply as their moving bodies, at any table size.
-    // The finite Orchard ledger (three sockets, at most twelve lots) also carries live motor progress.
-    if (node.lastSign >= 0 && path !== 'sites.anvilOrchard' && !leafRule?.hotPresentation && !metadata.isCombatAttachments && !node.urgentSign && !freshOwnerSnapshot && !npcJobsRevisionChanged
-        && !runAdmissionBootstrap && !marketLiveSourceChanged && !circuitGhostChanged && !combatTracePlayerChanged) {
-      const tierTicks = leafRule?.project === 'capitalBossPresentation' ? 1 : node.bytes > DOMAIN_COLD_BYTES ? DOMAIN_COLD_TICKS
-        : node.bytes > DOMAIN_WARM_BYTES ? DOMAIN_WARM_TICKS : 1;
-      // minCadenceTicks is a true minimum after a sign, rather than a slot
-      // phase. This keeps a projected market below 4 KiB from falling back to
-      // the economy's 10-pass cadence (six times the intended signing rate).
-      if (minCadenceTicks > 1 && tick - node.lastSign < minCadenceTicks) return;
-      const interval = Math.max(tierTicks, cadence, minCadenceTicks);
-      if (interval > 1) {
-        // Keep the same maximum freshness interval while spreading recurring
-        // large canonical/signature walks across replies. Initial values still
-        // ship immediately below; only an explicit diagnostic profile aligns.
-        if (!activeDomainConfig.staggerCold
-            && tierTicks === DOMAIN_COLD_TICKS && interval === DOMAIN_COLD_TICKS) {
-          if (tick % DOMAIN_COLD_TICKS !== DOMAIN_COLD_OFFSET) return;
-        } else if (tick % interval !== node.slot % interval) {
-          return;
-        }
-      }
-    } else if (!freshOwnerSnapshot && leafRule && leafRule.deferFirstSign) {
-      // Mass-mint smoothing for leaf-view rules: a first sign waits for the
-      // leaf's slot instead of firing immediately, spreading mint bursts
-      // (e.g. station markets materializing on one economy:tick) over
-      // firstSignTicks — default the root cadence. Kept paths only — non-rule
-      // leaves still mint eagerly.
-      const interval = Math.max(1, leafRule.firstSignTicks || cadence);
-      if (interval > 1 && tick % interval !== node.slot % interval) return;
-    }
-    const previousCombatTraceWatermark = isCombatTrace
-      ? node.combatTraceWatermark : null;
-    const currentCombatTraceWatermark = isCombatTrace
-      ? combatTraceWatermark(v, previousCombatTraceWatermark, normalizedPlayerId) : null;
-    // combat.trace is a large append-only leaf. When its producer watermark,
-    // event identities, and player identity are unchanged, the canonical
-    // signature and retained presentation payload are already on this node.
-    // Advance the freshness clock without re-walking the record; any append,
-    // trim, replacement, reset, malformed shape, unknown field, or player
-    // switch falls through to the exact path below.
-    if (currentCombatTraceWatermark
-        && node.lastSign >= 0
-        && sameCombatTraceWatermark(previousCombatTraceWatermark, currentCombatTraceWatermark)) {
+    const sourceChanged = metadata.trackSource && node.lastSign >= 0 && node.signedSource !== v;
+    const edge = metadata.observeEdge && observeDomainEdge(node, metadata, v, npcJobsRevision, runContext, state);
+    if (node.lastSign >= 0 && !metadata.alwaysSign && !node.urgentSign && !freshOwnerSnapshot && !edge && !sourceChanged) {
+      // The minimum is elapsed time as well as a phase. A market minted off
+      // phase cannot be resampled before its configured minimum has elapsed.
+      if (metadata.minimum > 1 && tick - node.lastSign < metadata.minimum) return;
+      if (metadata.scheduledBytes !== node.bytes) scheduleDomainPath(metadata, node);
+      if (metadata.interval > 1 && tick % metadata.interval !== metadata.phase) return;
+    } else if (!freshOwnerSnapshot && metadata.firstInterval > 1
+        && tick % metadata.firstInterval !== node.slot % metadata.firstInterval) return;
+    const currentCombatTraceWatermark = isCombatTrace && leafRule?.project !== 'combatPause'
+      ? combatTraceWatermark(v, node.combatTraceWatermark, state?.playerId ?? null) : null;
+    if (currentCombatTraceWatermark && node.lastSign >= 0 && currentCombatTraceWatermark === node.combatTraceWatermark) {
       node.lastSign = tick;
       return;
     }
@@ -2748,7 +2666,7 @@ export function createDomainDiffer(options = {}) {
     const type = typeof pv;
     const scalar = pv === null || (type !== 'object' && type !== 'function') ? pv : NO_SIGNED_SCALAR;
     if (scalar !== NO_SIGNED_SCALAR && node.lastSign >= 0 && Object.is(scalar, node.signedScalar)
-        && !isCombatTrace && !marketLiveSourceChanged && !circuitGhostChanged && (!probeEnabled || node.probeSlot != null)) {
+        && !isCombatTrace && !sourceChanged && (!probeEnabled || node.probeSlot != null)) {
       stats.signedBytes += node.bytes;
       node.lastSign = tick;
       node.urgentSign = false;
@@ -2766,20 +2684,8 @@ export function createDomainDiffer(options = {}) {
     node.h2 = hashScratch.h2;
     node.h3 = hashScratch.h3;
     node.signedScalar = scalar;
-    if (leafRule && leafRule.project === 'marketLive') node.marketLiveSource = v;
-    if (path === 'counterweightCircuitGhost') node.circuitGhostSource = v;
-    if (currentCombatTraceWatermark) {
-      const eventRefs = node.combatTraceEventRefs || [];
-      eventRefs.length = currentCombatTraceWatermark.events.length;
-      for (let i = 0; i < eventRefs.length; i++) {
-        eventRefs[i] = currentCombatTraceWatermark.events[i];
-      }
-      currentCombatTraceWatermark.eventRefs = eventRefs;
-      node.combatTraceEventRefs = eventRefs;
-    } else {
-      node.combatTraceEventRefs = null;
-    }
-    node.combatTraceWatermark = currentCombatTraceWatermark;
+    if (metadata.trackSource) node.signedSource = v;
+    if (isCombatTrace) node.combatTraceWatermark = currentCombatTraceWatermark;
     if (probeEnabled) {
       const fresh = node.probeSlot == null;
       if (fresh) assignProbeSlot(node, path);
@@ -2845,8 +2751,8 @@ export function createDomainDiffer(options = {}) {
       const stats = { shipBytes: 0, ships: 0, signedBytes: 0, oversize: [] };
       // Recover after a thrown projection as well as a normal previous reply.
       if (cloneScratch.size) cloneScratch.clear();
-      const npcJobsRevision = resolveDomainValue(state, 'npcJobs.revision');
-      const runContext = resolveDomainValue(state, 'run');
+      const npcJobsRevision = state?.npcJobs?.revision;
+      const runContext = state?.run;
       for (let rootIndex = 0; rootIndex < DOMAIN_MIRROR_KEYS.length; rootIndex++) {
         const key = DOMAIN_MIRROR_KEYS[rootIndex];
         let rootNode = rootNodes[rootIndex];
