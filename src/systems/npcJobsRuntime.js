@@ -1712,7 +1712,9 @@ export const npcJobsRuntime = {
         };
       }),
     };
-    return this._ceresRealTargetAuthority;
+    const authority = this._ceresRealTargetAuthority;
+    authority.tender = authority.bindings.find(row => row.spec.actorSlotId === 'ceres_refinery_tender');
+    return authority;
   },
 
   _ensureCeresRealTargetAuthority() {
@@ -4816,7 +4818,8 @@ export const npcJobsRuntime = {
       else if (!claimed) this._drive(entry, entity);
       // The finite paired passage owns the same movement channel as seam work. Do not let
       // an ambient errand overwrite its authenticated hold/formation after _drive.
-      if (!claimed && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
+      if (!claimed && (entry.errand || entry.nearMissSwerve)
+        && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
         && !cinderglassTarget && !entry.job.payload?.salvageIntakeWait && !isScrapSweeperJob(entry, entity) && !prospecting
         && !pallasSeamRole(this.state, entity) && !(entry.nearMissSwerve && this._nearMissSwerving(entry, simT))) {
         applyLaneErrandIntent(this, entry, entity, simT);
@@ -4851,10 +4854,13 @@ export const npcJobsRuntime = {
   // deliberately yield this guard to their own controllers (including crew rescue).
   _ceresTenderOwnsFlight(entity) {
     if (!entity || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
-    const binding = this._ensureCeresRealTargetAuthority().bindings.find(candidate => candidate.actorRef === entity)
-      || this._ceresRealTargetActorBinding(entity.data?.worldRecordId);
-    if (!binding || binding.spec.actorSlotId !== 'ceres_refinery_tender'
-      || binding.actorAmbiguous) return false;
+    const authority = this._ensureCeresRealTargetAuthority();
+    const binding = authority.tender;
+    if (!binding || binding.actorAmbiguous) return false;
+    if (binding.actorRef !== entity && binding.worldRecordId !== entity.data?.worldRecordId) return false;
+    // A different retained actor has precedence over a copied tender stamp.
+    const retained = authority.bindings.find(row => row.actorRef === entity);
+    if (retained && retained !== binding) return false;
     const entry = this._byId()[binding.jobId];
     // An unrelated impostor cannot revoke the genuine actor's retained authority.
     if (entity !== binding.actorRef && !(entry && entity.id === entry.entityId

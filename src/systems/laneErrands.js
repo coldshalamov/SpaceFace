@@ -169,11 +169,10 @@ function nearPlayer(state, entity) {
   return dx * dx + dz * dz <= PLAYER_RANGE * PLAYER_RANGE;
 }
 
-function partnerOf(runtime, entry, entity) {
-  const byId = runtime._byId();
+function partnerOf(runtime, entry, entity, byId, ids) {
   let best = null;
   let bestD = PARTNER_RANGE * PARTNER_RANGE;
-  for (const otherId of Object.keys(byId)) {
+  for (const otherId of ids) {
     const other = byId[otherId];
     if (!other || other === entry || !other.job) continue;
     if (other.entityId == null) continue;
@@ -204,17 +203,19 @@ function hullName(hull) {
   return trimmed;
 }
 
-function hullStatus(runtime, hull) {
+function fleeingHulls(byId, ids) {
+  const fleeing = new Set();
+  for (const id of ids) {
+    const entry = byId[id];
+    if (entry?.job?.phase === 'flee') fleeing.add(entry.entityId);
+  }
+  return fleeing;
+}
+
+function hullStatus(fleeing, hull) {
   if (!hull || hull.alive === false) return null;
   const data = hull.data || {};
-  if (data.fleeing === true) return 'fleeing';
-  const byId = runtime && typeof runtime._byId === 'function' ? runtime._byId() : null;
-  if (byId) {
-    for (const other of Object.values(byId)) {
-      if (!other || other.entityId !== hull.id || !other.job) continue;
-      if (other.job.phase === 'flee') return 'fleeing';
-    }
-  }
+  if (data.fleeing === true || fleeing.has(hull.id)) return 'fleeing';
   if (hull.disabled === true || data.disabled === true) return 'disabled';
   if (data.loaded === true || data.carrying === true) return 'loaded';
   const manifest = data.cargoManifest;
@@ -225,7 +226,7 @@ function hullStatus(runtime, hull) {
 
 const gossipShipScratch = [];
 
-function gossipCandidates(runtime, speaker) {
+function gossipCandidates(runtime, fleeing) {
   const state = runtime && runtime.state;
   const entities = state && state.entities;
   if (!entities || typeof entities.values !== 'function') return [];
@@ -238,10 +239,9 @@ function gossipCandidates(runtime, speaker) {
   for (let i = 0; i < rows.length; i++) {
     const hull = rows[i];
     if (!hull || hull.alive === false) continue;
-    if (speaker && hull.id === speaker.id) continue;
     if (state.playerId != null && hull.id === state.playerId) continue;
     if (hull.type && hull.type !== 'ship') continue;
-    if (!hullName(hull) || !hullStatus(runtime, hull)) continue;
+    if (!hullName(hull) || !hullStatus(fleeing, hull)) continue;
     out.push(hull);
   }
   gossipShipScratch.length = 0;
@@ -249,8 +249,8 @@ function gossipCandidates(runtime, speaker) {
   return out;
 }
 
-function gossipSubject(runtime, speaker, seed, recordId, window) {
-  const rows = gossipCandidates(runtime, speaker);
+function gossipSubject(candidates, speaker, seed, recordId, window) {
+  const rows = candidates.filter(hull => hull.id !== speaker.id);
   if (!rows.length) return null;
   return rows[hash32(seed, recordId || 'job', window, 'gossip-hull') % rows.length];
 }
@@ -264,7 +264,9 @@ function errandText(runtime, errand) {
   if (!hull || hull.alive === false) return null;
   if (runtime.state.playerId != null && hull.id === runtime.state.playerId) return null;
   const name = hullName(hull);
-  const status = hullStatus(runtime, hull);
+  // A job may have changed since arming. Only the delivered line needs a fresh read.
+  const byId = runtime._byId?.() || {};
+  const status = hullStatus(fleeingHulls(byId, Object.keys(byId)), hull);
   if (!name || !status) return null;
   const text = errand.line.replaceAll('{callsign}', name).replaceAll('{state}', status);
   if (text.includes('{')) return null;
@@ -306,8 +308,11 @@ export function armLaneErrands(runtime, simT) {
   const seed = (runtime.state.meta && runtime.state.meta.seed) || 1;
   const window = Math.floor(simT / WINDOW_S);
   const byId = runtime._byId();
-  for (const jobId of Object.keys(byId)) {
+  const ids = runtime._jobIdList?.(byId) || Object.keys(byId);
+  let gossip;
+  for (const jobId of ids) {
     const entry = byId[jobId];
+    if (!entry || (!entry.errand && (entry.entityId == null || entry.errandWindow === window))) continue;
     const entity = entry.entityId != null && runtime.state.entities
       ? runtime.state.entities.get(entry.entityId) : null;
     if (entry.errand && (simT >= entry.errand.until || laneContractOwns(entry, entity, simT))) {
@@ -322,8 +327,11 @@ export function armLaneErrands(runtime, simT) {
       entry.errandWindow = window;
       continue;
     }
-    const partner = partnerOf(runtime, entry, entity);
-    const subject = gossipSubject(runtime, entity, seed, recordId, window);
+    // Arming writes only errands. Every speaker sees the same hull names and
+    // job phases, so sort the eligible ships once and exclude only the speaker.
+    gossip ??= gossipCandidates(runtime, fleeingHulls(byId, ids));
+    const partner = partnerOf(runtime, entry, entity, byId, ids);
+    const subject = gossipSubject(gossip, entity, seed, recordId, window);
     const picked = pickLaneErrand(seed, recordId, window, entry.job.kind, !!partner,
       atLiveTally(runtime.state, entity), !!subject);
     entry.errandWindow = window;
