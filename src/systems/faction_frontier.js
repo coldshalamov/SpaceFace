@@ -44,6 +44,10 @@
 // entity .data (enumerable → serialized) where a body carries the truth.
 
 import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  boundKeyedLedger, dropMalformed, playerHandled, grantCredits, repFor, logFrom,
+} from './factionLedger.js';
+import {
   FRONTIER_MODULES,
   FRONTIER_FRAME,
   FRONTIER_BARN_RAISING,
@@ -76,14 +80,9 @@ const frontierLiveRows = [];
 const constructionRows = [];
 const raidRows = [];
 
-
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 const touching = (a, b) => dist2(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 
 const FACTION_ID = 'faction_free';
 const MAX_STEADS = 24;
@@ -251,8 +250,6 @@ const STEAD_NAMES = Object.freeze([
   'The Ballast', 'Rill', 'Harrow Stead',
 ]);
 
-const PAID_STAMPS_CAP = 96;
-
 function steadNameFor(entityId) {
   return STEAD_NAMES[hash32('stead-name', entityId) % STEAD_NAMES.length];
 }
@@ -295,7 +292,6 @@ const VALID_DISPUTE = (r) => isObj(r) && typeof r.id === 'string' && r.wreckId !
 const VALID_CALL = (r) => isObj(r) && typeof r.id === 'string' && r.steadId != null;
 const VALID_VENDETTA = (r) => isObj(r) && typeof r.id === 'string' && r.targetId != null;
 const VALID_JUSTICE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string';
-const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
 
 /** Fresh serializable Frontier record: homesteads, supply runs, and the board. */
 export function ensureFrontierState(state) {
@@ -318,14 +314,7 @@ export function ensureFrontierState(state) {
     if (!isObj(f.barnAttempt.moduleGens)) f.barnAttempt.moduleGens = {};
   }
   if (!isObj(f.paid)) f.paid = {};
-  // Writers cap stamps at PAID_STAMPS_CAP; a hostile bag can carry any size —
-  // bound it at normalize like every other ledger (insertion order = evict order).
-  {
-    const paidKeys = Object.keys(f.paid);
-    if (paidKeys.length > PAID_STAMPS_CAP) {
-      for (const k of paidKeys.slice(0, paidKeys.length - PAID_STAMPS_CAP)) delete f.paid[k];
-    }
-  }
+  boundKeyedLedger(f.paid);
   f.seq = intOr(f.seq);
   f.siteSeq = intOr(f.siteSeq);
   f.deeds = intOr(f.deeds);
@@ -1485,22 +1474,11 @@ export const frontierHomesteads = {
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(f, key) {
-    if (!isObj(f.paid)) f.paid = {};
-    if (f.paid[key] != null) return false;
-    f.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(f.paid);
-    // Insertion order is the eviction order — the stamp bag stays bounded at the cap.
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete f.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
   _tierMult(f) { return frontierTierFor(f.deeds).payMult; },
 
-  _log(state, text, speaker = 'Frontier board') {
-    if (typeof text !== 'string' || !text) return;
-    this.bus.emit('comms:log', { text, speaker });
-  },
+  _log: logFrom('Frontier board'),
 
   _pickLine(state, lines, steadName, salt = 0) {
     if (!Array.isArray(lines) || !lines.length) return '';
@@ -1530,17 +1508,8 @@ export const frontierHomesteads = {
     }
   },
 
-  _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:grantCredits', { amount: n, reason });
-  },
-
-  _rep(state, delta, reason) {
-    const d = num(delta);
-    if (!Number.isFinite(d) || d === 0) return;
-    this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
-  },
+  _grant: grantCredits,
+  _rep: repFor(FACTION_ID),
 
   /** File a frontier-justice verdict. The ledger is bounded and serializable. */
   _fileJustice(state, kind, steadId, subject, detail) {
@@ -2079,16 +2048,7 @@ export const frontierHomesteads = {
     }
   },
 
-  _playerHandled(state, e) {
-    const d = e && e.data;
-    if (d && (d.lastThrowerId === state.playerId
-        || d.thrownBy === state.playerId || d.thrownBy === 'player')) return true;
-    const pTether = state.player && state.player.tether;
-    if (pTether && pTether.active !== false && pTether.targetId === e.id) return true;
-    const pEnt = state.entities.get(state.playerId);
-    if (pEnt && pEnt.tether && pEnt.tether.active !== false && pEnt.tether.targetId === e.id) return true;
-    return false;
-  },
+  _playerHandled: playerHandled,
 
   _settleDispute(state, d, rec, wreck) {
     const f = ensureFrontierState(state);
@@ -2579,16 +2539,7 @@ export const frontierHomesteads = {
   },
 
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline. */
-  _gcClosed(rows, keepClosed) {
-    let closed = 0;
-    for (const r of rows) if (r && r.state !== 'open') closed++;
-    let excess = closed - keepClosed;
-    if (excess <= 0) return;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      const r = rows[i];
-      if (r && r.state !== 'open') { rows.splice(i, 1); i--; excess--; }
-    }
-  },
+  _gcClosed: trimClosed,
 
   // ── Weld Head: the held object welds wherever it touches ───────────────────────
   _tickWeldHeads(state, dt) {

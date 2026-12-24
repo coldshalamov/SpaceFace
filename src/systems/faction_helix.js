@@ -42,11 +42,14 @@
 // docket state is plain JSON under state.helix; save:loaded re-normalizes and
 // grants nothing for free. Manifest id 'faction_helix'.
 
+import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  boundKeyedLedger, capRows, ledgerRows, normalizeRecords,
+} from './factionLedger.js';
 import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
-
 
 const FLAG = (HELIX.custom && HELIX.custom.falseFlag) || {};
 const LIEN = (HELIX.custom && HELIX.custom.lienDrone) || {};
@@ -58,12 +61,7 @@ const LIEN_MASS_T = Math.max(0, Number(LIEN.lienMassT) || 6);
 
 const FACTION_ID = 'faction_helix';
 const TAU = Math.PI * 2;
-const PAID_STAMPS_CAP = 96;
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
@@ -398,6 +396,16 @@ function normalizeAssessorRow(r) {
   return r;
 }
 
+const validFiling = r => isObj(r) && typeof r.id === 'string';
+const validNotice = n => validFiling(n) && NOTICE_KINDS.includes(n.kind);
+const validAssessor = r => isObj(r) && r.entityId != null;
+const validCrew = r => validAssessor(r) && typeof r.warrantId === 'string';
+
+function restoreDesk(rec, key, now) {
+  rec.key = key;
+  normalizeDeskRec(rec, now);
+}
+
 /** Fresh serializable Helix record: the legacy packs/liens plus the whole docket.
  *  Malformed rows are dropped outright — a corrupt row must not sink the tick. */
 export function ensureHelixState(state) {
@@ -432,47 +440,26 @@ export function ensureHelixState(state) {
     // same repair every other clock in this bag gets.
     else m.expiresAt = Math.min(m.expiresAt, now + HELIX_FINES.manifestValidS);
   }
-  for (const k of Object.keys(hx.desks)) {
-    const r = hx.desks[k];
-    if (!isObj(r)) { delete hx.desks[k]; continue; }
-    r.key = k;
-    normalizeDeskRec(r, now);
-  }
-  const deskKeys = Object.keys(hx.desks);
-  if (deskKeys.length > HELIX_DESKS.deskCap) {
+  if (normalizeRecords(hx.desks, restoreDesk, now) > HELIX_DESKS.deskCap) {
+    const deskKeys = Object.keys(hx.desks);
     deskKeys.sort((a, b) =>
       (hx.desks[a].gone === true ? 0 : 1) - (hx.desks[b].gone === true ? 0 : 1)
       || hx.desks[a].lastSeenAt - hx.desks[b].lastSeenAt);
     for (let i = 0; i < deskKeys.length - HELIX_DESKS.deskCap; i++) delete hx.desks[deskKeys[i]];
   }
-  const rows = (arr, ok, fix) => arr.filter(ok).map(fix);
-  hx.notices = rows(hx.notices,
-    (n) => isObj(n) && typeof n.id === 'string' && NOTICE_KINDS.includes(n.kind),
-    (n) => normalizeNotice(n, now));
-  // Open filings are gated by maxOpen and closed rows by keepClosed — a bag
-  // bigger than both cannot be legitimate, and a hostile one must not wedge.
-  const noticeCap = HELIX_NOTICES.maxOpen + HELIX_NOTICES.keepClosed;
-  if (hx.notices.length > noticeCap) hx.notices.splice(0, hx.notices.length - noticeCap);
-  hx.fines = rows(hx.fines, (f) => isObj(f) && typeof f.id === 'string', (f) => normalizeFine(f, now));
-  if (hx.fines.length > HELIX_FINES.maxRows) hx.fines.splice(0, hx.fines.length - HELIX_FINES.maxRows);
-  hx.warrants = rows(hx.warrants, (w) => isObj(w) && typeof w.id === 'string', (w) => normalizeWarrant(w, now));
-  if (hx.warrants.length > 8) hx.warrants.splice(0, hx.warrants.length - 8);
-  hx.assessors = rows(hx.assessors, (r) => isObj(r) && r.entityId != null, normalizeAssessorRow);
-  // The audit cap is the ceiling on live assessors — a bag beyond it is
-  // hostile filler that would otherwise take O(n²) splicing to reap.
-  if (hx.assessors.length > HELIX_AUDIT.cap) hx.assessors.splice(0, hx.assessors.length - HELIX_AUDIT.cap);
-  hx.writCrew = hx.writCrew.filter((r) => isObj(r) && r.entityId != null && typeof r.warrantId === 'string');
-  // Crew rows belong to open warrants — one serves at a time in production.
-  if (hx.writCrew.length > (HELIX_WARRANT.writMax + 1) * 2) {
-    hx.writCrew.splice(0, hx.writCrew.length - (HELIX_WARRANT.writMax + 1) * 2);
-  }
+  // Normalize before capping. Ordinary empty books need no snapshot.
+  hx.notices = capRows(ledgerRows(hx.notices, validNotice, normalizeNotice, now),
+    HELIX_NOTICES.maxOpen + HELIX_NOTICES.keepClosed);
+  hx.fines = capRows(ledgerRows(hx.fines, validFiling, normalizeFine, now), HELIX_FINES.maxRows);
+  hx.warrants = capRows(ledgerRows(hx.warrants, validFiling, normalizeWarrant, now), 8);
+  hx.assessors = capRows(ledgerRows(hx.assessors, validAssessor, normalizeAssessorRow), HELIX_AUDIT.cap);
+  hx.writCrew = capRows(ledgerRows(hx.writCrew, validCrew), (HELIX_WARRANT.writMax + 1) * 2);
   delete hx.ledger; // an old save's verdict log, never shown anywhere
   // droppedPacks gates re-drops and liensFiled only carries historical totals —
   // evicting surplus keys harms nothing, and a hostile save cannot be allowed to
   // carry an unbounded stamp bag into every serialize.
   for (const bag of ['paid', 'precedents', 'droppedPacks', 'liensFiled']) {
-    const keys = Object.keys(hx[bag]);
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete hx[bag][keys[i]];
+    boundKeyedLedger(hx[bag]);
   }
   // Every minted id ends in the serial it spent — a hostile low seq re-mints
   // 'ntc:0' over a live filing, and the paid/verdict/tag latches all key on
@@ -486,10 +473,10 @@ export function ensureHelixState(state) {
   for (const f of hx.fines) lift(f.id);
   for (const w of hx.warrants) lift(w.id);
   for (const r of hx.assessors) lift(r.auditId);
-  for (const k of Object.keys(hx.desks)) lift(k);
+  for (const k in hx.desks) if (Object.hasOwn(hx.desks, k)) lift(k);
   // Paid stamps embed the instrument id they spent ('jumped:ntc:7') — a stale
   // stamp must not mute the consequence of a fresh filing that re-mints it.
-  for (const k of Object.keys(hx.paid)) lift(k);
+  for (const k in hx.paid) if (Object.hasOwn(hx.paid, k)) lift(k);
   return hx;
 }
 
@@ -587,14 +574,7 @@ export const factionHelix = {
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(hx, key) {
-    if (!isObj(hx.paid)) hx.paid = {};
-    if (hx.paid[key] != null) return false;
-    hx.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(hx.paid);
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete hx.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
   _credits(state) { return num(state.player && state.player.credits); },
 
@@ -672,11 +652,7 @@ export const factionHelix = {
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline.
    *  Rows use `state` (notices/warrants) or `status` (fines); either spelling works. */
   _gcClosed(rows, keepClosed) {
-    const isOpen = (r) => r && (r.state === 'open' || r.status === 'open');
-    let excess = rows.reduce((c, r) => c + (isOpen(r) ? 0 : 1), 0) - keepClosed;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      if (!isOpen(rows[i])) { rows.splice(i, 1); i--; excess--; }
-    }
+    trimClosed(rows, keepClosed, r => !r || (r.state !== 'open' && r.status !== 'open'));
   },
 
   /** Did the pilot's hands move this body — a throw, a tether, a tow? */

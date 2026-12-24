@@ -42,6 +42,10 @@
 // ensureVaelState normalizes in place and save:loaded re-runs it — a restore
 // grants nothing for free.
 
+import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  dropMalformed, playerHandled, hasKeys, capRows, grantCredits, repFor, logFrom, chargeCredits,
+} from './factionLedger.js';
 import VAEL_FACTION, {
   VAEL_LIEN,
   VAEL_PAGE_NINE,
@@ -60,18 +64,12 @@ import {
 } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
 
-
 const FACTION_ID = 'faction_vael';
 const TAU = Math.PI * 2;
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 
 const VAEL_HOME = new Set(Array.isArray(VAEL_FACTION.homeSectors) ? VAEL_FACTION.homeSectors : []);
-const PAID_STAMPS_CAP = 96;
 
 // ── The paper tiers — the player's contract standing with the desk ─────────────
 // Clauses honored are the resume; the tier scales every payout the book makes.
@@ -189,21 +187,14 @@ const LEDGER_BARKS = Object.freeze({
   serveClamped: 'LIEN SERVED. The subject reads itself now.',
 });
 
-const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
 const VALID_INVOICE = (r) => isObj(r) && typeof r.id === 'string';
 const VALID_WRIT = (r) => isObj(r) && typeof r.id === 'string' && typeof r.invoiceId === 'string';
 const VALID_PATROL = (r) => isObj(r) && typeof r.id === 'string' && r.entityId != null;
 const VALID_CLAUSE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string';
 const VALID_DEBTOR = (r) => isObj(r) && typeof r.id === 'string' && r.entityId != null;
 const VALID_LOG = (r) => isObj(r) && typeof r.id === 'string';
-const _capArr = (arr, max) => { while (arr.length > max) arr.shift(); return arr; };
 /** O(1) emptiness of a ledger array / keyed map (a non-collection counts as empty). */
 const _rows = (a) => Array.isArray(a) && a.length > 0;
-function _keyed(o) {
-  if (!isObj(o)) return false;
-  for (const _k in o) return true;
-  return false;
-}
 
 /** Keep at most `max` keys in a stamped record — evict the lowest `at` values. */
 function _capKeyed(obj, max) {
@@ -355,7 +346,7 @@ export function ensureVaelState(state) {
       .includes(r.state) ? r.state : 'open';
   }
   v.log = Array.isArray(v.log) ? dropMalformed(v.log, VALID_LOG) : [];
-  _capArr(v.log, VAEL_LEDGER.logCap);
+  capRows(v.log, VAEL_LEDGER.logCap);
 
   if (!isObj(v.visits)) v.visits = {};
   for (const k of Object.keys(v.visits)) {
@@ -549,49 +540,25 @@ export const vaelLiens = {
     return p && p.alive !== false ? p : null;
   },
 
-  _log(state, text, speaker = 'Vael desk') {
-    if (typeof text !== 'string' || !text) return;
-    this.bus.emit('comms:log', { text, speaker });
-  },
+  _log: logFrom('Vael desk'),
 
   /** One bounded row of the faction's journal — the ledger keeps it all. */
   _fileLog(state, kind, detail = null) {
     const v = ensureVaelState(state);
     const row = { id: `L${v.seq++}`, kind, at: num(state.simTime), detail };
     v.log.push(row);
-    _capArr(v.log, VAEL_LEDGER.logCap);
+    capRows(v.log, VAEL_LEDGER.logCap);
     this.bus.emit('vael:ledgerFiled', { rowId: row.id, kind, detail, tick: state.tick });
     return row;
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(v, key) {
-    if (!isObj(v.paid)) v.paid = {};
-    if (v.paid[key] != null) return false;
-    v.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(v.paid);
-    // Insertion order is the eviction order — the stamp bag stays bounded.
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete v.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
-  _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:grantCredits', { amount: n, reason });
-  },
+  _grant: grantCredits,
+  _charge: chargeCredits,
 
-  _charge(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:chargeCredits', { amount: n, reason });
-  },
-
-  _rep(state, delta, reason) {
-    const d = num(delta);
-    if (!Number.isFinite(d) || d === 0) return;
-    this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
-  },
+  _rep: repFor(FACTION_ID),
 
   _credits(state) { return num(state.player && state.player.credits); },
 
@@ -601,16 +568,7 @@ export const vaelLiens = {
   _tierMult(v) { return vaelTierFor(v.book.clauses).payMult; },
 
   /** The pilot handled it: threw it, or holds it on the Line. */
-  _playerHandled(state, e) {
-    const d = e && e.data;
-    if (d && (d.lastThrowerId === state.playerId
-        || d.thrownBy === state.playerId || d.thrownBy === 'player')) return true;
-    const pTether = state.player && state.player.tether;
-    if (pTether && pTether.active !== false && pTether.targetId === e.id) return true;
-    const pEnt = state.entities.get(state.playerId);
-    if (pEnt && pEnt.tether && pEnt.tether.active !== false && pEnt.tether.targetId === e.id) return true;
-    return false;
-  },
+  _playerHandled: playerHandled,
 
   /**
    * One entity pass per tick: every live body the ledger cares about, bucketed.
@@ -1430,7 +1388,7 @@ export const vaelLiens = {
     // pilot's hull aloud — mass, open paper, the number on the book. Suppressed during the
     // non-Vael opening settling window when the pilot has no open Vael bills or liens.
     const hasOpenVaelBusiness = v.invoices.some((r) => r.state === 'open')
-      || _keyed(v.liens);
+      || hasKeys(v.liens);
     if (player && visit.readAt == null && (!openingQuiet || hasOpenVaelBusiness)) {
       // Authored signatures first, then patrols — the old concat order, fused
       // into the consumer so no merged copy allocates per tick.
@@ -2059,14 +2017,7 @@ export const vaelLiens = {
 
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline. */
   _gcClosed(rows, keepClosed) {
-    let closed = 0;
-    for (const r of rows) if (r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open') closed++;
-    let excess = closed - keepClosed;
-    if (excess <= 0) return;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      const r = rows[i];
-      if (r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open') { rows.splice(i, 1); i--; excess--; }
-    }
+    trimClosed(rows, keepClosed, r => r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open');
   },
 
   // ── The kill wire: one ear reads every death the ledger cares about ────────────
@@ -2190,7 +2141,7 @@ export const vaelLiens = {
       || _rows(v.debtors)) return true;
     const b = v.book;
     if (b.clauses || b.stains || b.settledCr) return true;
-    if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
+    if (hasKeys(v.liens) || hasKeys(v.telegraphs) || hasKeys(v.writTelegraphs) || hasKeys(v.visits)) return true;
     const index = entityIndexFresh(state) && state.entityIndex;
     const marked = index && index.byTag.get(VAEL_TAG);
     if (!marked || !index.shipLike) return state.entityList.some(owesWork);
