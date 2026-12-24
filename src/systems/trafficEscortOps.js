@@ -784,7 +784,7 @@ export const trafficEscortOps = {
     // A live role probe reads the roster. Normalizing the whole traffic
     // save on every movement and attachment probe is unnecessary.
     if (!Array.isArray(this.state.traffic?.freighters)) this._ensureState();
-    const rec = this.state.traffic.freighters.find((candidate) => candidate?.id === entity.id);
+    const rec = this._trafficRecordById(entity.id);
     if (!rec || !(Array.isArray(acceptedTrafficRoles)
       ? acceptedTrafficRoles.includes(rec.role) : rec.role === acceptedTrafficRoles)) return null;
     return { jobId, worldRecordId, entity, rec };

@@ -1316,8 +1316,7 @@ export const trafficRoleOps = {
     const p = payload || {};
     const rescuerId = p.rescueHullId;
     if (rescuerId == null) return;
-    const rec = this.state.traffic && this.state.traffic.freighters &&
-      this.state.traffic.freighters.find((f) => f && f.id === rescuerId);
+    const rec = this._trafficRecordById(rescuerId);
     const rescuer = this.state.entities && this.state.entities.get(rescuerId);
     if (!rec || rec.role !== 'rescue' || rec.carryingSurvivor || !rescuer
       || rescuer.alive === false || rescuer.type !== 'ship'
@@ -1724,12 +1723,12 @@ export const trafficRoleOps = {
    * endpoint because an express liner's whole point is crossing the map. Local trades need the
    * opposite: the berth you can actually be at before the seal fails.
    */
-  _nearestStationTo(stations, home) {
+  _nearestStationTo(stations, home, accept = null) {
     if (!Array.isArray(stations) || !home || !home.pos) return null;
     let best = null;
     let bestD2 = Infinity;
     for (const st of stations) {
-      if (!st || st === home || !st.pos) continue;
+      if (!st || st === home || !st.pos || (accept && !accept(st))) continue;
       const dx = st.pos.x - home.pos.x;
       const dz = st.pos.z - home.pos.z;
       const d2 = dx * dx + dz * dz;

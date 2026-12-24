@@ -118,7 +118,7 @@ export const trafficConvoyOps = {
         goodId: convoy.goodId, qty: convoy.qty, destStationId: convoy.destStationId,
       };
       entity.data.itinerary = { kind: 'claim_convoy', bodyId: body.id, convoyId: convoy.convoyId };
-      let rec = this.state.traffic.freighters.find((row) => row && row.id === entity.id);
+      let rec = this._trafficRecordById(entity.id);
       if (!rec) {
         rec = {
           id: entity.id, role: 'hauler', targetId: station.id,
@@ -362,7 +362,7 @@ export const trafficConvoyOps = {
       entity.data.claimDepotId = body.id;
       entity.data.itinerary = { kind: 'claim_depot', bodyId: body.id };
       if (!entity.flags?.persistent) entity.flags = { ...entity.flags, persistent: true };
-      let rec = this.state.traffic.freighters.find((row) => row.id === entity.id);
+      let rec = this._trafficRecordById(entity.id);
       if (!rec) {
         rec = { id: entity.id, role: 'hauler', targetId: station.id,
           waitT: 0, nextTradeT: 0, orbitPhase: 0, dockSeq: 0,

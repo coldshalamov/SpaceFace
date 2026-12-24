@@ -2105,7 +2105,7 @@ export const traffic = {
       return { granted: false, reason: 'cooldown', kind: 'traffic_wait', cooldownUntilSimT: active.cooldownUntilSimT };
     }
 
-    const rec = (this.state.traffic.freighters || []).find((row) => row && row.id === entityId);
+    const rec = this._trafficRecordById(entityId);
     const entity = this.state.entities && this.state.entities.get
       ? this.state.entities.get(entityId)
       : null;
@@ -2592,9 +2592,7 @@ export const traffic = {
           },
     };
     entity.data.cargoManifest = migrated;
-    const rec = this.state.traffic && Array.isArray(this.state.traffic.freighters)
-      ? this.state.traffic.freighters.find((candidate) => candidate && candidate.id === entity.id)
-      : null;
+    const rec = this._trafficRecordById(entity.id);
     if (rec) rec.manifest = migrated;
     return true;
   },
@@ -2614,9 +2612,7 @@ export const traffic = {
       entity.data.freightDockSeq = runSeq;
       spec.payload = { activityRunSeq: runSeq };
       if (entry.slot.id === CERES_REFINERY_HAULER_SLOT_ID) {
-        const rec = this.state.traffic && Array.isArray(this.state.traffic.freighters)
-          ? this.state.traffic.freighters.find((candidate) => candidate && candidate.id === entity.id)
-          : null;
+        const rec = this._trafficRecordById(entity.id);
         let manifest = entity.data.cargoManifest;
         // The dedicated refinery hauler is empty until the seam hands it a real mined lot. It must
         // never regenerate an unrelated market manifest between the request and the refinery sink.
@@ -2630,9 +2626,7 @@ export const traffic = {
         }
       }
       if (entry.slot.id === CERES_AMBUSH_HAULER_SLOT_ID) {
-        const rec = this.state.traffic && Array.isArray(this.state.traffic.freighters)
-          ? this.state.traffic.freighters.find((candidate) => candidate && candidate.id === entity.id)
-          : null;
+        const rec = this._trafficRecordById(entity.id);
         this._ensureAmbushLoadedHaulerManifest(entity, rec);
       }
     }
@@ -3465,7 +3459,7 @@ export const traffic = {
           : role === 'express'
             ? (this._expressDestinationFromItinerary(stations, d.itinerary) || this._pickStation(stations))
             : isHeliosStationTraffic(e)
-              ? this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), e)
+              ? this._nearestStationTo(stations, e, isHeliosStationTrafficStop)
               : this._pickStation(stations))
         : null;
       // Preserve durable cargo manifest across rematerialize / continuous handoff (M2).
@@ -3610,6 +3604,7 @@ export const traffic = {
       for (const id of this._active) { if (ownsWinnowRecoveryHull(this.state, this.state.entities.get(id)) || ownsCharonSupplyHull(this.state, this.state.entities.get(id))) continue; try { helper(id); } catch (_) {} }
     }
     this._active = [];
+    this._indexedRoster = null;
     this.state.traffic.freighters = [];
     // Well-drag convoy state is keyed by live entity ids. A hard wipe orphans it, and an id
     // recycled in the next sector would inherit the dead hauler as its regroup target (or a
@@ -3623,14 +3618,27 @@ export const traffic = {
     const now = state.simTime || 0;
     // Freighter records cover the ambient roster; _active also holds owned bodies with no
     // freighter row (ending-cast pickets, service hulls) whose arrival holds must release too.
-    const seen = new Set();
-    const list = state.traffic && state.traffic.freighters;
-    if (list) for (const rec of list) { if (rec && rec.id != null) seen.add(rec.id); }
-    if (this._active) for (const id of this._active) { if (id != null) seen.add(id); }
-    for (const id of seen) {
-      const ent = state.entities.get(id);
-      if (ent) releaseExpiredTrafficWatch(ent, now);
+    // Expiry removes its own timestamp. An id in both rosters is then a cheap no-op,
+    // so neither a union Set nor an expiry queue that could lose a restored watch is needed.
+    for (const rec of state.traffic?.freighters || []) {
+      if (rec?.id != null) releaseExpiredTrafficWatch(state.entities.get(rec.id), now);
     }
+    for (const id of this._active || []) {
+      if (id != null) releaseExpiredTrafficWatch(state.entities.get(id), now);
+    }
+  },
+
+  // Roster order is authoritative. Reverse admission leaves the first matching ordinal
+  // for each id. A death, new sector, or synchronous job callback can move rows before
+  // the next admission, so use that ordinal only while it still resolves the live id.
+  _trafficRecordById(id) {
+    const list = this.state.traffic?.freighters;
+    if (!Array.isArray(list)) return null;
+    if (this._indexedRoster === list) {
+      const i = this._recordIndexByIdScratch.get(id);
+      if (i !== undefined && list[i]?.id === id) return list[i];
+    }
+    return list.find(row => row && row.id === id);
   },
 
   _playerWatchingTraffic() {
@@ -3641,22 +3649,16 @@ export const traffic = {
     return player;
   },
 
-  _watchSpawnedTraffic(ent) {
-    if (!ent) return null;
-    return stampTrafficWatchSignature(ent, this._playerWatchingTraffic(), {
-      watching: !!this._playerWatchingTraffic(),
-      exiting: false,
-      seed: (this.state && this.state.meta && this.state.meta.seed) || 1,
-      simTime: this.state && this.state.simTime,
-    });
+  _watchExitingTraffic(ent) {
+    return this._watchSpawnedTraffic(ent, true);
   },
 
-  _watchExitingTraffic(ent) {
+  _watchSpawnedTraffic(ent, exiting = false) {
     if (!ent) return null;
     const player = this._playerWatchingTraffic();
     return stampTrafficWatchSignature(ent, player, {
       watching: !!player,
-      exiting: true,
+      exiting,
       seed: (this.state && this.state.meta && this.state.meta.seed) || 1,
       simTime: this.state && this.state.simTime,
     });
@@ -4317,6 +4319,71 @@ export const traffic = {
     return submitRouteIntent(this.state, this.helpers, entity, moveX, moveZ, boost, aimAngle, brake, 'traffic');
   },
 
+  _stepTradeLeg(e, rec, role, stations, state, dt, stationTraffic, ordinal) {
+    // resolve current target (it may have despawned)
+    let target = state.entities.get(rec.targetId);
+    if (!target || !target.alive) {
+      target = role.express
+        ? this._pickExpressDestination(stations, null)
+        : stationTraffic
+          ? this._nearestStationTo(stations, e, isHeliosStationTrafficStop)
+          : this._pickStation(stations);
+      rec.targetId = target ? target.id : null;
+      if (!target) return false;
+      if (role.express) {
+        this._stampExpressRoute(e, rec, null, target,
+          (state.world && state.world.currentSectorId) || 'unknown', ordinal);
+      }
+    }
+
+    // waiting at station?
+    if (rec.waitT > 0) {
+      rec.waitT -= dt;
+      this._routeIntent(e, 0, 0, false, e.rot, stationTraffic ? true : undefined);
+      return true;
+    }
+
+    // fly toward target
+    const dx = target.pos.x - e.pos.x;
+    const dz = target.pos.z - e.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const aimAngle = Math.atan2(dz, dx);
+    // The station ring is solid. These craft turn at the outer apron, clear of the hull.
+    const dockRange = stationTraffic ? Math.max(DOCK_RANGE, (target.data?.dockRadius || 0) + e.radius) : DOCK_RANGE;
+    if (dist < dockRange) {
+      // arrived: emit owner-safe freight arrival (manifest → stock pressure), wait, re-route
+      rec.nextTradeT -= dt;
+      if (rec.nextTradeT <= 0 && role.trades) {
+        // A claim convoy whose job was released (not completed) inside dock range still carries
+        // its manifest for the beat before re-assignment — that freight settles through
+        // claim:convoyDocked, never through an ambient trade (D96).
+        if (!(e.data && e.data.claimConvoy)) this._emitArrival(e, rec, target);
+        rec.nextTradeT = TRADE_INTERVAL_S + this._rng() * 6;
+      }
+      rec.waitT = 2.5 + this._rng() * 2;
+      const nextTarget = stationTraffic
+        ? (this._nearestStationTo(stations, target, isHeliosStationTrafficStop) || target)
+        : role.express
+          ? this._pickExpressDestination(stations, target)
+          : this._pickStation(stations);
+      rec.targetId = nextTarget.id;
+      if (role.express) {
+        // Each completed leg advances the durable itinerary while retaining stable ship identity.
+        e.data.itinerary = null;
+        this._stampExpressRoute(e, rec, target, nextTarget,
+          (state.world && state.world.currentSectorId) || 'unknown', rec.dockSeq | 0);
+      }
+      this._routeIntent(e, 0, 0, false, aimAngle, stationTraffic ? true : undefined);
+      return true;
+    }
+    // drive: face the target, thrust forward. moveZ=1 means forward along the nose.
+    const expressBoost = !!(role.express);
+    this._driveTrafficLeg(e, target, dist, aimAngle, expressBoost, stationTraffic);
+    // V3 reads this intent and applies real thrust. Traffic never writes velocity, so a latched
+    // player receives only the Rapier constraint pull and whatever momentum the liner earns.
+    return true;
+  },
+
   update(dt, state, scans) {
     if (state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')
       || raceLeaseActive(state) || isRacingCorridorSession(state)) {
@@ -4407,6 +4474,7 @@ export const traffic = {
     // enter this owner loop until a scheduled wake or explicit pin makes them due.
     const recordIndex = this._recordIndexByIdScratch || (this._recordIndexByIdScratch = new Map());
     recordIndex.clear();
+    this._indexedRoster = list;
     let beforeLoss;
     const player = state.entities?.get?.(state.playerId);
     const scheduled = SCHEDULED_TRAFFIC && state.runtime?.profileId === 'production';
@@ -4430,7 +4498,7 @@ export const traffic = {
         beforeLoss ??= list.slice();
         if (rec && rec.worldSiteRoute) lostWorldSiteRoute = true;
         if (rec && rec.claimTravelRoute) lostClaimTravelRoute = true;
-        list.splice(i, 1);
+        list[i] = null;
         continue;
       }
       if (wards) this._noteEscortWard(wards, e, rec.role);
@@ -4441,6 +4509,14 @@ export const traffic = {
         queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
       }
       recordIndex.set(rec.id, i);
+    }
+    if (beforeLoss) {
+      // Compact once after a burst of deaths. Keep pre-loss ordinals for this turn's
+      // express itinerary, even when surviving rows have shifted.
+      let write = 0;
+      for (const rec of list) if (rec) list[write++] = rec;
+      list.length = write;
+      this._indexedRoster = null; // ordinal hints become valid again on the next admission
     }
     if (wards) {
       if (!wards.hasEscort) this._escortFrame = null;
@@ -4484,61 +4560,36 @@ export const traffic = {
       // use only its existing phase-gated worldSiteRoute below.
       const activityEntry = e.data
         && CERES_ACTIVITY_CAST_BY_SLOT_ID.get(e.data.activityActorSlotId);
-      if (activityEntry && !activityEntry.service) {
+      const jobOwned = activityEntry && !activityEntry.service;
+      let stationTraffic = false;
+      if (jobOwned) {
         if (e.data.activityActorSlotId === CERES_AMBUSH_HAULER_SLOT_ID) {
           this._ensureAmbushLoadedHaulerManifest(e, rec);
         }
         if (!e.data.jobId) this._assignCeresActivityJob(e, activityEntry);
-        if (this._runTrafficPlantReactions(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        this._reactCivilianViolence(e, rec, stations, state);
-        // inf-lane-horn: the authored cast is job-owned, so a buzz only leases its jink to the
-        // job runtime and emits the horn; the choreography keeps its single intent writer.
-        this._reactPlayerNearMiss(e, rec, stations, state, player);
-        continue;
+      } else {
+        // An incident takes priority over passive traffic and unleased tender work.
+        const ai = e.data?.ai;
+        if (ai?.lawful && !ai.passive && (ai.securityTargetId != null || ai.witnessIncidentId != null)) continue;
+        stationTraffic = isHeliosStationTraffic(e);
+        if (!scheduled && !stationTraffic && player && entityNeedsAiThink(e, state) === false) continue;
+        if (rec.role === 'rescue' && e.data?.jobId) this._releaseLegacyRescueJob(e, rec);
       }
-      // The same lawful hull can switch from convoy work to an incident.
-      // Never stamp a passive route over the response pilot's turn or fire.
-      const ai = e.data?.ai;
-      if (ai?.lawful && !ai.passive && (ai.securityTargetId != null || ai.witnessIncidentId != null)) continue;
-      const stationTraffic = isHeliosStationTraffic(e);
-      if (!scheduled && !stationTraffic && player && entityNeedsAiThink(e, state) === false) continue;
-      // Retire only this exact rescue hull's old unleased generic tender assignment. Until
-      // that owner releases it, the normal job and violence branches remain authoritative.
-      if (rec.role === 'rescue' && e.data?.jobId) this._releaseLegacyRescueJob(e, rec);
       if (this._runTrafficPlantReactions(e, rec, stations, state, player)) {
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
-      // Nearby gunfire: civilians change course before ordinary / world-site / job branches.
-      // Job hulls are interrupted through npcJobsRuntime; traffic never writes their intent.
-      if (this._reactCivilianViolence(e, rec, stations, state)) {
-        this._syncTrafficRecordToData(e, rec);
+      const evading = this._reactCivilianViolence(e, rec, stations, state);
+      if (jobOwned) {
+        // An authored cast member still sounds the horn while evading. Its job owns the jink.
+        this._reactPlayerNearMiss(e, rec, stations, state, player);
         continue;
       }
-      // Fair start: through the opening, harbour traffic gives the new pilot the lane.
-      if (this._yieldToOpeningPilot(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // inf-lane-horn: a fast close pass by the player jinks the hull off the line and leans on
-      // its horn. Ambient hulls fly the jink here; a job hull's jink is leased to npcJobsRuntime.
-      if (this._reactPlayerNearMiss(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // One authored recurring passenger liner owns the existing express hull and V3 boost route.
-      // Its passenger itinerary must consume the tick before the generic express/freight branch.
-      if (this._stepPassengerLinerService(e, rec, stations, dt)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // One authored recurring courier owns a saved berth/departure timetable. It still delegates
-      // actual transit to npcJobsRuntime, but traffic keeps its service state readable while that
-      // job is live (or interrupted) instead of falling through to ambient random routing.
-      if (this._stepPriorityCourierService(e, rec, stations, dt)) {
+      // Ambient reactions pre-empt timetables, which in turn pre-empt ordinary routing.
+      if (evading || this._yieldToOpeningPilot(e, rec, stations, state, player)
+        || this._reactPlayerNearMiss(e, rec, stations, state, player)
+        || this._stepPassengerLinerService(e, rec, stations, dt)
+        || this._stepPriorityCourierService(e, rec, stations, dt)) {
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
@@ -4556,8 +4607,10 @@ export const traffic = {
         }
         continue;
       }
-      if (stepCharonSupply(this, e, rec)) { this._syncTrafficRecordToData(e, rec); continue; }
-      if (stepWinnowRecovery(this, e, rec)) { this._syncTrafficRecordToData(e, rec); continue; }
+      if (stepCharonSupply(this, e, rec) || stepWinnowRecovery(this, e, rec)) {
+        this._syncTrafficRecordToData(e, rec);
+        continue;
+      }
       if (e.data?.itinerary?.kind === 'anvil_work' || e.data?.jobId || e.data?.claimDepotId) {
         this._releaseHeatChallengeBrake(e, false);
         continue; // the job/depot owns its current intent, including any brake
@@ -4576,89 +4629,24 @@ export const traffic = {
 
       if (rec.worldSiteRoute) {
         this._stepWorldSiteRoute(e, rec, stations, dt, worldRecordIndex, worldRecordIndex === liveWorldRecordMap);
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (rec.claimTravelRoute) {
+      } else if (rec.claimTravelRoute) {
         this._stepClaimTravelRoute(e, rec, stations, dt);
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-
-      // Role-specific behavior dispatch (spec §12.1). Each role has a distinct, readable behavior.
-      if (role.orbits) { this._stepOrbit(e, rec, stations, dt); this._syncTrafficRecordToData(e, rec); continue; }       // patrol
-      if (role.flees) { this._stepFlee(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; }       // pirate/raider
-      if (role.loiters || rec.role === 'tourist') { this._stepTourist(e, rec, stations, state, dt); this._syncTrafficRecordToData(e, rec); continue; } // tourist
-      if (rec.role === 'rescue') { if (this._stepRescue(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // rescue craft responding to distress/survivor
-      if (!scheduled && !stationTraffic && !shouldAmbientHaulerPlan(state.tick, e, trafficPlanOpts)) continue;
-      if (role.seeks === 'asteroid') { this._stepMiner(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; } // miner
-      if (role.escorts) { this._stepEscort(e, list, state); this._syncTrafficRecordToData(e, rec); continue; }       // convoy escort
-      if (rec.role === 'tug') { if (this._stepTug(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // tug assisting disabled ship
-
-      // resolve current target (it may have despawned)
-      let target = state.entities.get(rec.targetId);
-      if (!target || !target.alive) {
-        target = role.express
-          ? this._pickExpressDestination(stations, null)
-          : stationTraffic
-            ? this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), e)
-            : this._pickStation(stations);
-        rec.targetId = target ? target.id : null;
-        if (!target) continue;
-        if (role.express) {
-          this._stampExpressRoute(e, rec, null, target,
-            (state.world && state.world.currentSectorId) || 'unknown', i);
+      } else if (role.orbits) {
+        this._stepOrbit(e, rec, stations, dt);
+      } else if (role.flees) {
+        this._stepFlee(e, rec, stations, state);
+      } else if (role.loiters || rec.role === 'tourist') {
+        this._stepTourist(e, rec, stations, state, dt);
+      } else if (rec.role !== 'rescue' || !this._stepRescue(e, rec, stations, state, dt)) {
+        // Rescue and tug pilots resume ordinary trade legs when no assignment needs them.
+        if (!scheduled && !stationTraffic && !shouldAmbientHaulerPlan(state.tick, e, trafficPlanOpts)) continue;
+        if (role.seeks === 'asteroid') this._stepMiner(e, rec, stations, state);
+        else if (role.escorts) this._stepEscort(e, list, state);
+        else if (rec.role !== 'tug' || !this._stepTug(e, rec, stations, state, dt)) {
+          if (!this._stepTradeLeg(e, rec, role, stations, state, dt, stationTraffic, i)) continue;
         }
       }
-
-      // waiting at station?
-      if (rec.waitT > 0) {
-        rec.waitT -= dt;
-        this._routeIntent(e, 0, 0, false, e.rot, stationTraffic ? true : undefined);
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-
-      // fly toward target
-      const dx = target.pos.x - e.pos.x;
-      const dz = target.pos.z - e.pos.z;
-      const dist = Math.hypot(dx, dz);
-      const aimAngle = Math.atan2(dz, dx);
-      // The station ring is solid. These craft turn at the outer apron, clear of the hull.
-      const dockRange = stationTraffic ? Math.max(DOCK_RANGE, (target.data?.dockRadius || 0) + e.radius) : DOCK_RANGE;
-      if (dist < dockRange) {
-        // arrived: emit owner-safe freight arrival (manifest → stock pressure), wait, re-route
-        rec.nextTradeT -= dt;
-        if (rec.nextTradeT <= 0 && role.trades) {
-          // A claim convoy whose job was released (not completed) inside dock range still carries
-          // its manifest for the beat before re-assignment — that freight settles through
-          // claim:convoyDocked, never through an ambient trade (D96).
-          if (!(e.data && e.data.claimConvoy)) this._emitArrival(e, rec, target);
-          rec.nextTradeT = TRADE_INTERVAL_S + this._rng() * 6;
-        }
-        rec.waitT = 2.5 + this._rng() * 2;
-        const nextTarget = stationTraffic
-          ? (this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), target) || target)
-          : role.express
-            ? this._pickExpressDestination(stations, target)
-            : this._pickStation(stations);
-        rec.targetId = nextTarget.id;
-        if (role.express) {
-          // Each completed leg advances the durable itinerary while retaining stable ship identity.
-          e.data.itinerary = null;
-          this._stampExpressRoute(e, rec, target, nextTarget,
-            (state.world && state.world.currentSectorId) || 'unknown', rec.dockSeq | 0);
-        }
-        this._routeIntent(e, 0, 0, false, aimAngle, stationTraffic ? true : undefined);
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // drive: face the target, thrust forward. moveZ=1 means forward along the nose.
-      const expressBoost = !!(role.express);
-      this._driveTrafficLeg(e, target, dist, aimAngle, expressBoost, stationTraffic);
       this._syncTrafficRecordToData(e, rec);
-      // V3 reads this intent and applies real thrust. Traffic never writes velocity, so a latched
-      // player receives only the Rapier constraint pull and whatever momentum the liner earns.
     }
     if (lostWorldSiteRoute) {
       this._applyWorldSiteTrafficHooks(state.world && state.world.currentSectorId);

@@ -46,7 +46,7 @@ export const trafficJobOps = {
     if (jobId && (role === 'miner' || role === 'ore_carrier' || occupationalJobKind(role) === 'miner')) {
       // A commissioned barge departs empty. Its real cargo is created only when a materialized work
       // stop completes, so scanners never show a miner carrying random market goods outbound.
-      const rec = this.state.traffic.freighters.find((candidate) => candidate && candidate.id === ent.id);
+      const rec = this._trafficRecordById(ent.id);
       this._setTrafficManifest(ent, rec, this._buildMinerManifest(ent, 0, null, 0, role));
     }
   },
@@ -515,9 +515,7 @@ export const trafficJobOps = {
     const target = this.state.entities && this.state.entities.get
       ? this.state.entities.get(response && response.targetId)
       : null;
-    const rec = target && this.state.traffic && Array.isArray(this.state.traffic.freighters)
-      ? this.state.traffic.freighters.find((row) => row && row.id === target.id)
-      : null;
+    const rec = target && this._trafficRecordById(target.id);
     const itinerary = target && this._priorityCourierItinerary(target);
     if (!target || !rec || !itinerary) return false;
     const status = this._priorityCourierStatus(target, itinerary, this._priorityCourierJobEntry(target));
@@ -893,7 +891,7 @@ export const trafficJobOps = {
     const target = this.state.entities && this.state.entities.get
       ? this.state.entities.get(response && response.targetId)
       : null;
-    const rec = target && (this.state.traffic.freighters || []).find((row) => row && row.id === target.id);
+    const rec = target && this._trafficRecordById(target.id);
     const itinerary = target && this._passengerLinerItinerary(target);
     if (!target || !rec || rec.passengerLinerService !== PASSENGER_LINER_SERVICE.id || !itinerary
       || itinerary.state !== 'BOARDING' || itinerary.custody.state !== 'AT_ORIGIN'

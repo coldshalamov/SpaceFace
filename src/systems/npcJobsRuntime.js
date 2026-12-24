@@ -762,17 +762,6 @@ function isTugJob(entry, entity) {
     && occupationalRole(entity, entry) === 'tug';
 }
 
-function isSalvorJob(entry, entity) {
-  return !!entry && !!entry.job && (
-    entry.job.kind === NPC_JOB_KIND.SALVOR || occupationalRole(entity, entry) === 'salvor'
-  );
-}
-
-function isSweeperJob(entry, entity) {
-  return !!entry && !!entry.job && entry.job.kind === NPC_JOB_KIND.MINER
-    && occupationalRole(entity, entry) === 'sweeper';
-}
-
 function isHeliosCuttingMiner(entity) {
   if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.data) return false;
   if (entity.data.ceresActivityCast) return false;
@@ -838,10 +827,6 @@ function starterRockMineable(rock) {
   // A face knocked loose and tumbling away is no longer a seam; a cutter chasing it leaves the claim.
   if (rock.vel && Math.hypot(rock.vel.x || 0, rock.vel.z || 0) > HELIOS_STARTER_ROCK_MAX_DRIFT) return false;
   return true;
-}
-
-function isPatrolJob(entry) {
-  return !!entry && !!entry.job && entry.job.kind === NPC_JOB_KIND.PATROL;
 }
 
 function allowsMasslineBody(entity) {
@@ -1211,22 +1196,16 @@ export const npcJobsRuntime = {
         }
       });
       // A job whose hull is destroyed (never demoted) ends with the entity (ruling 5).
-      this.bus.on('entity:killed', (p) => {
+      const onGone = (p) => {
         const payload = p || {};
         this._threatQueries.recordDestroy(payload);
         this._threatQueryDirty = true;
         this._ceresSweepDirty = true;
         this._onCeresRealTargetGone(payload);
         this._onEntityGone(payload);
-      });
-      this.bus.on('entity:destroyed', (p) => {
-        const payload = p || {};
-        this._threatQueries.recordDestroy(payload);
-        this._threatQueryDirty = true;
-        this._ceresSweepDirty = true;
-        this._onCeresRealTargetGone(payload);
-        this._onEntityGone(payload);
-      });
+      };
+      this.bus.on('entity:killed', onGone);
+      this.bus.on('entity:destroyed', onGone);
       this.bus.on('fieldDepletion:changed', (p) => this._onFieldDepletionChanged(p || {}));
       // INF-U6: the clean player is invisible to the proximity threat query by design
       // (_isJobThreat only fears the wanted), so shot workers kept drilling while the
@@ -2426,19 +2405,20 @@ export const npcJobsRuntime = {
     if (this._goneIndex?.byId === byId && this._goneIndexDirty !== true) return this._goneIndex;
     const byEntity = new Map();
     const byTowTarget = new Map();
-    const assists = [];
+    const assists = [], salvors = [];
     for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry) continue;
       if (entry.entityId != null && !byEntity.has(entry.entityId)) byEntity.set(entry.entityId, { jobId, entry });
       if (entry.towAssist) assists.push(jobId);
+      if (entry.job?.kind === NPC_JOB_KIND.SALVOR) salvors.push(jobId);
       if (entry.towTargetId != null) {
         let bucket = byTowTarget.get(entry.towTargetId);
         if (!bucket) { bucket = []; byTowTarget.set(entry.towTargetId, bucket); }
         bucket.push({ jobId, entry });
       }
     }
-    this._goneIndex = { byId, byEntity, byTowTarget, assists };
+    this._goneIndex = { byId, byEntity, byTowTarget, assists, salvors };
     this._goneIndexDirty = false;
     return this._goneIndex;
   },
@@ -2883,13 +2863,12 @@ export const npcJobsRuntime = {
   },
 
   _countScavengerJobs(sectorId = null) {
-    const byId = this._byId();
+    // Kind is fixed at commission. Sector and role can change while the job is live.
+    const { byId, salvors } = this._ensureGoneIndex();
     let count = 0;
-    for (const jobId of this._jobIdList(byId)) {
-      const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.SALVOR) continue;
-      if (sectorId != null && entry.sectorId !== sectorId) continue;
-      if (entry.job.payload && entry.job.payload.role === 'scavenger') count += 1;
+    for (const id of salvors) {
+      const entry = byId[id];
+      if ((sectorId == null || entry?.sectorId === sectorId) && entry?.job?.payload?.role === 'scavenger') count++;
     }
     return count;
   },
@@ -2993,7 +2972,7 @@ export const npcJobsRuntime = {
     let best = null;
     let bestDistance = Infinity;
     const byId = this._byId();
-    for (const jobId in byId) {
+    for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry || !entry.job || entry.entityId == null) continue;
       const kind = entry.job.kind;
@@ -3025,31 +3004,22 @@ export const npcJobsRuntime = {
     if (!this.state || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return 0;
     const entities = this.state.entities;
     let stamped = 0;
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (!entity || entity.type !== 'ship' || !entity.pos || !isPirateActor(entity)) return;
+    for (const entity of indexedShipLikeScan(this.state)) {
+      if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos || !isPirateActor(entity)) continue;
       const data = entity.data || (entity.data = {});
-      const existingId = data.npcInterceptTargetId;
-      const existing = existingId != null && entities && typeof entities.get === 'function'
-        ? entities.get(existingId)
-        : null;
-      if (existing && existing.alive !== false && existing !== entity && existing.pos) {
-        stamped += 1;
-        return;
+      // Retain an existing live cue before considering the combat lock or querying prey.
+      let target = data.npcInterceptTargetId != null ? entities?.get?.(data.npcInterceptTargetId) : null;
+      if (!target || target.alive === false || target === entity || !target.pos) {
+        const combatId = data.combat?.targetId;
+        target = combatId != null ? entities?.get?.(combatId) : null;
+        if (!target || target.alive === false || target === entity || !target.pos) {
+          target = this._findNearestPiratePrey(entity);
+        }
+        if (!target) continue;
+        data.npcInterceptTargetId = target.id;
       }
-      const combatId = data.combat && data.combat.targetId;
-      const combat = combatId != null && entities && typeof entities.get === 'function'
-        ? entities.get(combatId)
-        : null;
-      if (combat && combat.alive !== false && combat !== entity && combat.pos) {
-        data.npcInterceptTargetId = combat.id;
-        stamped += 1;
-        return;
-      }
-      const prey = this._findNearestPiratePrey(entity);
-      if (!prey) return;
-      data.npcInterceptTargetId = prey.id;
       stamped += 1;
-    });
+    }
     return stamped;
   },
 
@@ -3066,10 +3036,14 @@ export const npcJobsRuntime = {
   },
 
   _occupationalLinePlan(entry, entity) {
-    if (isTugJob(entry, entity)) return TUG_LINE;
-    if (isSalvorJob(entry, entity)) return SALVOR_LINE;
-    if (isSweeperJob(entry, entity)) return SWEEPER_LINE;
-    if (isPatrolJob(entry)) return PATROL_LINE;
+    const job = entry?.job;
+    if (!job) return null;
+    if (job.kind === NPC_JOB_KIND.SALVOR) return SALVOR_LINE;
+    const role = occupationalRole(entity, entry);
+    if (role === 'tug' && job.kind === NPC_JOB_KIND.HAULER) return TUG_LINE;
+    if (role === 'salvor') return SALVOR_LINE;
+    if (role === 'sweeper' && job.kind === NPC_JOB_KIND.MINER) return SWEEPER_LINE;
+    if (job.kind === NPC_JOB_KIND.PATROL) return PATROL_LINE;
     return null;
   },
 
@@ -4284,9 +4258,9 @@ export const npcJobsRuntime = {
       this._heliosStarterRockId = null;
     }
     const candidates = [];
-    forEachLivingWorldActor(this.state, (entity) => {
+    for (const entity of indexedShipLikeScan(this.state)) {
       if (isHeliosCuttingMiner(entity)) candidates.push(entity);
-    });
+    }
     if (!candidates.length) return;
     // A traffic-staged cutter keeps the shift; the claim miner takes it only when no cutter rolled.
     const authored = (entity) => (entity.data.activityActorSlotId === HELIOS_SEAM_MINER_SLOT_ID ? 1 : 0);
@@ -4391,13 +4365,13 @@ export const npcJobsRuntime = {
   },
 
   _heliosStationPos() {
-    let pos = null;
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (pos || !entity || entity.type !== 'station' || !entity.pos) return;
-      const id = entity.data && (entity.data.stationId || entity.data.id);
-      if (id === 'station_helios') pos = { x: entity.pos.x, z: entity.pos.z };
-    });
-    return pos;
+    for (const entity of entityIndexLane(this.state, 'stations') || this.state.entityList || []) {
+      if (entity?.type !== 'station' || entity.alive === false || !entity.pos) continue;
+      if ((entity.data?.stationId || entity.data?.id) === 'station_helios') {
+        return { x: entity.pos.x, z: entity.pos.z };
+      }
+    }
+    return null;
   },
 
   _pickHeliosStarterRock(anchor) {
@@ -6970,11 +6944,10 @@ export const npcJobsRuntime = {
   _isJobThreat(entity, observer = null) {
     if (!entity || entity.alive === false || entity.type !== 'ship') return false;
     if (entity.id === this.state?.playerId) return isPlayerWanted(this.state);
-    if (!observer) return entity.team === 1 && eligibleActiveHostile(entity);
-    if (isHostileForAI(this.state, observer, entity)) return true;
-    // Neutral team-2 civilians still evade active team-1 threats even though the AI
-    // engagement oracle correctly forbids them from engaging one another.
-    return !!(observer && observer.team === 2 && entity.team === 1 && eligibleActiveHostile(entity));
+    // Neutral workers evade active team-1 threats even without permission to fire.
+    // Resolve that independent rule before consulting the engagement oracle.
+    if ((!observer || observer.team === 2) && entity.team === 1 && eligibleActiveHostile(entity)) return true;
+    return !!observer && isHostileForAI(this.state, observer, entity);
   },
 
   // Keep list-order ties. A deleted/recycled map slot can still appear in

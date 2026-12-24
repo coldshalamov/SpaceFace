@@ -528,9 +528,7 @@ export const trafficRecoveryOps = {
       ? this.state.entities.get(response.targetId)
       : null;
     if (!target || target.alive === false || target.type !== 'ship') return false;
-    const rec = this.state.traffic && Array.isArray(this.state.traffic.freighters)
-      ? this.state.traffic.freighters.find((row) => row && row.id === target.id)
-      : null;
+    const rec = this._trafficRecordById(target.id);
     if (!rec || rec.activityActorSlotId !== CERES_SEAM_MINER_SLOT_ID || rec.role !== 'ore_carrier') return false;
     const owner = ceresSeamMinerOwnerIdentity(target, rec);
     const targetData = target.data || {};
