@@ -446,7 +446,7 @@ test('native composite resolves edges once on Balanced and on High with or witho
     assert.equal(graph.casTarget, null);
     const { fragmentShader, uniforms } = graph.compositeMaterial;
     const main = fragmentShader.slice(fragmentShader.lastIndexOf('void main()'));
-    assert.match(main, /scene = sampleSpaceIllustratedSceneBounded\(tScene, uv, vec2\(1\.0\), edgeDetail\)/);
+    assert.match(main, /scene = sampleSpaceIllustratedSceneBounded\(tScene, uv, edgeDetail\)/);
     assert.equal(main.match(/\btScene\b/g).length, 1, 'only the illustrated resolve reads scene colour');
     assert.equal(main.match(/composeSpacePostPresentation\(/g).length, 1);
     const sharpen = main.indexOf('color + edgeDetail * uSharpen');

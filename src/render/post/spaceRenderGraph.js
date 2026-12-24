@@ -93,6 +93,7 @@ const AO_FRAG = /* glsl */`
   uniform sampler2D tDepth;
   uniform vec2 uInvResolution;
   uniform mat4 uProjectionInv;
+  uniform bool uAxialProjection;
   uniform float uNear;
   uniform float uFar;
   uniform float uRadius;
@@ -106,7 +107,16 @@ const AO_FRAG = /* glsl */`
 
   vec3 viewPosition(vec2 uv, float depth) {
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    vec4 view = uProjectionInv * clip;
+    // In both flight cameras only clip.x contributes through column 0
+    // and clip.y through column 1, each to its matching axis. Retain the
+    // full depth column for off-centre lenses and the general fallback.
+    vec4 view;
+    if (uAxialProjection) {
+      view = vec4(clip.xy * vec2(uProjectionInv[0].x, uProjectionInv[1].y), 0.0, 0.0)
+        + uProjectionInv[2] * clip.z + uProjectionInv[3];
+    } else {
+      view = uProjectionInv * clip;
+    }
     return view.xyz / max(view.w, 1e-6);
   }
 
@@ -255,7 +265,7 @@ const COMPOSITE_FRAG = /* glsl */`
     }
     slowTimeMaskUv = uv;
     float edgeDetail;
-    vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, vec2(1.0), edgeDetail);
+    vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, edgeDetail);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
     if (uBloomWeight != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomWeight;
@@ -407,7 +417,7 @@ export class SpaceRenderGraph {
 
     this.aoMaterial = shaderMaterial(AO_FRAG, {
       tDepth: null, uInvResolution: new THREE.Vector2(1,1),
-      uProjectionInv: new THREE.Matrix4(), uNear: 0.1, uFar: 4000,
+      uProjectionInv: new THREE.Matrix4(), uAxialProjection: false, uNear: 0.1, uFar: 4000,
       uRadius: 10, uIntensity: 1.2, uBias: 0.02,
     });
     this.blurMaterial = shaderMaterial(BILATERAL_FRAG, {
@@ -1107,7 +1117,9 @@ export class SpaceRenderGraph {
     const aoU = this.aoMaterial.uniforms;
     aoU.tDepth.value = this.sceneTarget.depthTexture;
     aoU.uInvResolution.value.set(1/this.aoTarget.width, 1/this.aoTarget.height);
-    aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse);
+    const m = aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse).elements;
+    aoU.uAxialProjection.value = m[1] === 0 && m[2] === 0 && m[3] === 0
+      && m[4] === 0 && m[6] === 0 && m[7] === 0;
     aoU.uNear.value = camera.near;
     aoU.uFar.value = camera.far;
     if (!this.quad.render(renderer, this.aoMaterial, this.aoTarget)) return false;

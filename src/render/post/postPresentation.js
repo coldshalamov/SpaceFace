@@ -233,11 +233,9 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   // the fixed neighbourhood range, where the old fwidth(y) term re-derived gradient energy per
   // pixel per frame and pooled/unpooled under any subpixel drift (the "congealing clumps" the
   // owner reported 2026-09-21). Bright cores stay unfiltered.
-  vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, vec2 uvMax, out float outEdgeDetail) {
-    vec2 texel = 1.0 / vec2(textureSize(sceneTexture, 0));
-    vec2 hi = max(uvMax - texel * 0.5, vec2(0.0));
-    // The scene colour target fills its allocation and clamps at its outer
-    // texels. Give the sampler constant offsets, even for a bent lens UV.
+  vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, out float outEdgeDetail) {
+    // The scene fills its allocation. CLAMP_TO_EDGE handles the four fixed
+    // and four adaptive taps, even when the lens bends the centre UV.
     vec3 c = texture2D(sceneTexture, uv).rgb;
     vec3 rgbNW = textureOffset(sceneTexture, uv, ivec2(-1, 1)).rgb;
     vec3 rgbNE = textureOffset(sceneTexture, uv, ivec2( 1, 1)).rgb;
@@ -266,13 +264,13 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
         ((lumaNW + lumaSW) - (lumaNE + lumaSE)));
       float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
       float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-      dir = clamp(dir * rcpDirMin, -6.0, 6.0) * texel;
+      dir = clamp(dir * rcpDirMin, -6.0, 6.0) * (1.0 / vec2(textureSize(sceneTexture, 0)));
       vec3 rgbA = 0.5 * (
-        textureLod(sceneTexture, clamp(uv + dir * (1.0 / 3.0 - 0.5), vec2(0.0), hi), 0.0).rgb +
-        textureLod(sceneTexture, clamp(uv + dir * (2.0 / 3.0 - 0.5), vec2(0.0), hi), 0.0).rgb);
+        textureLod(sceneTexture, uv + dir * (1.0 / 3.0 - 0.5), 0.0).rgb +
+        textureLod(sceneTexture, uv + dir * (2.0 / 3.0 - 0.5), 0.0).rgb);
       vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        textureLod(sceneTexture, clamp(uv + dir * -0.5, vec2(0.0), hi), 0.0).rgb +
-        textureLod(sceneTexture, clamp(uv + dir * 0.5, vec2(0.0), hi), 0.0).rgb);
+        textureLod(sceneTexture, uv + dir * -0.5, 0.0).rgb +
+        textureLod(sceneTexture, uv + dir * 0.5, 0.0).rgb);
       float lumaB = dot(rgbB, vec3(0.2126, 0.7152, 0.0722));
       resolved = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
     }
