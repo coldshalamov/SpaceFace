@@ -1252,9 +1252,9 @@ export class AICoreBrain {
       rec.planNow = urgentHit;
       if (decide) rec.decideHull = Number.isFinite(e.hull) ? e.hull : (rec.decideHull ?? 0);
       decides[i] = decide;
-      // A wave often enters on one tick. Sense immediately, then spread its
-      // solid shortlist refresh across stable admission slots. Steering never waits.
-      if ((decide || rec.arch.useDoctrine) && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
+      // Every motor steers each tick. Waiting for the unrelated attack clock
+      // here would delay a slot and bunch later refreshes onto the same tick.
+      if (rec.hzTick < 0 || tick >= rec.nextHazard) {
         if (rec.hzTick >= 0) rec.nextHazard = tick + HAZARD_REFRESH_TICKS;
         due.push(rec);
       }
@@ -1643,6 +1643,9 @@ export class AICoreBrain {
     }
     const toPx = px - ex; const toPz = pz - ez;
     const dist = Math.sqrt(toPx * toPx + toPz * toPz) || 1;
+    // A close pass can fit entirely between two staggered attack decisions.
+    // Keep the minimum at motor cadence, including the extra catch-up step.
+    if (rec.phase === PACK_PHASE.STRIKE && !arch.useDoctrine && dist < rec.closest) rec.closest = dist;
     const panicked = shovePanicLive(ai, now);
     // Critic fix 11: rows read their own activity and rules of engagement. A flee order
     // (authored or morale-forced) breaks strikes and steers the row off the player; HOLD_FIRE
@@ -1827,7 +1830,6 @@ export class AICoreBrain {
           break;
         }
         case PACK_PHASE.STRIKE: {
-          rec.closest = Math.min(rec.closest, dist);
           const passed = rec.closest < 140 && dist > rec.closest + 45;
           const done = arch.attack === 'gun_hold'
             ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
