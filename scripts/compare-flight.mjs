@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const [ref, ...extra] = process.argv.slice(2);
@@ -13,11 +15,31 @@ if (!ref || ref.startsWith('-') || extra.length) {
   process.exit(2);
 }
 
-function run(...args) {
+function invoke(...args) {
   const child = spawnSync(process.execPath, args, { cwd, windowsHide: true, stdio: 'inherit' });
   if (child.error) throw child.error;
-  if (child.status) process.exitCode = child.status;
-  if (child.status !== 0) throw new Error(`${args[0]} stopped (${child.signal || child.status})`);
+  return child.status ?? 1;
+}
+
+function run(...args) {
+  const status = invoke(...args);
+  if (status) {
+    process.exitCode = status;
+    throw new Error(`${args[0]} stopped (${status})`);
+  }
+}
+
+// Admit the pair once, before either snapshot. A busy host should not rebuild
+// two overlays just to discover that it cannot run even the first flight.
+if (!inheritedOwnerHoldsLock()) {
+  // Same 6 GiB reserve plus the 5.5 GiB full game share as game-lock-win.cs.
+  // Keep a stricter host setting. Native admission still checks commit and disk.
+  if (process.platform === 'win32') {
+    process.env.SPACEFACE_SLOT_MIN_FREE_GB = String(Math.max(11.5, Number(process.env.SPACEFACE_SLOT_MIN_FREE_GB) || 0));
+  }
+  const status = invoke('scripts/fleet/game-lock.mjs', 'run', '--', 'node', 'scripts/compare-flight.mjs', ref);
+  if (status === 75) console.error('Flight deferred. The game and Windows reserve need about 12 GiB available. Check disk and commit headroom too.');
+  process.exit(status);
 }
 
 function slowest(groups) {
@@ -30,8 +52,9 @@ function slowest(groups) {
 const ms = value => Number.isFinite(value) ? +value.toFixed(2) : '-';
 const ratio = (a, b) => b > 0 ? (a / b).toFixed(2) + 'x' : '-';
 const id = 'flight-' + randomUUID().slice(0, 12);
+const scratch = process.env.SPACEFACE_GAME_LOCK_SCRATCH || join(cwd, '.devshots', 'source-baselines');
 const pair = ['before', 'after'].map(side => ({
-  side, label: id + '-' + side, file: `.devshots/source-baselines/${id}-${side}.json.gz`,
+  side, label: id + '-' + side, file: join(scratch, `${id}-${side}.json.gz`),
 }));
 try {
   for (const arm of pair) {
@@ -40,7 +63,7 @@ try {
   }
   // Avoid systematically assigning a cold driver cache to the baseline.
   for (const arm of Math.random() < .5 ? pair : [...pair].reverse()) {
-    run('scripts/fleet/game-lock.mjs', 'run', '--', 'node', 'scripts/probe-player-build.mjs',
+    run('scripts/probe-player-build.mjs',
       '--root=.', '--route-only', '--electron', '--flight-cadence=20', '--flight-fire',
       '--label=' + arm.label, '--baseline-source=' + arm.file);
     arm.report = JSON.parse(readFileSync(new URL('../.devshots/play-route/' + arm.label + '/report.json', import.meta.url)));
@@ -86,5 +109,5 @@ try {
   console.table(costs);
   console.log('Reports in .devshots/play-route/', pair.map(arm => arm.label).join(' and '));
 } finally {
-  for (const { file } of pair) rmSync(new URL('../' + file, import.meta.url), { force: true });
+  for (const { file } of pair) rmSync(file, { force: true });
 }

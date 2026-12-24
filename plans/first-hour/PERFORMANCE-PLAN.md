@@ -18,6 +18,21 @@ One row for each integrated batch, newest first. See the [director's order](../.
 
 The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
 
+## Measure flight first
+
+Run `npm run flight -- HEAD` for local edits or substitute the starting commit. One game lock covers
+both builds, with the source order randomized. Each plays the Swarm and Adventure openings under fire
+for 20 seconds apiece on the same hardware GPU and fixed 720 Balanced settings.
+
+Check world seconds per real second and picture age alongside the combined draw rate. A lower p95 gap
+helps even on a capped display. The frame table identifies the largest page cost and the reply table
+samples worker turns. The page can drain several turns per frame. Earlier builds may lack worker samples.
+These are submitted pictures in the openings. Use the round 6 route below for sustained combat.
+
+On Windows, exit 75 means this machine needs room. The flight pair needs 11.5 GiB available including
+the reserve, plus Windows commit and disk space. Let one agent run it when the host is ready.
+`SF_LOCK_ROOM_WAIT_S=0` skips waiting for memory and keeps the safety limits.
+
 ## Reading the fight benchmark
 
 Run `npm run fight` for ordinary Swarm 12. Add `-- --scene=adventure` for the Adventure fight
