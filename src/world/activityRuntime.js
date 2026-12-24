@@ -100,10 +100,10 @@ function ownerViewNeedsWakeWithEdge(entity, state, wakeDue) {
   return wakeDue === true || ownerViewNeedsWake(entity, state);
 }
 
-function ownerAiRecord(entity) {
+function ownerAiRecord(entity, data) {
   if (!entity) return null;
   if (entity.ai && typeof entity.ai === 'object') return entity.ai;
-  const data = entity.data;
+  data ??= entity.data;
   return data && data.ai && typeof data.ai === 'object' ? data.ai : null;
 }
 
@@ -1081,18 +1081,8 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 
 // Shared local pins. Both the worker and the presentation mirror watch in-place edits.
 const NAMED_SLOT = /[a-z]/i;
-// Most scenery has no mission metadata. Across dozens of unrelated payload
-// layouts, testing for an own key is cheaper than resolving a missing value
-// through the prototype chain. Keep inherited fields on authored objects.
 function bodyMissionCritical(entity, data, runtime) {
   if (entity === runtime.tallyClearanceBody || entity.flags?.missionPinned) return true;
-  const proto = Object.getPrototypeOf(data);
-  if ((!proto || proto === Object.prototype)
-      && !Object.hasOwn(data, 'jobId') && !Object.hasOwn(data, 'missionId')
-      && !Object.hasOwn(data, 'missionTag') && !Object.hasOwn(data, 'missionPinned')
-      && !Object.hasOwn(data, 'activityActorSlotId') && !Object.hasOwn(data, 'activityObjectSlotId')
-      && !Object.hasOwn(data, 'transitCritical') && !Object.hasOwn(data, 'predationRole')
-      && !Object.hasOwn(data, 'freightCustodyPersistence') && !Object.hasOwn(data, 'freightCustody')) return false;
   return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag
     || data.missionPinned || data.activityActorSlotId
     || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))
@@ -1266,7 +1256,7 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     dx: 0, dz: 0, d2: 0, visual: 0, bands: 0,
     // This pass's time and pilot place, shared by every record it checks.
     epoch: null,
-    worldRec: null, scheduledWakeDue: false,
+    worldRec: null, scheduledWakeDue: false, retainedAi: false, retainedTraffic: false,
   });
   // One coherent pilot sample for the pass. Reading a live ColumnVec3
   // dispatches a column lookup on every component access.
@@ -1968,12 +1958,14 @@ function settleSharedInvalidated(pass, rec, entity, simTime, wake) {
  * traffic role alone never invalidates here.
  */
 function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOnly = false) {
+  // An unarmed record always needs a full evaluation at the shared boundary.
+  if (checkShared && (!rec.settled || entity.physicsBody !== rec.bodyRef)) return true;
   const stamp = entity.activity;
-  if (stamp && isDue(stamp.nextEventAtT, simTime)) return true;
-  if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
+  if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT
+      || (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime))) return true;
   const data = entity.data || EMPTY_FACT_BAG;
   if (isDue(data.nextEventAtT, simTime)) return true;
-  const ai = ownerAiRecord(entity);
+  const ai = ownerAiRecord(entity, data);
   if (ai !== null) {
     if (isDue(ai.nextEventAtT, simTime)) return true;
     const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
@@ -1991,7 +1983,10 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   // so a same-tick pin acquisition cannot hide behind unchanged pass inputs.
   if (rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return true;
   if (!checkShared) return false;
-  if (entity.physicsBody !== rec.bodyRef) return true;
+  // A retained record is consumed immediately in the ordered sweep. Keep its
+  // two owner flags next to the band sample instead of resolving its AI twice.
+  pass.retainedAi = ai !== null;
+  pass.retainedTraffic = !!data.trafficRole;
   return settleSharedInvalidated(pass, rec, entity, simTime, recId ? worldWake : recId);
 }
 
@@ -2081,10 +2076,9 @@ function wallIsQuiet(owner, rec) {
     && rec.entity.alive !== false && rec.entity.physicsBody === rec.bodyRef;
 }
 
-function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
-  const data = entity.data || EMPTY_FACT_BAG;
-  const ai = ownerAiRecord(entity);
-  if (!ai && !data.trafficRole && rec._aiTick !== tick && rec._trafficTick !== tick) return;
+function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick,
+  ai = ownerAiRecord(entity) !== null, traffic = !!entity.data?.trafficRole) {
+  if (!ai && !traffic && rec._aiTick !== tick && rec._trafficTick !== tick) return;
   const wake = ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue);
   if (ai && wake) {
     if (rec._aiTick !== tick) { runtime.activeAiEntities.push(entity); rec._aiTick = tick; }
@@ -2092,7 +2086,7 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
     removeActive(runtime.activeAiEntities, entity, runtime.owner?.stats);
     rec._aiTick = -1;
   }
-  if (data.trafficRole && wake) {
+  if (traffic && wake) {
     if (rec._trafficTick !== tick) { runtime.activeTrafficEntities.push(entity); rec._trafficTick = tick; }
   } else if (rec._trafficTick === tick) {
     removeActive(runtime.activeTrafficEntities, entity, runtime.owner?.stats);
@@ -2444,7 +2438,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       }
       return; // walk mode: the appended record is reached later in this iteration
     }
-    if (isPlainBoundBullet(entity)) {
+    if (entity.type === 'projectile' && isPlainBoundBullet(entity)) {
       // Same-life ordinary-to-bound transition (the body was bound after
       // admission, with no life change): the shotOnly lane owns plain
       // bullets exclusively — seed, discovery and the journal drain all
@@ -2477,7 +2471,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
         }
         rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
         if (rec.wall && rec.settled) quietWall(owner, pass, rec);
-        else ownerSyncActive(state, runtime, rec, entity, false, tick);
+        else if (pass.retainedAi || pass.retainedTraffic) {
+          ownerSyncActive(state, runtime, rec, entity, false, tick, pass.retainedAi, pass.retainedTraffic);
+        }
       }
     }
   };
