@@ -1078,8 +1078,8 @@ function* createFoundrySetSteps(scene, {
   function tintBody(mesh) {
     // Leave transient 2-frame hit-flash clones untouched so hullHitFlash.swapOut can restore the
     // existing Foundry-tinted material cleanly instead of baking the flash emissive into a new clone.
-    if (!mesh.isMesh || mesh.material?.userData?.sfHitFlashClone
-      || tintedMeshes.get(mesh)?.material === mesh.material) return;
+    if (!mesh.isMesh || tintedMeshes.get(mesh)?.material === mesh.material
+      || mesh.material?.userData?.sfHitFlashClone) return;
     releaseFoundryBodyTint(mesh);
     const source = mesh.material;
     if (!source || source.transparent || source.wireframe
@@ -1604,6 +1604,53 @@ function* createFoundrySetSteps(scene, {
   // then: the sim holds it while the room is opening, and a stroke drawn then would bite nothing.
   const spokenPresses = new Set();
   const seenArrivals = new Set();
+  const doorBodies = [];
+  function updateDoors(wave, pilotAt) {
+    if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
+    const door = gateDoor?.door;
+    let busy = false, pilotOnly = true, openingPackInBay = false;
+    for (const entity of doorBodies) {
+      const lx = entity.pos.x - center.x, lz = entity.pos.z - center.z;
+      if (entity.type === 'ship' && entity.data?.runCohort === 'survival' && !seenArrivals.has(entity.id)) {
+        seenArrivals.add(entity.id);
+        let best = null, bestD = DOOR_ARRIVAL_REACH;
+        for (const d of doors) {
+          const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
+          if (dd < bestD) { bestD = dd; best = d; }
+        }
+        if (best) {
+          if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
+          best.target = 1;
+          best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
+        }
+      }
+      if (!door) continue;
+      // Hold the door through the last hull crossing, even for a slow boss.
+      const pilot = entity.isPlayer === true;
+      const r = Math.max(0, Number(entity.radius) || 0);
+      const x = lx - door.local.x, z = lz - door.local.z;
+      const s = x * door.normal.x + z * door.normal.z;
+      const a = x * door.along.x + z * door.along.z;
+      const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
+      if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
+      busy = true;
+      if (!pilot) {
+        pilotOnly = false;
+        if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
+      }
+    }
+    if (busy) {
+      // Arriving enemies get the warning beat. The pilot opens the gate immediately.
+      if (gateDoor.target !== 1 && gateDoor.open < 0.001) gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
+      gateDoor.target = 1;
+      gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
+    }
+    const inBay = pilotAt && Math.abs(pilotAt.x - center.x - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
+      && Math.abs(pilotAt.z - center.z - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
+    gateRoof.visible = !inBay && !openingPackInBay;
+    tallyBoard?.setVisible(gateRoof.visible);
+  }
+
   let arrivalWave = null;
   let hallAnchorEntity = null;
   let hallFound = false;
@@ -1951,7 +1998,13 @@ function* createFoundrySetSteps(scene, {
       if (!storedLight) return;
       if (scene) visitStandInBatchMeshes(scene, tintBody);
       for (const record of records ?? []) {
-        if (record.visible !== false && record.viewCulled !== true) record.mesh?.traverse(tintBody);
+        if (record.visible === false || record.viewCulled === true) continue;
+        // The instance owner drops this table on any graft. Include borrowed
+        // leaves too, since they can return to direct draw within the frame.
+        const nodes = record.mesh?.sfBody?.nodes;
+        if (nodes) {
+          for (let i = 0; i < nodes.length; i++) tintBody(nodes[i]);
+        } else record.mesh?.traverse(tintBody);
       }
       if (asteroidPool && !asteroidPool.disposed) {
         for (const bucket of asteroidPool.variants) {
@@ -1972,118 +2025,47 @@ function* createFoundrySetSteps(scene, {
       bossHulls = 0;
       pilotFlying = false;
       breaches.begin();
+      const banks = bankWave === wave ? null : [];
+      const bankPrefix = banks ? `survival-room-w${wave}-` : null;
+      if (hallAnchorEntity?.alive === false) hallFound = false;
+      let pilotAt = null;
+      // Read the room once. A ship can precede the piece that locates the
+      // hall, so resolve the short door list after the anchor is known.
+      doorBodies.length = 0;
       for (const entity of entities) {
-        if (!entity || entity.alive === false) continue;
+        if (!entity) continue;
+        const pilot = entity.isPlayer === true;
+        if (pilot && !pilotAt) pilotAt = entity.pos;
+        if (entity.alive === false) continue;
         if (entity.type === 'station' || entity.type === 'wreck') breaches.observe(entity);
-        if (entity.isPlayer === true) pilotFlying = true;
+        if (pilot) pilotFlying = true;
         else if (bossOf(entity)) bossHulls++;
-      }
-      // 1) The hall: find its centre once from any live hall piece (pos minus hall-local seat).
-      if (!hallFound || hallAnchorEntity?.alive === false) {
-        hallFound = false;
-        for (const entity of entities) {
-          const id = entity?.data?.foundryHallPiece ? entity.data.roomToyId : null;
-          const seat = id ? HALL_LOCAL.get(id) : null;
-          if (!seat || entity.alive === false || !entity.pos) continue;
-          center.x = entity.pos.x - seat.x;
-          center.z = entity.pos.z - seat.z;
-          hallAnchorEntity = entity;
-          hallFound = true;
-          // The level is the whole world in here: no sky, no space, nothing ducks into the floor.
-          setBackdropSuppressed(owner, true);
-          setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
-          break;
-        }
-      }
-      // 2) Blast doors: a pack arriving in a door's mouth grinds that door open.
-      let openingPackInBay = false;
-      if (hallFound) {
-        if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
-        for (const entity of entities) {
-          if (!entity || entity.type !== 'ship' || entity.alive === false || entity.data?.runCohort !== 'survival') continue;
-          if (seenArrivals.has(entity.id)) continue;
-          seenArrivals.add(entity.id);
-          const lx = entity.pos.x - center.x;
-          const lz = entity.pos.z - center.z;
-          let best = null;
-          let bestD = DOOR_ARRIVAL_REACH;
-          for (const d of doors) {
-            const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
-            if (dd < bestD) { bestD = dd; best = d; }
-          }
-          if (best) {
-            if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
-            best.target = 1;
-            best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
+        const data = entity.data;
+        if (!hallFound && data?.foundryHallPiece && entity.pos) {
+          const seat = HALL_LOCAL.get(data.roomToyId);
+          if (seat) {
+            center.x = entity.pos.x - seat.x;
+            center.z = entity.pos.z - seat.z;
+            hallAnchorEntity = entity;
+            hallFound = true;
+            setBackdropSuppressed(owner, true);
+            setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
           }
         }
-        // The gate door never shuts on a hull: it stands open while anything of the run is still in
-        // the gatehouse bay or across its door plane (a boss takes seconds to clear it), and it
-        // opens for the pilot flying up to it, so its leaves never close through a ship.
-        if (gateDoor) {
-          const door = gateDoor.door;
-          let busy = false;
-          let pilotOnly = true;
-          for (const entity of entities) {
-            if (!entity || entity.alive === false || !entity.pos) continue;
-            const pilot = entity.isPlayer === true;
-            if (!pilot && (entity.type !== 'ship' || entity.data?.runCohort !== 'survival')) continue;
-            const r = Math.max(0, Number(entity.radius) || 0);
-            const lx = entity.pos.x - center.x - door.local.x;
-            const lz = entity.pos.z - center.z - door.local.z;
-            const s = lx * door.normal.x + lz * door.normal.z;
-            const a = lx * door.along.x + lz * door.along.z;
-            const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
-            if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
-            busy = true;
-            if (!pilot) {
-              pilotOnly = false;
-              if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
-            }
-          }
-          if (busy) {
-            if (gateDoor.target !== 1 && gateDoor.open < 0.001) {
-              // A hull arriving gets the warning beat; the pilot's own approach opens at once.
-              gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
-            }
-            gateDoor.target = 1;
-            gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
-          }
-        }
+        if (entity.pos && (pilot || (entity.type === 'ship' && data?.runCohort === 'survival'))) doorBodies.push(entity);
+        if (banks && banks.length < BANK_CAPACITY && data?.roomKind === 'plate' && !data.foundryHallPiece
+            && (!data.roomSolidId || data.roomSolidId.startsWith(bankPrefix))
+            && data.roomToyId?.startsWith('foundry_plate_')) banks.push(entity);
       }
-      // 2b) The gatehouse roof lifts away while the pilot is inside the bay (the gate door opens
-      // for the pilot, so the bay is a dark alcove the pilot may enter).
-      if (hallFound) {
-        let inBay = false;
-        for (const entity of entities) {
-          if (!entity || entity.isPlayer !== true || !entity.pos) continue;
-          const lx = entity.pos.x - center.x;
-          const lz = entity.pos.z - center.z;
-          inBay = Math.abs(lx - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
-            && Math.abs(lz - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
-          break;
-        }
-        // Cut away the roof, not the blast door. Show the first three waiting
-        // under the warning lights before the leaves start to grind apart.
-        gateRoof.visible = !inBay && !openingPackInBay;
-        tallyBoard?.setVisible(gateRoof.visible);
-      }
-      // 3) The round's own bank plates stand on foundations down to the floor.
-      if (bankWave === wave) return false;
-      const banks = [];
-      for (const entity of entities) {
-        if (!entity || entity.alive === false || entity.data?.roomKind !== 'plate' || entity.data.foundryHallPiece) continue;
-        const id = entity.data.roomToyId;
-        if (entity.data.roomSolidId && !entity.data.roomSolidId.startsWith(`survival-room-w${wave}-`)) continue;
-        if (!id?.startsWith('foundry_plate_')) continue;
-        banks.push(entity);
-      }
+      if (hallFound) updateDoors(wave, pilotAt);
+      doorBodies.length = 0;
+      if (!banks) return false;
       if (!hallFound && banks.length === 0) return false;
       bankWave = wave;
       const wallRows = [];
       let i = 0;
       let j = 0;
-      for (const bank of banks.slice(0, BANK_CAPACITY)) {
+      for (const bank of banks) {
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
         const height = -FOUNDRY_DECK_Y - h;
@@ -2097,7 +2079,7 @@ function* createFoundrySetSteps(scene, {
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
-      bankSolids = banks.slice(0, BANK_CAPACITY).map(bank => {
+      bankSolids = banks.map(bank => {
         const { halfWidth, halfDepth } = foundryPlateShape(bank);
         return { x: bank.pos.x - center.x, z: bank.pos.z - center.z, hx: halfWidth, hz: halfDepth, yaw: bank.rot };
       });

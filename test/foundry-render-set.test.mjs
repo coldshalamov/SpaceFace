@@ -831,9 +831,13 @@ test('the gate door stands open while a hull is still in the gatehouse bay, then
     const dz = matrix.elements[14] - door.local.z;
     return Math.abs(dx * door.along.x + dz * door.along.z);
   };
+  // A hull can be published before the station that anchors the hall.
   const run = (seconds) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
-      set.installBanks([levelRow, boss], 5);
+      let visits = 0;
+      const rows = { *[Symbol.iterator]() { visits++; yield boss; yield levelRow; } };
+      set.installBanks(rows, 5);
+      assert.equal(visits, 1);
       set.frame(1 / 60);
     }
   };
