@@ -326,6 +326,10 @@ function relocateSwarmStraggler(entity, seat) {
   entity.flags.noInterp = true;
 }
 
+function waveCircuitDescriptor(spec) {
+  return spec ? { stage: spec.stage, localRound: spec.localRound, kind: spec.kind } : null;
+}
+
 function playerIsAlive(state) {
   if (!state || state.playerId == null || !state.entities || typeof state.entities.get !== 'function') {
     return false;
@@ -1844,7 +1848,7 @@ export const survivalWave = {
    * Hold the room at strength. Runs only for a swarm wave; a no-op everywhere else, including on
    * ticks where the room is already full — the common case, and the cheap one.
    */
-  _reinforceSwarm(run, opts = {}) {
+  _reinforceSwarm(run, opts) {
     if (!this._swarm || !this._plan) return;
     const lesson = this._plan.openingLesson;
     if (lesson && !this._lessonReleased && Number.isFinite(lesson.holdTicks)
@@ -1852,7 +1856,7 @@ export const survivalWave = {
     // PRI-11a — while the opening beat is open the three own the room; the stream does
     // not top up beside them. The beat's own clock ends it, never the stream's.
     if (this._openingBeat) return;
-    const emergencyOnly = opts.emergencyOnly === true;
+    const emergencyOnly = opts?.emergencyOnly === true;
     if (!emergencyOnly && (this._cleared || !this._active)) return;
     if (!emergencyOnly && this._cursor < 0) return;
     // A nonempty room cannot trigger an emergency refill. During a normal
@@ -1866,9 +1870,9 @@ export const survivalWave = {
     const cooling = !emergencyOnly && this._cursor - this._lastReinforceTick < gap;
     if (cooling && this._cohort.size) return;
     // A held closer is still owed but cannot keep an otherwise empty room waiting.
-    let heldClosers = 0;
-    for (const item of this._pending || []) if (this._closerHeld(item?.entry)) heldClosers += item.entry.count;
-    const pendingBodies = this._pendingBodies();
+    const ledger = this._pressureLedger ??= { held: 0 };
+    const pendingBodies = this._pendingBodies(ledger);
+    const heldClosers = ledger.held;
     const roomIsEmpty = this._cohort.size === 0 && pendingBodies === heldClosers;
     if ((emergencyOnly || cooling) && !roomIsEmpty) return;
 
@@ -2024,44 +2028,26 @@ export const survivalWave = {
     this._flares.length = write;
   },
 
-  /**
-   * Bodies due to land inside the next `withinTicks`. A batch arriving three seconds from
-   * now is ledger debt, not present pressure — the refill consult measures the room by
-   * what can actually be in it before the next consult runs.
-   */
-  _pendingBodiesDueWithin(withinTicks) {
-    if (!this._pending || this._pending.length === 0) return 0;
-    const due = this._cursor + withinTicks;
-    let n = 0;
-    for (const item of this._pending) {
-      const entry = item && item.entry;
-      if (!entry || !Number.isInteger(entry.count)) continue;
-      const at = Number.isInteger(entry.atTick) ? entry.atTick : 0;
-      if (at <= due) n += entry.count;
-    }
-    return n;
-  },
-
-  /** Bodies the schedule still owes but has not dispatched yet. */
-  _pendingBodies() {
+  /** Schedule and freight debt. Only the pressure consult also needs the held share. */
+  _pendingBodies(ledger) {
     let total = 0;
-    if (this._pending && this._pending.length !== 0) {
-      for (const item of this._pending) {
-        const entry = item && item.entry;
-        if (!entry || entry.chaffSurge) continue;
-        const rawCount = entry.count;
-        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
-      }
+    let held = 0;
+    const pending = this._pending;
+    for (let i = 0, n = pending?.length ?? 0; i < n; i++) {
+      const entry = pending[i]?.entry;
+      if (!entry) continue;
+      const closer = ledger && this._closerHeld(entry);
+      const chaff = entry.chaffSurge;
+      if (chaff && !closer) continue;
+      const count = entry.count;
+      if (closer) held += count;
+      if (!chaff && Number.isInteger(count) && count > 0) total += count;
     }
-    // Freight-queued riders are owed exactly like pending bodies — the string just
-    // hasn't picked them up yet.
-    if (this._freightQueue && this._freightQueue.length) {
-      for (const item of this._freightQueue) {
-        const entry = item && item.entry;
-        if (!entry) continue;
-        const rawCount = entry.count;
-        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
-      }
+    if (ledger) ledger.held = held;
+    const freight = this._freightQueue;
+    for (let i = 0, n = freight?.length ?? 0; i < n; i++) {
+      const count = freight[i]?.entry?.count;
+      if (Number.isInteger(count) && count > 0) total += count;
     }
     return total;
   },
@@ -2191,7 +2177,7 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const rows = [];
+    let rows;
     let committed = 0;
     const off2 = SWARM_LAST_THREE_OFFSCREEN_WU * SWARM_LAST_THREE_OFFSCREEN_WU;
     const census = this._census();
@@ -2205,14 +2191,14 @@ export const survivalWave = {
       if (!entity || !entity.pos) continue;
       const data = entity && entity.data;
       if (data && data.boss != null) return;
-      rows.push([id, member, entity]);
-      if (rows.length > SWARM_LAST_THREE_MAX) return;
+      if (rows?.length === SWARM_LAST_THREE_MAX) return;
       if (data && data.ai && data.ai.swarmLastStand === true) committed++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       if (dx * dx + dz * dz <= off2) return; // one is still in frame — the fight is live
+      (rows ??= []).push([id, member, entity]);
     }
-    if (rows.length === 0) return;
+    if (!rows) return;
     // Few and far off, they come to you whenever it happens. They are the last three only once nobody
     // else is on the way.
     if (!this._lastThreeAnnounced && !(this._pending && this._pending.length)) {
@@ -2359,8 +2345,6 @@ export const survivalWave = {
     if (!player || player.alive === false || !player.pos) return;
     const hall = activeFoundryHall(state);
     const structuralLeash = hall ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
-    // Range first (two subtractions), the heavier actionable read only for bodies already past
-    // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
@@ -2373,21 +2357,24 @@ export const survivalWave = {
       // Nor is a ship on the freight: its train is bringing it, and gives it up on a clock.
       if (data.starOrbit === true || data.swarmFreightRider) continue;
       const boss = swarmBossHoldsOff(census, row);
-      const walledOff = swarmMemberWalledOff(hall, entity, player, boss);
       // A lone screen with no reinforcements left has nothing to orbit. Wake
       // it immediately, even on camera. Its own guns and engines finish the pass.
       const escort = census.actionable === 1 && row.actionable && this._admittedTotal >= this._plannedBodies
         && (data.lootTableId === 'warden_escort' || data.lootTableId === 'pd_screen_escort')
         && this._pendingBodies() === 0;
       const leash = boss ? SWARM_STRAGGLER_LEASH_WU : swarmStragglerLeashFor(entity, structuralLeash);
-      if (!escort && !walledOff && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
+      // Beyond the leash only a boss's pull deadline depends on the walls.
+      const inside = !escort && row.dist2 < leash * leash;
+      const walledOff = hall && (inside || boss) && swarmMemberWalledOff(hall, entity, player, boss);
+      if (inside && !walledOff) { member.strayTicks = 0; continue; }
       if (!row.actionable) continue;
       member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
+      if (!escort && !(member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS)) continue;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
         && data.ai.activity && data.ai.activity.kind === 'attack_run'
         && data.ai.activity.reason === huntReason && data.ai.activity.targetId === state.playerId;
-      if (!boss && (escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
+      if (!boss && data.ai
           && (!hasOrder || (escort && data.ai.combatDoctrineId !== SWARM_LAST_STAND_DOCTRINE))) {
         if (escort) breakSwarmGuard(entity, state.tick);
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
@@ -2531,158 +2518,88 @@ export const survivalWave = {
   },
 
   _checkCleared(run) {
-    if (this._cleared) return;
-    if (!this._active) return;
-    // Swarm waves clear one of two ways. A kill-target round ends when every body it admitted
-    // has RESOLVED — kills count at the kill, corpses that linger no longer stall the check.
-    // A legacy timed round clears on the duration clock: survivors are left flying and become
-    // the next wave's opening pressure. Either way a living champion keeps the wave open, and
-    // death at the boundary is a death, not a surviving-wave award.
-    if (this._swarm) {
-      if (run.phase !== 'active') return;
-      if (!playerIsAlive(this.state)) return;
-      // The last hull may be the star's last piece. The round is not over until the star has let go.
-      if (lagrangeStarBusy(this.state)) return;
-      const specKind = this._swarm.circuit?.kind;
-      if (specKind === 'defend') {
-        if (this._defendBeaconId == null) return;
-        const dead = this._defendBeaconLost();
-        const timeUp = this._elapsedTicks() >= this._durationTicks;
-        if (!dead && !timeUp) return;
-        if (dead) this._cutCircuitPurse('circuit_beacon_lost');
-        const spec = this._swarm.circuit;
-        this._cleared = true;
-        this._active = false;
-        this._publishWaveProgress({ force: true });
-        this._emit(WAVE_CLEARED_SEAM, {
-          wave: this._wave,
-          completionKind: 'defend',
-          objectiveName: null,
-          killWord: dead ? 'Beacon lost' : null,
-          found: dead ? 0 : 1,
-          total: spec.need,
-          durationTicks: this._durationTicks,
-          requested: this._requestedTotal,
-          admitted: this._admittedTotal,
-          killed: this._resolved,
-          survivors: this._cohort.size,
-          disabledSurvivors: this._disabledCohortCount(),
-          starved: false,
-          tick: this._cursor,
-          runWave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
-        });
-        return;
+    if (this._cleared || !this._active) return;
+    if (!this._swarm) {
+      if (this._pendingBodies() > 0) return;
+      const census = this._census();
+      for (let i = 0; i < census.count; i++) {
+        const row = census.rows[i];
+        if (row.actionable && (!this._blockingRoles.size || this._blockingRoles.has(row.member?.role))) return;
       }
-      if (specKind === 'escort') {
-        if (this._escortId == null) return;
-        const dead = this._escortLost();
-        const arrived = this._escortArrived === true;
-        if (!dead && !arrived) return;
-        if (dead) this._cutCircuitPurse('circuit_escort_lost', CIRCUIT_ESCORT_PURSE_CUT);
-        this._cleared = true;
-        this._active = false;
-        this._publishWaveProgress({ force: true });
-        this._emit(WAVE_CLEARED_SEAM, {
-          wave: this._wave,
-          completionKind: 'escort',
-          objectiveName: null,
-          killWord: dead ? 'Freighter lost' : null,
-          found: arrived ? 1 : 0,
-          total: 1,
-          durationTicks: this._cursor,
-          requested: this._requestedTotal,
-          admitted: this._admittedTotal,
-          killed: this._resolved,
-          survivors: this._cohort.size,
-          disabledSurvivors: this._disabledCohortCount(),
-          starved: false,
-          tick: this._cursor,
-          runWave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
-        });
-        return;
-      }
-      if (specKind === 'nodes' || specKind === 'hold' || specKind === 'collect'
-        || specKind === 'commander' || specKind === 'reach') {
-        if (!this._circuitObjectiveMet()) return;
-        const spec = this._swarm.circuit;
-        this._cleared = true;
-        this._active = false;
-        this._publishWaveProgress({ force: true });
-        this._emit(WAVE_CLEARED_SEAM, {
-          wave: this._wave,
-          completionKind: specKind,
-          objectiveName: spec.commanderName || null,
-          killWord: specKind === 'commander' ? `${spec.commanderName} down` : null,
-          found: specKind === 'collect' ? this._coresFound
-            : specKind === 'nodes' ? spec.nodesDown
-              : specKind === 'commander' ? 1
-                : spec.fill,
-          total: spec.need,
-          durationTicks: this._durationTicks,
-          requested: this._requestedTotal,
-          admitted: this._admittedTotal,
-          killed: this._resolved,
-          survivors: this._cohort.size,
-          disabledSurvivors: this._disabledCohortCount(),
-          starved: false,
-          tick: this._cursor,
-          runWave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
-        });
-        return;
-      }
-      const durationSeconds = this._durationSeconds();
-      if (this._swarm.killTarget) {
-        if (this._admittedTotal < this._plannedBodies || this._pendingBodies() > 0 || this._actionableCohortCount() > 0) return;
-        this._retireDisabledLeftovers();
-      } else if (this._swarm.circuit?.kind === 'survive'
-        ? this._elapsedTicks() < this._durationTicks
-        : this._elapsedSeconds() < durationSeconds) return;
-      this._cleared = true;
-      this._active = false;
-      this._publishWaveProgress({ force: true });
-      this._emit(WAVE_CLEARED_SEAM, {
-        wave: this._wave,
-        completionKind: this._swarm.killTarget ? 'cohort' : 'duration',
-        ...(this._swarm.killTarget > 0 ? {
-          objectiveKind: this._plan?.objective?.kind || 'resolve_hostiles',
-          objectivePopulation: this._plan?.objective?.population || 'ships',
-          supplementalPopulation: this._plan?.objective?.supplementalPopulation || 'brood',
-        } : {}),
-        durationTicks: this._durationTicks,
-        requested: this._requestedTotal,
-        admitted: this._admittedTotal,
-        killed: this._resolved,
-        survivors: this._cohort.size,
-        disabledSurvivors: this._disabledCohortCount(),
-        starved: this._requestedTotal > 0 && this._admittedTotal === 0,
-        tick: this._cursor,
-        runWave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
-      });
+      this._retireDisabledLeftovers();
+      return this._finishWave(run);
+    }
+    // A death at the boundary is a death. Let the star release its last piece first.
+    if (run.phase !== 'active' || !playerIsAlive(this.state) || lagrangeStarBusy(this.state)) return;
+    const kind = this._swarm.circuit?.kind;
+    if (kind === 'defend') {
+      if (this._defendBeaconId == null) return;
+      const dead = this._defendBeaconLost();
+      const timeUp = this._elapsedTicks() >= this._durationTicks;
+      if (!dead && !timeUp) return;
+      if (dead) this._cutCircuitPurse('circuit_beacon_lost');
+      return this._finishWave(run, kind, dead, !dead);
+    }
+    if (kind === 'escort') {
+      if (this._escortId == null) return;
+      const dead = this._escortLost();
+      const arrived = this._escortArrived === true;
+      if (!dead && !arrived) return;
+      if (dead) this._cutCircuitPurse('circuit_escort_lost', CIRCUIT_ESCORT_PURSE_CUT);
+      return this._finishWave(run, kind, dead, arrived);
+    }
+    if (kind === 'nodes' || kind === 'hold' || kind === 'collect' || kind === 'commander' || kind === 'reach') {
+      if (this._circuitObjectiveMet()) this._finishWave(run, kind);
       return;
     }
-    if (this._pendingBodies() > 0) return;
-    const census = this._census();
-    for (let i = 0; i < census.count; i++) {
-      const row = census.rows[i];
-      if (row.actionable) {
-        if (this._blockingRoles.size === 0 || this._blockingRoles.has(row.member && row.member.role)) return;
-      }
-    }
-    this._retireDisabledLeftovers();
+    // Corpses can linger after resolving. A timed round leaves survivors in the room.
+    if (this._swarm.killTarget) {
+      if (this._admittedTotal < this._plannedBodies || this._pendingBodies() > 0 || this._actionableCohortCount() > 0) return;
+      this._retireDisabledLeftovers();
+    } else if (kind === 'survive'
+      ? this._elapsedTicks() < this._durationTicks
+      : this._elapsedSeconds() < this._durationSeconds()) return;
+    this._finishWave(run);
+  },
+
+  _finishWave(run, circuitKind, lost, secured) {
+    const swarm = this._swarm;
+    const spec = swarm?.circuit;
     this._cleared = true;
     this._active = false;
-    this._emit(WAVE_CLEARED_SEAM, {
-      wave: this._wave,
-      requested: this._requestedTotal,
-      admitted: this._admittedTotal,
-      survivors: this._cohort.size,
-      disabledSurvivors: this._disabledCohortCount(),
-      // A wave the cap starved completely resolves rather than deadlocking; the receipt says so
-      // instead of leaving a silent empty wave that reads like a cleared one.
-      starved: this._requestedTotal > 0 && this._admittedTotal === 0,
-      tick: this._cursor,
-      runWave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
-    });
+    // Final progress comes before the clear receipt. Listeners can read the closed wave.
+    if (swarm) this._publishWaveProgress({ force: true });
+    const receipt = { wave: this._wave };
+    if (swarm) {
+      receipt.completionKind = circuitKind || (this._swarm.killTarget ? 'cohort' : 'duration');
+      if (circuitKind === 'escort' || circuitKind === 'defend') {
+        receipt.objectiveName = null;
+        receipt.killWord = lost ? (circuitKind === 'escort' ? 'Freighter lost' : 'Beacon lost') : null;
+        receipt.found = secured ? 1 : 0;
+        receipt.total = circuitKind === 'escort' ? 1 : spec.need;
+      } else if (circuitKind) {
+        receipt.objectiveName = spec.commanderName || null;
+        receipt.killWord = circuitKind === 'commander' ? `${spec.commanderName} down` : null;
+        receipt.found = circuitKind === 'collect' ? this._coresFound
+          : circuitKind === 'nodes' ? spec.nodesDown
+            : circuitKind === 'commander' ? 1 : spec.fill;
+        receipt.total = spec.need;
+      } else if (this._swarm.killTarget > 0) {
+        receipt.objectiveKind = this._plan?.objective?.kind || 'resolve_hostiles';
+        receipt.objectivePopulation = this._plan?.objective?.population || 'ships';
+        receipt.supplementalPopulation = this._plan?.objective?.supplementalPopulation || 'brood';
+      }
+      receipt.durationTicks = circuitKind === 'escort' ? this._cursor : this._durationTicks;
+    }
+    receipt.requested = this._requestedTotal;
+    receipt.admitted = this._admittedTotal;
+    if (swarm) receipt.killed = this._resolved;
+    receipt.survivors = this._cohort.size;
+    receipt.disabledSurvivors = this._disabledCohortCount();
+    receipt.starved = !circuitKind && this._requestedTotal > 0 && this._admittedTotal === 0;
+    receipt.tick = this._cursor;
+    receipt.runWave = Number.isInteger(run?.wave) ? run.wave : this._wave;
+    this._emit(WAVE_CLEARED_SEAM, receipt);
   },
 
   /**
@@ -2862,14 +2779,12 @@ export const survivalWave = {
     return Math.max(0, Math.floor(this._elapsedSeconds() * 60 + 1e-9));
   },
 
-  _publishWaveProgress({ force = false } = {}) {
+  _publishWaveProgress(options) {
+    const force = options?.force;
     if (!this._swarm) return;
     // SWARM-08 B5 — the journey descriptor rides every progress receipt so a HUD can name the
     // stage and local round while paused on the armory (the plan itself is not replayed).
     const spec = this._swarm.circuit && typeof this._swarm.circuit === 'object' ? this._swarm.circuit : null;
-    const circuit = spec
-      ? { stage: spec.stage, localRound: spec.localRound, kind: spec.kind }
-      : null;
     if (spec && (spec.kind === 'collect' || spec.kind === 'hold' || spec.kind === 'reach'
       || spec.kind === 'nodes' || spec.kind === 'commander')) {
       const found = spec.kind === 'collect' ? (this._coresFound || 0)
@@ -2890,7 +2805,7 @@ export const survivalWave = {
         remainingTicks: spec.kind === 'hold' || spec.kind === 'reach' ? Math.max(0, (spec.need || 0) - found) : null,
         durationTicks: spec.kind === 'hold' || spec.kind === 'reach' ? spec.need : null,
         killWord: spec.kind === 'commander' ? spec.commanderName : null,
-        circuit,
+        circuit: waveCircuitDescriptor(spec),
       });
       return;
     }
@@ -2906,7 +2821,7 @@ export const survivalWave = {
         objectiveKind: this._plan?.objective?.kind || 'resolve_hostiles',
         objectivePopulation: this._plan?.objective?.population || 'ships',
         supplementalPopulation: this._plan?.objective?.supplementalPopulation || 'brood',
-        circuit,
+        circuit: waveCircuitDescriptor(spec),
       });
       return;
     }
@@ -2922,7 +2837,7 @@ export const survivalWave = {
       remainingTicks,
       durationTicks,
       completionKind: 'duration',
-      circuit,
+      circuit: waveCircuitDescriptor(spec),
     });
   },
 };
