@@ -89,25 +89,34 @@ function observerArea(width, depth, padding) {
   return padding ? (Math.max(width, depth) + 2 * padding) ** 2 : width * width + depth * depth;
 }
 
-// Parallel to the wing's sorted spatial gather. Only numeric scratch survives
-// release. A synchronous cloak listener invalidates projections for all wings.
+// Keep admitted candidates dense even when most of a station field is out
+// of reach. The original index lets a synchronous cloak listener resume its
+// ordered scan against live bodies after invalidating the whole wing.
 class SensorWing {
   constructor() {
-    this.x = [];
-    this.z = [];
-    this.radius = [];
-    this.cloaked = [];
-    this.neutralTeam = [];
-    this.kind = [];
-    this.base = [];
-    this.indices = [];
+    this.pool = [];
+    this.sightings = [];
     this.center = null;
     this.obstacles = [];
     this.reach = 0;
   }
 
+  admit(index, id, kind, x, z, cloaked, radius, team) {
+    const entry = this.pool[this.sightings.length] ??= { base: null };
+    entry.index = index;
+    entry.id = id;
+    entry.kind = kind;
+    entry.x = x;
+    entry.z = z;
+    entry.cloaked = cloaked;
+    entry.radius = radius;
+    entry.neutralTeam = team;
+    this.sightings.push(entry);
+  }
+
   clear() {
-    this.indices.length = this.kind.length = this.base.length = this.obstacles.length = 0;
+    for (const entry of this.sightings) entry.base = null;
+    this.sightings.length = this.obstacles.length = 0;
     this.center = null;
     this.reach = 0;
   }

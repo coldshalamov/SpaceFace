@@ -11,7 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { recentlyDamagedBy } from '../src/combat/trace.js';
+import { appendCombatTrace, recentlyDamagedBy } from '../src/combat/trace.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 
@@ -77,4 +77,29 @@ test('the AI\'s under-fire fact names the shooter and counts a hit the shield ab
   assert.equal(fact.sourceId, 1, 'the fact names the player, not nobody');
   assert.equal(fact.magnitude, result.totalApplied, 'the fact weighs everything the hit applied, not the hull share alone');
   kernel.dispose();
+});
+
+test('a sensor turn sees one trace snapshot while retaliation sees new hits and ring evictions immediately', () => {
+  const state = { tick: 15, combat: { trace: { capacity: 3 } } };
+  const ports = { state };
+  const read = id => aiPorts._recentEventsFor.call(ports, { id }, state.tick).map(e => e.magnitude);
+  const hit = (targetId, applied) => appendCombatTrace(state.combat, state.tick, 'damage.routed',
+    { targetId, applied, actorId: applied });
+
+  hit(2, 4);
+  hit(1, 5);
+  hit(2, 6);
+  assert.deepEqual(read(1), [5]);
+  hit(2, 7);
+  assert.equal(recentlyDamagedBy(state, 2, 7), true);
+  assert.equal(recentlyDamagedBy(state, 2, 4), false);
+  assert.deepEqual(read(2), [4, 6]);
+
+  state.tick++;
+  assert.deepEqual(read(2), [6, 7]);
+  hit(2, 8);
+  hit(2, 9);
+  state.tick++;
+  assert.deepEqual(read(2), [7, 8, 9]);
+  assert.deepEqual(read(1), []);
 });
