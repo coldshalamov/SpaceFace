@@ -4,7 +4,7 @@ import { materialFieldsForScene } from './materialEnvironment.js';
 import { registerMaterialOwner, unregisterMaterialOwner, createMaterialContactRead } from './materialDirector.js';
 import { MATERIAL_FLOW_KINDS as KINDS, MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
 import { MATERIAL_STATE_SIZE, seedMaterialParcel, settleMaterialParcel, advanceMaterialParcel, writeMaterialPosition } from './materialFlow.js';
-import { BatchedParticleRenderer, ParticleSystem, ConstantValue, RenderMode } from 'three.quarks';
+import { BatchedParticleRenderer, ParticleSystem, ConstantValue, RenderMode, SpriteBatch } from 'three.quarks';
 
 const TAU = Math.PI * 2;
 const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
@@ -195,6 +195,26 @@ class TransportBehavior {
   frameUpdate() {} reset() {}
 }
 
+// Quarks still owns the mesh, material and particle system. Every parcel
+// here is already in world space, and this renderer has one bounded emitter.
+// Pack its mesh attributes and motion history together, skipping SpriteBatch's
+// local-space transform walk and five separate uploads.
+class TransportBatch extends SpriteBatch {
+  buildExpandableBuffers() {
+    // SpriteBatch calls this during construction, before the emitter attaches.
+    this.maxParticles = this.settings.instancingGeometry.userData.transportCapacity;
+    this.stream = createDynamicStream(this.geometry, this.maxParticles, {
+      aFlowShape: 4, aFlowTail: 3, aFlowMid: 3,
+      offset: 3, color: 4, rotation: 4, size: 3, uvTile: 1,
+    });
+  }
+  update() {
+    const { system } = this.flow;
+    this.geometry.instanceCount = system.emitter.visible && this.systems.has(system) ? system.particleNum : 0;
+    this.flow._publishShape();
+  }
+}
+
 /** Bounded, seeded parcel transport on the production Quarks mesh runtime. Parent must be identity. */
 export class ForceParticleFlow {
   constructor(parent, { capacity = 384 } = {}) {
@@ -216,16 +236,17 @@ export class ForceParticleFlow {
       emissionOverTime: new ConstantValue(0), emissionOverDistance: new ConstantValue(0),
       worldSpace: true, renderMode: RenderMode.Mesh, instancingGeometry: this.geometry,
       material: this.material, behaviors: [this.behavior], renderOrder: 17 });
+    // Supply the matching batch before addSystem registers the system with
+    // the renderer. Quarks retains its normal removal and disposal path.
+    this.geometry.userData.transportCapacity = this.capacity;
+    this.batch = new TransportBatch(this.system.getRendererSettings());
+    this.batch.flow = this;
+    this.flowStream = this.batch.stream;
+    this.renderer.batches.push(this.batch);
+    this.renderer.add(this.batch);
     this.renderer.addSystem(this.system);
-    // addSystem already registered the exact renderer settings. Leaving this constructor flag
-    // set makes Quarks delete/re-add during Map.forEach, advancing the first live frame twice.
+    // Avoid deleting and re-adding the registered system on its first live step.
     this.system.neededToUpdateRender = false;
-    this.batch = this.renderer.batches[this.renderer.systemToBatchIndex.get(this.system)];
-    this.batch.maxParticles = this.capacity; this.batch.setupBuffers();
-    this.flowStream = createDynamicStream(this.batch.geometry, this.capacity, {
-      aFlowShape: 4, aFlowTail: 3, aFlowMid: 3,
-    });
-    // Quarks owns instancing and transforms; this response only filters the actual leaf silhouette.
     const mat = this.batch.material;
     mat.name = 'SF_FilteredForceParticleTransport'; mat.toneMapped = false;
     mat.uniforms.uFlowViewportHeight = { value: 800 };
@@ -328,7 +349,6 @@ export class ForceParticleFlow {
   publish() {
     if (this.disposed || !this._pending) return;
     this.batch.update();
-    this._publishShape();
     this.renderer.visible = this.live > 0;
     this._pending = false;
   }
@@ -336,7 +356,8 @@ export class ForceParticleFlow {
     registerMaterialOwner(this);
     const light = this.contactLight; light.active = false; light.intensity = 0;
     const { array: data, stride } = this.flowStream;
-    for (let i = 0; i < this.live; i++) {
+    const count = this.live;
+    for (let i = 0; i < count; i++) {
       const p = this.system.particles[i], k = p.forceKinematics, j = i * stride;
       data[j] = k[12];
       data[j + 1] = this.reducedFlash ? 0 : k[8];
@@ -351,6 +372,12 @@ export class ForceParticleFlow {
       dx = (k[mid] - k[0]) * R; dz = (k[mid + 2] - k[2]) * R;
       data[j + 7] = c * dx - sn * dz; data[j + 8] = (k[mid + 1] - k[1]) * R;
       data[j + 9] = sn * dx + c * dz;
+      const { position, color, rotation, size } = p;
+      data[j + 10] = position.x; data[j + 11] = position.y; data[j + 12] = position.z;
+      data[j + 13] = color.x; data[j + 14] = color.y; data[j + 15] = color.z; data[j + 16] = color.w;
+      data[j + 17] = rotation.x; data[j + 18] = rotation.y; data[j + 19] = rotation.z; data[j + 20] = rotation.w;
+      data[j + 21] = size.x; data[j + 22] = size.y; data[j + 23] = size.z;
+      data[j + 24] = p.uvTile;
       // Only material that really touched a retained body, or a body-local telekinetic
       // aura mote, may request local reflected light. One shared slot still owns it.
       const aura = p.forceAura === true;
@@ -367,7 +394,7 @@ export class ForceParticleFlow {
         light.range = Math.min(aura ? 160 : 75, Math.max(aura ? 56 : 16, p.forceFlow[6] * (aura ? 1.6 : .45)));
       }
     }
-    publishDynamicPrefix(this.flowStream, this.live);
+    publishDynamicPrefix(this.flowStream, count);
   }
   inspect() {
     let contacts = 0;

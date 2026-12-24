@@ -129,12 +129,27 @@ test('a long frame advances every transport substep but packs only the final pic
     assert.equal(packs, 1);
     for (const dt of [maxStep, maxStep, maxStep, elapsed - maxStep - maxStep - maxStep]) stepped.update(dt);
     assert.deepEqual(sample(flow), sample(stepped));
-    const { aFlowShape, aFlowTail, aFlowMid } = flow.batch.geometry.attributes;
-    assert.deepEqual([aFlowShape.offset, aFlowTail.offset, aFlowMid.offset, flow.flowStream.stride], [0, 4, 7, 10]);
+    const attrs = flow.batch.geometry.attributes;
+    const { aFlowShape, aFlowTail, aFlowMid } = attrs;
+    assert.deepEqual([aFlowShape.offset, aFlowTail.offset, aFlowMid.offset], [0, 4, 7]);
+    for (const name of ['offset', 'size', 'rotation', 'color', 'uvTile', 'aFlowShape', 'aFlowTail', 'aFlowMid']) {
+      assert.ok(attrs[name].data === flow.flowStream, name + ' shares the transport upload');
+    }
     assert.deepEqual(flow.flowStream.array, stepped.flowStream.array);
     assert.equal(flow.batch.geometry.instanceCount, 6);
-    assert.deepEqual(flow.batch.geometry.getAttribute('offset').array,
-      stepped.batch.geometry.getAttribute('offset').array);
+    assert.deepEqual(flow.flowStream.updateRanges, [{ start: 0, count: 6 * 25 }]);
+    for (let i = 0; i < flow.live; i++) {
+      const particle = flow.system.particles[i];
+      for (const name of ['offset', 'size', 'rotation', 'color']) {
+        const v = name === 'offset' ? particle.position : particle[name];
+        const a = attrs[name];
+        assert.equal(a.getX(i), Math.fround(v.x));
+        assert.equal(a.getY(i), Math.fround(v.y));
+        assert.equal(a.getZ(i), Math.fround(v.z));
+        if (a.itemSize === 4) assert.equal(a.getW(i), Math.fround(v.w));
+      }
+      assert.equal(attrs.uvTile.getX(i), Math.fround(particle.uvTile));
+    }
 
     flow.update(0.35, { deferUpload: true });
     assert.equal(packs, 1);
@@ -326,11 +341,9 @@ test('field transport packs once after advancing and emitting, with the same par
   const b = current.particles;
   const snapshot = (flow) => {
     const geometry = flow.batch.geometry;
-    const arrays = ['offset', 'color', 'size', 'rotation', 'uvTile', 'aFlowShape', 'aFlowTail', 'aFlowMid'].map((name) => {
-      const attribute = geometry.getAttribute(name);
-      return attribute.array.slice(0, geometry.instanceCount * attribute.itemSize);
-    });
-    return { arrays, count: geometry.instanceCount, visible: flow.renderer.visible, particles: sample(flow),
+    const stream = flow.flowStream;
+    const rows = stream.array.slice(0, geometry.instanceCount * stream.stride);
+    return { rows, count: geometry.instanceCount, visible: flow.renderer.visible, particles: sample(flow),
       state: flow.system.particles.slice(0, flow.live).map((p) => [p.age, ...p.forceKinematics]),
       light: { ...flow.contactLight } };
   };
