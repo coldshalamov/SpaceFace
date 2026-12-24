@@ -290,7 +290,10 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     if (!previous) {
       previous = { x: 0, z: 0 };
       ANCHORED_IMPULSES.set(entity, previous);
-      anchoredImpulseRevision++;
+      // An unsettled spring already consumes impulses every solve. Only the first hit
+      // (no settled flag yet) or a wake needs to rebuild the ordered static roster.
+      // Restored and rebound springs enter through the owner's binding pass.
+      if (body.anchorRecoil.settled !== false) anchoredImpulseRevision++;
     }
     previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
     return true;

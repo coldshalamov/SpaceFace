@@ -1223,19 +1223,7 @@ export class Sg02DynamicBodyOwner {
         opened = i + 1;
         openPreStepYaw(rec, table.kinKnown(row) ? table.kinYaw[row] : undefined);
         this._bodyPlugins.stepRecord(this, rec, collisionPairsForm);
-        // Only continuous controls and impulse accounting write these vectors.
-        // Native accumulators have a separate lifetime across sleeping steps.
-        if (rec._forceTotalsDirty) {
-          setZero3(rec.appliedForce);
-          setZero3(rec.appliedTorque);
-          setZero3(rec.controlForce);
-          setZero3(rec.controlTorque);
-          rec._forceTotalsDirty = false;
-        }
-        rec._ownedControlReceipt = null;
-        rec._ownedControlReceiptTick = -1;
-        rec.maxSpeed = Infinity;
-        rec._tumbling = false;
+
         const hook = (activeCarry && carry.pierce > 0) || (entity?._haulScrap && this._simTick <= entity._haulScrap.until)
           ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
         if (rec._carryHook !== hook) {
@@ -1246,9 +1234,28 @@ export class Sg02DynamicBodyOwner {
         const command = consumePhysicsCommand(entity, inputs);
         const continuation = inputs.continuation;
         const ownedReceipt = inputs.receipt;
+        // Controls replace the previous x/z thrust and yaw totals in _applyCommand.
+        // Only spring accounting can leave a vertical component behind.
+        if (rec._forceTotalsDirty) {
+          rec.appliedForce.y = 0;
+          if (!command?.control) {
+            rec.appliedForce.x = rec.controlForce.x = 0;
+            rec.appliedForce.z = rec.controlForce.z = 0;
+            rec.appliedTorque.y = rec.controlTorque.y = 0;
+            rec._forceTotalsDirty = false;
+          }
+        }
+        if (!command?.control) {
+          rec.maxSpeed = Infinity;
+          rec._tumbling = false;
+        }
+        if (!command && rec._ownedControlReceipt) {
+          rec._ownedControlReceipt = null;
+          rec._ownedControlReceiptTick = -1;
+        }
         rec._hadCommand = !!command;
         const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
-        let sampledLinear = false;
+        let sampledMotion = false;
         if (!asleep) {
           if (rec._forcesDirty === true) resetBodyForces(rec.body);
           rec._forcesDirty = false;
@@ -1258,9 +1265,9 @@ export class Sg02DynamicBodyOwner {
           if (command) {
             // Forces change velocity only at the solve. Reuse the same native
             // sample unless an immediate write or a tow can intervene.
-            sampledLinear = !!command.control && !player && !held && !rec.floorBody
+            sampledMotion = !!command.control && !player && !held && !rec.floorBody
               && !continuation && rec._pendingPierceScale == null && !command.impulses?.length;
-            this._applyCommand(rec, command, row, sampledLinear);
+            this._applyCommand(rec, command, row, sampledMotion);
             // A receipt belongs to this exact native record/body. The future tick prevents
             // presentation if world.step fails before the force was actually integrated.
             rec._ownedControlReceipt = ownedReceipt;
@@ -1295,7 +1302,7 @@ export class Sg02DynamicBodyOwner {
           invalidatePreStepYaw(rec);
           closePreStepYaw(rec);
         } else {
-          this._captureExpectedKinematics(rec, row, sampledLinear);
+          this._captureExpectedKinematics(rec, row, sampledMotion);
           table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
         }
       }
@@ -1726,7 +1733,7 @@ export class Sg02DynamicBodyOwner {
     table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
-  _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledLinear = false) {
+  _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledMotion = false) {
     if (rec.floorBody === true) {
       const vy = this.floorPhysics.captureFloorExpected(rec, row);
       if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
@@ -1734,15 +1741,13 @@ export class Sg02DynamicBodyOwner {
       }
       return;
     }
-    // A controlled body was sampled while its command torque was clamped, and queued yaw
-    // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
-    // the same pre-step interval. Bodies without a pre-step angular sample still take the native
-    // read here, preserving the old fallback for every unowned mutation path.
+    // Direct controls already left both native vectors in this exact prediction row.
+    // Deferred or impulsed bodies use the last owner yaw write and reread linear motion.
     const table = this._bodyTable;
     const o = row * POST_STRIDE;
-    const useAngularSample = rec._preStepAngularCaptureOpen === true && rec._preStepAngularValid === true;
+    const useAngularSample = rec._preStepAngularCaptureOpen && rec._preStepAngularValid;
     const pred = table.pred;
-    if (!sampledLinear || !useAngularSample) {
+    if (!sampledMotion) {
       this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
     }
     let vx = pred[o + PLANAR_VX], vz = pred[o + PLANAR_VZ];
@@ -1760,11 +1765,18 @@ export class Sg02DynamicBodyOwner {
       cachePreStepAngular(rec, 0, _vecWriteScratch.y, 0);
     }
     const wyBody = yawClampedByWrite ? boundedYawRate(wy) : wy;
-    const mass = positive(rec.effectiveMass, rec.spec.mass);
-    vx = finite(vx) + rec.controlForce.x / mass * dt;
-    vz = finite(vz) + rec.controlForce.z / mass * dt;
-    const wyUndamped = -wyBody
-      + rec.controlTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY) * dt;
+    let wyUndamped;
+    if (rec._hadCommand || rec._forceTotalsDirty) {
+      const mass = positive(rec.effectiveMass, rec.spec.mass);
+      vx = finite(vx) + rec.controlForce.x / mass * dt;
+      vz = finite(vz) + rec.controlForce.z / mass * dt;
+      wyUndamped = -wyBody + rec.controlTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY) * dt;
+    } else {
+      // Coasting bodies have no control vectors. Retain the signed-zero result of adding zero.
+      vx = finite(vx) + 0;
+      vz = finite(vz) + 0;
+      wyUndamped = -wyBody + 0;
+    }
     const damping = contactAngularDamping(rec);
     let wyPredicted = damping > 0 ? wyUndamped / (1 + damping * dt) : wyUndamped;
     // PQ-137.11 C, the safety net. The player branch of contactResponse.applyStructuralGive restores this
@@ -2088,6 +2100,7 @@ export class Sg02DynamicBodyOwner {
       spec,
       revision: spec.revision,
       _anchoredRecoilProfile: undefined,
+      baseAngularDamping: Math.max(0, finite(material.angularDamping)),
       body,
       collider,
       colliders,
@@ -3080,6 +3093,7 @@ export class Sg02DynamicBodyOwner {
       );
       rec.body.recomputeMassPropertiesFromColliders();
       rec.spec = spec;
+      rec.baseAngularDamping = Math.max(0, finite(contactMaterialFor(rec.entity, spec).angularDamping));
       rec.revision = spec.revision;
       rec.snapshot.revision = spec.revision;
       rec.effectiveMass = spec.mass;
@@ -3101,16 +3115,18 @@ export class Sg02DynamicBodyOwner {
     diag.syncStaticVersion = staticVersion;
   }
 
-  _applyCommand(rec, command, row, sampleLinear) {
+  _applyCommand(rec, command, row, sampledMotion) {
     const control = command.control;
     if (control) {
       const fx = finite(control.force?.x), fz = finite(control.force?.z);
       const { handle, pred } = this._bodyTable;
       if (fx !== 0 || fz !== 0) this._batchIO.addPlaneForce(this.world, handle[row], fx, fz);
       const o = row * POST_STRIDE;
-      this._batchIO.readRow(this.world, handle, row, pred, sampleLinear ? BODY_ANGVEL | BODY_LINVEL : BODY_ANGVEL);
+      this._batchIO.readRow(this.world, handle, row, pred, sampledMotion ? BODY_ANGVEL | BODY_LINVEL : BODY_ANGVEL);
       const wy = pred[o + PLANAR_WY];
-      cachePreStepAngular(rec, pred[o + PLANAR_WX], wy, pred[o + PLANAR_WZ]);
+      if (!sampledMotion || command.torqueImpulses?.length) {
+        cachePreStepAngular(rec, pred[o + PLANAR_WX], wy, pred[o + PLANAR_WZ]);
+      }
       const currentGameWy = boundedYawRate(-wy);
       const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
       const minTorque = (-SANE_MAX_YAW_RATE - currentGameWy) * inertiaY / this.fixedDt;
@@ -3347,13 +3363,6 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   // returns early without a journal, so only pay the read when a journal exists.
   if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -bodyAngvel(rec.body).y, evidence);
   return true;
-}
-
-function setZero3(value) {
-  value.x = 0;
-  value.y = 0;
-  value.z = 0;
-  return value;
 }
 
 function quantize(value, quantum) {

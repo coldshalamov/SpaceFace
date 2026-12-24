@@ -224,8 +224,7 @@ function craftKeepsHelmThroughContact(rec) {
 export function contactAngularDamping(rec) {
   // The owner's own prediction of the spin the solver will damp; it must match the body's damping.
   if (rec && rec._tumbling === true) return tumbleAngularDampingFor(rec);
-  const material = contactMaterialFor(rec && rec.entity, rec && rec.spec);
-  return Math.max(0, finite(material.angularDamping));
+  return rec.baseAngularDamping;
 }
 
 export function applyColliderContactMaterial(R, colliderDesc, material) {
