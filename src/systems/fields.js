@@ -3,7 +3,7 @@ import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
   collectorFitted, pilotFieldDurationMult, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
-  fieldBodyMembershipProfile, fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
+  fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
   EMPTY_SNAPSHOT,
 } from '../core/fields/fieldReadModel.js';
 import { oneFeelPhaseTable, oneFeelCooldownS, oneFeelPhaseAt } from '../data/swarmFeelProfile.js';
@@ -37,7 +37,7 @@ export {
 
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldVolumeOf } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
-import { createFieldStepAccelerator, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
+import { createFieldStepAccelerator, fieldEnergisesBody, fieldEvidenceFor, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
 import {
   classifyClusterReceipt,
   mergeClusterSecondaries,
@@ -101,20 +101,6 @@ const NPC_FIELD_PLAN_PERIOD_TICKS = 4;
 // trigger, or damage it; the mines owner keeps that law). Displaced mines keep their owner,
 // arm clock and trigger eligibility because those ride the entity's own data.
 const FIELD_LOOSE_TYPES = new Set(['asteroid', 'pickup', 'wreck', 'payload', 'mine', 'cargo_pod', 'debris']);
-
-function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
-  if (!field) return false;
-  // SWARM-TRUTH-1: only player-owned fields energise ships (or rocks/loose bodies).
-  // Enemy anchor snares and ambient environmental room fields never energise ships
-  // or loose cover into autonomous lethal collision cascades.
-  if (field.ownerId != null) {
-    return playerId != null && field.ownerId === playerId;
-  }
-  if (targetEntity && (targetEntity.type === 'ship' || targetEntity.type === 'drone')) {
-    return false;
-  }
-  return field.tag !== 'environmental' && field.tag !== 'external';
-}
 
 // THE WORLD ANSWERS C5 — a PLAYER well that drags a loaded route hauler off the line it was
 // flying is a fact the world reads (traffic bunches the escorts, the destination's trade dips).
@@ -401,7 +387,6 @@ export const fields = {
     this._combatKernel = getCombatKernel(ctx);
     // Reused scratch — zero per-tick allocation in the force loop.
     this._queryOut = [];
-    this._looseListsScratch = [null, null, null];
     this._impulseScratch = { x: 0, y: 0, z: 0 };
     // Stunt-evidence reuse: one record per field object (kernel retains field records and mutates
     // them in place, so the WeakMap drops rows with expired fields). queuePhysicsImpulse copies
@@ -412,7 +397,6 @@ export const fields = {
     this._evidenceAmbiguous = { kind: 'field', tick: 0, provenance: null };
     this._fieldStepAccelerator = createFieldStepAccelerator();
     this._affected = this._fieldStepAccelerator.affectedView;
-    this._acceptedFieldAccel = new WeakMap();
     this._fieldForcePass = 0;
     this._massStateFields = new Map();
     this._massStateStrengths = new Map();
@@ -453,7 +437,6 @@ export const fields = {
       chainStarted: false,
       entityOf: null,
     };
-    this._membershipProfile = {};
     this._inertOccupancy = new Set();
     this._inertTouched = new Set();
     this._coneCenter = { x: 0, z: 0 };
@@ -2053,7 +2036,6 @@ export const fields = {
     if (this._pilotEcho) this._pilotEcho.length = 0;
     if (this._comboTouches) this._comboTouches.clear();
     if (this._comboQueue) this._comboQueue.length = 0;
-    this._acceptedFieldAccel = new WeakMap();
     if (this._fieldStepAccelerator) this._fieldStepAccelerator.reset();
     this._fieldForcePass++;
     this._seedLockFieldId = null;
@@ -2170,11 +2152,7 @@ export const fields = {
   // Feedback from the latest accepted force pass, current or previous tick. This does not
   // predict the later field tick's membership or repeat its promotion/capacity admission.
   readAcceptedFieldAcceleration(entity, out = null) {
-    const state = this.state;
-    if (state?.mode !== 'flight'
-      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
-      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
-    const sample = this._acceptedSampleIfCurrent(entity);
+    const sample = this._acceptedSampleIfCurrent(entity, true);
     if (!sample) return null;
     const result = out || {};
     result.ax = sample.ax; result.az = sample.az; result.tick = sample.tick;
@@ -2187,11 +2165,7 @@ export const fields = {
   // still live). Read-only; null when no current accepted sample exists. Consumers decide
   // what an owner's force MEANS — fields only vouches for whose force it was.
   readAcceptedFieldOwnerIds(entity) {
-    const state = this.state;
-    if (state?.mode !== 'flight'
-      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
-      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
-    const sample = this._acceptedSampleIfCurrent(entity);
+    const sample = this._acceptedSampleIfCurrent(entity, true);
     if (!sample) return null;
     const owners = [];
     for (let i = 0; i < sample.fields.length; i++) {
@@ -2202,9 +2176,12 @@ export const fields = {
   },
 
   // The accepted-force sample for this body, if it is still current. Shared validity half of
-  // the two public reads above; the entity-side guards stay with each caller.
-  _acceptedSampleIfCurrent(entity) {
+  // the two public reads above. Internal cast reporting already has an admitted body.
+  _acceptedSampleIfCurrent(entity, publicRead = false) {
     const state = this.state;
+    if (publicRead && (state?.mode !== 'flight'
+      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
+      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked))) return null;
     const slot = this._fieldStepAccelerator && this._fieldStepAccelerator.peekSlot(entity);
     const sample = slot && slot.feedback;
     const age = state.tick - sample?.tick;
@@ -2520,36 +2497,6 @@ export const fields = {
     }
   },
 
-  // Same computation as stuntEvidence.fieldEvidenceInput — first containing field wins,
-  // a second match collapses to provenance:null — but returns retained per-field records
-  // instead of a fresh evidence object per affected body. See init for the lifetime argument.
-  // Fast path for _applyForces: `mf` already contains only fields that passed
-  // radius > 0 && center && fieldContainsPoint && fieldAffectsBody for this entity.
-  _fieldEvidenceFromMembership(mf, state) {
-    if (!mf || mf.length === 0) return null;
-    if (mf.length > 1) {
-      const ambiguous = this._evidenceAmbiguous;
-      ambiguous.tick = state.tick;
-      return ambiguous;
-    }
-    const match = mf[0];
-    let row = this._evidenceRows.get(match);
-    if (!row) {
-      row = {
-        kind: 'field',
-        tick: 0,
-        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, kind: null, x: 0, z: 0, radius: 0 } },
-      };
-      this._evidenceRows.set(match, row);
-    }
-    const p = row.provenance, pf = p.field;
-    row.tick = state.tick;
-    p.actorId = match.ownerId;
-    pf.id = match.id; pf.ownerId = match.ownerId; pf.kind = match.kind;
-    pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
-    return row;
-  },
-
   // POWERS-PHYSICS-1 v2 — a Shove is a front, not a zone. The Bernoulli falloff is right for a
   // sustained medium, but inside a 0.35 s punch it leaves the outer band of the ring almost
   // nothing to deliver: an 11 t hull at 150 of 170 WU left at 16 WU/s, and at 169 at 0.17. The
@@ -2588,7 +2535,7 @@ export const fields = {
       const ux = dx / r, uz = dz / r;
       const delivered = deliverPhysicalImpulseDetailed(
         state, entity, { x: ux * dv * mass, y: 0, z: uz * dv * mass },
-        this._fieldEvidenceFromMembership([field], state),
+        fieldEvidenceFor(this._evidenceRows, field, state.tick),
         { scaleEnvironment: false, continuous: false, dt },
       );
       if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
@@ -2620,17 +2567,18 @@ export const fields = {
   // otherwise the pilot sees a sliding target still firing back through the cone.
   // Accumulate only delivered motion, over a short window; one 60 Hz tick is too
   // small to satisfy the existing impulse-to-tumble law on its own.
-  _applyFieldTumble(entity, fieldsList, profile, accel, dt, state) {
+  _applyFieldTumble(entity, fieldsList, accel, dt, state) {
     if (entity.id === state.playerId || isAnchoredPhysicalBody(entity)) return;
     // Only active combat/player fields (ownerId != null or non-environmental) break ship helms
     // via sustained hitstun; passive ambient room fields still gently roll loose rubble.
     const loose = FIELD_LOOSE_TYPES.has(entity.type);
+    if (!loose && entity.type !== 'ship' && entity.type !== 'drone') return;
     const playerId = state.playerId;
     let field = null;
     for (let i = 0; i < fieldsList.length; i++) {
       const f = fieldsList[i];
       if (!f || (f.kind !== FIELD_KINDS.CONE && f.kind !== FIELD_KINDS.REPULSOR)) continue;
-      if (!loose && !fieldEnergisesBody(f, entity, playerId)) continue;
+      if (!loose && !fieldEnergisesBody(f, true, playerId)) continue;
       field = f;
       break;
     }
@@ -2638,14 +2586,13 @@ export const fields = {
     const magnitude = Math.hypot(accel.ax, accel.az);
     if (!(magnitude > 0)) return;
     const side = signedHitSide(entity, { x: accel.ax, z: accel.az }, { pos: field.center }, entity.id);
-    if (FIELD_LOOSE_TYPES.has(entity.type)) {
+    if (loose) {
       const spec = resolvePhysicsBodySpec(entity);
       const targetSpin = side * Math.min(1.8, magnitude / 110);
       const change = (targetSpin - finite(entity.angVel)) * Math.min(1, dt * 3);
       queuePhysicsTorqueImpulse(entity, { x: 0, y: spec.inertiaY * change, z: 0 }, { tick: state.tick, kind: 'field_tumble' });
       return;
     }
-    if (entity.type !== 'ship' && entity.type !== 'drone') return;
     let rec = this._shoveAccum.get(entity);
     if (!rec || rec.fieldId !== field.id || state.tick - rec.tick > 1) {
       rec = { fieldId: field.id, dx: 0, dz: 0, seconds: 0, tick: state.tick };
