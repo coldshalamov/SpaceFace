@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HalfFloatType, OneFactor, PerspectiveCamera, Scene, UnsignedInt101111Type } from 'three';
+import { HalfFloatType, OneFactor, PerspectiveCamera, RedFormat, Scene, UnsignedByteType, UnsignedInt101111Type } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/post/postPresentation.js';
 
@@ -358,7 +358,12 @@ test('native composite resolves edges once on Balanced and on High with or witho
       'apply the shared detail after the colour transform and before photo grading');
     assert.ok(!('uSceneTexel' in uniforms));
 
-    graph.setOptions({ qualityPreset: 'high', packedHdr: 'off' });
+    graph.setOptions({ qualityPreset: 'high', packedHdr: 'off', ao: true });
+    for (const target of [graph.aoTarget, graph.aoBlurTarget]) {
+      assert.equal(target.texture.format, RedFormat);
+      assert.equal(target.texture.type, UnsignedByteType);
+      assert.deepEqual([target.width, target.height], [960, 540]);
+    }
     assert.equal(graph.render(scene, camera), true);
     assert.equal(graph.sceneTarget.texture.type, HalfFloatType);
     assert.equal(graph.sceneTarget.samples, 0);

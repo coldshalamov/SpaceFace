@@ -189,7 +189,7 @@ const BILATERAL_FRAG = /* glsl */`
     for (int i=-3; i<=3; i++) {
       float fi = float(i);
       vec2 uv = vUv + uDirection * uInvResolution * fi;
-      float d = texture2D(tDepth, uv).x;
+      float d = i == 0 ? centerDepth : texture2D(tDepth, uv).x;
       float ao = texture2D(tAo, uv).r;
       float spatial = exp(-fi * fi * 0.34);
       float depthW = exp(-abs(d - centerDepth) * uSharpness);
@@ -368,7 +368,6 @@ export class SpaceRenderGraph {
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
       uUvScale: new THREE.Vector2(1, 1),
-      uUvOffset: new THREE.Vector2(0, 0),
       uThreshold: this.options.bloomThreshold,
       uKnee: this.options.bloomKnee,
       uBright: 1,
@@ -1186,8 +1185,8 @@ export class SpaceRenderGraph {
     if (this.options.ao) {
       const aw = Math.max(1, Math.floor(rw * this.options.aoScale));
       const ah = Math.max(1, Math.floor(rh * this.options.aoScale));
-      this.aoTarget = ldrTarget(aw, ah);
-      this.aoBlurTarget = ldrTarget(aw, ah);
+      this.aoTarget = aoTarget(aw, ah);
+      this.aoBlurTarget = aoTarget(aw, ah);
     }
     this._syncBloomTargets();
     const dw = Math.max(1, Math.floor(rw / this.postPlan.distortionDivisor));
@@ -1393,10 +1392,12 @@ function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKE
   return target;
 }
 
-function ldrTarget(width,height) {
+// The two bilateral passes and the composite sample only .r. WebGL2 R8
+// stores the same normalized byte as RGBA8 without three redundant channels.
+function aoTarget(width,height) {
   recordPostRenderTargetAllocation('renderGraph:ldr');
   return new THREE.WebGLRenderTarget(width,height,{
-    type:THREE.UnsignedByteType, format:THREE.RGBAFormat,
+    type:THREE.UnsignedByteType, format:THREE.RedFormat,
     minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter,
     depthBuffer:false, stencilBuffer:false,
   });
