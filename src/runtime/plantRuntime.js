@@ -88,6 +88,9 @@ export function flightPlantPhase(plant, idx) {
 function sectorListFor(doorList, sectorId, phases) {
   const slots = Array.from({ length: phases ? FLIGHT_PLANT_STRIDE : 1 }, () => []);
   for (let i = 0; i < doorList.length; i++) {
+    // Keep the bound roster and its slot numbers stable even for listeners
+    // that have no scheduled work. Only the dispatch list drops empty turns.
+    if (doorList[i].update === eventOnly) continue;
     const sectors = plantSectorsOf(doorList[i]);
     if (!sectors || sectors.includes(sectorId)) slots[phases ? phases[i] : 0].push(i);
   }
@@ -220,7 +223,7 @@ export const plantLifecycle = {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
         if (roadside) this._roadside.push({ plant, plantContext, bodies: roadside });
-        if (typeof plant.update === 'function' && plant.update !== eventOnly) {
+        if (typeof plant.update === 'function') {
           if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
           if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
         }
