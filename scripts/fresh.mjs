@@ -85,7 +85,7 @@ export const products = [
     'scripts/build-archetype-table.mjs', {
       after: ['asset-index'],
       shaders: ['src/render/**/*.js'],
-      inputs: ['scripts/build-archetype-table.mjs', 'scripts/engine/asset-cost.mjs', 'scripts/engine/flight-programs.mjs',
+      inputs: ['scripts/build-archetype-table.mjs', 'scripts/lib/cookedPlaces.mjs', 'scripts/engine/asset-cost.mjs', 'scripts/engine/flight-programs.mjs',
         'vendor/three.module.js', 'src/render/assetIndex.json',
         'src/data/sectors.js', 'src/data/combatLabSetups.js', 'src/data/enemies.js', 'src/data/ships.js',
         'src/data/weapons.js', 'src/data/swarmArenaLadder.js', 'src/render/bodyAdmissionFamilies.js',

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
+import { readCookedPlace as room } from '../scripts/lib/cookedPlaces.mjs';
 import { assertPlaceBudget, assertSectorClosure, assertSwarmClosure } from '../scripts/build-archetype-table.mjs';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -18,7 +19,6 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createTitleContentLeg } from '../src/ui/titleEntry.js';
 
 const read = file => JSON.parse(readFileSync(new URL('../assets/cooked/' + file, import.meta.url)));
-const room = id => read('places/' + id + '.json');
 
 test('each arena includes the full mode, its own set, all boss packs and live spawn keys', () => {
   const enemies = swarmRunEnemyIds().map(id => makeEnemySpawnSpec(id, 1, { x: 0, z: 0 }));
@@ -122,7 +122,7 @@ test('each preset budgets unique geometry and texture bytes and rejects an overr
   assert.deepEqual(index.places.map(p => p.id).sort(),
     ['title', ...COMBAT_LAB_ARENAS.map(a => a.id), ...SECTORS.map(s => s.id)].sort());
   for (const entry of index.places) {
-    const place = read(entry.file);
+    const place = room(entry.id);
     assert.deepEqual(place.bytesByPreset, entry.bytesByPreset);
     const sum = values => values.reduce((a, b) => a + b, 0);
     const total = sum(Object.values(place.packages).map(p => p.geometryBytes)) + sum(Object.values(place.textures));

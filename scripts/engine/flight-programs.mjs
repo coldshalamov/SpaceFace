@@ -1,6 +1,7 @@
 // Build the shader variant collection from the cooked places, fitted variants and registered
 // procedural effects. Group by shader interface, never by material name, object ID or traversal order.
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { PLACE_CATALOG } from '../lib/cookedPlaces.mjs';
 import { readFileSync, openSync, readSync, closeSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -1202,15 +1203,8 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       for (const key of Object.keys(place?.packages || {})) placePackages.add(key);
     }
   } else {
-    const placeDir = resolve(repoRoot, 'assets/cooked/places');
-    let placeFiles = [];
-    try { placeFiles = (await readdir(placeDir)).filter(name => name.endsWith('.json')).sort(); } catch { /* optional */ }
-    for (const file of placeFiles) {
-      try {
-        const place = JSON.parse(await readFile(resolve(placeDir, file), 'utf8'));
-        for (const key of Object.keys(place.packages || {})) placePackages.add(key);
-      } catch { /* ignore malformed */ }
-    }
+    const catalog = JSON.parse(await readFile(resolve(repoRoot, PLACE_CATALOG), 'utf8'));
+    for (const key of Object.keys(catalog.packages)) placePackages.add(key);
   }
   const fittedSlots = new Set(['hull', 'weapon', 'pod', 'greeble', 'fin', 'engine', 'cockpit', 'gear']);
   const entries = Object.entries(assetIndex.assets || {})

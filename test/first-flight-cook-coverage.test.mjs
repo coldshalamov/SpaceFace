@@ -1,6 +1,6 @@
+import { readCookedPlace } from '../scripts/lib/cookedPlaces.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 
 import {
   isEntityAuthoredUpgradeRelevant,
@@ -69,7 +69,7 @@ test('shell-gated relevance admits published widened ids and nothing else', () =
 });
 
 test('the first Swarm room covers the live kill, hulk and fracture admissions', () => {
-  const place = JSON.parse(readFileSync(new URL('../assets/cooked/places/helios_core.json', import.meta.url)));
+  const place = readCookedPlace('helios_core');
   const ships = swarmRunEnemyIds().map(id => makeEnemySpawnSpec(id, 1, { x: 0, z: 0 }));
   const hulks = hulkExemplarSpecsForShips(ships);
   assert.ok(hulks.some(spec => spec.data.fracturePiece), 'the warm includes torn hulls');

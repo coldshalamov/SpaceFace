@@ -1,5 +1,6 @@
 import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
+import { readCookedPlace } from '../scripts/lib/cookedPlaces.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -1102,7 +1103,7 @@ test('selected places cook fixed place structures flat and leave dynamic places 
     'lagrange_crucible', 'storm_lattice', 'the_hive'];
   const selectedPackages = new Set();
   for (const id of placeIds) {
-    const place = JSON.parse(await readFile(`assets/cooked/places/${id}.json`, 'utf8'));
+    const place = readCookedPlace(id);
     for (const [key, pkg] of Object.entries(place.packages)) {
       selectedPackages.add(key);
       const binding = lookupAsset(key);
