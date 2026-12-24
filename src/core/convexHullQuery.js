@@ -23,6 +23,54 @@ export function convexHullWinding(hull) {
   return winding;
 }
 
+// One local plan per measured skin, shared across ships, poses and casts.
+// Hand-authored or edited hulls need a new plan when any coordinate changes.
+const plans = new WeakMap();
+function hullPlan(hull) {
+  const cached = plans.get(hull);
+  if (cached && (cached.fixed || unchanged(cached.edges, hull))) return cached;
+  const winding = convexHullWinding(hull);
+  if (!winding) return null;
+  const edges = hull.map(({ x, z }, i) => {
+    const b = hull[(i + 1) % hull.length];
+    const ex = b.x - x, ez = b.z - z, length = Math.hypot(ex, ez);
+    return { x, z, ex, ez, length, c: ex / length, s: ez / length, square: ex * ex + ez * ez };
+  });
+  const plan = { winding, edges, fixed: Object.isFrozen(hull) && hull.every(Object.isFrozen) };
+  plans.set(hull, plan);
+  return plan;
+}
+function unchanged(edges, hull) {
+  if (edges.length !== hull.length) return false;
+  for (let i = 0; i < edges.length; i++) {
+    const p = hull[i];
+    if (!p || !Object.is(p.x, edges[i].x) || !Object.is(p.z, edges[i].z)) return false;
+  }
+  return true;
+}
+
+export function boxEntry(sx, sz, dx, dz, hx, hz, minX = -hx) {
+  let lo = 0, hi = 1;
+  // This runs for every candidate primitive. Keep the slab test allocation-free.
+  if (dx === 0) {
+    if (sx < minX || sx > hx) return Infinity;
+  } else {
+    const a = (minX - sx) / dx, b = (hx - sx) / dx;
+    lo = Math.max(lo, Math.min(a, b));
+    hi = Math.min(hi, Math.max(a, b));
+    if (lo > hi) return Infinity;
+  }
+  if (dz === 0) {
+    if (Math.abs(sz) > hz) return Infinity;
+  } else {
+    const a = (-hz - sz) / dz, b = (hz - sz) / dz;
+    lo = Math.max(lo, Math.min(a, b));
+    hi = Math.min(hi, Math.max(a, b));
+    if (lo > hi) return Infinity;
+  }
+  return lo;
+}
+
 function circleEntry(x, z, dx, dz, r) {
   const c = x * x + z * z - r * r;
   if (c <= 1e-14) return 0;
@@ -37,15 +85,15 @@ function circleEntry(x, z, dx, dz, r) {
 
 /** null = invalid hull; false = real miss; true = first contact, including tangency. */
 export function sweepConvexHullInto(out, hull, start, end, radius = 0) {
-  const winding = convexHullWinding(hull);
-  if (!winding) return null;
-  out.hit = false;
+  const plan = hullPlan(hull);
+  if (!plan) return null;
+  const { winding, edges } = plan;
+  if (out) out.hit = false;
   if (!point(start) || !point(end) || !Number.isFinite(radius)) return false;
   const r = Math.max(0, radius), dx = end.x - start.x, dz = end.z - start.z;
   let low = 0, high = 1, t = Infinity;
-  for (let i = 0; i < hull.length; i++) {
-    const a = hull[i], b = hull[(i + 1) % hull.length];
-    const ex = b.x - a.x, ez = b.z - a.z;
+  for (let i = 0; i < edges.length; i++) {
+    const a = edges[i], { ex, ez } = a;
     const side = winding * (ex * (start.z - a.z) - ez * (start.x - a.x));
     const rate = winding * (ex * dz - ez * dx);
     if (rate === 0) { if (side < -1e-12) high = -1; }
@@ -53,30 +101,23 @@ export function sweepConvexHullInto(out, hull, start, end, radius = 0) {
     else high = Math.min(high, -side / rate);
     if (r > 0) {
       // Rectangle along this edge, with genuine circular endpoint caps.
-      const length = Math.hypot(ex, ez), c = ex / length, s = ez / length;
+      const { length, c, s } = a;
       const x = (start.x - a.x) * c + (start.z - a.z) * s;
       const z = -(start.x - a.x) * s + (start.z - a.z) * c;
       const vx = dx * c + dz * s, vz = -dx * s + dz * c;
-      let lo = 0, hi = 1;
-      for (const [origin, velocity, min, max] of [[x, vx, 0, length], [z, vz, -r, r]]) {
-        if (velocity === 0) { if (origin < min || origin > max) hi = -1; }
-        else {
-          const ta = (min - origin) / velocity, tb = (max - origin) / velocity;
-          lo = Math.max(lo, Math.min(ta, tb)); hi = Math.min(hi, Math.max(ta, tb));
-        }
-      }
-      if (lo <= hi) t = Math.min(t, lo);
+      const entry = boxEntry(x, z, vx, vz, length, r, 0);
+      if (entry < t) t = entry;
       t = Math.min(t, circleEntry(start.x - a.x, start.z - a.z, dx, dz, r));
     }
   }
   if (low <= high) t = Math.min(t, low);
   if (!Number.isFinite(t)) return false;
+  if (!out) return true; // Sight rays need no contact position or normal.
   out.hit = true; out.t = t;
   out.x = start.x + dx * t; out.z = start.z + dz * t;
   let nearest = Infinity, nx = 0, nz = 0;
-  for (let i = 0; i < hull.length; i++) {
-    const a = hull[i], b = hull[(i + 1) % hull.length];
-    const ex = b.x - a.x, ez = b.z - a.z, square = ex * ex + ez * ez;
+  for (let i = 0; i < edges.length; i++) {
+    const a = edges[i], { ex, ez, square } = a;
     const u = clamp(((out.x - a.x) * ex + (out.z - a.z) * ez) / square, 0, 1);
     const ox = out.x - a.x - u * ex, oz = out.z - a.z - u * ez;
     const distance = ox * ox + oz * oz;

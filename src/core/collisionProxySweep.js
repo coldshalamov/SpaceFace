@@ -2,7 +2,7 @@ import { physicsBodyNativeReady } from './physicsAuthority.js';
 import { queryStepCandidates, queryStepVolley, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
-import { sweepConvexHullInto } from './convexHullQuery.js';
+import { boxEntry, sweepConvexHullInto } from './convexHullQuery.js';
 import { proxyScaleFor, borrowProxyWorldPrimitives } from '../data/collisionProxyManifests.js';
 
 // Bound the whole flight segment, including the measured hull overhang. The
@@ -23,27 +23,6 @@ function circleEntry(sx, sz, dx, dz, cx, cz, r) {
   if (disc < 0) return Infinity;
   const t = (-b - Math.sqrt(disc)) / a;
   return t >= 0 && t <= 1 ? t : Infinity;
-}
-function boxEntry(sx, sz, dx, dz, hx, hz) {
-  let lo = 0, hi = 1;
-  // This runs for every candidate primitive. Keep the slab test allocation-free.
-  if (dx === 0) {
-    if (Math.abs(sx) > hx) return Infinity;
-  } else {
-    const a = (-hx - sx) / dx, b = (hx - sx) / dx;
-    lo = Math.max(lo, Math.min(a, b));
-    hi = Math.min(hi, Math.max(a, b));
-    if (lo > hi) return Infinity;
-  }
-  if (dz === 0) {
-    if (Math.abs(sz) > hz) return Infinity;
-  } else {
-    const a = (-hz - sz) / dz, b = (hz - sz) / dz;
-    lo = Math.max(lo, Math.min(a, b));
-    hi = Math.min(hi, Math.max(a, b));
-    if (lo > hi) return Infinity;
-  }
-  return lo;
 }
 // Reused frame scratch: primitiveEntry/sweepCollisionProxyInto consume the
 // fields synchronously within the call, so no caller can observe a stale frame
@@ -100,7 +79,10 @@ export function primitiveEntry(p, a, radius, dx, dz, frame = FRAME) {
 
 /** compactHull is already entity-local in Rapier, without primitive approach/articulation. */
 export function sweepCompactHullInto(out, entity, manifest, start, end, radius = 0) {
-  if(!physicsBodyNativeReady(entity)){out.hit=false;return false;}
+  if (!physicsBodyNativeReady(entity)) {
+    if (out) out.hit = false;
+    return false;
+  }
   if (!manifest?.compactHull) return null;
   const scale = proxyScaleFor(entity, manifest), rot = Number.isFinite(entity.rot) ? entity.rot : 0;
   const c = Math.cos(rot), s = Math.sin(rot);
@@ -113,7 +95,7 @@ export function sweepCompactHullInto(out, entity, manifest, start, end, radius =
   localB.x = ((end.x - px) * c + (end.z - pz) * s) / scale;
   localB.z = (-(end.x - px) * s + (end.z - pz) * c) / scale;
   const result = sweepConvexHullInto(out, manifest.compactHull, localA, localB, radius / scale);
-  if (result) {
+  if (result && out) {
     const nx = out.nx, nz = out.nz;
     out.x = start.x + (end.x - start.x) * out.t;
     out.z = start.z + (end.z - start.z) * out.t;

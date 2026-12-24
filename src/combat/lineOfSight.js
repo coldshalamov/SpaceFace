@@ -64,12 +64,15 @@ export function primitiveBlocksSegment(a, b, p) {
 export function segmentHitsProxy(entity, a, b) {
   if (!entity || !physicsBodyNativeReady(entity) || !point(entity.pos) || !point(a) || !point(b)) return false;
   const manifest = resolveCollisionProxyManifest(entity);
-  const compact = sweepCompactHullInto({}, entity, manifest, a, b);
-  if (compact !== null) return compact;
-  const primitives = manifest
-    ? borrowProxyWorldPrimitives(entity, manifest)
-    : [{ kind: 'circle', x: entity.pos.x, z: entity.pos.z, r: entity.physicsBody?.radius ?? entity.radius ?? entity.r ?? 0 }];
-  for (const primitive of primitives) {
+  if (!manifest) {
+    const radius = entity.physicsBody?.radius ?? entity.radius ?? entity.r ?? 0;
+    return radius > 0 && pointSegmentDistance(entity.pos, a, b) < radius;
+  }
+  if (manifest.compactHull) {
+    const compact = sweepCompactHullInto(null, entity, manifest, a, b);
+    if (compact !== null) return compact;
+  }
+  for (const primitive of borrowProxyWorldPrimitives(entity, manifest)) {
     if (primitiveBlocksSegment(a, b, primitive)) return true;
   }
   return false;
