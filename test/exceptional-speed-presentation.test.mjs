@@ -391,7 +391,6 @@ test('only an owner-bound player projectile receives bounded connected-wake ampl
   }
 
   heroHarness.projectile.alive = false;
-  heroHarness.system._markProjectileCacheDirty();
   for (let i = 0; i < 90; i++) heroHarness.system.update(1 / 60);
   assert.equal(heroHarness.system._weaponPresenter.ribbons.live, 0, 'pooled wake did not drain');
 });
@@ -402,7 +401,6 @@ test('the shared exceptional scalar is read once for a multi-projectile update',
   second.pos = { x: 120, z: 65 };
   harness.state.entities.set(second.id, second);
   harness.state.entityList.push(second);
-  harness.system._markProjectileCacheDirty();
   harness.system.update(1 / 60);
   assert.equal(harness.reads(), 1, 'shared scalar must be read once, not once per projectile');
   assert.equal(harness.system._weaponPresenter.ribbons.live, 2,

@@ -390,7 +390,6 @@ const cullState = {
 };
 const cullSystem = Object.create(vfx);
 cullSystem.init({ state: cullState, bus: { on() { return () => {}; }, emit() {} }, helpers: {} });
-cullSystem._markProjectileCacheDirty();
 for (let f = 0; f < 4; f++) cullSystem.update(1 / 60);
 const cullBolts = cullSystem._weaponPresenter && cullSystem._weaponPresenter.bolts;
 assert(cullBolts && cullBolts.byEntity.has(32),

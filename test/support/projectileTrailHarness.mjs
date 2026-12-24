@@ -64,7 +64,6 @@ export function runProjectileTrailEmissionSelfCheck() {
     _selfCheckProjectile(14, 'wpn_pulse_laser_m', { damageType: 'energy' }, { x: 320, z: 50 }),
   ];
   const system = _makeProjectileTrailSelfCheckHarness(projectiles);
-  system._markProjectileCacheDirty();
   for (let f = 0; f < 8; f++) system.update(1 / 60);
 
   const pt = system.inspect().projectileTrails;
@@ -106,7 +105,6 @@ export function runProjectileTrailEmissionSelfCheck() {
   const offTableSystem = _makeProjectileTrailSelfCheckHarness([
     _selfCheckProjectile(offTableId, 'wpn_railgun_m', { damageType: 'kinetic' }, { x: offTableX, z: 0 }),
   ]);
-  offTableSystem._markProjectileCacheDirty();
   for (let f = 0; f < 3; f++) offTableSystem.update(1 / 60);
   const offTableRibbons = offTableSystem._weaponPresenter
     && offTableSystem._weaponPresenter.ribbons
@@ -119,7 +117,6 @@ export function runProjectileTrailEmissionSelfCheck() {
     // On-table only: off-table non-priority bolts are culled by the live envelope.
     _selfCheckProjectile(20, 'wpn_railgun_m', { damageType: 'kinetic' }, { x: 280, z: 50 }),
   ]);
-  railSystem._markProjectileCacheDirty();
   for (let f = 0; f < 3; f++) railSystem.update(1 / 60);
   const railBolts = railSystem._weaponPresenter && railSystem._weaponPresenter.bolts;
   let railScale = null;
@@ -162,7 +159,6 @@ export function assertProjectileTrailSleepContracts() {
     // emission self-check with the off-table harness).
     _selfCheckProjectile(42, 'wpn_railgun_m', { damageType: 'kinetic' }, { x: 280, z: 50 }),
   ]);
-  wake._markProjectileCacheDirty();
   for (let i = 0; i < 4; i++) wake.update(1 / 60);
   const wakeFrame = wake.inspect().subsystems.lastFrame;
   if (wakeFrame.projectileTrails !== 1) {

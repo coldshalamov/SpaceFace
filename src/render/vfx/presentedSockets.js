@@ -119,7 +119,6 @@ export function createPresentedSockets() {
   const spare = [];
   const table = {
     frame: -1,
-    memberEpoch: 0,
     rows,
     count: 0,
     byId, spare,
@@ -145,7 +144,6 @@ export function createPresentedSockets() {
         row.look = null;
       }
       byId.clear();
-      table.memberEpoch++;
     },
   };
   return table;
@@ -324,7 +322,6 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
   table.anyPlayerShip = false;
   const rows = table.rows;
   const buildSerial = table.builds;
-  let membershipChanged = false;
   const context = host._inVfxFrame && host._trailContextScratch ? host._trailContext() : null;
   let count = 0, damaged = 0;
 
@@ -342,15 +339,12 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
       row = table.spare.pop() || newRow(host);
       row.id = id;
       table.byId.set(id, row);
-      membershipChanged = true;
     }
     if (row.entity !== e || row.life !== life) {
       row.entity = e;
       row.life = life;
       row.look = null;
-      membershipChanged = true;
     }
-    if (row.alive === false) membershipChanged = true;
     row.alive = true;
     row.seen = buildSerial;
     row.damage.length = 0;
@@ -421,10 +415,8 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
       row.damage.length = 0;
       table.byId.delete(row.id);
       table.spare.push(row);
-      membershipChanged = true;
     }
   }
-  if (membershipChanged) table.memberEpoch++;
 
   if (typeof host._collectPresentedDamageSockets === 'function') {
     host._collectPresentedDamageSockets(table, dt);

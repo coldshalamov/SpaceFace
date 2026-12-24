@@ -1661,9 +1661,6 @@ export const vfx = {
     this._presentedSockets = createPresentedSockets();
     this._damageVentingTimer = 0;
     this._inVfxFrame = false;
-    this._trailCacheDirty = true;
-    this._trailListRef = null;
-    this._trailListLength = -1;
     this._socketScratch = { x: 0, y: 0, z: 0, forwardX: -1, forwardY: 0, forwardZ: 0, angle: Math.PI, rotationY: 0 };
     this._socketWorldPos = new THREE.Vector3();
     this._socketWorldQuat = new THREE.Quaternion();
@@ -2001,10 +1998,8 @@ export const vfx = {
     this._lawHeatQuietEmpty = false;
     this._lawHeatQuietSeq = -1;
     this._lawHeatWakeSeq = 0;
-    this._projectileCacheDirty = true;
     this._projectileTrailDiag = emptyProjectileTrailDiag();
     this._projectileTrailPlanScratch = createProjectileTrailSpawnPlanScratch();
-    this._projectileTrailsWereRelevant = false;
     // Quiet settled flight: overlay quartet (wanted ring / customs weir /
     // route ribbon / payload release ghost) still paid four truth readers +
     // mesh hide writes every tick while all inactive. Latch after first
@@ -3083,7 +3078,7 @@ export const vfx = {
       records.set(p, record);
       if (presentation) records.set(presentation, record);
     });
-    add('entity:killed', committedImpact((p) => { clearTumbleCadenceFor(p); this._forgetMomentumSinkEntity(p); this._markEntityCacheDirty(); this._onKilled(p); this._onChainEntityKilled(p); }), { committedPresentation: true });
+    add('entity:killed', committedImpact((p) => { clearTumbleCadenceFor(p); this._forgetMomentumSinkEntity(p); this._onKilled(p); this._onChainEntityKilled(p); }), { committedPresentation: true });
     // Packet 08: the kill's successor hull fails for a window, then ruptures once. The sim owns
     // the schedule; presentation only holds the already-queued death explosion for it.
     add('dyingHull:begin', (p) => this._onDyingHullBegin(p), { presentation: true });
@@ -3092,10 +3087,9 @@ export const vfx = {
     add('entity:destroyed', (p) => {
       clearTumbleCadenceFor(p);
       this._forgetMomentumSinkEntity(p);
-      this._markEntityCacheDirtyIfTrailType(p);
       this._onDestroyed(p);
     }, { presentation: true });
-    add('entity:spawned', (p) => { this._markEntityCacheDirtyIfTrailType(p); this._onChainEntitySpawned(p); this._offerWreckHandoff(p); });
+    add('entity:spawned', (p) => { this._onChainEntitySpawned(p); this._offerWreckHandoff(p); });
     // Drop-in arrival read (inf-drop-in-read): a hull arriving mid-session through an ingress
     // lane or a warp tear wears one hard flash + inbound wake + brake flare in its faction tint.
     // The grace origin is re-stamped on every world (re)materialization so sector population,
@@ -3118,14 +3112,12 @@ export const vfx = {
     add('game:newGame', () => this._resetMasslineChainReadout());
     add('save:restoring', () => this._resetMasslineChainReadout());
     add('save:loaded', () => this._resetMasslineChainReadout());
-    add('ship:appearanceChanged', (p) => { this._invalidateTrailSocket(p && p.id); this._resetRibbonTrails(p && p.id); this._markEntityCacheDirty(); });
+    add('ship:appearanceChanged', (p) => { this._invalidateTrailSocket(p && p.id); this._resetRibbonTrails(p && p.id); });
     add(CERES_JOB_ACTION_RECEIPT_EVENT, (p) => this._onCeresJobActionReceipt(p));
     // WF-12 law/heat telegraph — authoritative scan + heat observation only (GDX-A25).
     add('player:scannedByPatrol', (p) => this._onLawHeatScan(p));
     add('heat:changed', (p) => this._onLawHeatChanged(p));
     const resetWorldEffects = (sectorChanged) => {
-      this._markEntityCacheDirty();
-      if (sectorChanged) this._markProjectileCacheDirty();
       this._combatBeams?.clear();
       this._beamDamageCueNext.clear();
       this._explosions.clear();
@@ -3164,7 +3156,7 @@ export const vfx = {
     };
     add('sector:enter', () => resetWorldEffects(true));
     add('sector:exit', () => { this._resetRibbonTrails(); this._clearStationSideEvents(); this._resetMomentumSinkPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); });
-    add('game:new', () => { this._markEntityCacheDirty(); this._resetRibbonTrails(); this._releaseDoctrineTells(); });
+    add('game:new', () => { this._resetRibbonTrails(); this._releaseDoctrineTells(); });
     add('game:newGame', () => resetWorldEffects(false));
     add('save:restoring', () => this._resetRibbonTrails());
     add('save:loaded', () => resetWorldEffects(true));
@@ -3923,20 +3915,6 @@ export const vfx = {
     if (p && p.toPos && typeof p.toPos.x === 'number') return p.toPos;
     const e = this._ent(entId);
     return e ? e.pos : null;
-  },
-
-  _markEntityCacheDirty() {
-    this._trailCacheDirty = true;
-  },
-
-  _markProjectileCacheDirty() {
-    this._projectileCacheDirty = true;
-  },
-
-  _markEntityCacheDirtyIfTrailType(p) {
-    const t = p && p.type;
-    if (!t || t === 'ship' || t === 'drone') { this._markEntityCacheDirty(); this._presentedSockets && (this._presentedSockets.memberEpoch++); }
-    if (t === 'projectile') this._markProjectileCacheDirty();
   },
 
   _buildPresentedSockets(dt = 0) {
@@ -11821,14 +11799,7 @@ export const vfx = {
     // ribbons, projectile trails, seeker tells and energy are registry entries woken by the
     // presented socket/projectile tables; no legacy branch exists.
     this._wakeRegistry.run(this, dt);
-    // Loot magnet — drops being vacuumed in read as light flying at you.
-    if (this._lootMagnetRelevant()) {
-      // Drops flying at the ship trail every frame.
-      sub.lootMagnet = this._updateLootMagnet(dt);
-    } else {
-      this._lootMagnetLive = 0;
-      sub.lootMagnet = 0;
-    }
+    sub.lootMagnet = this._updateLootMagnet(dt);
     // Wreck cryo-coolant wisps — dead hulks sigh split coolant vapor on a slow per-wreck beat.
     if (this._wreckWispsRelevant()) {
       const wispStep = this._consumeCadence('_cadenceWreckWisps', dt, VFX_WRECK_WISP_HZ);
@@ -11995,83 +11966,26 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Loot magnet presentation.
-  //
-  // The pull itself is real and already tuned (src/systems/mining.js — 420 wu range, 900 wu/s²,
-  // velocity-inheriting so a combat flyby sweeps drops up). What was missing is that it LOOKED like
-  // nothing: a drop being vacuumed in at 280 wu/s rendered as a small tumbling rock, so the most
-  // frequently repeated reward in the game had no reward read at all.
-  //
-  // Here each homing drop gets a stretched additive comet trail oriented along its own velocity
-  // (the instanced sprite pool already carries aspect + roll) plus a bright head, tinted by the ore
-  // it carries. Cost is bounded three ways: a cadence gate, a hard cap on trailed drops, and a
-  // whole-subsystem sleep when nothing is homing.
-  // -------------------------------------------------------------------------
-  // Cheap dirty wake for quiet loot-magnet empty-bucket latch —
-  // entityIndexVersion only. No index (version null) refuses the latch so
-  // entityList fallback stays truthful. Soft-GPU fps not claimed.
-  _lootMagnetQuietMaybeAwake() {
-    // Members are pickups+payloads — latch those lanes so combat volleys can't wake the
-    // empty latch every frame. -1 (index unready) plays the old null role.
-    const laneVersion = entityIndexLaneVersion(this.state, LOOT_MAGNET_LANES);
-    const version = laneVersion === -1 ? null : laneVersion;
-    if (version == null) return true;
-    return version !== this._lootMagnetQuietIndexVersion;
-  },
-
-  _lootMagnetRelevant() {
+  // Fast homing drops carry a comet wake tinted by their cargo. Only an
+  // empty index sleeps: a stationary drop can start moving without a spawn.
+  _updateLootMagnet(step) {
+    this._lootMagnetLive = 0;
     const state = this.state;
-    if (!state) return false;
-    // Quiet settled flight: empty pickups+payloads still paid player resolve +
-    // dual indexedTypeScan every tick. Latch after first empty-bucket observe;
-    // wake on entityIndexVersion. Soft-GPU fps not claimed.
     if (this._lootMagnetQuietEmpty) {
-      if (!this._lootMagnetQuietMaybeAwake()) return false;
+      if (entityIndexLaneVersion(state, LOOT_MAGNET_LANES) === this._lootMagnetQuietIndexVersion) return 0;
       this._lootMagnetQuietEmpty = false;
     }
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    if (!player || !player.alive || !player.pos) return false;
+    const player = this.helpers?.player ? this.helpers.player() : this._ent(state.playerId);
+    if (!player?.alive || !player.pos) return 0;
     const pickups = indexedTypeScan(state, 'pickups');
     const payloads = indexedTypeScan(state, 'payloads');
     if (!pickups.length && !payloads.length) {
-      const magnetLane = entityIndexLaneVersion(state, LOOT_MAGNET_LANES);
-      const version = magnetLane === -1 ? null : magnetLane;
-      if (version != null) {
-        this._lootMagnetQuietEmpty = true;
-        this._lootMagnetQuietIndexVersion = version;
-      } else {
-        this._lootMagnetQuietEmpty = false;
-        this._lootMagnetQuietIndexVersion = -1;
-      }
-      return false;
+      this._lootMagnetQuietIndexVersion = entityIndexLaneVersion(state, LOOT_MAGNET_LANES);
+      this._lootMagnetQuietEmpty = this._lootMagnetQuietIndexVersion !== -1;
+      return 0;
     }
-    this._lootMagnetQuietEmpty = false;
     const tableWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
-    for (let pass = 0; pass < 2; pass++) {
-      const list = pass === 0 ? pickups : payloads;
-      // Unindexed fallback returns the same entityList for both buckets — one pass covers it.
-      if (list === pickups && pass === 1) break;
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || !e.alive || (e.type !== 'pickup' && e.type !== 'payload') || !e.pos) continue;
-        // A resting drop is never trailed: test its speed before the camera-focus range read.
-        const vx = (e.vel && e.vel.x) || 0, vz = (e.vel && e.vel.z) || 0;
-        if (vx * vx + vz * vz < LOOT_MAGNET_MIN_SPEED * LOOT_MAGNET_MIN_SPEED) continue;
-        const pdx = e.pos.x - player.pos.x, pdz = e.pos.z - player.pos.z;
-        const focus = lootMagnetFocusDelta(state, player.pos, e.pos, _lootMagnetFocusScratch);
-        if (shouldDrawLootMagnetTrail(pdx, pdz, focus.x, focus.z, tableWu)) return true;
-      }
-    }
-    return false;
-  },
-
-  _updateLootMagnet(step) {
-    const state = this.state;
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    if (!player || !player.pos) { this._lootMagnetLive = 0; return 0; }
-    const pickups = indexedTypeScan(state, 'pickups');
-    const payloads = indexedTypeScan(state, 'payloads');
-    const tableWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
+    const now = worldNowFor(state);
     const burst = this._burst || 1;
     let drawn = 0;
     for (let pass = 0; pass < 2 && drawn < LOOT_MAGNET_MAX_TRAILED; pass++) {
@@ -12081,10 +11995,11 @@ export const vfx = {
       for (let i = 0; i < list.length && drawn < LOOT_MAGNET_MAX_TRAILED; i++) {
       const e = list[i];
       if (!e || !e.alive || (e.type !== 'pickup' && e.type !== 'payload') || !e.pos) continue;
+      const vx = e.vel?.x || 0, vz = e.vel?.z || 0;
+      if (vx * vx + vz * vz < LOOT_MAGNET_MIN_SPEED * LOOT_MAGNET_MIN_SPEED) continue;
       const pdx = e.pos.x - player.pos.x, pdz = e.pos.z - player.pos.z;
       const focus = lootMagnetFocusDelta(state, player.pos, e.pos, _lootMagnetFocusScratch);
       if (!shouldDrawLootMagnetTrail(pdx, pdz, focus.x, focus.z, tableWu)) continue;
-      const vx = (e.vel && e.vel.x) || 0, vz = (e.vel && e.vel.z) || 0;
       const speed = Math.hypot(vx, vz);
       if (speed < LOOT_MAGNET_MIN_SPEED) continue;
       drawn++;
@@ -12118,7 +12033,7 @@ export const vfx = {
         // Gravimetric funnel mote. The spiral sits on the live table disc, not a fixed
         // 200 WU ring that stays up after the glass has shrunk. Phase is still the drop id
         // plus sim time (resolveFunnelMoteStream); velocity aims at the bay.
-        const mote = resolveFunnelMoteStream(e.id, this.state && Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0, _funnelMoteScratch);
+        const mote = resolveFunnelMoteStream(e.id, Number.isFinite(now) ? now : 0, _funnelMoteScratch);
         const t = mote.cycle;
         const spiralR = (1 - t) * 3.5;
         const mx = e.pos.x - pdx * t + Math.cos(mote.angle) * spiralR;
@@ -12148,55 +12063,23 @@ export const vfx = {
   // cadence scan is cheap, the rhythm never shimmers frame-to-frame, and the slot map is bounded
   // (stale ids expire two intervals after they leave the draw table).
   // -------------------------------------------------------------------------
-  // Cheap dirty wake for quiet wreck-wisps empty latch —
-  // entityIndexVersion only. No index (version null) refuses the latch so
-  // entityList fallback stays truthful. Soft-GPU fps not claimed.
-  _wreckWispsQuietMaybeAwake() {
-    // Members are index.wrecks only — latch that lane so projectile/pickup churn can't
-    // wake the empty latch every frame. -1 (index unready) plays the old null role.
-    const laneVersion = entityIndexLaneVersion(this.state, WRECK_WISPS_LANES);
-    const version = laneVersion === -1 ? null : laneVersion;
-    if (version == null) return true;
-    return version !== this._wreckWispsQuietIndexVersion;
-  },
-
   _wreckWispsRelevant() {
     const state = this.state;
-    if (!state) return false;
-    // Quiet settled flight: no wrecks still paid player resolve +
-    // indexedTypeScan + Map.clear every tick. Latch after first empty observe;
-    // wake on entityIndexVersion. Soft-GPU fps not claimed.
     if (this._wreckWispsQuietIdle) {
-      if (!this._wreckWispsQuietMaybeAwake()) return false;
+      if (entityIndexLaneVersion(state, WRECK_WISPS_LANES) === this._wreckWispsQuietIndexVersion) return false;
       this._wreckWispsQuietIdle = false;
     }
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    if (!player || !player.alive || !player.pos) {
-      this._wreckWispsQuietIdle = false;
-      return false;
-    }
+    const player = this.helpers?.player ? this.helpers.player() : this._ent(state.playerId);
+    if (!player?.alive || !player.pos) return false;
     const wrecks = indexedTypeScan(state, 'wrecks');
-    let hasWreck = false;
     for (let i = 0; i < wrecks.length; i++) {
       const e = wrecks[i];
-      if (e && e.alive !== false && e.type === 'wreck') { hasWreck = true; break; }
+      if (e && e.alive !== false && e.type === 'wreck') return true;
     }
-    if (hasWreck) {
-      this._wreckWispsQuietIdle = false;
-      return true;
-    }
-    // Empty wrecks: clear residual slots once, then latch when version trustworthy.
     this._cadenceWreckWisps = 0;
-    if (this._wreckWispSlots) this._wreckWispSlots.clear();
-    const wispsLane = entityIndexLaneVersion(state, WRECK_WISPS_LANES);
-    const version = wispsLane === -1 ? null : wispsLane;
-    if (version != null) {
-      this._wreckWispsQuietIdle = true;
-      this._wreckWispsQuietIndexVersion = version;
-    } else {
-      this._wreckWispsQuietIdle = false;
-      this._wreckWispsQuietIndexVersion = -1;
-    }
+    this._wreckWispSlots?.clear();
+    this._wreckWispsQuietIndexVersion = entityIndexLaneVersion(state, WRECK_WISPS_LANES);
+    this._wreckWispsQuietIdle = this._wreckWispsQuietIndexVersion !== -1;
     return false;
   },
 
