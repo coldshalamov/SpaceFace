@@ -43,6 +43,10 @@ import {
   CHOIR_SITES,
 } from '../data/factions/choir.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import {
+  ledgerNumber as _num, ledgerCount as _int, ledgerObject as _obj, ledgerString as _str,
+  capRows as _capArr, capKeyed as _capKeyed, keepKeys as _keepKeys,
+} from './factionLedger.js';
 import { entityIndexFresh, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
@@ -193,45 +197,8 @@ export function isCrystal(e) {
     || d.asteroidType === 'ast_crystalline' || d.typeId === 'ast_crystalline';
 }
 
-// ── Normalization helpers ─────────────────────────────────────────────────────
-const _num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const _int = (v, d = 0) => Math.max(0, Math.floor(_num(v, d)));
-// Only a plain object is JSON-safe ledger state: a Map/Set/class instance would
-// accept normalizer writes as invisible properties and serialize to {} on save.
-const _obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)
-  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null) ? v : {});
-const _str = (v, d = null) => (typeof v === 'string' && v ? v : d);
 /** A visit row the pilgrim is standing in right now — unevictable (see _capKeyed). */
 const _insideRow = (row) => !!(row && row.inside === true);
-
-/** Keep at most `max` array rows — drop the oldest so the ledger stays bounded. */
-function _capArr(arr, max) {
-  while (arr.length > max) arr.shift();
-  return arr;
-}
-
-/** Keep at most `max` keys in a keyed record — evict the lowest `at` stamps.
- *  Scalar rows (a bare simTime value, like paidLegs) rank by their own value.
- *  `exempt` rows are unevictable — a shrine the pilgrim is still inside must not
- *  lose its `inside` flag, or the next tick re-fires the crossing edge (stamp,
- *  tithe, leg, and circuit) without a real crossing. */
-function _capKeyed(obj, max, stampKey = 'at', exempt = null) {
-  const keys = Object.keys(obj);
-  if (keys.length <= max) return obj;
-  const rank = (k) => {
-    const v = obj[k];
-    return v && typeof v === 'object' ? _num(v[stampKey], 0) : _num(v, 0);
-  };
-  const drop = keys.filter((k) => !(exempt && exempt(obj[k])));
-  drop.sort((a, b) => rank(a) - rank(b));
-  let overflow = keys.length - max;
-  for (const k of drop) {
-    if (overflow <= 0) break;
-    delete obj[k];
-    overflow -= 1;
-  }
-  return obj;
-}
 
 /** One normalized blessing record: `until` a simTime, `yieldLeft` a credit pool.
  *  Normalizes in place — a caller holding a blessing row must keep the live one. */
@@ -268,12 +235,6 @@ const CHOIR_KEYS = new Set(['shatters', 'tribute', 'alarms', 'sacrilege',
   'sanctuary', 'offerings', 'offeringUnits', 'blessings', 'pilgrimage',
   'tithe', 'pilgrims', 'heresy', 'sites']);
 const SITES_KEYS = new Set(['down', 'relics']);
-
-/** Strip non-whitelist keys in place — identity preserved so held refs stay live. */
-function _keepKeys(row, keys) {
-  for (const k of Object.keys(row)) if (!keys.has(k)) delete row[k];
-  return row;
-}
 
 /**
  * Fresh serializable Choir record: shatter count, shrine tribute, the sacrilege

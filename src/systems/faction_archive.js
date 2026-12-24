@@ -65,6 +65,10 @@ import {
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
+import {
+  ledgerNumber as _num, ledgerCount as _int, ledgerObject as _obj, ledgerString as _str,
+  capRows as _capArr, capKeyed as _capKeyed, keepKeys as _keepKeys,
+} from './factionLedger.js';
 import { entityIndexFresh, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
 
@@ -99,46 +103,6 @@ const fieldRows = [];
 const gateRows = [];
 const PULSE_CLEAR_AT = 512;
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-
-// ── Normalization helpers (the choir convention) ──────────────────────────────
-const _num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const _int = (v, d = 0) => Math.max(0, Math.floor(_num(v, d)));
-// Only a plain object is JSON-safe ledger state: a Map/Set/class instance would
-// accept normalizer writes as invisible properties and serialize to {} on save.
-const _obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)
-  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null) ? v : {});
-const _str = (v, d = null) => (typeof v === 'string' && v ? v : d);
-
-/** Keep at most `max` array rows — drop the oldest so the ledger stays bounded. */
-function _capArr(arr, max) {
-  while (arr.length > max) arr.shift();
-  return arr;
-}
-
-/** Keep at most `max` keys in a keyed record — evict the lowest `at` stamps.
- *  Scalar rows (a bare simTime value, like cited/indexed) rank by their own value. */
-function _capKeyed(obj, max, stampKey = 'at') {
-  const keys = Object.keys(obj);
-  if (keys.length <= max) return obj;
-  const rank = (k) => {
-    const v = obj[k];
-    return v && typeof v === 'object' ? _num(v[stampKey], 0) : _num(v, 0);
-  };
-  const drop = keys.slice().sort((a, b) => rank(a) - rank(b));
-  let overflow = keys.length - max;
-  for (const k of drop) {
-    if (overflow <= 0) break;
-    delete obj[k];
-    overflow -= 1;
-  }
-  return obj;
-}
-
-/** Strip non-whitelist keys in place — identity preserved so held refs stay live. */
-function _keepKeys(row, keys) {
-  for (const k of Object.keys(row)) if (!keys.has(k)) delete row[k];
-  return row;
-}
 
 // ── THE STACKS: tuning, all frozen ────────────────────────────────────────────
 const STACKS = Object.freeze({
@@ -392,7 +356,7 @@ export function ensureArchiveState(state) {
   // that is not a plain object is no page at all — it drops, or a hostile save
   // could mint royalties out of junk.
   if (!Array.isArray(a.copiedLogs)) a.copiedLogs = [];
-  const cleanCopies = [];
+  const cleanCopies = a.copiedLogs.length ? [] : a.copiedLogs;
   for (const row0 of a.copiedLogs) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, COPY_KEYS);
@@ -424,7 +388,7 @@ export function ensureArchiveState(state) {
 
   // The accession ledger — the Archive writes everything down.
   if (!Array.isArray(a.accessions)) a.accessions = [];
-  const cleanAcc = [];
+  const cleanAcc = a.accessions.length ? [] : a.accessions;
   for (const row0 of a.accessions) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, ACCESSION_KEYS);
@@ -472,7 +436,7 @@ export function ensureArchiveState(state) {
   const errands = _keepKeys(_obj(a.errands), ERRANDS_KEYS);
   errands.seq = _int(errands.seq);
   if (!Array.isArray(errands.open)) errands.open = [];
-  const open = [];
+  const open = errands.open.length ? [] : errands.open;
   for (const row of errands.open) {
     const r = _keepKeys(_obj(row), ERRAND_KEYS);
     if (!_str(r.id) || !ERRAND_KINDS.has(r.kind)) continue; // malformed rows drop
@@ -495,7 +459,7 @@ export function ensureArchiveState(state) {
   // The black file. An unprovable mark — not a plain object, or a kind the
   // file never writes — drops rather than counting toward the expunge.
   if (!Array.isArray(a.marks)) a.marks = [];
-  const cleanMarks = [];
+  const cleanMarks = a.marks.length ? [] : a.marks;
   for (const row0 of a.marks) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, MARK_KEYS);
