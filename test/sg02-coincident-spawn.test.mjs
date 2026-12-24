@@ -276,6 +276,19 @@ test('a layered pose resync rotates nearby spines only and keeps the same nudge'
     owner.syncFromEntityLayers([], entities, 1);
     assert.equal(moved.pos.x, SPAWN.x + 2.5, 'the nearby collision still gets the first free slot');
     assert.equal(farSpineReads, 0, 'far single-spine records skip the rotated window calculation');
+
+    // Several moves in the same pass cross from a distant row to opposite
+    // sides of zero. Every later move must see all earlier native writes.
+    for (let i = 0; i < 5; i++) {
+      far[i].pos.x = 20;
+      far[i].pos.z = i % 2 ? -0.25 : 0.25;
+      far[i].flags.noInterp = true;
+    }
+    owner.syncFromEntityLayers([], entities, 1);
+    for (let i = 0; i < 5; i++) {
+      assert.equal(far[i].pos.x, 20 + 2.5 * i);
+      assert.equal(owner.records.get(far[i].id).body.translation().x, far[i].pos.x);
+    }
   } finally {
     owner.dispose();
   }
