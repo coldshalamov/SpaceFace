@@ -505,6 +505,9 @@ test('both door registries retain full manifest order and every shared setup own
       'shipbreakingYard', 'spectrum', 'buildIdentity', 'special500', 'special500Spectacle',
       'special500Question', 'special500Invoice', 'special500PortraitBuoys',
       'special500Sommelier', 'special500CollectiveHours',
+      'factionPresence', 'stationParts', 'planetRuntime', 'massSignature', 'understoryGardens',
+      'vaelLiens', 'archiveRedaction', 'vergeCourt', 'frontierHomesteads', 'claims', 'chronicler',
+      'longBerth', 'mail',
     ]) assert.equal(table.has(id), door === 'flight', id);
     // The campaign still records kills in Crucible matches entered from Adventure.
     assert.equal(SYSTEM_DECLARATIONS.find(d => d.id === 'special500').events, null);

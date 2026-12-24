@@ -59,7 +59,6 @@ import { fields } from '../systems/fields.js';
 import { gyreSnare } from '../systems/gyreSnare.js';
 import { shieldPylons } from '../systems/shieldPylons.js';
 import { heldShield } from '../systems/heldShield.js';
-import { planetRuntime } from '../systems/planetRuntime.js';
 import { combat } from '../systems/combat.js';
 import { combatOutcome } from '../systems/combatOutcome.js';
 import { aftermathWrecks } from '../systems/aftermathWrecks.js';
@@ -78,11 +77,6 @@ import { masslineSnares } from '../systems/masslineSnares.js';
 import { masslineThrow } from '../systems/masslineThrow.js';
 import { masslineImpactDamage } from '../systems/masslineImpactDamage.js';
 import { lootShards } from '../systems/lootShards.js';
-import { understoryGardens } from '../systems/faction_understory.js';
-import { vaelLiens } from '../systems/faction_vael.js';
-import { archiveRedaction } from '../systems/faction_archive.js';
-import { vergeCourt } from '../systems/faction_verge.js';
-import { frontierHomesteads } from '../systems/faction_frontier.js';
 import { terrainAnchors } from '../systems/terrainAnchors.js';
 import { jettisonImpulse } from '../systems/jettisonImpulse.js';
 import { mining } from '../systems/mining.js';
@@ -94,8 +88,6 @@ import { automation } from '../systems/automation.js';
 import { createIndustrialDisastersSystem } from '../features/industrialDisasters/runtime.js';
 import { lossLedger } from '../systems/lossLedger.js';
 import { provenanceLedger } from '../systems/provenanceLedger.js';
-import { createChronicler } from '../systems/chronicler.js';
-import { factionPresence } from '../systems/factionPresence.js';
 import { spawnBudget } from '../systems/spawnBudget.js';
 import { world } from '../systems/world.js';
 import { heistFacilities } from '../systems/heistFacilities.js';
@@ -108,7 +100,6 @@ import { stationSideEventDirector } from '../systems/stationSideEventDirector.js
 import { stationContacts } from '../systems/stationContacts.js';
 import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js';
 import { stationServices } from '../systems/stationServices.js';
-import { stationParts } from '../systems/stationParts.js';
 import { difficultyDirector } from '../systems/difficultyDirector.js';
 import { gateControlDirector } from '../systems/gateControlDirector.js';
 import { ruud } from '../systems/ruud.js';
@@ -121,7 +112,6 @@ import { survivorPod } from '../systems/survivorPod.js';
 import { quill } from '../systems/quill.js';
 import { castNotices } from '../systems/castNotices.js';
 import { factions } from '../systems/factions.js';
-import { massSignature } from '../systems/massSignature.js';
 import { lineHeads } from '../systems/lineHeads.js';
 import { sectorSim } from '../systems/sectorSim.js';
 import { createRigWorkshopSystem } from '../features/rigWorkshop/integration.js';
@@ -139,10 +129,8 @@ import { ships } from '../systems/ships.js';
 import { heat } from '../systems/heat.js';
 import { varianceAdjustmentBerth } from '../systems/varianceAdjustmentBerth.js';
 import { drill } from '../systems/drill.js';
-import { claims } from '../systems/claims.js';
 import { beacons } from '../systems/beacons.js';
 import { v2FlavorRuntime } from '../systems/v2FlavorRuntime.js';
-import { longBerth } from '../systems/longBerth.js';
 import { onboarding } from '../systems/onboarding.js';
 import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
@@ -160,7 +148,6 @@ import { special500ReadEverything } from '../systems/special500ReadEverything.js
 import { createSpecial500Confessional } from '../systems/special500Confessional.js';
 import { createSpecial500DeathBell } from '../systems/special500DeathBell.js';
 import { createSpecial500ForgeKaraoke } from '../systems/special500ForgeKaraoke.js';
-import { mail } from '../systems/mail.js';
 import { worldClock } from '../systems/worldClock.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
@@ -179,19 +166,27 @@ const doorImports = {
     import('../systems/cruise.js').then(m => ['cruise', m.cruise]),
     import('../features/stormChase/index.js').then(m => ['stormChase', m.createStormChaseSystem]),
     import('../systems/environmentalMachinery.js').then(m => ['environmentalMachinery', m.environmentalMachinery]),
+    import('../systems/planetRuntime.js').then(m => ['planetRuntime', m.planetRuntime]),
     import('../systems/surrenderRecovery.js').then(m => ['surrenderRecovery', m.surrenderRecovery]),
     import('../systems/shipjack.js').then(m => ['shipjack', m.shipjack]),
     import('../response/mercyService/live.js').then(m => ['mercyService', m.createLiveMercyServiceSystem]),
     import('../systems/wreckCourt.js').then(m => ['wreckCourt', m.createWreckCourtSystem]),
+    import('../systems/faction_understory.js').then(m => ['understoryGardens', m.understoryGardens]),
     import('../systems/faction_fulfillment.js').then(m => ['fulfillmentRoutes', m.fulfillmentRoutes]),
     import('../systems/faction_pitborn.js').then(m => ['pitbornCull', m.pitbornCull]),
+    import('../systems/faction_vael.js').then(m => ['vaelLiens', m.vaelLiens]),
+    import('../systems/faction_archive.js').then(m => ['archiveRedaction', m.archiveRedaction]),
     import('../systems/faction_choir.js').then(m => ['choirResonance', m.choirResonance]),
+    import('../systems/faction_verge.js').then(m => ['vergeCourt', m.vergeCourt]),
+    import('../systems/faction_frontier.js').then(m => ['frontierHomesteads', m.frontierHomesteads]),
     import('../systems/volatileExposure.js').then(m => ['volatileExposure', m.volatileExposure]),
     import('../systems/moistureLoss.js').then(m => ['moistureLoss', m.moistureLoss]),
     import('../systems/asteroidSites.js').then(m => ['asteroidSites', m.asteroidSites]),
     import('../systems/asteroidFormations.js').then(m => ['asteroidFormations', m.asteroidFormations]),
     import('../systems/wingmen.js').then(m => ['wingmen', m.wingmen]),
     import('../systems/intervention.js').then(m => ['intervention', m.intervention]),
+    import('../systems/chronicler.js').then(m => ['chronicler', m.createChronicler]),
+    import('../systems/factionPresence.js').then(m => ['factionPresence', m.factionPresence]),
     import('../features/derelictExpedition/runtime.js').then(m => ['derelictExpedition', m.createDerelictExpeditionSystem]),
     import('../features/convoyRaid/production.js').then(m => ['convoyRaid', m.createConvoyRaidProductionSystem]),
     import('../features/towjaw/index.js').then(m => ['towjaw', m.createTowjawSystem]),
@@ -205,6 +200,7 @@ const doorImports = {
     import('../systems/pirateRumor.js').then(m => ['pirateRumor', m.pirateRumor]),
     import('../systems/ambushSignatures.js').then(m => ['ambushSignatures', m.ambushSignatures]),
     import('../systems/bountyHunt.js').then(m => ['bountyHunt', m.bountyHunt]),
+    import('../systems/stationParts.js').then(m => ['stationParts', m.stationParts]),
     import('../systems/morrow.js').then(m => ['morrow', m.morrow]),
     import('../systems/vesper.js').then(m => ['vesper', m.vesper]),
     import('../systems/bracket.js').then(m => ['bracket', m.bracket]),
@@ -240,6 +236,7 @@ const doorImports = {
     import('../systems/strangeCargo.js').then(m => ['strangeCargo', m.strangeCargo]),
     import('../systems/gravedigger.js').then(m => ['gravedigger', m.gravedigger]),
     import('../systems/recoveryEncounter.js').then(m => ['recoveryEncounter', m.recoveryEncounter]),
+    import('../systems/massSignature.js').then(m => ['massSignature', m.massSignature]),
     import('../systems/faction_concord.js').then(m => ['faction_concord', m.factionConcord]),
     import('../systems/faction_meridian.js').then(m => ['faction_meridian', m.factionMeridian]),
     import('../systems/faction_helix.js').then(m => ['faction_helix', m.factionHelix]),
@@ -257,7 +254,9 @@ const doorImports = {
     import('../careers/ladders/liveCareerLadderBranches.js').then(m => ['liveCareerLadderBranches', m.liveCareerLadderBranches]),
     import('../systems/crafting.js').then(m => ['crafting', m.crafting]),
     import('../systems/traffic.js').then(m => ['traffic', m.traffic]),
+    import('../systems/claims.js').then(m => ['claims', m.claims]),
     import('../systems/bandRadio.js').then(m => ['bandRadio', m.bandRadio]),
+    import('../systems/longBerth.js').then(m => ['longBerth', m.longBerth]),
     import('../systems/crew.js').then(m => ['crew', m.crew]),
     import('../systems/special500Director.js').then(m => ['special500', m.special500Director]),
     import('../systems/special500Spectacle.js').then(m => ['special500Spectacle', m.special500Spectacle]),
@@ -266,6 +265,7 @@ const doorImports = {
     import('../systems/special500PortraitBuoys.js').then(m => ['special500PortraitBuoys', m.special500PortraitBuoys]),
     import('../systems/special500Sommelier.js').then(m => ['special500Sommelier', m.special500Sommelier]),
     import('../systems/special500CollectiveHours.js').then(m => ['special500CollectiveHours', m.special500CollectiveHours]),
+    import('../systems/mail.js').then(m => ['mail', m.mail]),
     import('../systems/worldPressure.js').then(m => ['worldPressure', m.worldPressure]),
   ]),
   swarm: () => Promise.all([
@@ -350,7 +350,7 @@ function createLookup(options) {
     ['shieldPylons', shieldPylons],
     ['heldShield', heldShield],
     ...(!options.door || options.door === 'flight' ? [['environmentalMachinery', options.environmentalMachinery]] : []),
-    ['planetRuntime', planetRuntime],
+    ...(!options.door || options.door === 'flight' ? [['planetRuntime', options.planetRuntime]] : []),
     ['combat', combat],
     ['combatOutcome', combatOutcome],
     ['aftermathWrecks', aftermathWrecks],
@@ -374,14 +374,14 @@ function createLookup(options) {
     ['masslineThrow', masslineThrow],
     ['masslineImpactDamage', masslineImpactDamage],
     ['lootShards', lootShards],
-    ['understoryGardens', understoryGardens],
+    ...(!options.door || options.door === 'flight' ? [['understoryGardens', options.understoryGardens]] : []),
     ...(!options.door || options.door === 'flight' ? [['fulfillmentRoutes', options.fulfillmentRoutes]] : []),
     ...(!options.door || options.door === 'flight' ? [['pitbornCull', options.pitbornCull]] : []),
-    ['vaelLiens', vaelLiens],
-    ['archiveRedaction', archiveRedaction],
+    ...(!options.door || options.door === 'flight' ? [['vaelLiens', options.vaelLiens]] : []),
+    ...(!options.door || options.door === 'flight' ? [['archiveRedaction', options.archiveRedaction]] : []),
     ...(!options.door || options.door === 'flight' ? [['choirResonance', options.choirResonance]] : []),
-    ['vergeCourt', vergeCourt],
-    ['frontierHomesteads', frontierHomesteads],
+    ...(!options.door || options.door === 'flight' ? [['vergeCourt', options.vergeCourt]] : []),
+    ...(!options.door || options.door === 'flight' ? [['frontierHomesteads', options.frontierHomesteads]] : []),
     ['terrainAnchors', terrainAnchors],
     ['jettisonImpulse', jettisonImpulse],
     ...(!options.door || options.door === 'flight' ? [['volatileExposure', options.volatileExposure]] : []),
@@ -399,8 +399,8 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['intervention', options.intervention]] : []),
     ['lossLedger', lossLedger],
     ['provenanceLedger', provenanceLedger],
-    ['chronicler', createChronicler(campaignOptions)],
-    ['factionPresence', factionPresence],
+    ...(!options.door || options.door === 'flight' ? [['chronicler', options.chronicler(campaignOptions)]] : []),
+    ...(!options.door || options.door === 'flight' ? [['factionPresence', options.factionPresence]] : []),
     ['spawnBudget', spawnBudget],
     ['world', world],
     ['heistFacilities', heistFacilities],
@@ -426,7 +426,7 @@ function createLookup(options) {
     ['stationContacts', stationContacts],
     ['stationContactLoadBoundary', stationContactLoadBoundary],
     ['stationServices', stationServices],
-    ['stationParts', stationParts],
+    ...(!options.door || options.door === 'flight' ? [['stationParts', options.stationParts]] : []),
     ['difficultyDirector', difficultyDirector],
     ['gateControlDirector', gateControlDirector],
     ...(!options.door || options.door === 'flight' ? [['morrow', options.morrow]] : []),
@@ -474,7 +474,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['gravedigger', options.gravedigger]] : []),
     ...(!options.door || options.door === 'flight' ? [['recoveryEncounter', options.recoveryEncounter]] : []),
     ['factions', factions],
-    ['massSignature', massSignature],
+    ...(!options.door || options.door === 'flight' ? [['massSignature', options.massSignature]] : []),
     ...(!options.door || options.door === 'flight' ? [['faction_concord', options.faction_concord]] : []),
     ...(!options.door || options.door === 'flight' ? [['faction_meridian', options.faction_meridian]] : []),
     ...(!options.door || options.door === 'flight' ? [['faction_helix', options.faction_helix]] : []),
@@ -509,12 +509,12 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['traffic', options.traffic]] : []),
     ['varianceAdjustmentBerth', varianceAdjustmentBerth],
     ['drill', drill],
-    ['claims', claims],
+    ...(!options.door || options.door === 'flight' ? [['claims', options.claims]] : []),
     ['beacons', beacons],
     ...(!options.door || options.door === 'flight' ? [['bandRadio', options.bandRadio]] : []),
     ['plants', options.plants],
     ['v2FlavorRuntime', v2FlavorRuntime],
-    ['longBerth', longBerth],
+    ...(!options.door || options.door === 'flight' ? [['longBerth', options.longBerth]] : []),
     ...(!options.door || options.door === 'flight' ? [['crew', options.crew]] : []),
     ['onboarding', onboarding],
     ['stationBroadcast', stationBroadcast],
@@ -540,7 +540,7 @@ function createLookup(options) {
     ['special500Confessional', createSpecial500Confessional()],
     ['special500DeathBell', createSpecial500DeathBell()],
     ['special500ForgeKaraoke', createSpecial500ForgeKaraoke()],
-    ['mail', mail],
+    ...(!options.door || options.door === 'flight' ? [['mail', options.mail]] : []),
     ['worldClock', worldClock],
     ...(!options.door || options.door === 'flight' ? [['worldPressure', options.worldPressure]] : []),
     ['lineProgression', lineProgression],

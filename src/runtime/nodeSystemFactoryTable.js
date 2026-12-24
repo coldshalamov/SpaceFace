@@ -19,20 +19,28 @@ import { createKineticLeague } from '../sports/kineticLeague/system.js';
 import { cruise } from '../systems/cruise.js';
 import { createStormChaseSystem } from '../features/stormChase/index.js';
 import { environmentalMachinery } from '../systems/environmentalMachinery.js';
+import { planetRuntime } from '../systems/planetRuntime.js';
 import { swarmBossTricks } from '../systems/swarmBossTricks.js';
 import { surrenderRecovery } from '../systems/surrenderRecovery.js';
 import { shipjack } from '../systems/shipjack.js';
 import { createLiveMercyServiceSystem } from '../response/mercyService/live.js';
 import { createWreckCourtSystem } from '../systems/wreckCourt.js';
+import { understoryGardens } from '../systems/faction_understory.js';
 import { fulfillmentRoutes } from '../systems/faction_fulfillment.js';
 import { pitbornCull } from '../systems/faction_pitborn.js';
+import { vaelLiens } from '../systems/faction_vael.js';
+import { archiveRedaction } from '../systems/faction_archive.js';
 import { choirResonance } from '../systems/faction_choir.js';
+import { vergeCourt } from '../systems/faction_verge.js';
+import { frontierHomesteads } from '../systems/faction_frontier.js';
 import { volatileExposure } from '../systems/volatileExposure.js';
 import { moistureLoss } from '../systems/moistureLoss.js';
 import { asteroidSites } from '../systems/asteroidSites.js';
 import { asteroidFormations } from '../systems/asteroidFormations.js';
 import { wingmen } from '../systems/wingmen.js';
 import { intervention } from '../systems/intervention.js';
+import { createChronicler } from '../systems/chronicler.js';
+import { factionPresence } from '../systems/factionPresence.js';
 import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js';
 import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
 import { createTowjawSystem } from '../features/towjaw/index.js';
@@ -46,6 +54,7 @@ import { livingPoiBehaviors } from '../systems/livingPoiBehaviors.js';
 import { pirateRumor } from '../systems/pirateRumor.js';
 import { ambushSignatures } from '../systems/ambushSignatures.js';
 import { bountyHunt } from '../systems/bountyHunt.js';
+import { stationParts } from '../systems/stationParts.js';
 import { morrow } from '../systems/morrow.js';
 import { vesper } from '../systems/vesper.js';
 import { bracket } from '../systems/bracket.js';
@@ -81,6 +90,7 @@ import { pointerBond } from '../systems/pointerBond.js';
 import { strangeCargo } from '../systems/strangeCargo.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { recoveryEncounter } from '../systems/recoveryEncounter.js';
+import { massSignature } from '../systems/massSignature.js';
 import { factionConcord } from '../systems/faction_concord.js';
 import { factionMeridian } from '../systems/faction_meridian.js';
 import { factionHelix } from '../systems/faction_helix.js';
@@ -98,8 +108,10 @@ import { careerLadders } from '../careers/ladders/careerLadders.js';
 import { liveCareerLadderBranches } from '../careers/ladders/liveCareerLadderBranches.js';
 import { crafting } from '../systems/crafting.js';
 import { traffic } from '../systems/traffic.js';
+import { claims } from '../systems/claims.js';
 import { bandRadio } from '../systems/bandRadio.js';
 import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
+import { longBerth } from '../systems/longBerth.js';
 import { crew } from '../systems/crew.js';
 import { special500Director } from '../systems/special500Director.js';
 import { special500Spectacle } from '../systems/special500Spectacle.js';
@@ -108,6 +120,7 @@ import { special500Invoice } from '../systems/special500Invoice.js';
 import { special500PortraitBuoys } from '../systems/special500PortraitBuoys.js';
 import { special500Sommelier } from '../systems/special500Sommelier.js';
 import { special500CollectiveHours } from '../systems/special500CollectiveHours.js';
+import { mail } from '../systems/mail.js';
 import { worldPressure } from '../systems/worldPressure.js';
 
 export function getNodeSystemFactoryTable(options = {}) {
@@ -128,20 +141,28 @@ export function getNodeSystemFactoryTable(options = {}) {
     cruise: cruise,
     stormChase: createStormChaseSystem,
     environmentalMachinery: environmentalMachinery,
+    planetRuntime: planetRuntime,
     swarmBossTricks: swarmBossTricks,
     surrenderRecovery: surrenderRecovery,
     shipjack: shipjack,
     mercyService: createLiveMercyServiceSystem,
     wreckCourt: createWreckCourtSystem,
+    understoryGardens: understoryGardens,
     fulfillmentRoutes: fulfillmentRoutes,
     pitbornCull: pitbornCull,
+    vaelLiens: vaelLiens,
+    archiveRedaction: archiveRedaction,
     choirResonance: choirResonance,
+    vergeCourt: vergeCourt,
+    frontierHomesteads: frontierHomesteads,
     volatileExposure: volatileExposure,
     moistureLoss: moistureLoss,
     asteroidSites: asteroidSites,
     asteroidFormations: asteroidFormations,
     wingmen: wingmen,
     intervention: intervention,
+    chronicler: createChronicler,
+    factionPresence: factionPresence,
     derelictExpedition: createDerelictExpeditionSystem,
     convoyRaid: createConvoyRaidProductionSystem,
     towjaw: createTowjawSystem,
@@ -155,6 +176,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     pirateRumor: pirateRumor,
     ambushSignatures: ambushSignatures,
     bountyHunt: bountyHunt,
+    stationParts: stationParts,
     morrow: morrow,
     vesper: vesper,
     bracket: bracket,
@@ -190,6 +212,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     strangeCargo: strangeCargo,
     gravedigger: gravedigger,
     recoveryEncounter: recoveryEncounter,
+    massSignature: massSignature,
     faction_concord: factionConcord,
     faction_meridian: factionMeridian,
     faction_helix: factionHelix,
@@ -207,8 +230,10 @@ export function getNodeSystemFactoryTable(options = {}) {
     liveCareerLadderBranches: liveCareerLadderBranches,
     crafting: crafting,
     traffic: traffic,
+    claims: claims,
     bandRadio: bandRadio,
     plants: plantsRuntime,
+    longBerth: longBerth,
     crew: crew,
     special500: special500Director,
     special500Spectacle: special500Spectacle,
@@ -217,6 +242,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     special500PortraitBuoys: special500PortraitBuoys,
     special500Sommelier: special500Sommelier,
     special500CollectiveHours: special500CollectiveHours,
+    mail: mail,
     worldPressure: worldPressure,
   });
 }
