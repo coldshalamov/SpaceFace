@@ -2354,7 +2354,10 @@ export const onboarding = {
       resolved = true;
       this._ropeSwingPayoff();
     } else if (done === 'raidKill' && eventName === 'raid:latched') {
-      resolved = true; // R16: roped is the answer; flying away resolves in _resolveRaidDone
+      // This is a successful latch, not a kill. The first-flight clock ends
+      // here even if the pilot chooses to tow the raider all the way home.
+      if (ob.beatDoneAt.raider == null) this._emitMilestone('raidLatched', { targetId: payload.targetId });
+      resolved = true;
     } else if (done === 'mission:completed' && eventName === 'mission:completed') {
       // Kessler's job turned in at the berth (47-A sample leg, storyInstalled).
       resolved = !!(payload && payload.missionId != null && payload.source === 'storyInstalled');
