@@ -63,7 +63,7 @@ export async function locate(query) {
   }
 
   const file = sourceFor(name);
-  if (!/^src\/.+\.js$/.test(file) || !existsSync(join(root, file))) {
+  if (!sourceOrFixture(file) || !existsSync(join(root, file))) {
     if (/^[A-Za-z_]\w*$/.test(name)) {
       const sites = await symbolSites(name);
       if (sites) return sites;
@@ -74,20 +74,22 @@ export async function locate(query) {
   const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update }) => ({
     id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock, modes: update?.modes,
   }));
-  const { callers, tests, unparsed } = (await incoming([file], true)).get(file);
-  return { file, systems, callers, tests, ...(unparsed.length ? { unparsed } : {}) };
+  const { callers, tests, unparsed, viaFixture } = (await incoming([file], true)).get(file);
+  return { file, systems, callers, tests, ...(viaFixture && { viaFixture }), ...(unparsed.length ? { unparsed } : {}) };
 }
 
 const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
+const sourceOrFixture = path => /^src\/.+\.js$|^test\/helpers\/.+\.m?js$/.test(path);
 const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
 
-// One search per batch, then resolve each import against its own directory.
-// Explicit test paths don't need this scan at all.
-async function incoming(files, includeCallers = false) {
+// Prefer direct imports. For an owner covered only through a shared fixture,
+// look up that fixture's tests in one additional batch. Never walk the game graph.
+async function incoming(files, includeCallers = false, followFixtures = true) {
   const results = new Map(files.map(file => [file, { callers: [], tests: [], unparsed: [] }]));
   if (!results.size) return results;
   const paths = ['test/*.test.mjs', 'test/*.spec.mjs'];
   if (includeCallers) paths.push('src/*.js');
+  if (followFixtures) paths.push('test/helpers/*.js', 'test/helpers/*.mjs');
   await init;
   const names = new Set(files.map(file => posix.basename(file)));
   for (const path of matches([...names], paths)) {
@@ -106,7 +108,18 @@ async function incoming(files, includeCallers = false) {
       if (!result || seen.has(file)) continue;
       seen.add(file);
       if (isTest(path)) result.tests.push(path);
-      else result.callers.push(path + ':' + source.slice(0, start).split('\n').length);
+      else {
+        if (path.startsWith('test/helpers/')) (result.fixtures ??= []).push(path);
+        if (includeCallers) result.callers.push(path + ':' + source.slice(0, start).split('\n').length);
+      }
+    }
+  }
+  const missing = [...results.values()].filter(row => !row.tests.length && row.fixtures);
+  if (missing.length) {
+    const helpers = await incoming([...new Set(missing.flatMap(row => row.fixtures))], false, false);
+    for (const row of missing) {
+      row.tests = [...new Set(row.fixtures.flatMap(file => helpers.get(file).tests))];
+      row.viaFixture = true;
     }
   }
   return results;
@@ -124,18 +137,18 @@ export async function focusedTestArgs(args) {
     files.add(file);
     if (isTest(file)) tests.add(file);
   }
-  const infer = tests.size ? [] : [...files].filter(f => f.startsWith('src/') && f.endsWith('.js'));
+  const infer = tests.size ? [] : [...files].filter(sourceOrFixture);
   for (const [file, { tests: direct }] of await incoming(infer)) {
-    const stem = normalize(posix.basename(file, '.js')).replace(/v\d+$/, '');
+    const stem = normalize(posix.parse(file).name).replace(/v\d+$/, '');
     const score = p => {
       const name = normalize(posix.basename(p).replace(/\.(test|spec)\.mjs$/, ''));
       return name === stem ? 0 : name.startsWith(stem) ? 1 : name.includes(stem) ? 2 : 3;
     };
     direct.sort((a, b) => score(a) - score(b) || a.length - b.length);
-    if (!direct.length) throw new Error('No direct test imports ' + file + '. Supply a test path.');
+    if (!direct.length) throw new Error('No focused test imports ' + file + '. Supply a test path.');
     const sample = direct.filter(test => score(test) === score(direct[0])).slice(0, 3);
     for (const test of sample) tests.add(test);
-    if (direct.length > sample.length) console.log(file + ': sampling ' + sample.length + ' of ' + direct.length + ' direct tests. See sf where ' + file + ' --all for the rest.');
+    if (direct.length > sample.length) console.log(file + ': sampling ' + sample.length + ' of ' + direct.length + ' tests. See sf where ' + file + ' --all for the rest.');
   }
   if (!tests.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
   for (const test of tests) files.add(test);

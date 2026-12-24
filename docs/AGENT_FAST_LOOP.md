@@ -8,6 +8,7 @@ Find the first file to open before running anything. The lookup uses the current
 | Run my chosen tests with just my edits | `npm test -- src/core/gameState.js test/activity-quiet-walls.test.mjs` |
 | Compare Swarm and Adventure flight against a commit | `npm run flight -- HEAD` measures 20 seconds under fire in each opening, with both sources frozen. Check frame gaps and simulation pace beside draws per second. |
 | Compare the same worker fight against a commit | `npm run fight -- --source-baseline=HEAD` with local edits, or add `--scene=adventure` |
+| Check a shared scenario fixture | `npm test -- test/helpers/salvageTenderFixture.mjs` |
 | Pick a few direct tests from the live imports | `npm test -- flight` or `npm test -- src/render/compilePresentSlice.js` |
 | Who owns flight, when does it update, and in which modes? | `node scripts/sf.mjs where flight` |
 | Which modules and tests import this code? | `node scripts/sf.mjs where src/core/spatialQuery.js` |
@@ -15,7 +16,7 @@ Find the first file to open before running anything. The lookup uses the current
 | Where is the event emitted or consumed? | `node scripts/sf.mjs where entity:killed` |
 
 The first twelve hits per group are shown. Add `--all` for the full list. A caller here is a direct JS import
-or re-export. A JavaScript name finds exports, local declarations, and files that mention the same name.
+or re-export. If the only test coverage goes through a shared fixture, `viaFixture` marks those tests. A JavaScript name finds exports, local declarations, and files that mention the same name.
 These references can include independent definitions. Use the file lookup to follow renamed imports.
 Event sites are literal matches. Check `otherReferences` for wrappers and indirect dispatch.
 Pick the check that exercises your change. Nothing in the lookup runs the game.
