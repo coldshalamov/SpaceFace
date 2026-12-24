@@ -839,7 +839,8 @@ export function corridorStateFor(manifest, entity, pos, vel) {
   const dz = finite(pos.z) - pz;
   const distCenter = Math.hypot(dx, dz);
   const axis = resolveCorridorAxisWorld(entity, manifest);
-  const berth = resolveBerthWorld(entity, manifest);
+  const berthRadius = docking.berth.radius * scale;
+  const berth = { x: px + axis.x * berthRadius, z: pz + axis.z * berthRadius };
   const distToBerth = Math.hypot(finite(pos.x) - berth.x, finite(pos.z) - berth.z);
   const vx = finite(vel && vel.x);
   const vz = finite(vel && vel.z);
@@ -857,7 +858,6 @@ export function corridorStateFor(manifest, entity, pos, vel) {
   );
   const captureOuter = docking.capture.outerRadius * scale;
   const captureHalfWidth = docking.capture.halfWidth * scale;
-  const berthRadius = docking.berth.radius * scale;
 
   const inMouth = distCenter <= mouthRadius;
   const inCorridorLane = along > 0 && along <= mouthRadius && lateral <= corridorHalfWidth;
@@ -929,17 +929,17 @@ export function corridorStateFor(manifest, entity, pos, vel) {
  * acceleration is the error against that speed. The approach is overdamped, the hull parks on the
  * berth, and no speed is ever invented near the gate.
  */
-export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0) {
+export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0, corridor = null) {
   const docking = manifest && manifest.docking;
   if (!docking) return null;
-  const state = corridorStateFor(manifest, entity, pos, vel);
+  const state = corridor ?? corridorStateFor(manifest, entity, pos, vel);
   if (!state) return null;
   const capture = docking.capture;
   if (!state.inCapture || state.speed > capture.speedGate || !state.headingOk) return null;
   const tune = docking.assist;
   const ex = state.berth.x - finite(pos.x);
   const ez = state.berth.z - finite(pos.z);
-  const dist = Math.hypot(ex, ez);
+  const dist = state.distToBerth;
   const berthGate = positive(docking.berth && docking.berth.speedGate, 12);
   // A hull already moving faster than the berth gate is not owed more speed: it is owed damping.
   // The servoed closing speed is always well under the gate, so the prompt never has to race it.

@@ -24,7 +24,7 @@ import {
   computeCaptureAssist,
   corridorStateFor,
   effectiveCorridorBearingDeg,
-  proxyWorldPrimitives,
+  proxyWorldPrimitives, proxyScaleFor,
   resolveBerthWorld,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
@@ -135,54 +135,20 @@ export const dockingCorridor = {
       }
     }
 
-    // Nearest manifest station wins — only one corridor can reasonably engage at a time.
-    // One station walk serves both the capture classification below and the proxy
-    // diagnostics publish in this same synchronous update; the next update walks
-    // again, so a changed station/berth is always re-read.
-    const stations = (state.entityIndex && (state.entityIndex.dockStations || state.entityIndex.stations)) || state.entityList || [];
-    const stationRows = [];
-    let best = null;
-    let farArmR = DOCKING_CORRIDOR_FAR_FLOOR_WU;
-    for (const station of stations) {
-      if (!station || !station.alive || station.type !== 'station') continue;
-      const manifest = this._manifestFor(station);
-      if (!manifest) continue;
-      stationRows.push({ station, manifest });
-      if (!manifest.docking) continue;
-      const corridor = corridorStateFor(manifest, station, player.pos, player.vel);
-      if (!corridor) continue;
-      if (!best || corridor.distCenter < best.corridor.distCenter) {
-        best = { station, manifest, corridor };
-        const scale = corridorScale(manifest, station);
-        const mouth = (manifest.docking.corridor.mouthRadius || 1) * scale;
-        farArmR = Math.max(DOCKING_CORRIDOR_FAR_FLOOR_WU, mouth * DOCKING_CORRIDOR_FAR_MOUTH_MULT);
-      }
-    }
+    // Resolve the expensive corridor geometry only for the nearest station.
+    const { rows, best } = this._stationGeometry(state, player.pos, player.vel);
+    const mouth = best && (best.manifest.docking.corridor.mouthRadius || 1) * best.corridor.scale;
+    const farArmR = Math.max(DOCKING_CORRIDOR_FAR_FLOOR_WU, mouth * DOCKING_CORRIDOR_FAR_MOUTH_MULT);
 
-    // Pilot input magnitude for the assist blend. Read-only over the sim input contract.
-    const input = state.input || {};
-    const inputMag = Math.max(
-      Math.abs(finite(input.moveX)),
-      Math.abs(finite(input.moveZ)),
-      Math.abs(finite(input.turnIntent)),
-      input.brake ? 1 : 0,
-    );
-
-    // Bounded PD capture assist through the physics-command membrane. computeCaptureAssist owns
-    // the engagement gates (inside the capture volume, speed gate, heading gate) and covers BOTH
-    // the capture and berthed phases — gating on phase === 'capture' here would cut the assist
-    // exactly when the ship gets close and let it coast into the core deck. The impulse is
-    // additive on the membrane: the pilot's own thrust command is never overwritten, only
-    // supplemented.
+    // The autopilot and capture assist must never pull the same hull. A
+    // moored hull cannot fit through the pocket, so it gets no deck tug.
     let assistApplied = null;
-    // SF-130: the assist targets the deck berth. A hull too deep for the pocket moors at the
-    // corridor-axis standoff instead; pulling it toward a berth its envelope cannot clear
-    // would grind it against the station's own proxy, so the tug is withheld entirely.
-    // HARMONY-FIX 6 (R23): one assist at the berth. While the nav autopilot is flying the approach
-    // the corridor's capture tug defers - two hands on the same hull in one tick is the clash.
-    const autopilotFlying = !!(state.nav && state.nav.autopilot && state.nav.autopilot.active === true);
-    if (best && dt > 0 && !autopilotFlying && berthFitsHull(best.manifest, best.station, player)) {
-      const assist = computeCaptureAssist(best.manifest, best.station, player.pos, player.vel, inputMag);
+    if (best?.corridor.inCapture && dt > 0 && state.nav?.autopilot?.active !== true
+        && berthFitsHull(best.manifest, best.station, player)) {
+      const input = state.input || {};
+      const inputMag = Math.max(Math.abs(finite(input.moveX)), Math.abs(finite(input.moveZ)),
+        Math.abs(finite(input.turnIntent)), input.brake ? 1 : 0);
+      const assist = computeCaptureAssist(best.manifest, best.station, player.pos, player.vel, inputMag, best.corridor);
       if (assist && (assist.x !== 0 || assist.z !== 0)) {
         const mass = positive(player.physicsBody && player.physicsBody.mass, positive(player.mass, 1));
         queuePhysicsImpulse(player, { x: assist.x * mass * dt, y: 0, z: assist.z * mass * dt });
@@ -193,7 +159,7 @@ export const dockingCorridor = {
     // The dock gate's own approach, at the same anchor the prompt measures: the onboarding
     // correction and the guide can never point at a different berth or speed than acceptance.
     const dockFact = best ? dockApproachFor(best.manifest, best.station, player, this._corridorDock ||= {}) : null;
-    this._publish(state, best, assistApplied, dockFact, stationRows);
+    this._publish(state, best, assistApplied, dockFact, rows);
 
     // Quiet far latch: after a probe shows the nearest docking station is beyond the
     // approach band, skip the station walk + proxy publish until the player moves,
@@ -257,36 +223,32 @@ export const dockingCorridor = {
     this._publishProxyDiagnostics(state, stationRows);
   },
 
-  // Sim-side debug publication: proxy primitives, berth, and corridor volumes in world space on
-  // the physicsRuntime diagnostics surface. The existing render-side debug overlay seam can draw
-  // this without any renderer-lease edits (STEP 7: publish data, reuse the existing drawing seam).
-  _publishProxyDiagnostics(state, stationRows = null) {
-    const runtime = state.physicsRuntime || (state.physicsRuntime = {});
-    // Callers that already walked the stations this pass hand their rows over;
-    // a standalone publish (or the docked stand-down) walks here, once.
-    const diagRows = stationRows || (() => {
-      const stations = (state.entityIndex && (state.entityIndex.dockStations || state.entityIndex.stations)) || state.entityList || [];
-      const collected = [];
-      for (const station of stations) {
-        if (!station || !station.alive || station.type !== 'station') continue;
-        const manifest = this._manifestFor(station);
-        if (!manifest) continue;
-        collected.push({ station, manifest });
-      }
-      return collected;
-    })();
+  _stationGeometry(state, pos, vel) {
+    const runtime = state.physicsRuntime ||= {};
+    const stations = state.entityIndex?.dockStations || state.entityIndex?.stations || state.entityList || [];
+    let best = null, nearest = Infinity;
     // Reuse the publish scratch and compare geometry inputs without rebuilding string keys.
     const out = this._proxyDiagOut || (this._proxyDiagOut = []);
     out.length = 0;
     const seen = this._proxyDiagSeen || (this._proxyDiagSeen = new Set());
     seen.clear();
-    for (const { station, manifest } of diagRows) {
+    for (const station of stations) {
+      if (!station?.alive || station.type !== 'station') continue;
+      const manifest = this._manifestFor(station);
+      if (!manifest) continue;
       const data = station.data || {};
       const px = finite(station.pos && station.pos.x);
       const pz = finite(station.pos && station.pos.z);
       const rot = finite(station.rot);
       const bearing = data.corridorBearingDeg;
-      const scale = corridorScale(manifest, station);
+      if (pos && manifest.docking) {
+        const distance = Math.hypot(finite(pos.x) - px, finite(pos.z) - pz);
+        if (!best || distance < nearest) {
+          best = { station, manifest };
+          nearest = distance;
+        }
+      }
+      const scale = proxyScaleFor(station, manifest);
       let entry = this._proxyGeometryCache.get(station);
       if (!entry || entry.manifest !== manifest || entry.px !== px || entry.pz !== pz
         || entry.rot !== rot || entry.bearing !== bearing || entry.scale !== scale
@@ -351,6 +313,12 @@ export const dockingCorridor = {
         size: this._proxyGeometryCache.size,
       };
     }
+    if (best) best.corridor = corridorStateFor(best.manifest, best.station, pos, vel);
+    return { rows: out, best };
+  },
+
+  _publishProxyDiagnostics(state, stationRows = null) {
+    const out = stationRows || this._stationGeometry(state).rows;
     // Presentation receives only nearby docking geometry, never collision primitives.
     // Each entry is tied to the current station object and regenerated with its proxy.
     const player = state.playerId != null && state.entities?.get?.(state.playerId);
@@ -404,12 +372,6 @@ export const dockingCorridor = {
     state.dockingPresentation = view;
   },
 };
-
-function corridorScale(manifest, station) {
-  const data = station && station.data || {};
-  const reference = manifest.referenceRadius === 'dockRadius' ? data.dockRadius : null;
-  return positive(reference, positive(station && station.radius, 1));
-}
 
 function clamp01(value) {
   return Number.isFinite(value) ? (value < 0 ? 0 : value > 1 ? 1 : value) : 0;
