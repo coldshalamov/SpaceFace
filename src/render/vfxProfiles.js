@@ -330,13 +330,7 @@ export function resolveEngineProfile(meta, factionThruster) {
   };
 }
 
-// FB-071 — the weapon->family classification is owned by src/data/vfxProfiles.js so the audio
-// layer resolves the SAME family the picture does. The canonical family->presentation table
-// (WEAPON_FAMILY_PRESENTATION, incl. the gravitic / latch / ram / web provenance families) lives
-// there; this resolver is a thin alias kept for the render call sites.
-export function resolveWeaponPresentationFamily(weaponId, weaponData = null, fallbackData = null) {
-  return classifyWeaponFamily(weaponId, weaponData, fallbackData);
-}
+export { classifyWeaponFamily as resolveWeaponPresentationFamily };
 
 const IMPACT_PRESENTATION_PROFILES = Object.freeze({
   kinetic: Object.freeze({
@@ -475,20 +469,28 @@ const IMPACT_PRESENTATION_BY_VARIANT = Object.freeze({
   }),
 });
 
+// Classification returns the canonical family or provenance record. Cache
+// by that identity, so two different attacks on one gun remain distinct.
+const impactProfiles = new Map();
 export function resolveImpactPresentationProfile(weaponId, weaponData = null) {
-  const presentation = resolveWeaponPresentationFamily(weaponId, weaponData);
+  const presentation = classifyWeaponFamily(weaponId, weaponData);
+  const cached = impactProfiles.get(presentation);
+  if (cached) return cached;
   const base = IMPACT_PRESENTATION_BY_VARIANT[presentation.variant]
     || IMPACT_PRESENTATION_PROFILES[presentation.family]
     || IMPACT_PRESENTATION_PROFILES.kinetic;
   const scale = presentation.variant === 'siege-lance'
     ? 1.8
     : (presentation.variant === 'torpedo' ? 1.5 : 1);
-  return { ...base, family: presentation.family, variant: presentation.variant, scale };
+  const profile = Object.freeze({ ...base, family: presentation.family, variant: presentation.variant, scale });
+  impactProfiles.set(presentation, profile);
+  return profile;
 }
 
 export const DISC_RAY_LIGHT = Object.freeze({ coreColor: '#edfff7', accentColor: '#12ffac', lightColor: '#30ffc9' });
 export const DISC_BOLT_LIGHT = Object.freeze({ coreColor: '#f7ebff', accentColor: '#9950ff', lightColor: '#b780ff' });
-const VARIANT_MUZZLE_COLORS = Object.freeze({
+export const VARIANT_MUZZLE_COLORS = Object.freeze({
+  'pulse-bolt': Object.freeze({ coreColor: '#34cfff', accentColor: '#5ff0ff', lightColor: '#39d0ff' }),
   'saucer-ray': DISC_RAY_LIGHT,
   'saucer-bolt': DISC_BOLT_LIGHT,
   'incinerator-beam': Object.freeze({ coreColor: '#ff9b83', accentColor: '#ff150c', lightColor: '#ff3320' }),
@@ -539,12 +541,10 @@ function muzzleColorsForLane(lane) {
 
 export function resolveMuzzleProfile(weaponId, weaponPartId) {
   const partBase = weaponPartId && MUZZLE_PART_PROFILES[weaponPartId] ? MUZZLE_PART_PROFILES[weaponPartId] : null;
-  const presentation = resolveWeaponPresentationFamily(weaponId);
+  const presentation = classifyWeaponFamily(weaponId);
   const lane = weaponId ? muzzleLaneForFamily(presentation.family) : ((partBase && partBase.lane) || 'ballistic');
   const colors = VARIANT_MUZZLE_COLORS[presentation.variant]
-    || (presentation.variant === 'pulse-bolt'
-      ? { coreColor: '#34cfff', accentColor: '#5ff0ff', lightColor: '#39d0ff' }
-      : muzzleColorsForLane(lane));
+    || muzzleColorsForLane(lane);
   const muzzle = {
     ...DEFAULT_MUZZLE,
     ...partBase,
