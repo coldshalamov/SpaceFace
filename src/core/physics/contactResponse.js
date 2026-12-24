@@ -920,12 +920,14 @@ export class ContactResponse {
     let touched = false;
     const rawDvx = Number(vRawX) - e.vx;
     const rawDvz = Number(vRawZ) - e.vz;
+    // A wall rebound can need this limit even when the solver delta was tiny.
+    let bound;
     // Both correction limits use the same solver delta and receipt bound.
     // A nonfinite result restores the prediction before the angular checks.
     if (!(Math.abs(rawDvx) + Math.abs(rawDvz) <= CONTACT_DV_NO_CORRECTION)) {
       const dv = Math.hypot(rawDvx, rawDvz);
       const invalid = !Number.isFinite(dv);
-      const bound = this.victimDvBound(rec);
+      bound = this.victimDvBound(rec);
       const budget = invalid || dv > bound ? this.contactResponseDvBudget(rec, bound) : Infinity;
       if (invalid) {
         this.rewriteContactPose(rec, row, e, 0, 0);
@@ -991,7 +993,7 @@ export class ContactResponse {
         const leaving = vx * nx + vz * nz;
         if (leaving < wanted) {
           const add = Math.min(wanted - leaving, bank ? TUMBLE_MAX_CONTACT_DV
-            : (dvBound === undefined ? (dvBound = this.victimDvBound(rec)) : dvBound));
+            : (bound ??= this.victimDvBound(rec)));
           vx += add * nx;
           vz += add * nz;
           touched = true;
