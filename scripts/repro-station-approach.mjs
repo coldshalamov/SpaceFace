@@ -26,6 +26,7 @@
 //
 // Usage: node scripts/repro-station-approach.mjs
 
+import { waypointControl } from './player-truth/controls.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -123,7 +124,7 @@ async function armStationAndTrack(page, helpers, label, { unconditionalEscape = 
   const mapUp = await helpers.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 20_000);
   if (!mapUp) return { label, ok: false, reason: 'map did not open' };
   await helpers.searchAndSelect(page, target.name, /station|berth|dock/i);
-  const setWp = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const setWp = waypointControl(page);
   const vis = await setWp.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
   if (!vis) return { label, ok: false, reason: 'no Set Waypoint control' };
   await helpers.clickPersistentButton(page, setWp);

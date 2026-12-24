@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Headed Electron runtime witness: fly a few seconds and write what actually happened.
 // Agents should read .devshots/runtime-witness/report.md instead of guessing from source.
+import { waypointControl } from './player-truth/controls.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyCampaigns } from './lib/probeSaves.mjs';
@@ -2870,7 +2871,7 @@ async function dockAtHeliosPublic(targetPage) {
   const result = targetPage.locator('.gm-search-item-name', { hasText: 'Helios Station' }).first();
   await result.waitFor({ state: 'visible', timeout: 15_000 });
   await result.click();
-  const course = targetPage.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const course = waypointControl(targetPage);
   await course.waitFor({ state: 'visible', timeout: 15_000 });
   await course.click();
   await targetPage.locator('.sf-alert--dock').first().waitFor({ state: 'visible', timeout: 150_000 });

@@ -32,6 +32,7 @@
 // Instrumentation may OBSERVE state/events only. This module emits no gameplay bus events, assigns
 // no sim fields, and drives the game exclusively through the public keyboard/mouse surface.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -730,7 +731,7 @@ async function dockAtNearestStation(page, helpers, log, wantStationId = null) {
   const mapUp = await helpers.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 20_000);
   if (!mapUp) return { ok: false, reason: 'galaxy map did not open to arm the station waypoint' };
   await helpers.searchAndSelect(page, target.name, /station|berth|dock/i);
-  const setWp = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const setWp = waypointControl(page);
   const setWpVisible = await setWp.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
   if (!setWpVisible) return { ok: false, reason: `no Set Waypoint control for ${target.name} on the chart` };
   await helpers.clickPersistentButton(page, setWp);

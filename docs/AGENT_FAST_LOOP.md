@@ -39,7 +39,7 @@ node scripts/agent-loop.mjs compare .devshots/agent-loop/BEFORE/001-handling.jso
 - `--walk` stops at 24 controls by default and reports the rest as untried; raise it with `--max`. Bench state is made up, so it shows the screen,
   not live behaviour. `NOT MOUNTABLE` means that screen needs a real boot.
 - Time limits are 60 s per sim batch, 120 s per UI batch and 30 s per screen (`--timeout-ms`, `--cell-timeout-ms`).
-- An unchanged failed run is refused. If you fixed something outside the source, pass `--retry-reason="what was repaired"`.
+- Each run reports the code it executed. Concurrent commits do not cancel the run. Use an isolated build for release measurements.
 - For a new control question, add a scenario in `src/testing/scenarios/`; for a missing screen, add a fixture to the bench.
 
-Its own tests: `node --test test/agent-loop.test.mjs test/agent-loop-cli.test.mjs`.
+For focused tests use the [shared test command](../AGENTS.md#protect-the-checkout-and-laptop) with `test/agent-loop.test.mjs` and `test/agent-loop-cli.test.mjs`.

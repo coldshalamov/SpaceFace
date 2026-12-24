@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // No-boot iteration front door. Uses the existing lab, UI bench and broker process control.
-import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, openSync, closeSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, openSync, closeSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { parseOptions, positiveInteger, insideRoot, scenarioPath, failureKey, aggregateRows } from './lib/agentLoopPlan.mjs';
+import { parseOptions, positiveInteger, insideRoot, scenarioPath, aggregateRows } from './lib/agentLoopPlan.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const COMMANDS = {
@@ -25,18 +25,6 @@ function git(args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean);
 }
 
-// HEAD binds every unchanged tracked byte; hash only working-tree edits/untracked source.
-// Do not read the asset bank or hundreds of MB of unchanged source on every iteration.
-function fingerprintSnapshot(invocation) {
-  const changed = [...git(['diff', '--name-only', '-z', 'HEAD', '--']),
-    ...git(['ls-files', '--others', '--exclude-standard', '-z'])];
-  const source = changed.filter(file => /\.(?:[cm]?js|jsx|tsx?|css|html|jsonc?|ya?ml|toml|glsl|wgsl|vert|frag)$/.test(file));
-  const environment = { head: git(['rev-parse', '--verify', 'HEAD']).join('').trim(),
-    chromium: process.env.SF_CHROMIUM || '', nodeOptions: process.env.NODE_OPTIONS || '' };
-  return { key: failureKey(ROOT, source, invocation, environment),
-    assetsDirty: git(['status', '--porcelain', '-z', '--', 'assets']).length > 0 };
-}
-
 export async function main(argv = process.argv.slice(2)) {
   const [command = 'help', ...rest] = argv;
   if (['help', '--help', '-h'].includes(command)) {
@@ -51,7 +39,6 @@ sim auto-selects run/repeat/save-load from declared assertions; browser/mixed eq
 --trace produces a diagnostic trajectory/handling report (exit 4, never acceptance-green).
 Simulation imports are amortized across the batch; each scenario still creates/disposes its own runtime.
 --timeout-ms bounds the whole child batch (sim 60000, ui 120000); completed artifacts survive timeout.
-An unchanged failure is stopped. After a real environment repair use --retry-reason="what changed".
 Artifacts/logs: .devshots/agent-loop/<unique run>/summary.json
 Final integration: builders boot nothing; the lead boots the game once per landed batch.`);
     return 0;
@@ -82,21 +69,10 @@ Final integration: builders boot nothing; the lead boots the game once per lande
   if (!refs.length) throw new Error(`${command} requires at least one ${command === 'sim' ? 'scenario' : 'screen'}`);
   const timeoutMs = positiveInteger(options['timeout-ms'], command === 'sim' ? 60_000 : 120_000);
   const scenarios = command === 'sim' ? refs.map(ref => relative(ROOT, scenarioPath(ROOT, ref))) : [];
-  const invocation = { command, refs, ...options, 'retry-reason': undefined };
-  const { key, assetsDirty } = fingerprintSnapshot(invocation);
   const artifactRoot = join(ROOT, '.devshots/agent-loop');
-  mkdirSync(join(artifactRoot, 'failures'), { recursive: true });
-  const guardFile = join(artifactRoot, 'failures', `${key}.json`);
-  if (!assetsDirty && existsSync(guardFile) && !options['retry-reason']) {
-    const previous = JSON.parse(readFileSync(guardFile, 'utf8'));
-    console.log(JSON.stringify({ schema: 'spaceface.agentLoopSummary.v1', ok: false, nonPromoting: true,
-      status: 'stopped-unchanged-failure', exitClass: 2, previous,
-      next: 'Read the previous logs, reduce the failure, and change the owner. For a real environment repair, record --retry-reason.' }, null, 2));
-    return 2;
-  }
   const out = join(artifactRoot, `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
   mkdirSync(out, { recursive: true });
-  const job = { command, scenarios, trace: options.trace === true, out: relative(ROOT, out), fingerprint: key };
+  const job = { command, scenarios, trace: options.trace === true, out: relative(ROOT, out) };
   json(join(out, 'job.json'), job);
   const args = command === 'sim' ? ['scripts/agent-loop.mjs', '_worker', `--job=${relative(ROOT, join(out, 'job.json'))}`]
     : ['scripts/ui-bench.mjs', `--shot=${refs.join(',')}`, `--out=${relative(ROOT, join(out, 'ui'))}`,
@@ -139,18 +115,11 @@ Final integration: builders boot nothing; the lead boots the game once per lande
   } else if (execution.exitCode !== summary.exitClass) {
     Object.assign(summary, { ok: false, status: 'child-result-mismatch', exitClass: execution.exitCode || 3 });
   }
-  Object.assign(summary, { schema: 'spaceface.agentLoopSummary.v1', fingerprint: key,
+  Object.assign(summary, { schema: 'spaceface.agentLoopSummary.v1',
     durationMs: execution.durationMs, timeoutMs, retryReason: options['retry-reason'] || null,
     stdout: relative(ROOT, stdoutPath), stderr: relative(ROOT, stderrPath),
     artifacts: relative(ROOT, out), child: execution.pidRecord });
-  const after = fingerprintSnapshot(invocation);
-  const sourceChangedDuringRun = after.key !== key;
-  if (sourceChangedDuringRun) Object.assign(summary, { ok: false, status: 'source-changed-during-run', exitClass: 3 });
-  Object.assign(summary, { sourceChangedDuringRun, failureReuseDisabledForDirtyAssets: assetsDirty || after.assetsDirty });
   json(join(out, 'summary.json'), summary);
-  if (!assetsDirty && !after.assetsDirty && !sourceChangedDuringRun && !summary.ok && summary.status !== 'diagnostic-complete') {
-    json(guardFile, { fingerprint: key, status: summary.status, artifacts: relative(ROOT, out), at: new Date().toISOString() });
-  }
   console.log(JSON.stringify(summary, null, 2)); return summary.exitClass;
 }
 

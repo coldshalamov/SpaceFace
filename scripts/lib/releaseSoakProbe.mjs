@@ -5,6 +5,7 @@
 // navigated to the browser probe URL. Evidence is published only after owned
 // cleanup and content verification.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -3810,7 +3811,7 @@ async function armHeliosWaypoint(page, { log = () => {} } = {}) {
       lastError = new Error(`search row selected ${JSON.stringify(selected)} instead of Helios Station: ${JSON.stringify(await readArmDiag())}`);
       continue;
     }
-    const button = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+    const button = waypointControl(page);
     const buttonVisible = await button.waitFor({ state: 'visible', timeout: 10_000 })
       .then(() => true).catch(() => false);
     if (!buttonVisible) {

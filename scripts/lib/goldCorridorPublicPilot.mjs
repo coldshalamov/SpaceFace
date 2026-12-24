@@ -20,6 +20,7 @@
 // test/gold-corridor-public-pilot-contract.test.mjs can prove the contracts without launching a
 // browser. The browser driver lives at the bottom and imports nothing beyond node builtins.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import path from 'node:path';
 
 export const GOLD_CORRIDOR_SCHEMA = 'spaceface.goldCorridorPublicPilot.v1';
@@ -856,7 +857,7 @@ export async function runGoldCorridorPublicPilot({
     dockTarget = await readNearestStation(page);
     if (!dockTarget?.name) throw new Error('no dockable station entity visible from the public map');
     await searchAndSelectOnMap(page, dockTarget.name, act);
-    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+    const setWaypoint = waypointControl(page);
     await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
     act('click', 'Set Waypoint', dockTarget.name);
     await setWaypoint.click({ timeout: 8_000 }).catch(async () => {

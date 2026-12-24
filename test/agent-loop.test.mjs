@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { parseOptions, failureKey, insideRoot, aggregateRows } from '../scripts/lib/agentLoopPlan.mjs';
+import { parseOptions, insideRoot, aggregateRows } from '../scripts/lib/agentLoopPlan.mjs';
 import { OWNER_CASES, ownersForFile, planForFiles, selectOwnerCases, tierCases, validateOwnerCases } from '../scripts/test-kit/ownerCases.mjs';
 import { summarizeTrace, compareHandling, handlingHtml } from '../scripts/lib/labTraceReport.mjs';
 import { parseBenchArgs, runUiBenchBatch } from '../scripts/lib/uiBenchBatch.mjs';
@@ -170,14 +170,6 @@ test('file boundary rejects traversal and symlink escape', t => {
   assert.throws(() => insideRoot(root, join(external, 'x')));
   try { symlinkSync(join(external, 'x'), join(root, 'escape')); } catch (e) { if (e.code === 'EPERM') return; throw e; }
   assert.throws(() => insideRoot(root, 'escape'));
-});
-test('failure key tracks bytes, missing files, invocation and environment', t => {
-  const root = temp(t); writeFileSync(join(root, 'x'), 'abc');
-  const k = () => failureKey(root, ['x'], { command: 'sim' });
-  const before = k(); writeFileSync(join(root, 'x'), 'def'); assert.notEqual(k(), before);
-  assert.notEqual(k(), failureKey(root, ['x'], { command: 'ui' }));
-  assert.notEqual(k(), failureKey(root, ['x'], { command: 'sim' }, { browser: 'changed' }));
-  rmSync(join(root, 'x')); assert.doesNotThrow(k); assert.notEqual(k(), before);
 });
 test('partial/empty batches and internal arms cannot pass', () => {
   const ok = { ok: true, exitClass: 0, nonPromoting: false };

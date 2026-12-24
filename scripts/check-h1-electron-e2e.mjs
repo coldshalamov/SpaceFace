@@ -2,6 +2,7 @@
 // Phase H1 Row 8 — one-use shipped Electron sanity route.
 // Public controls only: menu -> New Game -> flight -> map waypoint/autopilot -> physical E dock -> Ledger.
 
+import { waypointControl } from './player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
@@ -188,7 +189,7 @@ try {
   await page.locator('.gm-search-item-name', { hasText: 'Helios Station' })
     .first().waitFor({ state: 'visible', timeout: 10_000 });
   await page.keyboard.press('Enter');
-  const waypointButton = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const waypointButton = waypointControl(page);
   await waypointButton.waitFor({ state: 'visible', timeout: 10_000 });
   assert.match(await page.locator('.gm-inspector-content').innerText(), /Helios Station/i,
     'Galaxy Map must visibly identify Helios Station');
