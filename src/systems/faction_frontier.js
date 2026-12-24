@@ -73,6 +73,8 @@ export const FRONTIER_LIVE_TAG = registerEntityTag('frontierLive', (e) => !!(e &
     || e.data?.homesteadFrame === true || e.data?.homestead === true
     || e.data?.frontierRaider === true)));
 const frontierLiveRows = [];
+const constructionRows = [];
+const raidRows = [];
 
 
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
@@ -1267,7 +1269,7 @@ export const frontierHomesteads = {
   // ── E-21 Barn Raising: modules snap on, welders run, the window looms ──────────
   _tickRaising(state, dt, f = ensureFrontierState(state)) {
     const attempt = f.barnAttempt;
-    for (const frame of state.entityList) {
+    for (const frame of queryTagged(state, FRONTIER_LIVE_TAG, constructionRows)) {
       if (!frame || frame.alive === false || frame.data?.homesteadFrame !== true) continue;
       const fd = frame.data;
       // A truthy primitive slots bag survives `|| {}` and then throws on the
@@ -1472,6 +1474,7 @@ export const frontierHomesteads = {
   },
 
   _liveSteads(state) {
+    if (state.frontier?.homesteads?.length === 0) return [];
     const f = ensureFrontierState(state);
     const out = [];
     for (const rec of f.homesteads) {
@@ -2210,15 +2213,16 @@ export const frontierHomesteads = {
 
   _tickRaids(state, dt, f = ensureFrontierState(state)) {
     const watch2 = FRONTIER_DEFENSE.watchRadius ** 2;
-    // One entity pass per tick: count live raid hulls, collect every hostile
-    // the stead rings can see, and steer the spawned raiders on their errands.
     const threats = [];
     let liveRaiders = 0;
     // ── Steer spawned raiders: close, strip the stead's stores, slip off. ──
-    for (const e of state.entityList) {
-      const d = e && e.data;
-      if (!e || e.alive === false) continue;
-      if (this._isRaiderThreat(state, e)) threats.push(e);
+    // Only a ship can threaten a stead. Even without a stead, live raiders
+    // on the tag lane must still steer off and retire on their original clock.
+    const lane = f.homesteads.length ? 'shipLike' : null;
+    for (const e of queryTagged(state, FRONTIER_LIVE_TAG, raidRows, 'list', lane)) {
+      if (e.alive === false) continue;
+      const d = e.data;
+      if (lane && this._isRaiderThreat(state, e)) threats.push(e);
       if (d?.frontierRaider !== true) continue;
       liveRaiders += 1;
       const rec = this._steadRec(state, d.raidSteadId);
@@ -2588,7 +2592,9 @@ export const frontierHomesteads = {
 
   // ── Weld Head: the held object welds wherever it touches ───────────────────────
   _tickWeldHeads(state, dt) {
-    for (const holder of state.entityList) {
+    const rows = queryTagged(state, FRONTIER_LIVE_TAG, constructionRows);
+    if (!rows.length) return;
+    for (const holder of rows) {
       if (!holder || holder.alive === false || holder.data?.lineHeadId !== FRONTIER_WELD_HEAD.id) continue;
       const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
       const held = tether && tether.active ? state.entities.get(tether.targetId) : null;
@@ -2627,8 +2633,8 @@ export const frontierHomesteads = {
         if (holder.id === state.playerId) this._verifyLeads(state, 'hands', null, 'welded');
       }
     }
-    // Welded objects ride their joint — the bond outlives the Line.
-    for (const e of state.entityList) {
+    // Include bodies welded and re-tagged above before they ride the joint.
+    for (const e of queryTagged(state, FRONTIER_LIVE_TAG, constructionRows)) {
       if (!e || e.alive === false || e.data?.weldedTo == null) continue;
       const joint = state.entities.get(e.data.weldedTo);
       // A recycled joint id is a different body — the recorded occupant

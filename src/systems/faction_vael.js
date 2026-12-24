@@ -55,7 +55,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { counted } from '../core/numberFormat.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import {
-  entityIndexFresh, entityListPosition, queryLane, queryTagged, queryTypes,
+  entityIndexFresh, queryTagged, queryTypes,
   registerEntityTag, syncEntityTags,
 } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
@@ -410,6 +410,7 @@ const anchorRows = [];
 const transferRows = [];
 const headRows = [];
 const sweepRows = [];
+const censusRows = [];
 const TRANSFER_TYPES = Object.freeze(['ship', 'machine']);
 
 /** Live lien-anchor entities clamped to a host. */
@@ -623,33 +624,8 @@ export const vaelLiens = {
     };
     const player = this._player(state);
     s.player = player;
-    // The tag lane carries every ledger-flagged hull; the shipLike lane adds the
-    // plain authored Vael ships/drones the tag predicate cannot see (the faction
-    // but no ledger flag). Both lanes answer in entityList order, so a position
-    // merge reproduces the old full walk's buckets exactly — same objects, same
-    // order, dead bodies excluded either way. A stale index makes each query
-    // fall back to its own filtered walk, still list-ordered.
-    const tagged = queryTagged(state, VAEL_TAG, []);
-    const ships = queryLane(state, 'shipLike', []);
-    const list = state.entityList;
-    let ti = 0, si = 0;
-    let tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-    let sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-    while (ti < tagged.length || si < ships.length) {
-      let e;
-      if (tp < sp) {
-        e = tagged[ti++];
-        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-      } else if (sp < tp) {
-        e = ships[si++];
-        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-      } else {
-        // Same list slot in both lanes: one entity, emitted once.
-        e = tagged[ti++];
-        si++;
-        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-      }
+    // A disguise can change a ship's allegiance without re-tagging it.
+    for (const e of queryTagged(state, VAEL_TAG, censusRows, 'list', 'shipLike')) {
       const d = e.data;
       // A Vael signature that is not a ledger prop: authored hulls, stations —
       // and lien anchors, which are Vael metal whether the desk filed them or not.

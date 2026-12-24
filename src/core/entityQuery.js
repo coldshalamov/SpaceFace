@@ -780,19 +780,32 @@ export function queryTypes(state, types, out = [], order) {
   return out;
 }
 
-/** Live entities a registered tag accepts, in list or Map order. */
-export function queryTagged(state, tag, out = [], order) {
+// A type lane can supplement a tag whose other members are authored
+// dynamically (for example hull allegiance). Gather once, in scene order,
+// deduplicating bodies that qualify through both sources.
+function taggedOrLane(def, lane) {
+  const belongs = LANE_PREDICATES[lane];
+  if (!belongs) throw new Error(`queryTagged: '${lane}' is not a queryable lane`);
+  const predicates = def.unions ||= Object.create(null);
+  return predicates[lane] ||= e => belongs(e) || def.predicate(e);
+}
+
+/** Live tagged entities and optionally one entire lane, in list or Map order. */
+export function queryTagged(state, tag, out = [], order, lane = null) {
   const def = TAGS.get(tag);
   if (!def) throw new Error(`queryTagged: tag '${tag}' is not registered`);
   const mode = readOrder(order);
-  if (!entityIndexFresh(state)) return walkInto(state, mode, def.predicate, out);
-  const set = ensureTagSet(state, state.entityIndex, def);
+  const pred = lane == null ? def.predicate : taggedOrLane(def, lane);
+  if (!entityIndexFresh(state)) return walkInto(state, mode, pred, out);
+  const index = state.entityIndex;
+  if (lane != null && !Array.isArray(index[lane])) return walkInto(state, mode, pred, out);
   sourceScratch.length = 0;
-  sourceScratch.push(set);
-  const served = gatherMatches(state, mode, sourceScratch, def.predicate, out);
+  if (lane != null) sourceScratch.push(index[lane]);
+  sourceScratch.push(ensureTagSet(state, index, def));
+  const served = gatherMatches(state, mode, sourceScratch, pred, out);
   sourceScratch.length = 0;
-  if (!served) return walkInto(state, mode, def.predicate, out);
-  if (verifyQueries) verifyAgainstWalk(state, mode, def.predicate, out, `queryTagged(${tag})`);
+  if (!served) return walkInto(state, mode, pred, out);
+  if (verifyQueries) verifyAgainstWalk(state, mode, pred, out, `queryTagged(${tag})`);
   return out;
 }
 

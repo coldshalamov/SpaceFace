@@ -41,6 +41,9 @@ function checkAll(state, label) {
     queryTagged(state, 'queryTest:marked', got, order);
     walkEntityQuery(state, markedTag, want, order);
     assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(marked) ${order}`);
+    queryTagged(state, 'queryTest:marked', got, order, 'shipLike');
+    walkEntityQuery(state, e => markedTag(e) || e.type === 'ship' || e.type === 'drone', want, order);
+    assert.deepEqual(ids(got), ids(want), `${label}: tagged and shipLike ${order}`);
     queryTagged(state, 'queryTest:heavyShip', got, order);
     walkEntityQuery(state, typeTag, want, order);
     assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(heavyShip) ${order}`);
