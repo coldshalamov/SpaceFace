@@ -2103,7 +2103,26 @@ export class Sg02DynamicBodyOwner {
       _floorRiseAllow: 0,
       collectorSweepRadius: null,
       keel,
-      _postStepSleepSkip: false,
+      // Give, attachment, carry and sleep transitions can happen in any order.
+      // Keep ordinary records on one layout throughout the fight. Allocate
+      // lists and participant facts only for bodies that actually need them.
+      _forceTotalsDirty: false, _forcesDirty: undefined, _hadCommand: undefined,
+      _tumbling: undefined, _tumbleMaterial: undefined, _carryBounceMaterial: undefined,
+      _carryHook: undefined, _impulseStampTick: undefined,
+      _pierceSource: undefined, _pendingPierceScale: undefined,
+      _lines: undefined, _legacyReels: undefined,
+      _floorCarried: undefined, _craneHeld: undefined, _floorThrow: undefined,
+      depthBox: undefined, _depthBounds: undefined, _depthExit: undefined,
+      _sleepAllowed: undefined, _skippedSleepKinematics: undefined,
+      _postStepAwakeConfirmed: undefined, _postStepSleepSkip: false,
+      _preStepAngvelX: undefined, _preStepAngvelY: undefined, _preStepAngvelZ: undefined,
+      stepContacts: undefined, _hadContactTick: undefined, tumblingPartner: undefined,
+      _impactFacts: null,
+      _playerYawCeilingApplied: undefined, _playerOffCentreImpulsesCentred: undefined,
+      _playerContactCumulativeDeltaV: undefined, _playerContactLastTick: undefined,
+      _lastAppliedPlayerDeltaV: undefined, _lastAppliedPlayerHeadingRad: undefined,
+      _lastAppliedPlayerCourseRad: undefined, _lastSolverPlayerHeadingRad: undefined,
+      _lastSolverPlayerYawRateKick: undefined, _lastSolverPlayerCourseRad: undefined,
       _postStepReadTick: -1,
       _poseLife: occupantGenerationOf(entity),
       // During the pre-step command pass, cache the native angular sample so the expected
@@ -2142,7 +2161,6 @@ export class Sg02DynamicBodyOwner {
         this.quantum, entity.id, globalX, globalZ, entity.rot, vel.x, vel.z, entity.angVel, spec.revision,
       ),
     };
-    declareSteppedRecordFields(record);
     // The pose mirror starts at the f32 translation the body was built with.
     record._row = this._bodyTable.alloc(record, entity, posX, posZ);
     record.expected = this._bodyTable.predictionView(record._row);
@@ -3272,25 +3290,6 @@ export class Sg02DynamicBodyOwner {
 
 async function loadRapierCompat() {
   return loadRapierCompatRuntime();
-}
-
-// Every field the fixed step writes onto a record, declared at mint in one fixed order with the
-// value an unwritten field reads as (undefined). Records used to gain these fields in whatever
-// order their first step reached them, so the dynamic set spread over seven hidden classes and
-// every `rec.x` in the step's passes was a megamorphic lookup. One order gives one shape.
-function declareSteppedRecordFields(record) {
-  record._forceTotalsDirty = false;
-  record._forcesDirty = undefined;
-  record._hadCommand = undefined;
-  record._tumbling = undefined;
-  record._tumbleMaterial = undefined;
-  record._sleepAllowed = undefined;
-  record._skippedSleepKinematics = undefined;
-  record._impulseStampTick = undefined;
-  record._preStepAngvelX = undefined;
-  record._preStepAngvelY = undefined;
-  record._preStepAngvelZ = undefined;
-  record._playerYawCeilingApplied = undefined;
 }
 
 function worldPoint(source, fallback = zero3()) {

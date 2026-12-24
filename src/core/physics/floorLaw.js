@@ -115,7 +115,7 @@ export class FloorLaw {
       } else {
         y = vy = 0;
         rec.body.setEnabledTranslations(true, false, true, true);
-        delete rec.depthBox;
+        rec.depthBox = undefined;
         rec._depthExit = rec._depthBounds = null;
       }
     }

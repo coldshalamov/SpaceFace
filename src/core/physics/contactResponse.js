@@ -161,43 +161,38 @@ function swarmFeelContact(entity) {
   return oneFeelContact(entity);
 }
 
-// Immutable-during-the-drain participant facts, read once per record per capture. The
-// drain runs synchronously after world.step and before any give/publication writes, so
-// expected velocities, kinematics, live body mass and feel stamps cannot change between
-// collider events of one step; a compound pair used to re-read all of them per primitive
-// event (body.mass() is a live Rapier call). Cleared at every capture start.
-function impactFactsFor(owner, cache, rec) {
-  let facts = cache.get(rec);
-  if (facts) return facts;
-  const dynamic = !!(rec.spec && rec.spec.dynamic);
+// All primitives of a compound collider share the same mass and incoming
+// motion during a synchronous drain. Reuse one numeric record for its life.
+// Use a drain token, since a restore or retry can reuse the same solver tick.
+function impactFactsFor(owner, drain, rec) {
+  const facts = rec._impactFacts ??= {};
+  if (facts.drain === drain) return facts;
+  const dynamic = !!rec.spec?.dynamic;
   const expected = rec.expected;
-  facts = {
-    dynamic,
-    vx: dynamic ? finite(expected && expected.vx) : 0,
-    vz: dynamic ? finite(expected && expected.vz) : 0,
-    kinX: finite(owner._kinOf(rec, 'kinX')),
-    kinZ: finite(owner._kinOf(rec, 'kinZ')),
-    effMass: dynamic ? effectiveMass(rec) : Infinity,
-    contact: swarmFeelContact(rec.entity),
-    tumbling: rec._tumbling === true,
-    isPlayer: !!(rec.entity && rec.entity.isPlayer === true),
-    projByContact: null,
-  };
-  cache.set(rec, facts);
+  facts.dynamic = dynamic;
+  facts.vx = dynamic ? finite(expected && expected.vx) : 0;
+  facts.vz = dynamic ? finite(expected && expected.vz) : 0;
+  facts.kinX = finite(owner._kinOf(rec, 'kinX'));
+  facts.kinZ = finite(owner._kinOf(rec, 'kinZ'));
+  facts.effMass = dynamic ? effectiveMass(rec) : Infinity;
+  facts.contact = swarmFeelContact(rec.entity);
+  facts.tumbling = rec._tumbling === true;
+  facts.isPlayer = rec.entity?.isPlayer === true;
+  facts.profile = null;
+  facts.drain = drain;
   return facts;
 }
 
-// swarmProjectilePartner(other, victimContact) memoized per drain on the other record's
-// facts: its inputs (other._tumbling/_impulseStampTick, owner tick) are drain-immutable.
-function projectileFor(response, otherFacts, other, contact) {
-  const byContact = otherFacts.projByContact || (otherFacts.projByContact = new Map());
-  let value = byContact.get(contact);
-  if (value === undefined) {
-    value = response.swarmProjectilePartner(other, contact);
-    byContact.set(contact, value);
+// Nearby ships usually carry the same profile. A different victim recomputes
+// this cheap predicate instead of minting a Map per participant per contact.
+function projectileFor(response, facts, other, contact) {
+  if (facts.profile !== contact) {
+    facts.projectile = response.swarmProjectilePartner(other, contact);
+    facts.profile = contact;
   }
-  return value;
+  return facts.projectile;
 }
+
 function tumbleRestitutionFor(rec) {
   const contact = swarmFeelContact(rec && rec.entity);
   return contact ? contact.tumbleRestitution : TUMBLE_RESTITUTION;
@@ -1135,8 +1130,7 @@ export class ContactResponse {
 
   captureContactImpacts() {
     if (!this.owner._eventQueue || typeof this.owner._eventQueue.drainContactForceEvents !== 'function') return [];
-    const factCache = this.owner._impactFactCache || (this.owner._impactFactCache = new Map());
-    factCache.clear();
+    const drain = {};
     // Retained nested-map merge keyed by raw entity ids. A compound pair can emit many
     // collider events, but only its final accepted event contributes the receipt position.
     // Keep that event's ordered colliders and read their manifold after the merge.
@@ -1164,8 +1158,8 @@ export class ContactResponse {
       const b = aFirst ? recB : recA;
       // Participant facts cannot change during the drain (impactFactsFor), so a compound
       // pair's later collider events reuse the first event's reads verbatim.
-      const factsA = impactFactsFor(this.owner, factCache, a);
-      const factsB = impactFactsFor(this.owner, factCache, b);
+      const factsA = impactFactsFor(this.owner, drain, a);
+      const factsB = impactFactsFor(this.owner, drain, b);
       const factsRecA = aFirst ? factsA : factsB;
       const factsRecB = aFirst ? factsB : factsA;
       const aVx = factsA.vx;
@@ -1243,7 +1237,7 @@ export class ContactResponse {
         : (unitValid
           ? causalActorFromUnit(a.entity.id, b.entity.id, aVx, aVz, bVx, bVz, unitX, unitZ)
           : null);
-      const isPlayerReceipt = (a.entity && a.entity.isPlayer === true) || (b.entity && b.entity.isPlayer === true);
+      const isPlayerReceipt = factsA.isPlayer || factsB.isPlayer;
       const receipt = existing || {
         schemaVersion: 1,
         tick: this.owner.tick + 1,
