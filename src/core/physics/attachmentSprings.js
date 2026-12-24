@@ -90,12 +90,13 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
   }
   if (!target || target.entity.physicsBody === false
     || recordBelongsToPriorLife(owner, owner.entity) || recordBelongsToPriorLife(target, target.entity)) return false;
-  const sourceWorld = bodyOwner._globalPointToFrameLocal(input.sourceWorld, bodyTranslation(owner.body));
-  const targetWorld = bodyOwner._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
+  const sourcePos = bodyTranslation(owner.body), targetPos = bodyTranslation(target.body);
+  const sourceWorld = bodyOwner._globalPointToFrameLocal(input.sourceWorld, sourcePos);
+  const targetWorld = bodyOwner._globalPointToFrameLocal(input.targetWorld, targetPos);
   const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
   const targetAnchorLocal = normalizeLocalAnchor(input.targetAnchorLocal);
-  if (owner.floorBody) sourceWorld.y = bodyTranslation(owner.body).y;
-  if (target.floorBody) targetWorld.y = bodyTranslation(target.body).y;
+  if (owner.floorBody) sourceWorld.y = sourcePos.y;
+  if (target.floorBody) targetWorld.y = targetPos.y;
   const restLength = Number.isFinite(input.restLength) && input.restLength >= 0 ? input.restLength : anchorDistance(sourceWorld, targetWorld);
   const attachment = {
     id: attachmentId,
@@ -108,8 +109,8 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     target,
     ownerEntity:owner.entity, ownerLife:owner.entity.occupantGeneration,
     targetEntity:target.entity, targetLife:target.entity.occupantGeneration,
-    anchorA: sourceAnchorLocal || localAnchorFromWorld(owner, sourceWorld),
-    anchorB: targetAnchorLocal || localAnchorFromWorld(target, targetWorld),
+    anchorA: sourceAnchorLocal || localAnchorFromWorld(owner, sourceWorld, sourcePos),
+    anchorB: targetAnchorLocal || localAnchorFromWorld(target, targetWorld, targetPos),
     restLength,
     break: normalizeBreak(input.break),
     spring: normalizeSpring(input.spring || (input.break && input.break.spring), input.defId, input.break),
@@ -382,22 +383,20 @@ function findAttachment(bodyOwner, input = {}) {
 }
 
 export function applyAttachmentSprings(bodyOwner) {
+  if (!bodyOwner.attachments.size) return;
+  const observing = !!journalFor();
   for (const attachment of bodyOwner.attachments.values()) {
-    const before = journalFor() ? bodyLinvel(attachment.target.body) : null;
-    applyAttachmentSpring(bodyOwner, attachment);
-    if (before) observeConstraint(attachment, before, bodyLinvel(attachment.target.body), bodyOwner.tick);
+    const before = applyAttachmentSpring(bodyOwner, attachment, observing);
+    // Slack still resets the streak. Only positive tension needs velocity samples.
+    if (observing) observeConstraint(attachment, before, before ? bodyLinvel(attachment.target.body) : null, bodyOwner.tick);
   }
-  // reelSlip is an edge signal: setAttachmentReel sets it on each tick it actually shortens the
-  // line (i.e. the player is still holding G this tick). Clearing it after the spring pass means
-  // the +15% reel boost and the relaxed opening-speed guard only apply during ACTIVE reel — if
-  // the player releases G, setAttachmentReel is not called next tick, reelSlip stays false, and
-  // the line reverts to normal capture/hold behavior with the break-guard re-armed.
+  // Reel boost lasts only for a tick in which the player shortened the line.
   for (const attachment of bodyOwner.attachments.values()) {
     if (attachment.springState) attachment.springState.reelSlip = false;
   }
 }
 
-function applyAttachmentSpring(bodyOwner, attachment) {
+function applyAttachmentSpring(bodyOwner, attachment, observing) {
   const state = attachment.springState || (attachment.springState = cloneSpringState());
   const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
   const spring = attachment.spring || (attachment.spring = normalizeSpring(null, attachment.defId, attachment.break));
@@ -415,16 +414,11 @@ function applyAttachmentSpring(bodyOwner, attachment) {
     stretch = Math.max(0, distance - restLength);
   }
 
-  if (usesFrameCoupler(spring)) {
-    applyFrameCoupler(bodyOwner, attachment, state, scratch, {
-      source, target, distance, restLength, stretch, maxStretchRatio, nx, nz,
-    });
-    return;
-  }
-
+  // The hitch can engage exactly at rest length. Other springs need stretch.
+  const coupler = usesFrameCoupler(spring);
   state.breakRequested = false;
   state.lastStretch = stretch;
-  if (!(stretch > STRETCH_EPSILON)) {
+  if (coupler ? distance + STRETCH_EPSILON < restLength : !(stretch > STRETCH_EPSILON)) {
     state.slackS += bodyOwner.fixedDt;
     state.captureT = 0;
     state.captureActive = false;
@@ -434,20 +428,29 @@ function applyAttachmentSpring(bodyOwner, attachment) {
     state.lastImpulse = 0;
     state.lastRelativeSpeed = 0;
     state.lastYank = 0;
-    state.lastSpentEnergy = Math.max(0, finite(state.lastStoredEnergy, 0));
-    state.lastStoredEnergy = 0;
-    return;
+    if (coupler) state.lastFrameErrorSpeed = 0;
+    else {
+      state.lastSpentEnergy = Math.max(0, finite(state.lastStoredEnergy, 0));
+      state.lastStoredEnergy = 0;
+    }
+    return null;
   }
 
-  velocityAtPointInto(scratch.velocityA, attachment.owner, source);
-  velocityAtPointInto(scratch.velocityB, attachment.target, target);
-  const rvx = scratch.velocityB.x - scratch.velocityA.x;
-  const rvz = scratch.velocityB.z - scratch.velocityA.z;
+  let rvx, rvz, before = null;
+  if (coupler) {
+    // The hitch damps separation of the centers. Reuse the target sample for the journal.
+    const velocityA = bodyLinvel(attachment.owner.body);
+    before = bodyLinvel(attachment.target.body);
+    rvx = finite(before.x) - finite(velocityA.x);
+    rvz = finite(before.z) - finite(velocityA.z);
+  } else {
+    velocityAtPointInto(scratch.velocityA, attachment.owner, source);
+    velocityAtPointInto(scratch.velocityB, attachment.target, target);
+    rvx = scratch.velocityB.x - scratch.velocityA.x;
+    rvz = scratch.velocityB.z - scratch.velocityA.z;
+  }
   const relativeSpeed = rvx * nx + rvz * nz;
-  const prevRel = finite(state.lastRelativeSpeed, 0);
-  const yank = (relativeSpeed - prevRel) / bodyOwner.fixedDt;
-  const mu = transportClampAnchorMass(attachment, source, target, nx, nz, scratch);
-  const damping = dampingForSpring(spring, mu);
+  const yank = (relativeSpeed - finite(state.lastRelativeSpeed, 0)) / bodyOwner.fixedDt;
 
   if (!state.wasTaut && state.slackS >= CAPTURE_SLACK_S) {
     state.captureActive = true;
@@ -460,82 +463,56 @@ function applyAttachmentSpring(bodyOwner, attachment) {
   const inCapture = state.captureActive && state.captureT < captureS;
   const captureX = inCapture && captureS > 0 ? clamp(state.captureT / captureS, 0, 1) : 1;
   const smooth = smoothstep(captureX);
-  // The coupled load: the centripetal force the line must carry to keep the two bodies on their
-  // swing, mu * v_t^2 / r, from the tangential part of the relative velocity at the anchors.
-  // Stiffness scaled to that load holds the swing inside LOAD_STRETCH_RATIO of the line; below
-  // the load where that matters the authored K is the floor, so gentle play and the soft catch
-  // are bit-identical to before. Damping follows the effective stiffness so the line stays at
-  // its authored damping ratio instead of ringing when it stiffens.
-  const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz - relativeSpeed * relativeSpeed);
-  const coupledLoad = mu * tangentialSq / Math.max(distance, STRETCH_EPSILON);
-  const loadStiffness = coupledLoad
-    / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
-  // The explicit spring is only stable while omega * dt stays small: on a short line, or a light
-  // pair swung hard, the load-scaled stiffness can ask for an omega the 60 Hz step cannot carry
-  // (MEASURED 2026-09-05: Cinder Sluice with the rope kit blew a body's position out of the
-  // spatial hash). The cap keeps omega * dt at STABLE_OMEGA_DT; the authored K is never lowered
-  // by it, and the B7 swing (a 100 WU line at 1.5x cruise) sits an order of magnitude under it.
-  const stabilityMass = scratch.clampStabilityMass;
-  const stiffnessCap = stabilityMass * (STABLE_OMEGA_DT / bodyOwner.fixedDt) ** 2;
-  const tautK = Math.min(Math.max(spring.K, loadStiffness), Math.max(spring.K, stiffnessCap));
-  const tautDamping = tautK > spring.K ? dampingForStiffness(tautK, spring, mu) : damping;
-  const k = inCapture ? tautK * smooth * smooth : tautK;
-  const c = inCapture ? tautDamping * (0.5 + 0.5 * smooth) : tautDamping;
-  state.lastStiffness = k;
-  state.lastLoadStiffness = loadStiffness;
-  // Active reel hauls harder so a thrusting target can't cancel the pull. GATED to reelSlip
-  // (set only on an explicit shorten command from setAttachmentReel) and to the post-capture
-  // regime: capture-phase k is left untouched so the soft-catch envelope (massline-feel golden)
-  // is preserved. Damping is NOT boosted — only the spring term — so the line pulls harder
-  // without becoming twitchy.
-  const reelBoost = state.reelSlip && !inCapture ? REEL_BOOST_K_MULT : 1;
-  let force = Math.max(0, k * reelBoost * stretch + c * relativeSpeed);
-  // Active winch haul: when the player is reeling (reelSlip) and the target is opening distance
-  // (positive relativeSpeed = target moving away), add an owner-biased pull beyond the spring so
-  // hold-to-reel actually closes gap against a thrusting ship. Without bodyOwner, a fleeing target's
-  // thrust cancels the spring pull and the player never gains ground (the "won't reel in" bug).
-  // The haul is proportional to the opening relativeSpeed and bounded so it can never dominate
-  // the spring's elasticity model — it only offsets the target's escape velocity. Gated to the
-  // post-capture regime so the soft-catch envelope is preserved.
-  if (state.reelSlip && !inCapture && relativeSpeed > 0) {
-    const haul = clamp(c * 0.6 * relativeSpeed, 0, k * stretch * 1.2);
-    force += haul;
-  }
-  // A specialized Tractor remains a physical rope, not a telekinetic position writer. Its
-  // snapshotted finite-force rating caps the complete radial spring/damping/haul result. The
-  // ordinary standard line normalizes maxForce to Infinity and is bit-identical here.
   const forceScale = clamp(finite(attachment.forceScale, 1), 0, 4);
-  // Backward Euler solves v' = v - J/mu, s' = s + dt*v' using the same
-  // authored spring/damping. No velocity rewrite or additional damping factor.
-  if (scratch.clampHasOffset) {
-    force = Math.max(0, (force + k * reelBoost * relativeSpeed * bodyOwner.fixedDt) * forceScale)
-      / (1 + c * forceScale * bodyOwner.fixedDt / mu + k * reelBoost * forceScale * bodyOwner.fixedDt * bodyOwner.fixedDt / mu);
+  let force;
+  if (coupler) {
+    const mu = reducedMass(attachment.owner, attachment.target);
+    const gain = spring.velocityGain * smooth;
+    const restore = positive(spring.K, 0) * stretch;
+    const dashpot = 2 * positive(spring.zeta, 0) * Math.sqrt(positive(spring.K, 0) * mu) * relativeSpeed;
+    const openingDamper = mu * gain * Math.max(0, relativeSpeed);
+    force = Math.min(spring.maxForce, Math.max(0, restore + dashpot + openingDamper));
+  } else {
+    const mu = transportClampAnchorMass(attachment, source, target, nx, nz, scratch);
+    // Carry the centripetal load within the permitted stretch. Cap omega * dt
+    // for explicit stability on short lines, keeping the authored stiffness floor.
+    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz - relativeSpeed * relativeSpeed);
+    const coupledLoad = mu * tangentialSq / Math.max(distance, STRETCH_EPSILON);
+    const loadStiffness = coupledLoad
+      / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
+    const stiffnessCap = scratch.clampStabilityMass * (STABLE_OMEGA_DT / bodyOwner.fixedDt) ** 2;
+    const tautK = Math.min(Math.max(spring.K, loadStiffness), Math.max(spring.K, stiffnessCap));
+    const tautDamping = tautK > spring.K ? dampingForStiffness(tautK, spring, mu) : dampingForSpring(spring, mu);
+    const k = inCapture ? tautK * smooth * smooth : tautK;
+    const c = inCapture ? tautDamping * (0.5 + 0.5 * smooth) : tautDamping;
+    state.lastStiffness = k;
+    state.lastLoadStiffness = loadStiffness;
+    // After the soft catch, boost the spring and offset a fleeing target's thrust.
+    const reeling = state.reelSlip && !inCapture;
+    const reelBoost = reeling ? REEL_BOOST_K_MULT : 1;
+    force = Math.max(0, k * reelBoost * stretch + c * relativeSpeed);
+    if (reeling && relativeSpeed > 0) force += clamp(c * 0.6 * relativeSpeed, 0, k * stretch * 1.2);
+    // Offset clamps use backward Euler. Their final force already includes forceScale.
+    if (scratch.clampHasOffset) {
+      force = Math.max(0, (force + k * reelBoost * relativeSpeed * bodyOwner.fixedDt) * forceScale)
+        / (1 + c * forceScale * bodyOwner.fixedDt / mu + k * reelBoost * forceScale * bodyOwner.fixedDt * bodyOwner.fixedDt / mu);
+    }
+    force = Math.min(force, spring.maxForce);
   }
 
-  // The scoped implicit result includes forceScale. Cap that final physical force,
-  // not its pre-solve numerator. Centered and other constraint laws keep their order.
-  force = Math.min(force, spring.maxForce);
-
-  // Crossing the authored stretch edge enters a recoverable overload regime. The previous path
-  // zeroed corrective force and fabricated an immediate threshold breach, making recovery nearly
-  // impossible once the line crossed its edge. Keep applying the bounded physical spring while
-  // publishing normalized overload telemetry; the semantic massline authority then owns the
-  // deterministic grace/catastrophic cut policy. Pulling back inside the edge clears this signal.
-  //
-  // A line BREAKS by its load rating, never by how far it happens to be stretched (PQ-137.07):
-  // the break request and the tension the massline authority grades are the physical force
-  // against the authored maxTension. The geometric edge stays as telemetry and as the 'overload'
-  // phase the HUD shows, so a line at its edge still reads as strained.
+  // Ordinary lines break by load. Geometric overload also cuts elastic whips.
   const geometricOverloadRatio = restLength > 0
     ? stretch / Math.max(restLength * maxStretchRatio, STRETCH_EPSILON)
     : 0;
   const tensionRating = finite(attachment.break.maxTension, Infinity);
   const loadRatio = Number.isFinite(tensionRating) && tensionRating > 0 ? force / tensionRating : 0;
   state.breakRequested = loadRatio >= 1
-    || (usesElasticWhipSpring(spring) && geometricOverloadRatio >= 1);
+    || (!coupler && usesElasticWhipSpring(spring) && geometricOverloadRatio >= 1);
 
   const forceImpulse = force * bodyOwner.fixedDt;
-  const impulse = forceImpulse * (scratch.clampHasOffset ? 1 : forceScale);
+  const impulse = forceImpulse * (!coupler && scratch.clampHasOffset ? 1 : forceScale);
+  if (!observing || !(force > 0)) before = null;
+  else if (!coupler) before = bodyLinvel(attachment.target.body);
   if (impulse > 0) {
     applyLineImpulse(attachment, impulse);
     accumulateForce(attachment.owner, scratch.impulseA, bodyOwner.fixedDt);
@@ -546,101 +523,22 @@ function applyAttachmentSpring(bodyOwner, attachment) {
   state.lastImpulse = forceImpulse;
   state.lastRelativeSpeed = relativeSpeed;
   state.lastYank = yank;
-  {
+  if (coupler) state.lastFrameErrorSpeed = Math.max(0, relativeSpeed);
+  else {
     const prevStored = Math.max(0, finite(state.lastStoredEnergy, 0));
     state.lastStoredEnergy = 0.5 * spring.K * stretch * stretch;
     state.lastSpentEnergy = Math.max(0, prevStored - state.lastStoredEnergy);
+    state.lastOverloadRatio = Math.max(geometricOverloadRatio, loadRatio);
   }
-  state.lastOverloadRatio = Math.max(geometricOverloadRatio, loadRatio);
   state.phase = geometricOverloadRatio > 1 ? 'overload'
     : inCapture ? 'capture'
-    : loadRatio >= 0.75 ? 'overload'
+    : !coupler && loadRatio >= 0.75 ? 'overload'
     : 'loaded';
   if (inCapture) {
     state.captureT += bodyOwner.fixedDt;
     if (state.captureT >= captureS) state.captureActive = false;
   }
-}
-
-function applyFrameCoupler(bodyOwner, attachment, state, scratch, geometry) {
-  const { distance, restLength, stretch, maxStretchRatio, nx, nz } = geometry;
-  const spring = attachment.spring;
-  state.breakRequested = false;
-  state.lastStretch = stretch;
-
-  // A coupler is still unilateral: below the chosen line length it is slack and has no authority.
-  // The small edge allowance admits the exact engagement distance on the first fixed tick.
-  if (distance + STRETCH_EPSILON < restLength) {
-    state.slackS += bodyOwner.fixedDt;
-    state.captureT = 0;
-    state.captureActive = false;
-    state.wasTaut = false;
-    state.phase = 'slack';
-    state.lastTension = 0;
-    state.lastImpulse = 0;
-    state.lastRelativeSpeed = 0;
-    state.lastFrameErrorSpeed = 0;
-    state.lastYank = 0;
-    return;
-  }
-
-  const velocityA = bodyLinvel(attachment.owner.body);
-  const velocityB = bodyLinvel(attachment.target.body);
-  const rvx = finite(velocityB.x) - finite(velocityA.x);
-  const rvz = finite(velocityB.z) - finite(velocityA.z);
-  const relativeSpeed = rvx * nx + rvz * nz;
-  const openingSpeed = Math.max(0, relativeSpeed);
-  const previousRelativeSpeed = finite(state.lastRelativeSpeed, 0);
-  const yank = (relativeSpeed - previousRelativeSpeed) / bodyOwner.fixedDt;
-
-  if (!state.wasTaut && state.slackS >= CAPTURE_SLACK_S) {
-    state.captureActive = true;
-    state.captureT = 0;
-  }
-  state.wasTaut = true;
-  state.slackS = 0;
-
-  const captureS = positive(spring.captureS, 0);
-  const inCapture = state.captureActive && state.captureT < captureS;
-  const captureX = inCapture && captureS > 0 ? clamp(state.captureT / captureS, 0, 1) : 1;
-  const gain = spring.velocityGain * smoothstep(captureX);
-  const mu = reducedMass(attachment.owner, attachment.target);
-  // PQ-029.02: the winched rest length is the hitch. A taut coupler is a unilateral
-  // damped spring to that length — tension only, still no sideways frame match.
-  const restore = positive(spring.K, 0) * stretch;
-  const dashpot = 2 * positive(spring.zeta, 0) * Math.sqrt(positive(spring.K, 0) * mu) * relativeSpeed;
-  const openingDamper = mu * gain * openingSpeed;
-  const force = Math.min(spring.maxForce, Math.max(0, restore + dashpot + openingDamper));
-  const forceImpulse = force * bodyOwner.fixedDt;
-  const impulse = forceImpulse * clamp(finite(attachment.forceScale, 1), 0, 4);
-  if (impulse > 0) {
-    // A Frame Coupler changes how a taut rope damps separation; it does not gain a
-    // sideways velocity controller. Equal/opposite impulses therefore stay on the line.
-    applyLineImpulse(attachment, impulse);
-    accumulateForce(attachment.owner, scratch.impulseA, bodyOwner.fixedDt);
-    accumulateForce(attachment.target, scratch.impulseB, bodyOwner.fixedDt);
-  }
-
-  const geometricOverloadRatio = restLength > 0
-    ? stretch / Math.max(restLength * maxStretchRatio, STRETCH_EPSILON)
-    : 0;
-  const tensionRating = finite(attachment.break.maxTension, Infinity);
-  const loadRatio = Number.isFinite(tensionRating) && tensionRating > 0 ? force / tensionRating : 0;
-  // Same law as the ordinary rope (PQ-137.07): the hitch breaks by load, not by how far
-  // a 200-mass tow happens to be stretched in a turn.
-  state.breakRequested = loadRatio >= 1;
-  state.lastTension = force;
-  state.lastImpulse = forceImpulse;
-  state.lastRelativeSpeed = relativeSpeed;
-  state.lastFrameErrorSpeed = openingSpeed;
-  state.lastYank = yank;
-  state.phase = geometricOverloadRatio > 1 ? 'overload'
-    : inCapture ? 'capture'
-    : 'loaded';
-  if (inCapture) {
-    state.captureT += bodyOwner.fixedDt;
-    if (state.captureT >= captureS) state.captureActive = false;
-  }
+  return before;
 }
 
 // Remaining ½ k s² is spent as a closing impulse along the line. Magnitude is the stored
@@ -665,8 +563,7 @@ function spendElasticWhipStoredEnergy(attachment) {
   return energy;
 }
 
-export function localAnchorFromWorld(rec, world) {
-  const p = bodyTranslation(rec.body);
+export function localAnchorFromWorld(rec, world, p = bodyTranslation(rec.body)) {
   const yaw = yawFromQuat(bodyRotation(rec.body));
   const dx = finite(world.x) - p.x;
   const dz = finite(world.z) - p.z;
@@ -854,6 +751,14 @@ function applyLineImpulse(attachment, impulse) {
 
 function worldAnchorInto(out, rec, local) {
   const p = bodyTranslation(rec.body);
+  // A centered socket needs no rotation. Keep the full expression on
+  // the axes so a signed zero follows the same arithmetic as before.
+  if (local.x === 0 && local.z === 0 && p.x !== 0 && p.z !== 0) {
+    out.x = p.x;
+    out.y = rec.floorBody ? p.y : 0;
+    out.z = p.z;
+    return out;
+  }
   const yaw = yawFromQuat(bodyRotation(rec.body));
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
@@ -882,11 +787,12 @@ function applyCenterImpulse(rec, impulse) {
 
 function applyImpulseAtPoint(rec, impulse, point) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
-  if (recordTakesOffCentreImpulse(rec) && typeof rec.body.applyImpulseAtPoint === 'function') {
+  const offCentre = recordTakesOffCentreImpulse(rec);
+  if (offCentre && typeof rec.body.applyImpulseAtPoint === 'function') {
     applyBodyImpulse(rec.body, impulse, true, floorBodyPointAtHeight(rec, point));
     return;
   }
-  if (!recordTakesOffCentreImpulse(rec)) {
+  if (!offCentre) {
     rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;
   }
   applyBodyImpulse(rec.body, impulse, true);

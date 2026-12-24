@@ -1,10 +1,10 @@
 // Solver contact receipts, structural give, tumble response and continuous collision detection.
 import {
-  POST_STRIDE, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, ROSTER_CCD,
+  POST_STRIDE, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ, ROSTER_CCD,
 } from '../physicsBodyTable.js';
 import {
   BODY_LINVEL, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
-  PLANAR_VZ, PLANAR_WY, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
 import { PHYSICS_MATERIALS } from '../../data/physicsMaterials.js';
@@ -626,6 +626,34 @@ export class ContactResponse {
     return false;
   }
 
+  // Both give paths start with the solver's vectors. A yaw correction
+  // needn't rewrite linear motion or vice versa. Only omit exact f32
+  // matches on bodies that cannot sleep, preserving every wake request.
+  writeContactVelocity(rec, row, x, z) {
+    const table = this.owner._bodyTable, post = table.post, o = row * POST_STRIDE;
+    const y = rec.depthBox != null ? finite(post[o + PLANAR_VY]) : 0;
+    if (rec._createdCanSleep === false && rec._sleepAllowed === false && rec._postStepReadTick === this.owner.tick
+        && Object.is(post[o + PLANAR_VX], Math.fround(x)) && Object.is(post[o + PLANAR_VY], y)
+        && Object.is(post[o + PLANAR_VZ], Math.fround(z))) return;
+    _vecWriteScratch.x = x;
+    _vecWriteScratch.y = y;
+    _vecWriteScratch.z = z;
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
+    table.markPostDirty(row, POST_V_DIRTY);
+  }
+
+  writeContactSpin(rec, row, wy) {
+    const table = this.owner._bodyTable, post = table.post, o = row * POST_STRIDE;
+    if (rec._createdCanSleep === false && rec._sleepAllowed === false && rec._postStepReadTick === this.owner.tick
+        && (table.postFlags[row] & POST_Q_READ) && Object.is(post[o + PLANAR_WX], 0) && Object.is(post[o + PLANAR_WY], Math.fround(-wy))
+        && Object.is(post[o + PLANAR_WZ], 0)) return;
+    _vecWriteScratch.x = 0;
+    _vecWriteScratch.y = -wy;
+    _vecWriteScratch.z = 0;
+    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    table.markPostDirty(row, POST_W_DIRTY);
+  }
+
   // PQ-137.11: player contact structural give.
   // The player is not ammunition: the solver's planar velocity response is REAL and passes
   // through untouched, but contact may never spin or kick the hull — yaw pose and rate restore
@@ -782,10 +810,7 @@ export class ContactResponse {
           clampedInwardZ -= inward * n.z;
         }
       }
-      _vecWriteScratch.x = acceptedVx;
-      _vecWriteScratch.y = rec.depthBox != null ? finite(post[ov + PLANAR_VY]) : 0;
-      _vecWriteScratch.z = acceptedVz;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
+      this.writeContactVelocity(rec, row, acceptedVx, acceptedVz);
       if (preservesSolverPose) {
         const predictedX = Number.isFinite(e.x)
           ? e.x : finite(this.owner._bodyPose(rec).x) + e.vx * this.owner.fixedDt;
@@ -804,7 +829,6 @@ export class ContactResponse {
         const op = this.owner._postPose(rec, row);
         this.owner._setBodyPose(rec, finite(post[op + PLANAR_TX]), finite(post[op + PLANAR_TZ]));
       }
-      table.markPostDirty(row, POST_V_DIRTY);
     }
 
     // Only contact work draws on the cruise budget: receipted ordinary contact, and
@@ -829,11 +853,8 @@ export class ContactResponse {
     const yaw = Number.isFinite(e.yaw) ? e.yaw : 0;
     setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -finite(e.wy);
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
-    table.markPostDirty(row, POST_Q_DIRTY | POST_W_DIRTY);
+    table.markPostDirty(row, POST_Q_DIRTY);
+    this.writeContactSpin(rec, row, finite(e.wy));
 
     rec._lastAppliedPlayerDeltaV = actualPlayerDeltaV;
     // What the solver asked for, and what the rule answered. Heading applied is ZERO BY
@@ -1036,15 +1057,8 @@ export class ContactResponse {
       }
     }
     if (!touched) return;
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[ov + PLANAR_VY]) : 0;
-    _vecWriteScratch.z = vz;
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -wy;
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
-    table.markPostDirty(row, POST_V_DIRTY | POST_W_DIRTY);
+    this.writeContactVelocity(rec, row, vx, vz);
+    this.writeContactSpin(rec, row, wy);
   }
 
   // A tumbling hull swaps to the projectile contact material and back. Rapier reads the collider's

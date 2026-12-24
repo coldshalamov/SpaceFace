@@ -17,7 +17,7 @@ import {
 } from './physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
-  PLANAR_VX, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
+  PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, setBodyNextKinematicTranslation, setBodyType,
@@ -1548,21 +1548,8 @@ export class Sg02DynamicBodyOwner {
 
     if (profiler) { profiler.record('sg02.readback', nowNs() - profileStart); profileStart = nowNs(); }
 
-    if (journalFor()) for (const receipt of stepReceipts) {
-      const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
-      if (a && b) {
-        const pa=a.mount || bodyTranslation(a.body), pb=b.mount || bodyTranslation(b.body);
-        observeContact(a.entity, b.entity, {
-        ...receipt,
-        positionA:{x:pa.x+this._frameOrigin.x,z:pa.z+this._frameOrigin.z},
-        positionB:{x:pb.x+this._frameOrigin.x,z:pb.z+this._frameOrigin.z},
-        beforeA: { x: a.expected.vx, z: a.expected.vz }, beforeB: { x: b.expected.vx, z: b.expected.vz },
-        afterA: bodyLinvel(a.body), afterB: bodyLinvel(b.body),
-      });
-      }
-    }
-
     if (stepReceipts.length > 0) {
+      if (journalFor()) this._observeContacts(table, stepReceipts);
       for (const rec of this.contactResponse.touched) {
         if (rec.entity.isPlayer === true) this.contactResponse.distributeAppliedPlayerDeltaV(rec.stepContacts, rec);
         if (rec._floorThrow) this.floorPhysics.meetInFlight(rec);
@@ -1612,6 +1599,42 @@ export class Sg02DynamicBodyOwner {
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this.floorPhysics.floorKinematics(rec) : this.floorPhysics.enforcePlane(rec));
     if (profiler) profiler.record('sg02.publish', nowNs() - profileStart);
     return publishedSleeping;
+  }
+
+  _observeContacts(table, receipts) {
+    // The journal sees corrected native motion before the plane and speed
+    // limits. Each endpoint already has a solver read except sleepers and
+    // fixed bodies. Refresh only the changed columns, once per participant.
+    const { post, postFlags } = table;
+    for (const rec of this.contactResponse.touched) {
+      const row = rec._row;
+      if (!table.owns(row, rec)) continue;
+      const flags = postFlags[row];
+      const current = rec._postStepReadTick === this.tick && (flags & POST_HAS);
+      const mask = (!current || (flags & POST_V_DIRTY) ? BODY_LINVEL : 0)
+        | (!rec.mount && (!current || (flags & POST_P_DIRTY)) ? BODY_TRANSLATION : 0);
+      if (mask) {
+        this._readBodyRow(row, mask);
+        if (current) postFlags[row] &= ~(POST_P_DIRTY | POST_V_DIRTY);
+      }
+    }
+    const { x, z } = this._frameOrigin;
+    for (const receipt of receipts) {
+      const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
+      if (!a || !b) continue;
+      const i = table.owns(a._row, a) ? a._row * POST_STRIDE : -1;
+      const j = table.owns(b._row, b) ? b._row * POST_STRIDE : -1;
+      const pa = a.mount || (i < 0 ? bodyTranslation(a.body) : null);
+      const pb = b.mount || (j < 0 ? bodyTranslation(b.body) : null);
+      observeContact(a.entity, b.entity, {
+        ...receipt,
+        positionA: { x: (pa ? pa.x : post[i + PLANAR_TX]) + x, z: (pa ? pa.z : post[i + PLANAR_TZ]) + z },
+        positionB: { x: (pb ? pb.x : post[j + PLANAR_TX]) + x, z: (pb ? pb.z : post[j + PLANAR_TZ]) + z },
+        beforeA: { x: a.expected.vx, z: a.expected.vz }, beforeB: { x: b.expected.vx, z: b.expected.vz },
+        afterA: i < 0 ? bodyLinvel(a.body) : { x: post[i + PLANAR_VX], y: post[i + PLANAR_VY], z: post[i + PLANAR_VZ] },
+        afterB: j < 0 ? bodyLinvel(b.body) : { x: post[j + PLANAR_VX], y: post[j + PLANAR_VY], z: post[j + PLANAR_VZ] },
+      });
+    }
   }
 
   _publishBodyRow(rec, row) {
@@ -3085,7 +3108,7 @@ export class Sg02DynamicBodyOwner {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
       const push = planeForceInto(impulse, _planeForceScratch);
       if (impulse.launch) {
-        const v = bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
+        const v = before || bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
         if (impulse.launch.shove > 0) this._charge = { rec, shove: impulse.launch.shove, until: this.tick + CHARGE_SHOVE_TICKS };
         push.x = (push.x - finite(v.x)) * m;
         push.z = (push.z - finite(v.z)) * m;
