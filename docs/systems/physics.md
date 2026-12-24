@@ -96,9 +96,13 @@ Cancellation or a crash discards the worker.
   `queuePhysicsTorqueImpulse`, `writePhysicsControl`, `writePhysicsBodyResponse`,
   `consumePhysicsCommand`, `resolvePhysicsBodySpec`, `PHYSICS_NATIVE_BODY_FAILED_REASON`
   (`'physics-native-body-failed'`).
-- `src/core/physicsBodyTable.js`, `src/core/rapierBodyIO.js`, `src/core/rapierBatchIO.js`:
-  the SG-02 body table (one column row per body record) and the batched reads and writes of
-  native state between Rapier and that table.
+- `src/core/physicsBodyTable.js` keeps one row per native body. `src/core/rapierBodyIO.js`
+  transfers the rows and steering commands. Change collider selection in
+  `src/data/collisionProxyManifests.js` so the solver and sweep see the same shape.
+- For ordinary gunfire, `coreSystem.js` stamps the occupant before `bindBoltColumns` admits
+  the bolt to `projectileStore.js`. The ordered iterator rejects a recycled life. Keep team,
+  owner, flags, lifetime and radius in the store and access them through the view. A guided
+  missile keeps its own fields. See `test/projectile-spawn-rows.test.mjs`.
 - `src/core/collisionProxySweep.js`, `src/core/planarProxyGeometry.js`,
   `src/core/convexHullQuery.js`: collider shape proxies (the `collisionProxyManifest` on a
   `physicsBody`, shared with measured skins).
