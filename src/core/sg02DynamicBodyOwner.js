@@ -1182,6 +1182,7 @@ export class Sg02DynamicBodyOwner {
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
+    this._sweepPosesCurrent = false;
     if (this.floorPhysics.depthBoxes) this.floorPhysics.prepareDepth();
     if (this._restoredSleep) prepareRestoredSleep(this);
     // A queue write can arrive after roster sync or between catch-up substeps.
@@ -1695,6 +1696,7 @@ export class Sg02DynamicBodyOwner {
         active.delete(rec);
         if (rec.body.isKinematic()) {
           const rest = globalToFrame({ x: recoil.rest.x, z: recoil.rest.z }, this._frameOrigin);
+          this._sweepPosesCurrent = false;
           setBodyTranslation(rec.body, { x: rest.x, y: 0, z: rest.z }, true);
           setBodyLinvel(rec.body, { x: 0, y: 0, z: 0 }, true);
         }
@@ -1722,7 +1724,7 @@ export class Sg02DynamicBodyOwner {
     }
     // A mount owns one collider, never the shared room transform. A late
     // spring write to that body would teleport every wall to this piece.
-    if (rec.mount) return;
+    if (rec.mount) return this._indexFixedWall(rec);
     this.staticRecords.add(rec);
     this._noteStaticRecoilBinding(rec, rec.entity);
   }
@@ -2102,7 +2104,7 @@ export class Sg02DynamicBodyOwner {
       throw error;
     }
     if (mount) {
-      if (!room) this._fixedRoom = { body, x: globalX, z: globalZ, members: 0 };
+      if (!room) this._fixedRoom = { body, x: globalX, z: globalZ, members: 0, bands: new Map() };
       this._fixedRoom.members++;
     }
     const collider = colliders[0];
@@ -2202,6 +2204,18 @@ export class Sg02DynamicBodyOwner {
     return record;
   }
 
+  // A wall never changes its position inside a room. The nudge ladder
+  // moves only along X, so its complete Z range fits one indexed lookup.
+  _indexFixedWall(rec) {
+    const bands = this._fixedRoom.bands;
+    const reach = coincidentPartnerReach(rec);
+    const key = reach < 32 ? Math.floor(this._bodyTable.poseZ[rec._row] / 32) : Infinity;
+    let band = bands.get(key);
+    if (!band) bands.set(key, band = new Set());
+    band.add(rec);
+    rec.mount.band = key;
+  }
+
   _indexMovePartners(query) {
     // The nudge ladder moves solely along X. Bucket the previous scan's
     // bounded partners by Z. A 64-unit reach can cross one band in either
@@ -2250,8 +2264,19 @@ export class Sg02DynamicBodyOwner {
       bands[b].forEach(this._notePartner, this);
       bands[(b + 1) & 63].forEach(this._notePartner, this);
       bands[64].forEach(this._notePartner, this);
-    } else if (query.dynamic) this.records.forEach(this._notePartner, this);
-    else this.dynamicRecords.forEach(this._notePartner, this);
+    } else if (!query.dynamic) this.dynamicRecords.forEach(this._notePartner, this);
+    else {
+      const room = this._fixedRoom;
+      if (room && this.records.size === this.dynamicRecords.size + this.staticRecords.size + room.members) {
+        this.dynamicRecords.forEach(this._notePartner, this);
+        this.staticRecords.forEach(this._notePartner, this);
+        const b = Math.floor(posZ / 32);
+        room.bands.get(b - 1)?.forEach(this._notePartner, this);
+        room.bands.get(b)?.forEach(this._notePartner, this);
+        room.bands.get(b + 1)?.forEach(this._notePartner, this);
+        room.bands.get(Infinity)?.forEach(this._notePartner, this);
+      } else this.records.forEach(this._notePartner, this);
+    }
     query.entity = query.exclude = null;
     if (!query.hit) { partners.length = 0; return posX; }
     partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
@@ -2372,6 +2397,7 @@ export class Sg02DynamicBodyOwner {
         this._colliderOwners.delete(child.handle);
         this.world.removeCollider(child, false);
       }
+      this._fixedRoom.bands.get(rec.mount.band)?.delete(rec);
       if (--this._fixedRoom.members === 0) {
         this.world.removeRigidBody(rec.body);
         this._fixedRoom = null;
@@ -3011,6 +3037,7 @@ export class Sg02DynamicBodyOwner {
 
   _reprojectAllBodiesToFrame() {
     const room = this._fixedRoom;
+    room?.bands.clear();
     if (room) setBodyTranslation(room.body, {
       x: room.x - this._frameOrigin.x, y: 0, z: room.z - this._frameOrigin.z,
     }, false);
@@ -3025,6 +3052,7 @@ export class Sg02DynamicBodyOwner {
         rec.mount.z = local.z;
       } else setBodyTranslation(rec.body, _vecWriteScratch, !this._bodyTable.resting(rec._row));
       this._setBodyPose(rec, local.x, local.z);
+      if (rec.mount) this._indexFixedWall(rec);
       this._markPostDirty(rec, POST_P_DIRTY);
       const kinRow = this._kinRow(rec);
       this._bodyTable.kinX[kinRow] = local.x;
@@ -3130,7 +3158,10 @@ export class Sg02DynamicBodyOwner {
       applyBodyImpulse(rec.body, push, true);
       if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried && !rec._craneHeld) {
         const aim = impulse.provenance?.throwAim;
-        if (aim !== undefined) launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);
+        if (aim !== undefined) {
+          this._sweepPosesCurrent = false;
+          launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);
+        }
         else if (rec._floorThrow) endFloorThrow(rec); // Cold Grip stopped a throw
       }
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
@@ -3155,6 +3186,7 @@ export class Sg02DynamicBodyOwner {
   // outgoing yaw, then wake the body. This is the authoritative-body half of the same write.
   _applyProjectileContinuation(rec, continuation) {
     if (!rec || !rec.body || !continuation) return false;
+    this._sweepPosesCurrent = false;
     const vx = finite(continuation.velocity && continuation.velocity.x);
     const vz = finite(continuation.velocity && continuation.velocity.z);
     const yaw = wrapAngle(finite(continuation.yaw));

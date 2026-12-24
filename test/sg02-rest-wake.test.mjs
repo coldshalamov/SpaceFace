@@ -88,8 +88,15 @@ test('dense ore sweeps keep the exact struck bodies and exclude already awakened
     for (let i = 0; i < 18; i += 3) {
       writePhysicsControl(bodies[i], { force: { x: bodies[i].mass * 600 / dt, z: 0 } });
     }
+    const propagate = owner.world.propagateModifiedBodyPositionsToColliders;
+    let flushes = 0;
+    owner.world.propagateModifiedBodyPositionsToColliders = function () {
+      flushes++;
+      return propagate.call(this);
+    };
     const solve = owner.world.step;
     owner.world.step = function (...args) {
+      assert.equal(flushes, 1, 'six sweeps share the same synchronized collider poses');
       const table = owner._bodyTable;
       for (let i = 0; i < 18; i += 3) {
         assert.equal(owner.records.get(bodies[i + 1].id).body.isSleeping(), false);

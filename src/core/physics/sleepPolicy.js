@@ -188,7 +188,10 @@ function supported(owner, rec) {
 
 export function prepareRestoredSleep(owner) {
   const table = owner._bodyTable;
-  if (owner._floorLaw) owner.world.propagateModifiedBodyPositionsToColliders();
+  if (owner._floorLaw) {
+    owner.world.propagateModifiedBodyPositionsToColliders();
+    owner._sweepPosesCurrent = true;
+  }
   // Index the surviving rows once, after the first sync. Until Rapier builds
   // its tree, every moving hull would otherwise scan every restored sleeper.
   owner._restoredSleep = createRestoredSleepGrid();
@@ -285,10 +288,28 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
     } else world.collidersWithAabbIntersectingAabb(center, half, collider => collect(collider.handle));
   }
   if (!candidates.length) return;
-  owner.world.propagateModifiedBodyPositionsToColliders();
   const sweepHits = owner._batchIO?.sweepHits;
+  const x = table.poseX[row], z = table.poseZ[row];
+  const length2 = dx * dx + dz * dz;
   for (const target of candidates) {
-    if (!table.resting(target._row)) continue;
+    const other = target._row;
+    if (!table.resting(other)) continue;
+    // The broad phase includes fat boxes and corners the sweep never reaches.
+    // Reject only outside both full compound bounds plus f32 travel slack.
+    if (length2 > 0 && table.poseKnown(row) && table.poseKnown(other)) {
+      const rx = table.poseX[other] - x, rz = table.poseZ[other] - z;
+      const t = Math.min(1, Math.max(0, (rx * dx + rz * dz) / length2));
+      const sx = rx - dx * t, sz = rz - dz * t;
+      const reach = radius + articulatedColliderRadius(target) + 0.25
+        + (Math.abs(x) + Math.abs(z) + Math.abs(dx) + Math.abs(dz)) * 1e-6;
+      if (sx * sx + sz * sz > reach * reach) continue;
+    }
+    // Velocities and wakes do not change collider positions. Flush just once
+    // until the next explicit pose write, preserving sweep and wake order.
+    if (!owner._sweepPosesCurrent) {
+      owner.world.propagateModifiedBodyPositionsToColliders();
+      owner._sweepPosesCurrent = true;
+    }
     outer: for (const a of rec.colliders) for (const b of target.colliders) {
       if (!canTouch(a, b)) continue;
       if (sweepHits ? sweepHits(a, delta, b, still) : a.castCollider(delta, b, still, 0, 1, false)) {
