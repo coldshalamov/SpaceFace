@@ -16,6 +16,7 @@
 import { liveTeachVerb } from './powerRail.js';
 import { SENTENCE_DIVISOR, yearsFromScore, yearsText } from '../data/swarmSentence.js';
 import { SWARM_BOSS_TRICKS } from '../data/swarmBossTricks.js';
+import { ironMawRecoveryInstruction } from '../combat/capitalBossGeometry.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
 import { SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
@@ -288,7 +289,7 @@ export const swarmChainBridge = {
   clearActive: false,
   bossHp: null,
   bossMove: '',
-  bossInstruction: '',
+  bossOpening: '',
   bossMoveUntil: 0,
   bossDownUntil: 0,
 };
@@ -304,7 +305,7 @@ export function resetSwarmChainBridge({ keepBoss = false } = {}) {
   if (keepBoss) return;
   swarmChainBridge.bossHp = null;
   swarmChainBridge.bossMove = '';
-  swarmChainBridge.bossInstruction = '';
+  swarmChainBridge.bossOpening = '';
   swarmChainBridge.bossMoveUntil = 0;
   swarmChainBridge.bossDownUntil = 0;
 }
@@ -1127,16 +1128,22 @@ export const survivalHud = {
       const acts = bossFight ? capitalBossEncounter(bossFight.encounterId)?.score?.acts : null;
       // Authored score acts win. A boss flown on its doctrine alone takes its marks from that
       // doctrine's own phase table — the hull fractions the fight really changes act on.
+      const phases = SWARM_BOSS_TRICKS[planForWave?.swarm?.bossId]?.phases;
       v.bossTicks = hullPhaseTicks((acts || []).map((act) => act.enter?.hullAtMost))
-        || hullPhaseTicks((SWARM_BOSS_TRICKS[planForWave?.swarm?.bossId]?.phases || []).map(p => p.at))
+        || hullPhaseTicks((phases || []).map(p => p.at))
         || hullPhaseTicks((CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages || [])
           .map((stage) => stage.hullAtMost));
       v.bossTickNear = 0;
+      const opening = !terminal && swarmChainBridge.bossOpening;
+      v.bossOpenTo = opening ? 0 : null;
       for (const at of v.bossTicks.split(',').map(Number)) {
+        if (opening && at > v.bossOpenTo && at < frac) v.bossOpenTo = at;
         if (at > v.bossTickNear && frac > at && frac <= at + .05) v.bossTickNear = at;
       }
-      const instruction = swarmChainBridge.bossInstruction;
-      v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
+      v.bossInst = !opening ? move
+        : opening === 'maw' ? ironMawRecoveryInstruction(st)
+        : phases?.findLast(phase => frac <= phase.at)?.word || acts?.[bossFight.actIndex]?.callout || '';
+      if (opening && v.bossInst) v.bossAria += ', ' + v.bossInst;
       v.roundKicker = kicker;
       v.roundName = baseName;
       v.roundNum = '';
@@ -1153,6 +1160,7 @@ export const survivalHud = {
       v.bossTicks = '';
       v.bossTickNear = 0;
       v.bossInst = '';
+      v.bossOpenTo = null;
 
       // DEMO-SWARM-UX-2: `wave_intro` is the round already starting — the header keeps the
       // round's own number, name and hostiles-left count while the FIGHT word runs below it.

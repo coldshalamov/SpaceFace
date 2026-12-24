@@ -281,9 +281,14 @@ export const swarmJuiceHud = {
     this._unsubs.push(this.bus.on('swarm:bossIntro', (p) => this._onBossIntro(p)));
     this._unsubs.push(this.bus.on('swarm:bossHp', (p) => this._onBossHp(p)));
     this._unsubs.push(this.bus.on('swarm:bossDown', (p) => this._onBossDown(p)));
+    for (const [opens, closes] of [['stagger', 'staggerEnded'], ['crack', 'crackClosed'], ['formationBroken', 'formationReformed']]) {
+      this._unsubs.push(this.bus.on('swarmBoss:' + opens, () => { swarmChainBridge.bossOpening = opens; }));
+      this._unsubs.push(this.bus.on('swarmBoss:' + closes, () => {
+        if (swarmChainBridge.bossOpening === opens) swarmChainBridge.bossOpening = '';
+      }));
+    }
     this._unsubs.push(this.bus.on('swarm:bossMove', (p) => {
       this._bossMove = typeof p?.word === 'string' ? p.word : '';
-      this._bossInstruction = typeof p?.instruction === 'string' ? p.instruction : '';
       this._bossMoveUntil = Number.isFinite(p?.ttl) && Number.isFinite(this.state?.simTime)
         ? this.state.simTime + p.ttl : 0;
       this._publishBoss();
@@ -339,7 +344,6 @@ export const swarmJuiceHud = {
     this._clean = null;
     this._bossHp = null;
     this._bossMove = '';
-    this._bossInstruction = '';
     this._bossMoveUntil = 0;
     this._bossDownUntil = 0;
     this._bossDownWord = null;
@@ -396,6 +400,10 @@ export const swarmJuiceHud = {
     const run = st.run;
     const live = !!(run && run.kind === 'survival' && run.phase !== 'inactive'
       && isSwarmRuleset(run.ruleset));
+    // The health bar remains actionable with arcade effects switched off.
+    const mawMouth = live && readIronMawMouth(st, this._mawAperture);
+    if (mawMouth) swarmChainBridge.bossOpening = 'maw';
+    else if (!live || swarmChainBridge.bossOpening === 'maw') swarmChainBridge.bossOpening = '';
     const firstClear = this._clear?.wave === 1;
     const level = arcadeEffectsLevel(st.settings);
     // The tally is the round result, so keep it readable with arcade effects off.
@@ -451,7 +459,6 @@ export const swarmJuiceHud = {
     // Iron Maw's brief opening needs the aiming ring and its instruction to read immediately.
     // After the 120 s safety rule the jaw is open until death; that is not a moment to mute the
     // announcer for the rest of the fight.
-    const mawMouth = readIronMawMouth(st, this._mawAperture);
     const giveOpeningRoom = activeCall && activeCall.kind !== 'bossdown'
       && mawMouth && mawMouth.stuckOpen !== true;
     while (this._calls.length && (giveOpeningRoom || simNow > this._calls[0].until)) {
@@ -1039,7 +1046,6 @@ export const swarmJuiceHud = {
   _publishBoss() {
     swarmChainBridge.bossHp = this._bossHp;
     swarmChainBridge.bossMove = this._bossMove;
-    swarmChainBridge.bossInstruction = this._bossInstruction;
     swarmChainBridge.bossMoveUntil = this._bossMoveUntil;
     swarmChainBridge.bossDownUntil = this._bossDownUntil;
   },
@@ -1068,6 +1074,7 @@ export const swarmJuiceHud = {
    * land with the fall. Painting happens in update() on the bossDown beat.
    */
   _onBossDown(p) {
+    swarmChainBridge.bossOpening = '';
     if (this._title?.kind === 'boss') this._title = null;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const recorded = this._lastKillCause;

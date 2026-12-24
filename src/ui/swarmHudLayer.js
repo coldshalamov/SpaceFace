@@ -140,6 +140,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.bossPips;
     out[i++] = v.bossTicks;
     out[i++] = v.bossTickNear;
+    out[i++] = v.bossOpenTo;
     out[i++] = v.bossBuildName;
     out[i++] = v.bossInst;
     out[i++] = v.roundKicker;
@@ -468,6 +469,8 @@ export function createSwarmHudLayer(onNextShip = null) {
     const bossBar = mk('div', 'sf-swhud__boss-bar', boss);
     const bossBurn = mk('div', 'sf-swhud__boss-burn', bossBar);
     const bossFill = mk('div', 'sf-swhud__boss-fill', bossBar);
+    const bossWindow = mk('div', 'sf-swhud__boss-window', bossBar);
+    bossWindow.hidden = true;
     const bossSegs = mk('div', 'sf-swhud__boss-segs', bossBar);
     bossSegs.setAttribute('aria-hidden', 'true');
     const bossInst = mk('div', 'sf-swhud__boss-inst', boss);
@@ -522,7 +525,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       lv, lvN, lvRide, pilotFace, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
-      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
+      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossWindow, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, roomMult, award, scrapNum,
     };
@@ -658,6 +661,10 @@ export function createSwarmHudLayer(onNextShip = null) {
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
+      const open = view.bossOpenTo != null && view.bossOpenTo < view.bossFracQ;
+      setHidden(d.bossWindow, !open);
+      setData(d.boss, 'open', open ? '1' : '');
+      if (open) d.bossWindow.style.clipPath = 'inset(0 ' + (100 - view.bossFracQ * 100) + '% 0 ' + view.bossOpenTo * 100 + '%)';
       setAttr(d.boss, 'aria-valuenow', Math.round(view.bossFracQ * 100));
       setAttr(d.boss, 'aria-label', view.bossAria);
       const hasInst = !!view.bossInst;
@@ -1264,6 +1271,11 @@ export const SWARM_HUD_LAYER_CSS = `
   background: var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
   transition: transform 180ms var(--dp-ease-out, ease-out);
 }
+.sf-swhud__boss-window {
+  position: absolute; inset: 1px; background: linear-gradient(#fffde3, #ffe467 45%, #ffab13);
+  box-shadow: inset 0 1px white, inset 0 -1px white;
+}
+.sf-swhud__boss[data-open="1"] .sf-swhud__boss-inst { color: #fff3ad; font-weight: 800; }
 .sf-swhud__boss-segs { position: absolute; inset: 0; }
 .sf-swhud__boss-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff2d2; }
 .sf-swhud__boss-tick.is-near { background: white; }

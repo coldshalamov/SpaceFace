@@ -472,8 +472,8 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     const key = readoutMoveKey(move);
     if (group.barMoveKey === key) return;
     group.barMoveKey = key;
-    let show = move?.mouth === true;
-    if (move && !show) {
+    let show = false;
+    if (move && !move.mouth) {
       let seen = barMovesSeen.get(readout.fightId);
       if (!seen) {
         if (barMovesSeen.size > 8) barMovesSeen.clear();
@@ -484,7 +484,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       if (show) seen.add(move.title);
     }
     bus.emit('swarm:bossMove', show
-      ? { word: move.title, instruction: move.mouth ? counterInstruction(move.counter) : '', ...(move.mouth ? {} : { ttl: 3 }) }
+      ? { word: move.title, ttl: 3 }
       : { word: '' });
     if (move) announce(`cast|${readout.fightId}|${key}`, `${move.title}. ${move.counter}`, true);
   };
