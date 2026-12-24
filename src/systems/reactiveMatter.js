@@ -279,23 +279,22 @@ function syncHitches(world, state) {
 
 function syncFields(world, fieldsPort) {
   const list = fieldsPort?.kernelList?.() || fieldsPort?.list?.() || [];
-  // Reuse the world's own array — applyHeat only reads it during the step, and the save
-  // snapshot copies row-by-row, so a fresh array per tick was pure GC churn.
+  // Material fields are scratch. The save snapshot copies them row by row.
   const fields = world.fields || (world.fields = []);
-  fields.length = 0;
+  let count = 0;
   for (let i = 0; i < list.length; i++) {
     const field = list[i];
     const thermal = field && field.thermal;
     if (!thermal || thermal.kind !== 'burn') continue;
-    fields.push({
-      id: field.id,
-      kind: 'thermal',
-      x: field.center ? field.center.x : 0,
-      z: field.center ? field.center.z : 0,
-      radius: field.radius,
-      heatPerSec: thermal.heatPerSecond || 0,
-    });
+    const row = fields[count++] ||= {};
+    row.id = field.id;
+    row.kind = 'thermal';
+    row.x = field.center ? field.center.x : 0;
+    row.z = field.center ? field.center.z : 0;
+    row.radius = field.radius;
+    row.heatPerSec = thermal.heatPerSecond || 0;
   }
+  fields.length = count;
 }
 
 function applyDemo(state, world, dt, owner) {
@@ -632,10 +631,10 @@ export const reactiveMatter = {
     this._off = [];
     if (ctx.bus && typeof ctx.bus.on === 'function') {
       this._off.push(ctx.bus.on('physics:impact', (payload) => {
-      // Unrelated hull contacts must never evict a real fracture from the bounded queue.
-      const entities = this.state.entities;
-      if (!entities.get(payload?.aId)?.data?.reactiveMatter
-          && !entities.get(payload?.bId)?.data?.reactiveMatter) return;
+        // Unrelated hull contacts must never evict a real fracture from the bounded queue.
+        const entities = this.state.entities;
+        if (!entities.get(payload?.aId)?.data?.reactiveMatter
+            && !entities.get(payload?.bId)?.data?.reactiveMatter) return;
         const copy = copyImpact(payload);
         if (!copy) return;
         this.pending.push(copy);
@@ -666,7 +665,7 @@ export const reactiveMatter = {
       || state.entities.get(state.playerId)?.flags?.docked)) return null;
     this._place();
     const live = this._live.sync(state);
-    const world = ensureWorld(state || this.state);
+    const world = ensureWorld(state);
     const stepDt = dt > 0 ? dt : REACTIVE_DT;
     const owner = this.physicsPort || this.helpers.combatPhysics || this.registry?.physics || this.registry?.get?.('physics');
     if (this.helpers.reactiveMatterLab && owner && typeof owner.drainContactImpacts === 'function') {
@@ -689,7 +688,7 @@ export const reactiveMatter = {
       const row = pending[i];
       const a = state.entities.get(row.aId), b = state.entities.get(row.bId);
       if (!a?.data?.reactiveMatter && !b?.data?.reactiveMatter) continue;
-      if (!firstImpact(seen, row)) continue;
+      if (pendingCount > 1 && !firstImpact(seen, row)) continue;
       // copyImpact already made this private to the material step.
       row.aId = ensureCounterpart(world, a);
       row.bId = ensureCounterpart(world, b);
@@ -706,7 +705,7 @@ export const reactiveMatter = {
     if (pending.length === pendingCount) pending.length = 0;
     else pending.splice(0, pendingCount);
     const stepInput = this._stepInput;
-    stepInput.dt = stepDt; stepInput.contacts = contacts;
+    stepInput.dt = stepDt;
     const result = stepReactiveMatter(world, stepInput);
     const bag = world.adhesive;
     if (deposits.length || bag?.coatings.size || bag?.bridges.size) {
@@ -718,10 +717,14 @@ export const reactiveMatter = {
       }
     }
     for (let i = 0; i < result.impulses.length; i++) queuePair(state, live, world, result.impulses[i], result.dt);
-    commitBodies(state, live, world);
-    const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
-    commitRetargets(state, live, world, result, owner, attachments);
-    for (const key of result.reaped || []) {
+    // A sector can have saved material bodies without any live material actors.
+    // Split settlement adds all newborn shards to byKey before this write-back.
+    if (live.byKey.size || contacts.length) commitBodies(state, live, world);
+    if (result.retargets.length || result.towClears.length) {
+      const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
+      commitRetargets(state, live, world, result, owner, attachments);
+    }
+    if (result.reaped?.length) for (const key of result.reaped) {
       const e = live.get(state, key);
       if (e?.data?.reactiveMatter?.runtime) this.helpers.removeEntity?.(e.id);
     }
