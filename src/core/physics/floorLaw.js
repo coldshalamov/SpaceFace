@@ -505,7 +505,7 @@ export class FloorLaw {
       && rec._hadContactTick !== this.owner.tick
       && wX === 0 && wY === 0 && wZ === 0
       && table.pred[o + PLANAR_WY] === 0
-      && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
+      && rec.controlTorque.y === 0
       && entType !== 'ship' && entType !== 'drone'
       && table.kinKnown(row) && entity.rot === table.kinYaw[row]
       && !rec._legacyReels;

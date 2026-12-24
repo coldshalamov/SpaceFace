@@ -66,7 +66,7 @@ import {
 import {
   SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED,
   STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, boundedYawRate,
-  recordBelongsToPriorLife, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
+  recordBelongsToPriorLife, CONTROL_FORCE, CONTROL_TORQUE, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
   SANE_MAX_YAW_RATE, _vecWriteScratch, stageYaw, cachePreStepAngular,
   openPreStepSamples, closePreStepSamples, invalidatePreStepYaw, vector3,
@@ -1254,7 +1254,7 @@ export class Sg02DynamicBodyOwner {
           if (!command?.control) {
             rec.appliedForce.x = rec.controlForce.x = 0;
             rec.appliedForce.z = rec.controlForce.z = 0;
-            rec.appliedTorque.y = rec.controlTorque.y = 0;
+            rec.controlTorque.y = 0;
             rec._forceTotalsDirty = false;
           }
         }
@@ -1270,8 +1270,7 @@ export class Sg02DynamicBodyOwner {
         const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
         let sampledMotion = false;
         if (!asleep) {
-          if (rec._forcesDirty === true) resetBodyForces(rec.body);
-          rec._forcesDirty = false;
+          if (rec._forcesDirty) resetBodyForces(rec);
           if (command?.bodyResponse || rec.bodyResponseMassScale !== 1 || rec.bodyResponseInertiaScale !== 1) {
             this.contactResponse.applyBodyResponse(rec, command?.bodyResponse);
           }
@@ -2125,6 +2124,8 @@ export class Sg02DynamicBodyOwner {
     }
     const collider = colliders[0];
     const ccdEnabled = preparation ? false : (typeof body.isCcdEnabled === 'function' ? body.isCcdEnabled() : !!spec.ccd);
+    // Springs add to force telemetry. Only the helm writes continuous torque.
+    const controlTorque = zero3();
     const record = {
       entity,
       spec,
@@ -2149,7 +2150,7 @@ export class Sg02DynamicBodyOwner {
       // Give, attachment, carry and sleep transitions can happen in any order.
       // Keep ordinary records on one layout throughout the fight. Allocate
       // lists and participant facts only for bodies that actually need them.
-      _forceTotalsDirty: false, _forcesDirty: undefined, _hadCommand: undefined,
+      _forceTotalsDirty: false, _forcesDirty: 0, _hadCommand: undefined,
       _tumbling: undefined, _tumbleMaterial: undefined, _carryBounceMaterial: undefined,
       _carryHook: undefined, _impulseStampTick: undefined,
       _pierceSource: undefined, _pendingPierceScale: undefined,
@@ -2184,9 +2185,9 @@ export class Sg02DynamicBodyOwner {
       poolKey,
       poolGeo: poolGeo || null,
       appliedForce: zero3(),
-      appliedTorque: zero3(),
+      appliedTorque: controlTorque,
       controlForce: zero3(),
-      controlTorque: zero3(),
+      controlTorque,
       _ownedControlReceipt: null,
       _ownedControlReceiptTick: -1,
       expected: null,
@@ -3126,7 +3127,8 @@ export class Sg02DynamicBodyOwner {
     if (control) {
       const fx = finite(control.force?.x), fz = finite(control.force?.z);
       const { handle, pred } = this._bodyTable;
-      if (fx !== 0 || fz !== 0) this._batchIO.addPlaneForce(this.world, handle[row], fx, fz);
+      const thrust = fx !== 0 || fz !== 0;
+      if (thrust) this._batchIO.addPlaneForce(this.world, handle[row], fx, fz);
       const o = row * POST_STRIDE;
       this._batchIO.readRow(this.world, handle, row, pred, sampledMotion ? BODY_ANGVEL | BODY_LINVEL : BODY_ANGVEL);
       const wy = pred[o + PLANAR_WY];
@@ -3145,10 +3147,11 @@ export class Sg02DynamicBodyOwner {
       if (ty !== 0) this._batchIO.addYawTorque(this.world, handle[row], -ty);
       // This is the sole continuous control per step. Spring impulses
       // accumulate into appliedForce later, leaving the prediction untouched.
-      rec._forceTotalsDirty = rec._forcesDirty = fx !== 0 || fz !== 0 || ty !== 0;
+      rec._forcesDirty = (thrust ? CONTROL_FORCE : 0) | (ty !== 0 ? CONTROL_TORQUE : 0);
+      rec._forceTotalsDirty = rec._forcesDirty !== 0;
       rec.appliedForce.x = rec.controlForce.x = fx;
       rec.appliedForce.z = rec.controlForce.z = fz;
-      rec.appliedTorque.y = rec.controlTorque.y = ty;
+      rec.controlTorque.y = ty;
       rec.maxSpeed = positive(control.maxSpeed, Infinity);
       rec._tumbling = control.mode === 'tumbling';
     }

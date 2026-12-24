@@ -340,10 +340,7 @@ function publishRest(owner, rec, row, staging = false) {
   snapshot.vx = snapshot.vz = snapshot.wy = 0;
   // A neutral control can leave a force accumulator on a sleeping island.
   // Clear it once with wake=false, before a contact can wake the island.
-  if (rec._forcesDirty) {
-    resetBodyForces(rec.body);
-    rec._forcesDirty = false;
-  }
+  if (rec._forcesDirty) resetBodyForces(rec);
   if (rec._tumbling || rec._pendingPierceScale != null
     || owner._bodyPlugins.keepsAwake(rec)) return;
   table.rest(row, staging ? null : owner._commandWakes);

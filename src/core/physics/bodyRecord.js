@@ -25,12 +25,15 @@ export function recordBelongsToPriorLife(rec, entity) {
   return currentLife != null && recordedLife != null && currentLife !== recordedLife;
 }
 
-export function resetBodyForces(body) {
-  if (!body) return;
-  // Clearing the user-force accumulators is bookkeeping, not work — the writes that fill
-  // those channels already carry their own wake=true, so the clear never needs to wake a body.
-  if (typeof body.resetForces === 'function') body.resetForces(false);
-  if (typeof body.resetTorques === 'function') body.resetTorques(false);
+// Rapier retains linear and angular user forces independently across solves.
+// Clearing either accumulator is bookkeeping and must not wake a sleeper.
+export const CONTROL_FORCE = 1, CONTROL_TORQUE = 2;
+
+export function resetBodyForces(rec) {
+  const mask = rec._forcesDirty;
+  if (mask & CONTROL_FORCE) rec.body.resetForces?.(false);
+  if (mask & CONTROL_TORQUE) rec.body.resetTorques?.(false);
+  rec._forcesDirty = 0;
 }
 
 export function effectiveMass(rec) {
