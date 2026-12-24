@@ -30,6 +30,7 @@ export { CombatDoctrineId };
 // §9, doc 19) — 36 fixed ticks, not the old 0.5 s adventure beat. The Swarm floor below is the
 // same number, so the two doors now read one tell clock.
 export const DOCTRINE_TELEGRAPH_TICKS = 36;
+export const MIN_AI_RESPONSE_WINDOW_S = 1;
 // S7 — the Crucible Swarm character sheet promises every dangerous ability a visible tell at
 // least 0.6 s (36 fixed ticks) before it lands. Cohort hulls carry data.ai.swarmTellFloor
 // (stamped at swarm materialization); their cue beats stretch to the floor while adventure

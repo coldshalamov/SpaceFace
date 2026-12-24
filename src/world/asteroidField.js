@@ -1,3 +1,5 @@
+import { recordNativeFieldLife, recordFieldPromotion } from './fieldRockIdentity.js';
+export { fieldRockPresentationLife, nativeFieldRockLife, promotedFieldRockSourceLife, isPromotedFieldRock } from './fieldRockIdentity.js';
 import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
 import { entityListPosition } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
@@ -25,25 +27,7 @@ export const ASTEROID_FIELD_SCHEMA = 'spaceface.asteroidField.v1';
 // A projectile sweep may mint this many dormant bodies before deferring
 // the remaining intersections to the next covering sweep.
 export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
-const nativeFieldLives = new WeakMap();
-const promotedFieldRocks = new WeakMap();
 const fieldCollisionBounds = new WeakMap();
-
-export function isPromotedFieldRock(entity) {
-  return promotedFieldRocks.has(entity);
-}
-
-export function promotedFieldRockSourceLife(entity) {
-  return promotedFieldRocks.get(entity) ?? 0;
-}
-
-export function nativeFieldRockLife(row) {
-  return nativeFieldLives.get(row) ?? 0;
-}
-
-export function fieldRockPresentationLife(row) {
-  return nativeFieldLives.get(row) ?? row?.fieldRockLife ?? 0;
-}
 export const ASTEROID_FIELD_CELL = 220;
 const CANONICAL_OPTIC_STRUCTURES = new Set(OPTIC_STRUCTURES.map(spec => spec.id));
 
@@ -211,7 +195,7 @@ export function insertAsteroidFieldRock(state, spec = {}) {
     data: spec.data && typeof spec.data === 'object' ? spec.data : {},
   };
   const life = state.rebuildingRockLife == null ? runIds(state).rock++ : state.rebuildingRockLife++;
-  nativeFieldLives.set(rec, life);
+  recordNativeFieldLife(rec, life);
   field.rocks.push(rec);
   field.byId.set(id, rec);
   gridAdd(field, rec);
@@ -868,7 +852,7 @@ export function promoteAsteroidFieldRock(state, id, helpers, reason = 'promote')
   // dormant record drifted. A promote on approach is near-tier and honest awake physics;
   // the ram path's own contact is the touch that wakes it.
   markFieldRockAtRest(ent, { simTime });
-  promotedFieldRocks.set(ent, nativeFieldRockLife(rec));
+  recordFieldPromotion(ent, rec);
   if (rec.homeSectorId) {
     ent.homeSectorId = rec.homeSectorId;
     if (ent.data) ent.data.homeSectorId = rec.homeSectorId;

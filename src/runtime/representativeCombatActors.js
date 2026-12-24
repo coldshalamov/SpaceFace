@@ -27,7 +27,7 @@ import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipSpec.js';
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
-import { promotedFieldRockSourceLife } from '../world/asteroidField.js';
+import { promotedFieldRockSourceLife } from '../world/fieldRockIdentity.js';
 
 export const REPRESENTATIVE_COMBAT_SCOPE = 2;
 const FIRST_ACTOR_KEY = 1_000_000_000;

@@ -1,6 +1,6 @@
 import { entityIndexReady, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, queryLane, queryVersion } from '../core/entityQuery.js';
-import { normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from './combatDoctrine.js';
 import { shouldBlockForAdventureSense } from './adventureSenses.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 import {
@@ -22,7 +22,7 @@ import { resolveCapitalOpening } from '../combat/subsystems.js';
 import { playerTetherLink } from '../combat/attachments.js';
 
 const TICKS_PER_SECOND = 60;
-export const MIN_AI_RESPONSE_WINDOW_S = 1;
+export { MIN_AI_RESPONSE_WINDOW_S };
 const FIRST_SESSION_DURATION_TICKS = 10 * 60 * TICKS_PER_SECOND;
 const MAX_FIRST_SESSION_ATTACKERS = 2;
 // A waiting attacker displaces an incumbent only when it is markedly closer to the shared target
