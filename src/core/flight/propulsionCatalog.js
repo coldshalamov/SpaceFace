@@ -416,6 +416,8 @@ const ROLE_DEFAULTS = Object.freeze({
   cruiser: 'drive_torch_l',
 });
 
+const ROLE_PROFILES = Object.entries(ROLE_DEFAULTS).map(([needle, id]) => [needle, PROPULSION_PROFILES[id]]);
+
 /** Resolve an entity's authored propulsion profile without mutating it. */
 export function resolvePropulsionProfile(entity, state = null) {
   const derived = entity && entity.data && entity.data.derived;
@@ -461,32 +463,17 @@ export function resolvePropulsionProfile(entity, state = null) {
     }
   }
 
-  const driveId =
-    (entity && entity.driveId) ||
-    (derived && derived.driveId) ||
-    (entity && entity.data && entity.data.driveId) ||
-    null;
-
-  if (!profile && driveId && PROPULSION_PROFILES[driveId]) {
-    profile = PROPULSION_PROFILES[driveId];
+  const isPilot = !!(state && entity && entity.id === state.playerId);
+  if (!profile) {
+    const driveId = entity?.driveId || derived?.driveId || entity?.data?.driveId;
+    if (driveId) profile = PROPULSION_PROFILES[driveId];
   }
-
-  // A setting hook is useful for a controlled migration / flight laboratory, but
-  // it must never silently rewrite NPCs or saves in production.
-  const labOverride = state && state.settings && state.settings.gameplay && state.settings.gameplay.flightLabDrive;
-  if ((!profile || completeDerivedProfile)
-      && labOverride
-      && PROPULSION_PROFILES[labOverride]
-      && entity
-      && entity.id === state.playerId) {
-    profile = PROPULSION_PROFILES[labOverride];
+  if (isPilot && (!profile || completeDerivedProfile)) {
+    const override = state.settings?.gameplay?.flightLabDrive;
+    if (override && PROPULSION_PROFILES[override]) profile = PROPULSION_PROFILES[override];
   }
-
   if (!profile) profile = inferProfile(entity);
-
-  if (isPlayerCraft(entity, state)) {
-    profile = withPlayerTranslationFeel(profile);
-  }
+  if (isPilot || entity?.isPlayer === true) profile = withPlayerTranslationFeel(profile);
 
   if (PROPULSION_SCALERS.length) {
     for (const scaler of PROPULSION_SCALERS) {
@@ -496,7 +483,7 @@ export function resolvePropulsionProfile(entity, state = null) {
   }
 
   // Cruise engagement multipliers (spec2/02 §1): player only.
-  if (state && entity && entity.id === state.playerId) {
+  if (isPilot) {
     const c = state.player && state.player.cruise;
     if (c && c.phase === 'cruising') return cachedDerivedProfile(CRUISE_PROFILE_CACHE, profile, cruisingProfile);
   }
@@ -586,13 +573,13 @@ function hydrateDerivedRuntimeProfile(profile) {
 }
 
 function inferProfile(entity) {
-  const role = String(
-    (entity && entity.flightClass) ||
-    (entity && entity.data && (entity.data.role || entity.data.flightClass)) ||
-    ''
-  ).toLowerCase();
-  for (const [needle, id] of Object.entries(ROLE_DEFAULTS)) {
-    if (role.includes(needle)) return PROPULSION_PROFILES[id];
+  const role = entity?.flightClass || entity?.data?.role || entity?.data?.flightClass;
+  if (role) {
+    const text = String(role).toLowerCase();
+    for (let i = 0; i < ROLE_PROFILES.length; i++) {
+      const pair = ROLE_PROFILES[i];
+      if (text.includes(pair[0])) return pair[1];
+    }
   }
   const mass = finitePositive(entity && entity.mass, 18);
   if (mass < 24) return PROPULSION_PROFILES.drive_reaction_s;
@@ -605,12 +592,6 @@ function freezeProfile(profile) {
   if (normalized.assist) Object.freeze(normalized.assist);
   if (normalized.resources) Object.freeze(normalized.resources);
   return Object.freeze(normalized);
-}
-
-function isPlayerCraft(entity, state) {
-  if (!entity) return false;
-  if (entity.isPlayer === true) return true;
-  return !!(state && entity.id === state.playerId);
 }
 
 function withPlayerTranslationFeel(profile) {
