@@ -475,38 +475,39 @@ test('the declared flight table issues once per context before decode and gates 
     'every restored program reflects once');
 });
 
-test('the title hands the driver a few programs at a time, and a loading cover more', async () => {
+test('title and loading share the context link budget and refill a completed slot', async () => {
   const render = {};
   const { renderer } = precacheFixture();
-  let peak = 0;
   const open = new Set();
   const issue = renderer.compileFlightPrograms;
+  let drain = false, refilled, timer;
+  const replacement = new Promise(resolve => { refilled = resolve; });
   renderer.compileFlightPrograms = function (...args) {
     const issued = issue.apply(this, args);
-    for (const program of issued) {
-      open.add(program);
-      program.isReady = () => !open.has(program);
+    if (!drain) {
+      for (const program of issued) {
+        open.add(program);
+        program.isReady = () => drain || !open.has(program);
+      }
+      if (this.info.programs.length > 3) refilled();
     }
-    peak = Math.max(peak, open.size);
     return issued;
   };
-  const threads = globalThis.navigator?.hardwareConcurrency || 8;
   const pending = precompileFlightTable(renderer, render);
-  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
-  await settle();
-  const title = Math.max(2, Math.floor(threads / 4));
-  assert.equal(open.size, title, 'the title leaves the other threads to the picture');
-  const [first] = open;
-  open.delete(first);
-  await settle();
-  assert.equal(open.size, title, 'a finished link makes room for one more');
-  getLoadSession(render).veil.opaque = true;
-  await settle();
-  assert.equal(open.size, Math.max(2, Math.floor(threads / 2)));
-  const drain = setInterval(() => open.clear(), 1);
-  try { assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length); }
-  finally { clearInterval(drain); }
-  assert.ok(peak <= Math.max(2, Math.floor(threads / 2)));
+  try {
+    assert.equal(open.size, 3, 'first turn fills the context budget');
+    getLoadSession(render).veil.opaque = true;
+    open.delete(open.values().next().value);
+    await Promise.race([replacement, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('completed link was not replaced')), 2000);
+    })]);
+    assert.equal(open.size, 3, 'a loading cover does not override the driver memory bound');
+  } finally {
+    clearTimeout(timer);
+    drain = true;
+    await pending;
+  }
+  assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length);
 });
 
 test('a lost driver cannot release the flight program gate as a success', async () => {
