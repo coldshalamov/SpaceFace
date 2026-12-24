@@ -22,7 +22,7 @@
    "outputs": "8665f151b0ae4f00ffd108e7c7fe251cfb2f5111de4aa340c8172fb4f9786c26"
   },
   "archetypes": {
-   "inputs": "75d0424f41d37a2effb437f39488e5e4a0b3f74586333f0a6d04a4c0dc92b986e0f821f3eeb8f9b1d46e1ee361617daa0a66caf04d3154ef7177a3ffa2aaacf6",
+   "inputs": "75d0424f41d37a2effb437f39488e5e4a0b3f74586333f0a6d04a4c0dc92b98645d39e1df017cfbd2434296145d3a4a82466791db5aed58896d7e37489f8b0af",
    "outputs": "0f86d120c3d625e15c5e950af2cfe835b9542ca6fcae5a15f2de6e83882b6836"
   },
   "encounters": {
@@ -62,11 +62,11 @@
    "outputs": "590bf65bb07d822ecb9a7877908f525f82dc7c8bb6d06f8b41630adbea17d946"
   },
   "game-graph": {
-   "inputs": "3536c51061e334fbb8f8925e08c9b5469b223298fc7ff10271706c92c15e7c69",
-   "outputs": "3c0802cfe24b420bfe448fbfda27b4dde21f1c1faac82f3df6cf10aa437b2011"
+   "inputs": "3d8865dad986dcd496d4372aa1a7c6825743b47d3a1b963b77493a3e371b7954",
+   "outputs": "39a0a9ce35b93c31c5638434b80fceafada0fa7f14d9eb6b9ccd05a2d81b8c85"
   },
   "modulepreload": {
-   "inputs": "d6ebe218061b699016354399d73c1ac9d5f5c802aff363616bca7e6e947eade6",
+   "inputs": "de6dade9a08db6ac79095fd06096e4106799b7df7428e2b5c1f2f88897a7dbde",
    "outputs": "8f6b71dc59029a20c47b5953689a1856854c325bacd844b9c1dc88ee3be5e3b6"
   },
   "localization": {
@@ -74,12 +74,12 @@
    "outputs": "c58fc9edf3c1d09a605caa47a572241ea23e98dd2ef472f3f964061c7782023c"
   },
   "module-map": {
-   "inputs": "b554897f221ad76859172930e5afaa772f9dd4c6741852f0f27a65d12d0843f5",
+   "inputs": "d7734f00c7f4cb96774b96e3e4715bcbf3444fcd9c5066720e39d4f751e90c8a",
    "outputs": "723caa369c1d98d50d68b437c971be54308d0220be0e04efc6805f2ca5ff73ce"
   },
   "code-index": {
-   "inputs": "ae0ac2e298221be0d8ddf74956ccf05128908f70c08da6816e1ff78a8300bfa8",
-   "outputs": "1814233c6e1edd10d6f0a1bf5a76f12bc8e90e667d13f107bedf5492dc2036ed"
+   "inputs": "ccadc7eb226cce964bf261b664a101201802d4e2cbe6d6f1d3a8aa1277a6bbb7",
+   "outputs": "0751e6bd4774e406be9e0f9adfa137d8098ecb1a8ec978e617a0d67c5b3b0689"
   },
   "foundry-light-bake": {
    "inputs": "e345b8b42f1cf4f7b8a990152c1139b5dff4ad6ddddc4654c51a379e37a30a42",
