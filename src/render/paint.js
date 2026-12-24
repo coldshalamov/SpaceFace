@@ -29,8 +29,8 @@ export const TAG = Object.freeze({ smiley: 0, cross: 1, runOver: 2, crown: 3, bo
 
 // Six cans. A kind of enemy always bleeds the same one, so the floor says who died where.
 export const CANS = Object.freeze({
-  pink: [1.0, 0.075, 0.36], acid: [0.86, 0.98, 0.05], cyan: [0.03, 0.74, 1.0],
-  orange: [1.0, 0.27, 0.02], violet: [0.42, 0.1, 1.0], lime: [0.16, 1.0, 0.16],
+  pink: [1.0, 0.075, 0.36], acid: [1.0, 0.84, 0.02], cyan: [0.03, 0.74, 1.0],
+  orange: [1.0, 0.33, 0.02], violet: [0.42, 0.1, 1.0], lime: [0.16, 1.0, 0.16],
   white: [0.93, 0.92, 0.86],
 });
 const CAN_BY_KIND = Object.freeze({
@@ -213,8 +213,11 @@ void main() {
   float az = texture2D(uMural, vUv + vec2(0.0, uTexel.y)).a - texture2D(uMural, vUv - vec2(0.0, uTexel.y)).a;
   float bead = clamp((ax * 0.62 + az * 0.78) * -1.6 + (nA.b - nB.r) * 0.35, -1.0, 1.0);
   float line = body * smoothstep(0.5, 0.6, d);
-  vec3 c = ink * uLight * (0.78 + 0.42 * bead) * mix(0.2, 1.0, max(line, spat * (1.0 - body)));
-  c *= 1.0 + 0.9 * min(ink.r, min(ink.g, ink.b));
+  // Shade by turning the hue, not only by dimming: yellow goes to gold and not to olive, pink to hot red-violet.
+  float top = max(ink.r, max(ink.g, ink.b));
+  vec3 deep = pow(ink / max(top, 0.001), vec3(1.55)) * top;
+  vec3 c = mix(deep, ink, bead) * uLight * (0.78 + 0.42 * bead) * mix(0.2, 1.0, max(line, spat * (1.0 - body)));
+  c *= 1.0 + 0.45 * min(ink.r, min(ink.g, ink.b));
   c += (ink * 0.55 + 0.45) * uLight * 0.7 * smoothstep(0.42, 0.62, bead) * line;
   gl_FragColor = vec4(c, cover * 0.95);
 }`;
@@ -363,7 +366,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
   deckGeo.setIndex([0, 2, 1, 0, 3, 2]);
   const deckMat = new THREE.ShaderMaterial({
     name: 'SF_PaintDeck', vertexShader: DECK_VERT, fragmentShader: DECK_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uMural: { value: null }, uNoise, uHalf, uTexel: { value: new THREE.Vector2(1 / 2048, 1 / 1576) }, uLight: { value: 0.6 } },
+    uniforms: { uMural: { value: null }, uNoise, uHalf, uTexel: { value: new THREE.Vector2(1 / 2048, 1 / 1576) }, uLight: { value: 0.85 } },
   });
   const deck = new THREE.Mesh(deckGeo, deckMat);
   deck.name = 'SF_PaintDeck'; deck.frustumCulled = false; deck.renderOrder = -6;
