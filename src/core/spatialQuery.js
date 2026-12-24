@@ -202,7 +202,7 @@ function buildGrid(state, snapshotMovers) {
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
     query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
     query.admitPose = (body, x, z) => {
-      if (Number.isFinite(x) && Number.isFinite(z)) {
+      if (Number.isFinite(x) && Number.isFinite(z) && !query.cover.members.has(body)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
       }
     };
@@ -215,6 +215,9 @@ function buildGrid(state, snapshotMovers) {
   query.spawned.clear();
   query.shots.spawned.clear();
   refreshCover(query, state, false);
+  // Moving bins exclude fixed cover at build time. Recheck membership only
+  // if cover is replaced between the build and a query in this same tick.
+  query.binnedCover = query.cover.roster;
   const index = state.entityIndex;
   const origin = state.world?.frameOrigin;
   // Core's mover, bound shot, passive and cover lanes partition a reconciled list. Queries sort by unique numeric id,
@@ -399,8 +402,10 @@ function appendCandidate(body, dressing, request, out) {
   if (request.box) {
     const travelX = stepS && body.vel ? Math.abs(body.vel.x || 0) * stepS : 0;
     const travelZ = stepS && body.vel ? Math.abs(body.vel.z || 0) * stepS : 0;
-    if (body.pos.x < request.left - reach - travelX || body.pos.x > request.right + reach + travelX ||
-        body.pos.z < request.top - reach - travelZ || body.pos.z > request.bottom + reach + travelZ) return;
+    const px = body.pos.x;
+    if (px < request.left - reach - travelX || px > request.right + reach + travelX) return;
+    const pz = body.pos.z;
+    if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return;
   } else {
     const dx = body.pos.x - x, dz = body.pos.z - z;
     if (!(dx * dx + dz * dz <= reach * reach)) return;
@@ -417,12 +422,14 @@ function gatherLayer(query, layer, request, out) {
   const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
     right - originX + pad, bottom - originZ + pad, hits);
   const cover = query.cover;
+  const checkCover = layer !== cover && cover.roster !== query.binnedCover;
+  const checkSpawns = layer !== cover && (query.spawned.size || query.shots.spawned.size);
   for (let i = 0; i < count + exceptions.length; i++) {
     const row = i < count ? hits[i] : exceptions[i - count];
     if (i < count && (row >= rows.length || exceptional[row])) continue;
     const body = rows[row];
-    if (layer !== cover && (cover.members.has(body)
-      || (body.type === 'projectile' ? query.shots : query).spawned.has(body))) continue;
+    if (checkCover && cover.members.has(body)) continue;
+    if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
     appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
   }
 }
@@ -470,12 +477,13 @@ function gatherInto(query, pos, radius, out, mask, end, stepS) {
   request.radius = radius;
   request.stepS = stepS;
   request.box = !!end || !!(mask & FOOTPRINT);
-  request.x = pos.x;
-  request.z = pos.z;
-  request.left = end ? Math.min(pos.x, end.x) : pos.x;
-  request.right = end ? Math.max(pos.x, end.x) : pos.x;
-  request.top = end ? Math.min(pos.z, end.z) : pos.z;
-  request.bottom = end ? Math.max(pos.z, end.z) : pos.z;
+  const { x, z } = pos;
+  request.x = x;
+  request.z = z;
+  request.left = end ? Math.min(x, end.x) : x;
+  request.right = end ? Math.max(x, end.x) : x;
+  request.top = end ? Math.min(z, end.z) : z;
+  request.bottom = end ? Math.max(z, end.z) : z;
   gatherLayer(query, query, request, out);
   const includeShots = (mask & OTHER) && !(mask & SOLID);
   if (includeShots) gatherLayer(query, query.shots, request, out);
