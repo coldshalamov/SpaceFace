@@ -226,26 +226,24 @@ const PROP_SPEED_KEYS = [
   'combatSpeed', 'precisionSpeed', 'travelCeiling',
   'boostMaxSpeed', 'solverSpeedLimit',
 ];
-const SCALED_PROFILE_CACHE = new WeakMap(); // profile -> { sig, scaled }
+const SCALED_PROFILE_CACHE = new WeakMap();
 
-registerPropulsionScaler((profile, entity, state) => {
-  if (!profile || !entity || !state || entity.id !== state.playerId) return profile;
+registerPropulsionScaler((profile, _entity, state) => {
   const mods = swarmPlayerMods(state);
   // rigger_hummingbird — on the Line, the hull itself runs a third faster.
   const hum = hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1;
   const a = mods.accelMult * hum, t = mods.turnMult, s = mods.topSpeedMult * hum;
   if (a === 1 && t === 1 && s === 1) return profile;
-  const sig = `${a}|${t}|${s}`;
   const hit = SCALED_PROFILE_CACHE.get(profile);
-  if (hit && hit.sig === sig) return hit.scaled;
+  if (hit && hit.accel === a && hit.turn === t && hit.speed === s) return hit.scaled;
   const scaled = { ...profile };
   for (const key of PROP_ACCEL_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= a;
   for (const key of PROP_TURN_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= t;
   for (const key of PROP_SPEED_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= s;
   Object.freeze(scaled);
-  SCALED_PROFILE_CACHE.set(profile, { sig, scaled });
+  SCALED_PROFILE_CACHE.set(profile, { accel: a, turn: t, speed: s, scaled });
   return scaled;
-});
+}, { playerOnly: true });
 
 // ---- upkeep ------------------------------------------------------------------
 

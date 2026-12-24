@@ -40,7 +40,7 @@ import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../co
 import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
-import { createPropulsionRuntime, stepCraftDrive } from '../core/flight/propulsionKernel.js';
+import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -574,7 +574,8 @@ export const flightV3 = {
     }
 
     const pass = this._npcFlightPass ??= { missiles: [] };
-    pass.source = pass.environment = null;
+    pass.slew = npcInputSlew(dt);
+    pass.source = pass.environment = pass.assist = null;
     for (const entity of flightCraftCandidates(state)) {
       if (!entity || entity.id === state.playerId || entity.alive === false) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
@@ -588,7 +589,7 @@ export const flightV3 = {
       if (ceresControl) {
         writePhysicsControl(entity, ceresControl);
         publishCeresWorkfleetActuation(entity, ceresControl, state.tick, state);
-        pass.source = pass.environment = null;
+        pass.source = pass.environment = pass.assist = null;
         continue;
       }
       if (!npcFlightNeedsCommand(entity)) continue;
@@ -611,7 +612,7 @@ export const flightV3 = {
     const baseProfile = applyFeelEnvelope(resolvePropulsionProfile(entity, state), hullIdFromEntity(entity), entity.flightClass);
     const runtime = propulsionRuntime(entity, baseProfile);
     const gridHeld = raceGridHolding(state);
-    let input = normalizeCraftInput(entity, rawInput, runtime, state, true, dt, gridHeld);
+    let input = playerDriveInput(entity, rawInput, runtime, state, gridHeld);
     const tether = state.player?.tether;
     let profile = state.input?.autoFire ? applyAutoTargetHelmProfile(baseProfile) : baseProfile;
     let autopilot = null;
@@ -639,7 +640,6 @@ export const flightV3 = {
       // HARMONY-FIX 7 (R23): the maneuver owns throttle, strafe and boost; the nose stays the
       // pilot's (input.turn is left exactly as the pilot's own stick made it).
       input.boost = maneuverIntent.boost === true;
-      input.boostPressed = input.boost && !this._prevBoost;
       input.brake = false;
       input.travelDrive = undefined;
       input.velocityVectoring = false;
@@ -649,7 +649,6 @@ export const flightV3 = {
       // A fitted Pinball Rush owns the Boost hold/release gesture for this exact hull life and
       // tick. Ordinary steering remains live; only the competing boost/dash path is suppressed.
       input.boost = false;
-      input.boostPressed = false;
     }
 
     const resultSlot = driveSlot(entity, state, true, runtime);
@@ -696,8 +695,7 @@ export const flightV3 = {
     // Input owns the latch. Read its published state before stepping boost so an engaged burn
     // does not also regenerate the same capacitor in this tick; the burn debit below is the
     // only new consumer and remains player-only.
-    const requestedTravelBurn = state && state.input && state.input.travelDrive
-      && state.input.travelDrive.state === 'engaged';
+    const requestedTravelBurn = travelBurnEngaged(state);
     const wasBurning = Number.isFinite(entity.boost?._burnDir);
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       swing: orbitAssist.active ? orbitAssist.telemetry : null,
@@ -728,50 +726,7 @@ export const flightV3 = {
       input.strafe = 0;
       input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
     }
-    // Boost shaping, coalesced: the four former per-condition profile spreads
-    // (up to four fresh profile objects per boosting solve) now compute the same
-    // sequential values into scalars — each step still applies
-    // positive(current, 1) * factor in the same order with the same operands —
-    // and spread at most once. Values and final profile identity behaviour
-    // (one fresh object when any shaping applies, base profile otherwise) are
-    // unchanged; only the intermediate discarded objects are gone.
-    let shapedAccelMult;
-    let shapedSpeedMult = profile.boostSpeedMult;
-    let speedShaped = false;
-    if (boosting && finite(state && state.simTime, 0) < finite(entity.boost && entity.boost._overshootUntil, 0)) {
-      // F6: boost onset overshoots its accel mult for ~0.2 s — the kick after the dash impulse.
-      shapedAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
-    }
-    // FB-054: a fitted burner's topSpeedPct lifts the boost speed cap while the run is live.
-    const burnerTopSpeedPct = finite(entity.boost && entity.boost.topSpeedPct, 0);
-    if (boosting && burnerTopSpeedPct > 0) {
-      shapedSpeedMult = positive(shapedSpeedMult, 1) * (1 + burnerTopSpeedPct);
-      speedShaped = true;
-    }
-    // The lantern may stream out before the charge expires.
-    if (boosting && entity.flags?.lumenCharged
-        && finite(state && state.simTime, 0) < finite(entity.flags.lumenChargeUntil, 0)) {
-      shapedSpeedMult = positive(shapedSpeedMult, 1) * SOLSTICE.chargeSpeedMult;
-      speedShaped = true;
-    }
-    // OVH-01c1 juggernaut_run_up — each unbroken second of boost raises the cap by 20 %
-    // of base top speed, ×2 at 5 s; a broken boost drops the bonus. The counter rides a
-    // runtime field like the dash/veil state above — never serialized — so a run without
-    // the node never writes it at all.
-    if (pilotHas(state, 'juggernaut_run_up')) {
-      entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS, 0) + dt : 0;
-      if (boosting && entity._pilotRunUpS > 0) {
-        shapedSpeedMult = positive(shapedSpeedMult, 1)
-          * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
-        speedShaped = true;
-      }
-    }
-    if (shapedAccelMult !== undefined || speedShaped) {
-      const patch = {};
-      if (shapedAccelMult !== undefined) patch.boostAccelMult = shapedAccelMult;
-      if (speedShaped) patch.boostSpeedMult = shapedSpeedMult;
-      profile = { ...profile, ...patch };
-    }
+    profile = boostProfile(profile, entity, state, dt, boosting);
     applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
     // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
@@ -812,7 +767,7 @@ export const flightV3 = {
     if (!saucer && !gridHeld) applyRoll(entity, body, state, stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus }));
     if (gridHeld) {
       input.throttle = input.strafe = input.turn = 0;
-      input.boost = input.boostPressed = false;
+      input.boost = false;
       input.brake = true;
       input.travelDrive = undefined;
     }
@@ -826,7 +781,7 @@ export const flightV3 = {
     // owns the turn when it is active, so only the non-orbiting case takes the bound.
     if (!input.velocityVectoring && !(autopilot && autopilot.active)
         && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
-      // Direct write on the per-tick input packet (normalizeCraftInput resets the
+      // Direct write on the per-tick input packet (playerDriveInput resets the
       // key every solve) instead of a spread copy the kernel only reads once.
       input.unvectoredCruiseSteering = true;
     }
@@ -838,7 +793,7 @@ export const flightV3 = {
       const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
         : (orbitAnchor.physicsBody && Number.isFinite(orbitAnchor.physicsBody.mass) ? orbitAnchor.physicsBody.mass : 0);
       if (anchorFixed || (playerMass > 0 && anchorMass >= playerMass * 3)) {
-        // Direct write: the packet is rebuilt/reset per solve (see normalizeCraftInput),
+        // Direct write: the packet is rebuilt/reset per solve (see playerDriveInput),
         // and an orbit-assist input here is a fresh per-solve object. No spread copy.
         input.anchoredOrbit = true;
       }
@@ -1431,17 +1386,8 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
     ? CLOAK_COAST_ASSIST_SCALE
     : 1;
 
-  // Travel Burn (atlas D5 / W1-5): forward the latch's published drive block into the kernel input.
-  //
-  // This one line is the entire consumer seam for the travel-drive axis. `normalizeCraftInput`
-  // (:556) builds an explicit 8-key literal with no spread, so `state.input.travelDrive` is
-  // otherwise dropped before `stepPropulsion` ever sees it — the axis would remain unreachable no
-  // matter what the latch published. It belongs HERE rather than in `normalizeCraftInput` because
-  // this function is player-only: NPCs must not get a travel drive from the player's latch.
-  //
-  // The kernel consumes `cap` and republishes the advanced value at `result.telemetry.travelCap`,
-  // which `assignFlightFrame` copies onto `_flightFrame`; the latch reads it back next tick. That
-  // round trip IS the ramp.
+  // The player latch owns the burn. Its last cap goes to the governor, and
+  // the latch reads the new cap back from _flightFrame on the next tick.
   const drive = state && state.input && state.input.travelDrive;
   if (drive && typeof drive === 'object') input.travelDrive = drive;
   return input;
@@ -1491,6 +1437,38 @@ function normalizeBoostResource(e) {
 
 function finiteNonNeg(value, fallback) {
   return Number.isFinite(value) ? Math.max(0, value) : fallback;
+}
+
+// Only a changing boost multiplier needs a new profile. Preserve the
+// authored order of burner, lantern and pilot bonuses.
+const BOOST_PROFILES = new WeakMap();
+function boostProfile(profile, entity, state, dt, boosting) {
+  const runUp = pilotHas(state, 'juggernaut_run_up');
+  if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
+  if (!boosting) return profile;
+
+  const now = finite(state.simTime);
+  const boost = entity.boost;
+  const overshoot = now < finite(boost._overshootUntil);
+  const burner = finite(boost.topSpeedPct);
+  const charged = entity.flags?.lumenCharged && now < finite(entity.flags.lumenChargeUntil);
+  const rising = runUp && entity._pilotRunUpS > 0;
+  if (!overshoot && !(burner > 0) && !charged && !rising) return profile;
+
+  let speed = profile.boostSpeedMult;
+  if (burner > 0) speed = positive(speed, 1) * (1 + burner);
+  if (charged) speed = positive(speed, 1) * SOLSTICE.chargeSpeedMult;
+  if (rising) speed = positive(speed, 1) * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+  const last = BOOST_PROFILES.get(profile);
+  if (last && last.overshoot === overshoot && last.speed === speed) return last.shaped;
+  const shaped = { ...profile };
+  if (overshoot) shaped.boostAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
+  if (burner > 0 || charged || rising) shaped.boostSpeedMult = speed;
+  if (Object.isFrozen(profile)) {
+    Object.freeze(shaped);
+    BOOST_PROFILES.set(profile, { overshoot, speed, shaped });
+  }
+  return shaped;
 }
 
 function travelBurnEngaged(state) {
@@ -1557,11 +1535,11 @@ const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };
 const _stepEnv = { particulateDensity: 0, dragCoefficient: 0.00002, fieldDirection: _stepEnvDir, fieldStrength: 0 };
 const _stepInputPlayer = {
-  throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
+  throttle: 0, strafe: 0, turn: 0, boost: false, boostReleased: false,
   brake: false, assistMode: 'assisted',
 };
 const _stepInputNpc = {
-  throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
+  throttle: 0, strafe: 0, turn: 0, boost: false, boostReleased: false,
   brake: false, assistMode: 'assisted', manualReverse: false, poweredBoost: false, rendezvous: undefined,
 };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
@@ -1658,7 +1636,7 @@ function finishDrive(entity, input, result, profile, dt, boosting, forwardSpeed)
 function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   const profile = resolvePropulsionProfile(entity, state);
   const runtime = propulsionRuntime(entity, profile);
-  const input = normalizeCraftInput(entity, raw, runtime, state, false, dt);
+  const input = npcDriveInput(entity, raw, runtime, state, pass, dt);
   const slot = driveSlot(entity, state, false, runtime);
   // A committed diver aims at the well until the field takes over.
   const run = state.run;
@@ -1697,38 +1675,51 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
     applyRoll(entity, load, state, roll);
   }
   // Rolls can break locks, and synchronous listeners can change the roster.
-  if (pass && (rolling || result.events.length)) pass.source = pass.environment = null;
+  if (pass && (rolling || result.events.length)) pass.source = pass.environment = pass.assist = null;
   // A roll can notify listeners and change the pose before banking.
   finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? undefined : result.telemetry.forwardSpeed);
   emitPropulsionEvents(host.bus, entity, result.events);
 }
 
-function normalizeCraftInput(entity, raw = NEUTRAL_INPUT, runtime, state, isPlayer, dt, gridHeld = false) {
-  const boost = !!raw.boost;
-  const previousBoost = !!runtime.previousBoost;
-  const o = isPlayer ? _stepInputPlayer : _stepInputNpc;
-  const turn = !isPlayer && Number.isFinite(raw.aimAngle)
+function npcInputSlew(dt) {
+  return NPC_INPUT_SLEW * Math.max(0, finite(dt, SG02_INPUT_DT));
+}
+
+// Bound the saved actuator only while it is catching up. A settled axis
+// returns the commanded value (including signed zero) just as the servo does.
+function npcAxis(current, command, maxDelta) {
+  const target = clamp(finite(command), -1, 1);
+  if (current === target) return target;
+  const start = clamp(finite(current), -1, 1);
+  const delta = target - start;
+  return Math.abs(delta) <= maxDelta ? target : start + Math.sign(delta) * maxDelta;
+}
+
+function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt) {
+  const o = _stepInputNpc;
+  const slew = pass ? pass.slew : npcInputSlew(dt);
+  o.throttle = runtime.cmdThrottle = npcAxis(runtime.cmdThrottle, raw.moveZ ?? raw.throttle, slew);
+  o.strafe = runtime.cmdStrafe = npcAxis(runtime.cmdStrafe, raw.moveX ?? raw.strafe, slew);
+  const turn = Number.isFinite(raw.aimAngle)
     ? wrapAngle(raw.aimAngle - finite(entity.rot)) / 0.62 : finite(raw.turnIntent ?? raw.turn);
-  let throttle = clamp(finite(raw.moveZ ?? raw.throttle), -1, 1);
-  let strafe = clamp(finite(raw.moveX ?? raw.strafe), -1, 1);
-  if (!isPlayer) {
-    // Saved actuator lag keeps rapid AI changes from snapping the engines.
-    const maxDelta = NPC_INPUT_SLEW * Math.max(0, finite(dt, SG02_INPUT_DT));
-    throttle = runtime.cmdThrottle = approachScalar(clamp(finite(runtime.cmdThrottle), -1, 1), throttle, maxDelta);
-    strafe = runtime.cmdStrafe = approachScalar(clamp(finite(runtime.cmdStrafe), -1, 1), strafe, maxDelta);
-  }
-  o.throttle = gridHeld ? 0 : throttle;
-  o.strafe = gridHeld ? 0 : strafe;
-  o.turn = gridHeld ? 0 : clamp(turn, -1, 1);
-  o.boost = boost && !gridHeld;
-  o.boostPressed = o.boost && !previousBoost;
-  o.boostReleased = !o.boost && previousBoost;
+  o.turn = clamp(turn, -1, 1);
+  o.boost = !!raw.boost;
+  o.boostReleased = !o.boost && !!runtime.previousBoost;
+  o.brake = !!(raw.brake || raw.fullStop || raw.flipBurn);
+  o.assistMode = resolveAssistMode(entity, state, raw, pass);
+  o.rendezvous = raw.rendezvous || undefined;
+  return o;
+}
+
+function playerDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, gridHeld) {
+  const o = _stepInputPlayer;
+  o.throttle = gridHeld ? 0 : clamp(finite(raw.moveZ ?? raw.throttle), -1, 1);
+  o.strafe = gridHeld ? 0 : clamp(finite(raw.moveX ?? raw.strafe), -1, 1);
+  o.turn = gridHeld ? 0 : clamp(finite(raw.turnIntent ?? raw.turn), -1, 1);
+  o.boost = !gridHeld && !!raw.boost;
+  o.boostReleased = !o.boost && !!runtime.previousBoost;
   o.brake = !gridHeld && !!(raw.brake || raw.fullStop || raw.flipBurn);
   o.assistMode = resolveAssistMode(entity, state, raw);
-  if (!isPlayer) {
-    o.rendezvous = raw.rendezvous || undefined;
-    return o;
-  }
   // Reset every key downstream code may have written last tick: autopilot/orbit-assist
   // substitution and the massline/travelDrive/vectoring blocks above write optional keys onto
   // the packet, so a reused scratch must drop them before they can leak into the next craft.
@@ -1751,12 +1742,6 @@ function normalizeCraftInput(entity, raw = NEUTRAL_INPUT, runtime, state, isPlay
   o.earnedMomentumAssistScale = undefined;
   o.coastAssistScale = undefined;
   return o;
-}
-
-function approachScalar(current, target, maxDelta) {
-  const delta = target - current;
-  if (Math.abs(delta) <= maxDelta) return target;
-  return current + Math.sign(delta) * maxDelta;
 }
 
 /** The velocity a hull near a station should be carrying. The servo kills sideways drift too, which is
@@ -2614,12 +2599,15 @@ function openingDriftGraceLive(entity, state, raw) {
   return true;
 }
 
-function resolveAssistMode(entity, state, raw) {
-  if (openingDriftGraceLive(entity, state, raw)) return 'drift';
+function resolveAssistMode(entity, state, raw, pass = null) {
+  if (!pass && openingDriftGraceLive(entity, state, raw)) return 'drift';
   const explicit = raw.assistMode || raw.flightMode || entity.flightAssistMode;
   if (explicit === 'assisted' || explicit === 'drift' || explicit === 'newtonian') return explicit;
+  if (pass?.assist) return pass.assist;
   const mode = state.settings?.controls?.flightMode;
-  return mode === 'drift' || mode === 'newtonian' ? mode : 'assisted';
+  const fallback = mode === 'drift' || mode === 'newtonian' ? mode : 'assisted';
+  if (pass) pass.assist = fallback;
+  return fallback;
 }
 
 function propulsionRuntime(entity, profile) {
@@ -2755,9 +2743,8 @@ export function npcFlightNeedsCommand(entity) {
 function npcIntentIsLive(entity, intent) {
   if (!intent || typeof intent !== 'object') return false;
   if (intent.boost || intent.fire) return true;
-  const rendezvous = intent.rendezvous;
-  if (rendezvous && Number.isFinite(rendezvous.velocity?.x)
-    && Number.isFinite(rendezvous.velocity?.z) && Number.isFinite(rendezvous.heading)) {
+  const rendezvous = rendezvousCommand(intent.rendezvous);
+  if (rendezvous) {
     const vx = rendezvous.velocity.x - finite(entity.vel?.x);
     const vz = rendezvous.velocity.z - finite(entity.vel?.z);
     if (vx * vx + vz * vz > 1e-8
@@ -2788,7 +2775,13 @@ function damp(cur, target, lambda, dt) {
     : 1 - Math.exp(-lambda * dt);
   return cur + (target - cur) * weight;
 }
-function wrapAngle(v) { let x = finite(v) % (Math.PI * 2); if (x <= -Math.PI) x += Math.PI * 2; if (x > Math.PI) x -= Math.PI * 2; return x; }
+function wrapAngle(v) {
+  if (Number.isFinite(v) && v > -Math.PI && v <= Math.PI) return v;
+  let x = finite(v) % (Math.PI * 2);
+  if (x <= -Math.PI) x += Math.PI * 2;
+  if (x > Math.PI) x -= Math.PI * 2;
+  return x;
+}
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
 function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

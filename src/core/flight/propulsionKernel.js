@@ -31,7 +31,7 @@
 
 import { ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
-import { DRIVE_FAMILIES, normalizeProfile, PROPULSION_PROFILES } from './propulsionCatalog.js';
+import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
 
 export const PROPULSION_RUNTIME_SCHEMA_VERSION = 1;
 export const FLIGHT_ASSIST_MODES = Object.freeze(['assisted', 'drift', 'newtonian']);
@@ -179,7 +179,7 @@ const TAU = Math.PI * 2;
  * @typedef {Object} PropulsionStepInput
  * @property {number} dt fixed simulation step, seconds
  * @property {Object} body {pos,vel,rot,angVel,mass,inertia}
- * @property {Object} input {throttle,strafe,turn,boost,brake,assistMode,boostPressed,boostReleased}
+ * @property {Object} input {throttle,strafe,turn,boost,brake,assistMode,boostReleased}
  * @property {Object} profile propulsion profile
  * @property {Object} runtime serialized propulsion runtime from the previous tick
  * @property {Object} environment optional {particulateDensity,dragCoefficient,fieldDirection,fieldStrength}
@@ -224,24 +224,33 @@ export function stepPropulsion(args = {}) {
 // Live craft own a retained result and runtime. The motion source is the live
 // NPC or the pilot's captured pose. Load includes tow and hull mass modifiers.
 export function stepCraftDrive(slot, dt, motion, load, input, profile, environment, writeControl) {
-  if (slot.player || input.rendezvous) input = normalizeInput(input, _packetInput, _packetInputSubs);
+  // NPC axes and the boost edge are already normalized by flight. A valid
+  // rendezvous reads only its velocity, heading and bounded helm controls.
+  if (slot.player || (input.rendezvous && (slot.player !== false || !rendezvousCommand(input.rendezvous)))) {
+    input = normalizeInput(input, _packetInput, _packetInputSubs);
+  }
   const body = normalizeBody(motion, _packetBody, motion.rot, load);
   return runDrive(dt, body, input, profile, slot.runtime, environment, slot.drive, slot, !writeControl,
-    REACTION_PRESETS.get(profile));
+    reactionPreset(profile));
 }
 
-// Catalog descriptors are frozen. Custom drives and refits keep the ordinary
-// normalization path, even when their IDs match one of these drives.
-const REACTION_PRESETS = new Map();
-for (const profile of Object.values(PROPULSION_PROFILES)) {
-  if (profile.family !== DRIVE_FAMILIES.REACTION) continue;
+// Stock and fitted drives both publish immutable profiles. Shared limits
+// belong to the actual descriptor, never to its id or a mutable refit.
+const REACTION_PRESETS = new WeakMap();
+function reactionPreset(profile) {
+  const previous = REACTION_PRESETS.get(profile);
+  if (previous) return previous;
+  if (profile?.family !== DRIVE_FAMILIES.REACTION || !Object.isFrozen(profile)
+    || !Object.isFrozen(profile.assist) || normalizeProfile(profile) !== profile) return null;
   const boost = positive(profile.boostAccelMult, 1);
-  REACTION_PRESETS.set(profile, {
+  const preset = {
     boost, ceiling: travelCeiling(profile),
     cruise: reactionLimitsUnscaled(profile, 1),
     boosted: reactionLimitsUnscaled(profile, boost),
     brake: unscaledBrakeLimits(profile, {}),
-  });
+  };
+  REACTION_PRESETS.set(profile, preset);
+  return preset;
 }
 
 function runDrive(dt, body, input, profile, source, environment, authority, out, maneuverOwned, preset) {
@@ -265,7 +274,7 @@ function runDrive(dt, body, input, profile, source, environment, authority, out,
     }
     if (!(dt > 0)) return idleResult(body, profile, runtime, input);
 
-    if (input.rendezvous) return stepRendezvous(body, input, profile, runtime, environment, dt);
+    if (input.rendezvous) return stepRendezvous(body, input, profile, runtime, environment, dt, preset);
 
     switch (profile.family) {
       case DRIVE_FAMILIES.GRAVIMETRIC:
@@ -468,7 +477,7 @@ function derivedProfile(cache, profile, overrides) {
 
 // An explicitly engaged flight computer may command a moving frame. This is a bounded
 // thruster servo, not a velocity write; collisions, missing drives and inertia still matter.
-function stepRendezvous(body, input, profile, runtime, environment, dt) {
+function stepRendezvous(body, input, profile, runtime, environment, dt, preset) {
   const axes = body.axes;
   const errorX = finite(input.rendezvous.velocity.x) - finite(body.vel.x);
   const errorZ = finite(input.rendezvous.velocity.z) - finite(body.vel.z);
@@ -481,6 +490,8 @@ function stepRendezvous(body, input, profile, runtime, environment, dt) {
     limits.forward = accel * channelScale('forward');
     limits.reverse = brake * channelScale('reverse');
     limits.strafe = accel * channelScale('strafe');
+  } else if (preset && !stepAuthority) {
+    limits = preset.cruise;
   } else {
     const reaction = profile.family === DRIVE_FAMILIES.PULSE_PLATE
       ? (_rendezvousProfiles.get(profile) || derivedProfile(_rendezvousProfiles, profile, { mainAccel: profile.rcsForwardAccel, reverseAccel: profile.rcsReverseAccel, strafeAccel: profile.rcsStrafeAccel }))
@@ -501,7 +512,7 @@ function stepRendezvous(body, input, profile, runtime, environment, dt) {
   telemetry.driveState = 'rendezvous';
   telemetry.targetYawRate = yaw.targetYawRate;
   telemetry.environmentalAcceleration = environmental;
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, Infinity, demand, dt);
+  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, Infinity, demand, dt, null, preset);
 }
 
 const _reactionCombined = { forward: 0, lateral: 0 };
@@ -1436,26 +1447,13 @@ function reactionLimits(profile, boostMult, out = _driveLimits) {
 }
 
 function manualThrustLocal(input, limits, profile, out = {}) {
-  const deadInput = positive(profile.assist?.deadInput, 0.025);
   let throttle = input.throttle;
   let strafe = input.strafe;
 
   if (input.brake) {
-    // A brake is a brake: while it is held, manual translation contributes NOTHING. The assist is
-    // already a full-authority velocity null on both axes (fraction = 1 in
-    // reactionAssistAcceleration), so any surviving manual term can only fight it.
-    //
-    // This used to suppress manual thrust only when it OPPOSED travel by more than releaseSpeed
-    // (`throttle * forwardVelocity < -releaseSpeed`), which left a hole around and below zero. The
-    // input owner couples the two — src/systems/input.js:351 sets `brake = reverse || brakeHeld`, so
-    // holding S asserts throttle -1 AND brake together — and the result was that the brake assist
-    // (gain 1/pilotBrakeHorizonS = 1/0.72) and the reverse thruster (reverseAccel 30) balanced each
-    // other at a steady -21.6 WU/s. Holding S from cruise therefore decelerated, overshot through
-    // zero, and settled flying BACKWARDS at 21.6 WU/s forever; holding S from rest accelerated
-    // backwards to the same figure. Both measured on the starter hull.
-    //
-    // Manual reverse now has its own signed governor. It must arrive without the brake flag;
-    // an explicit stop still suppresses translation rather than fighting a reverse controller.
+    // The brake servo owns both axes. Suppress commands outside the stick
+    // dead zone so reverse and counterthrust cannot fight at low speed.
+    const deadInput = positive(profile.assist?.deadInput, 0.025);
     if (Math.abs(throttle) > deadInput) throttle = 0;
     if (Math.abs(strafe) > deadInput) strafe = 0;
   }
@@ -1603,7 +1601,7 @@ const _packetVelocityVectoring = {
 const _packetInputSubs = { travelDrive: _packetTravelDrive, velocityVectoring: _packetVelocityVectoring };
 const _packetInput = {
   throttle: 0, strafe: 0, turn: 0, boost: false, brake: false,
-  boostPressed: false, boostReleased: false, physicsEarnedMomentum: false,
+  boostReleased: false, physicsEarnedMomentum: false,
   earnedMomentumDecayTauS: 6, earnedMomentumAssistScale: 1, coastAssistScale: 1,
   assistMode: 'assisted', travelDrive: _packetTravelDrive, velocityVectoring: null,
 };
@@ -1643,25 +1641,27 @@ function normalizeBody(body = {}, out = null, heading = body.rot, load = body) {
   axes.fz = Math.sin(o.rot);
   axes.rx = -axes.fz;
   o.localVelocity = worldToLocal(vel, axes, o.localVelocity);
-  o.speed = length2(vel);
+  o.speed = Math.hypot(vel.x, vel.z);
   o.angVel = finite(body.angVel, 0);
   o.mass = mass;
   o.inertia = positive(load.inertia, Math.max(1, mass));
   return o;
 }
 
+export function rendezvousCommand(value) {
+  return value && Number.isFinite(value.velocity?.x) && Number.isFinite(value.velocity?.z)
+    && Number.isFinite(value.heading) ? value : null;
+}
+
 function normalizeInput(input = {}, out = null, subs = null) {
   const o = out || {};
-  const rendezvous = input.rendezvous;
-  o.rendezvous = rendezvous && Number.isFinite(rendezvous.velocity?.x) && Number.isFinite(rendezvous.velocity?.z)
-    && Number.isFinite(rendezvous.heading) ? rendezvous : null;
+  o.rendezvous = rendezvousCommand(input.rendezvous);
   o.throttle = clamp(finite(input.throttle ?? input.moveZ, 0), -1, 1);
   o.strafe = clamp(finite(input.strafe ?? input.moveX, 0), -1, 1);
   o.turn = clamp(finite(input.turn ?? input.turnIntent, 0), -1, 1);
   o.boost = !!input.boost;
   o.brake = !!input.brake;
   o.manualReverse = input.manualReverse === true;
-  o.boostPressed = !!input.boostPressed;
   o.boostReleased = !!input.boostReleased;
   o.physicsEarnedMomentum = !!input.physicsEarnedMomentum;
   o.earnedMomentumDecayTauS = positive(input.earnedMomentumDecayTauS, 6);

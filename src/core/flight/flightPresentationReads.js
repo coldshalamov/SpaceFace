@@ -178,19 +178,17 @@ export function resolveAutopilotTarget(state, autopilot) {
   return { x: target.x, z: target.z, radius: 0, entity: null, label: autopilot.label || 'Autopilot target' };
 }
 
+const AUTO_HELM_PROFILES = new WeakMap();
 export function applyAutoTargetHelmProfile(profile) {
-  return {
-    ...profile,
-    maxYawRate: Number.isFinite(profile.maxYawRate)
-      ? profile.maxYawRate * AUTO_TARGET_HELM_MULT
-      : profile.maxYawRate,
-    yawAccel: Number.isFinite(profile.yawAccel)
-      ? profile.yawAccel * AUTO_TARGET_HELM_MULT
-      : profile.yawAccel,
-    yawBrake: Number.isFinite(profile.yawBrake)
-      ? profile.yawBrake * AUTO_TARGET_HELM_MULT
-      : profile.yawBrake,
-  };
+  const previous = AUTO_HELM_PROFILES.get(profile);
+  if (previous) return previous;
+  const helm = { ...profile };
+  for (const key of ['maxYawRate', 'yawAccel', 'yawBrake']) {
+    const value = profile[key];
+    helm[key] = Number.isFinite(value) ? value * AUTO_TARGET_HELM_MULT : value;
+  }
+  if (typeof profile === 'object' && Object.isFrozen(profile)) AUTO_HELM_PROFILES.set(profile, Object.freeze(helm));
+  return helm;
 }
 
 function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }

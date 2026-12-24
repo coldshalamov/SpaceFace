@@ -1,9 +1,5 @@
 // SpaceFace Flight V3 — propulsion catalog and profile resolution.
 //
-// This file is additive. It does not replace src/data/ships.js. The integration
-// agent should add `driveId` (or a full `propulsion` block) to ship/module data,
-// then let this resolver supply backward-compatible defaults while saves migrate.
-//
 // Coordinate convention: gameplay lies on XZ, +Y is up, +X is ship-forward at yaw 0.
 
 export const PROPULSION_SCHEMA_VERSION = 1;
@@ -46,11 +42,12 @@ export const PLAYER_YAW_AUTHORITY = 2;
  * derivation. A scaler that returns the input profile allocates nothing.
  */
 const PROPULSION_SCALERS = [];
+const NPC_SCALERS = [];
 
-export function registerPropulsionScaler(scaler) {
-  if (typeof scaler === 'function' && !PROPULSION_SCALERS.includes(scaler)) {
-    PROPULSION_SCALERS.push(scaler);
-  }
+export function registerPropulsionScaler(scaler, { playerOnly = false } = {}) {
+  if (typeof scaler !== 'function' || PROPULSION_SCALERS.includes(scaler)) return;
+  PROPULSION_SCALERS.push(scaler);
+  if (!playerOnly) NPC_SCALERS.push(scaler);
 }
 
 const TRANSLATION_ACCEL_KEYS = Object.freeze([
@@ -475,11 +472,11 @@ export function resolvePropulsionProfile(entity, state = null) {
   if (!profile) profile = inferProfile(entity);
   if (isPilot || entity?.isPlayer === true) profile = withPlayerTranslationFeel(profile);
 
-  if (PROPULSION_SCALERS.length) {
-    for (const scaler of PROPULSION_SCALERS) {
-      const scaled = scaler(profile, entity, state);
-      if (scaled && scaled !== profile) profile = scaled;
-    }
+  // Select on live pilot identity. Transferring the helm changes the next read.
+  const scalers = isPilot ? PROPULSION_SCALERS : NPC_SCALERS;
+  for (let i = 0; i < scalers.length; i++) {
+    const scale = scalers[i];
+    profile = scale(profile, entity, state) || profile;
   }
 
   // Cruise engagement multipliers (spec2/02 §1): player only.
