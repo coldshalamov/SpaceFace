@@ -781,12 +781,14 @@ async function runArm(label) {
       systemProfile: PROFILE,
       // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
       // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
+      // It also forwards every event to the page (bridgeAll) and keeps body poses in the shared table
+      // instead of the journal. Leave either out and the bench measures work the game never does.
       initExtra: {
-        combatDrawTransport: 'transfer', shipInputSnapshots: !ORDINARY_REPLIES,
+        combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: !ORDINARY_REPLIES,
         domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
         ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
       },
-      hostOptions: { onFlightCommit() { soak?.publish(); } },
+      hostOptions: { onFlightCommit() { soak?.publish(); }, poseTableOwnsTransforms: () => !SOAK },
     });
     if (SOAK) soak = await soakSampler(h);
     const lane = h.lane;
