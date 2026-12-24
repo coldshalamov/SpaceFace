@@ -16,6 +16,7 @@ import {
 import {
   bindAuthoredExtractor,
   settleAuthoredWorksArrival,
+  worksMachinePartFor,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 
@@ -318,9 +319,11 @@ test('Extractor installed and ghost paths are authored-only and do not request p
   const bind = renderer.slice(bindStart, bindEnd);
   const update = renderer.slice(updateStart, updateEnd);
 
-  assert.match(renderer, /loadWorksPart\('place_works_extractor'\)/u);
-  assert.match(renderer, /buildAuthoredExtractorAt/u);
-  assert.match(renderer, /beginAuthoredExtractorGhost/u);
+  const part = worksMachinePartFor('sm_extractor');
+  assert.equal(part.id, 'place_works_extractor');
+  assert.equal(part.bind, bindAuthoredExtractor);
+  assert.match(renderer, /loadMachinePart\(rec, part, false\)/u, 'placed machines use the shared part loader');
+  assert.match(renderer, /loadMachinePart\(ghost, part, true\)/u, 'previews use the same part loader');
   assert.match(renderer, /settleAuthoredWorksArrival\(/u);
   assert.match(renderer, /releaseWorksPart\(rec\.authoredGroup\)/u);
   assert.match(renderer, /if \(id === 'place_works_extractor'\) bindAuthoredExtractor\(group\);/u,

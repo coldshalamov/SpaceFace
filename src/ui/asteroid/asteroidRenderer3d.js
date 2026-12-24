@@ -478,6 +478,19 @@ export function settleAuthoredWorksArrival({ loader, group, isLive, install, onI
   }
 }
 
+// Placed machines and placement previews must resolve to the same packaged part.
+const worksMachineParts = new Map([
+  ['sm_massline_core', { name: 'Core', id: 'place_works_massline_core' }],
+  ['sm_extractor', { name: 'Extractor', id: 'place_works_extractor', bind: bindAuthoredExtractor }],
+  ['sm_refinery', { name: 'Refinery', id: 'place_works_refinery', bind: bindAuthoredRefinery }],
+  ['sm_gas_tap', { name: 'GasTap', id: 'place_works_gas_tap', bind: bindAuthoredGasTap }],
+  ['sm_fabricator', { name: 'Fabricator', id: 'place_works_fabricator', bind: bindAuthoredFabricator }],
+  ['sm_cargo_port', { name: 'CargoPort', id: 'place_works_cargo_port', bind: bindAuthoredCargoPort }],
+]);
+export function worksMachinePartFor(defId) {
+  return worksMachineParts.get(defId);
+}
+
 // The loader restores these authored pivots from the flattened render package before this runs.
 // All mutable state stays on the returned instance: lamps are material shells, and belt textures
 // are sampler clones, never cached blueprint resources.
@@ -744,7 +757,7 @@ export function bindAuthoredCargoPort(group) {
 // Local berth work-light profile for the Works cargo port. Keeps the recessed one-cell launch bay
 // legible without raising global scene brightness, while preserving the Works fault/standby/active
 // light language.
-const CARGO_PORT_RUNNING_STATES = new Set(['running', 'limited', 'throttled', 'building', 'loading', 'unloading', 'staged']);
+const RUNNING_STATES = new Set(['running', 'limited', 'throttled', 'building', 'loading', 'unloading', 'staged']);
 const CARGO_PORT_CORAL_FAULTS = new Set(['no-geology', 'no-network']);
 const CARGO_PORT_FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods']);
 
@@ -758,7 +771,7 @@ export function cargoPortLightProfile(state, { hasPod = false, hasCargo = false,
   if (CARGO_PORT_FAULT_STATES.has(state)) {
     return { colorHex: 0xc28a52, lightIntensity: 2.6, floodLensIntensity: 0.14 };
   }
-  if (CARGO_PORT_RUNNING_STATES.has(state) || hasCargo || hasPod) {
+  if (RUNNING_STATES.has(state) || hasCargo || hasPod) {
     return { colorHex: 0xffd49e, lightIntensity: 13.5, floodLensIntensity: 1.55 };
   }
   return { colorHex: 0xffc380, lightIntensity: 8.5, floodLensIntensity: 0.85 };
@@ -1746,18 +1759,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   let worksProofGroup = null;
   let worksProofGen = 0;
   let authoredRoverGen = 0;
-  let authoredCoreGen = 0;
-  let authoredCoreGhostGen = 0;
-  let authoredExtractorGen = 0;
-  let authoredExtractorGhostGen = 0;
-  let authoredRefineryGen = 0;
-  let authoredRefineryGhostGen = 0;
-  let authoredGasTapGen = 0;
-  let authoredFabricatorGen = 0;
-  let authoredCargoPortGen = 0;
-  let authoredCargoPortGhostGen = 0;
-  let authoredGasTapGhostGen = 0;
-  let authoredFabricatorGhostGen = 0;
   let authoredDerrickGen = 0;
   let worksProofWanted = false;
   let worksProofArmed = false;
@@ -3226,7 +3227,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   const LANE_DEAD = new THREE.Color(0x5b5b5c);    // track bolted to nothing
   let conduitMountLifecycle = null;
   const laneFlows = [];          // { key, routes:[{pts,cum,len}], phase }
-  const netState = { power: new Map(), lane: new Map(), running: new Set() };
+  const netState = { power: new Map(), lane: new Map() };
+  let indexedNetworkProjection = null;
   const overlayWidth = { lane: 0, power: 0 };    // cell fractions of the last build, for §7 checks
   function refreshAuthoredOverlayRegisterMetrics() {
     const metrics = worksConduitRegisterSemantics(
@@ -3238,7 +3240,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     overlayWidth.regPxPerCell = metrics.pixelsPerCell;
     return metrics;
   }
-  const RUNNING_STATES = new Set(['running', 'limited', 'throttled', 'building', 'loading', 'unloading', 'staged']);
   // A LAMP THAT MEANS "BROKEN", NOT "HUNGRY". Law §5 gave starved/unpowered a DARK housing plus a
   // gold want chip (PQ-130.07) and that stays. These two are different in kind: a machine seated
   // against the wrong rock, or bolted to no lane at all, will never resolve on its own — nobody is
@@ -3281,11 +3282,21 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   let lensName = null;
 
   // ---- build-mode board feedback (law §6.7) ----
-  const facesCache = { sig: '', t: -1e9, seats: [], blocked: [] };
+  const facesCache = { sig: '', t: -1e9, seats: [], blocked: [], byCell: new Array(COLS * ROWS) };
   let facesShown = 0;
   // The two refusals the board already answers with an object you can see.
   const SELF_EVIDENT_REFUSALS = new Set(['occupied', 'rover-here']);
   const WHY_MAX = 6;
+  // The survey visits columns then rows. Stable distance order preserves its
+  // tie breaks, with only the 29 cells in the three-cell disc to inspect.
+  const whyOffsets = [];
+  for (let dc = -3; dc <= 3; dc++) {
+    for (let dr = -3; dr <= 3; dr++) {
+      const d2 = dc * dc + dr * dr;
+      if (d2 <= 9) whyOffsets.push({ dc, dr, d2 });
+    }
+  }
+  whyOffsets.sort((a, b) => a.d2 - b.d2);
   const whyPlateGeo = makeWhyGlyphPlateGeo(0.26);
   const whyTextures = new Map();
   const whyPool = [];
@@ -3382,6 +3393,23 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     cableRoute: new THREE.Color(0xffb648),
     laneRoute: new THREE.Color(0xf2e8d5),
   };
+  // Both overlay meshes use pure translation and uniform scale. They own these
+  // matrices exclusively. Compare at buffer precision so a static overlay
+  // neither recomposes transforms nor uploads unchanged instance attributes.
+  function placeMark(mesh, i, x, y, z, scale) {
+    const a = mesh.instanceMatrix.array;
+    const k = i * 16;
+    if (a[k] === Math.fround(scale) && a[k+12] === Math.fround(x)
+      && a[k+13] === Math.fround(y) && a[k+14] === Math.fround(z)) return false;
+    a[k] = a[k+5] = a[k+10] = scale;
+    a[k+12] = x;
+    a[k+13] = y;
+    a[k+14] = z;
+    a[k+15] = 1;
+    return true;
+  }
+  const seatColors = [];
+  let seatPosChanged = false, seatColorChanged = false;
   let seatsUsed = 0;
   function seatGeometryForZoom() {
     // Thickness is solved against the LIVE camera so the mark is the same weight at both registers;
@@ -3397,21 +3425,22 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
   function markSeat(col, row, tint) {
     if (seatsUsed >= SEAT_MAX) return;
-    dummy.position.set(worldX(col), worldY(row), Z.face - 0.04);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(S);
-    dummy.updateMatrix();
-    seatBrackets.setMatrixAt(seatsUsed, dummy.matrix);
-    seatBrackets.setColorAt(seatsUsed, SEAT_TINT[tint] || SEAT_TINT.seat);
-    seatsUsed++;
+    const i = seatsUsed++;
+    if (placeMark(seatBrackets, i, worldX(col), worldY(row), Z.face - 0.04, S)) seatPosChanged = true;
+    const color = SEAT_TINT[tint] || SEAT_TINT.seat;
+    if (color !== seatColors[i]) {
+      seatColors[i] = color;
+      seatBrackets.setColorAt(i, color);
+      seatColorChanged = true;
+    }
   }
   function flushSeats() {
     seatBrackets.count = seatsUsed;
     seatBrackets.visible = seatsUsed > 0;
-    if (seatsUsed) {
-      seatBrackets.instanceMatrix.needsUpdate = true;
-      if (seatBrackets.instanceColor) seatBrackets.instanceColor.needsUpdate = true;
-    }
+    if (seatsUsed) seatGeometryForZoom();
+    if (seatPosChanged) seatBrackets.instanceMatrix.needsUpdate = true;
+    if (seatColorChanged) seatBrackets.instanceColor.needsUpdate = true;
+    seatPosChanged = seatColorChanged = false;
   }
 
   // ---------- the demolition verb ----------
@@ -5072,187 +5101,12 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     };
   }
 
-  function installAuthoredCore(rec, group) {
-    const dyn = authoredCoreDyn(group);
-    // Keep source geometry and hook coordinates untouched, then seat the complete Y-up assembly
-    // into the Works cut plane. The record root already owns placement and settle transforms.
+  function installAuthoredCore(group, preview) {
+    const dyn = preview ? null : authoredCoreDyn(group);
     group.rotation.x = Math.PI / 2;
     group.position.set(0, 0, 0);
     group.scale.set(1, 1, 1);
-    rec.group.add(group);
-    rec.authoredGroup = group;
-    rec.dyn = dyn;
-    rec.pending = false;
-  }
-
-  function installAuthoredExtractor(rec, group) {
-    const authored = bindAuthoredExtractor(group);
-    rec.group.add(authored.group);
-    rec.authoredGroup = authored.group;
-    rec.dyn = authored.dyn;
-    rec.pulses = authored.pulses;
-    rec.pending = false;
-  }
-
-  function installAuthoredRefinery(rec, group) {
-    const authored = bindAuthoredRefinery(group);
-    rec.group.add(authored.group);
-    rec.authoredGroup = authored.group;
-    rec.dyn = authored.dyn;
-    rec.pulses = authored.pulses;
-    rec.pending = false;
-  }
-
-  function loadAuthoredCore(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Massline Core cannot load: works loader unavailable');
-      return;
-    }
-    const token = ++authoredCoreGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_massline_core').then((group) => {
-      const current = machines.get(rec.id);
-      const live = !disposed && !worksTearingDown && current === rec && rec.loadToken === token;
-      if (!group) {
-        if (live) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Massline Core load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredCore(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Massline Core install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Massline Core load failed; leaving machine absent', error);
-      }
-      return null;
-    });
-  }
-
-  function loadAuthoredExtractor(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Extractor cannot load: works loader unavailable');
-      return;
-    }
-    const token = ++authoredExtractorGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_extractor').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Extractor load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredExtractor(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Extractor install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Extractor load failed; leaving machine absent', error);
-      }
-      return null;
-    });
-  }
-
-  function loadAuthoredRefinery(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Refinery cannot load: works loader unavailable');
-      return;
-    }
-    const token = ++authoredRefineryGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_refinery').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Refinery load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredRefinery(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Refinery install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Refinery load failed; leaving machine absent', error);
-      }
-      return null;
-    });
-  }
-
-  function buildAuthoredCoreAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksCore:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-    };
-    machines.set(m.id, rec);
-    loadAuthoredCore(rec);
-    return rec;
-  }
-
-  function buildAuthoredExtractorAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksExtractor:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-    };
-    machines.set(m.id, rec);
-    loadAuthoredExtractor(rec);
-    return rec;
-  }
-
-  function buildAuthoredRefineryAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksRefinery:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-    };
-    machines.set(m.id, rec);
-    loadAuthoredRefinery(rec);
-    return rec;
+    return { group, dyn, pulses: [] };
   }
 
   // The gas tap is authored clamped to its cell's +X rib with the lance piercing the +X pocket.
@@ -5270,131 +5124,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       }
     }
     return 0;
-  }
-
-  function installAuthoredGasTap(rec, group) {
-    const authored = bindAuthoredGasTap(group);
-    authored.group.rotation.z = gasTapSeatingYaw(rec.col, rec.row);
-    authored.group.position.set(0, -S / 2, 0);
-    rec.group.add(authored.group);
-    rec.authoredGroup = authored.group;
-    rec.dyn = authored.dyn;
-    rec.pulses = authored.pulses;
-    rec.wheelPhase = 0;
-    rec.needleAngle = 0;
-    rec.pending = false;
-  }
-
-  function loadAuthoredGasTap(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Gas tap cannot load: works loader unavailable');
-      return;
-    }
-    const token = ++authoredGasTapGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_gas_tap').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Gas tap load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredGasTap(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Gas tap install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Gas tap load failed; leaving machine absent', error);
-      }
-      return null;
-    });
-  }
-
-  function buildAuthoredGasTapAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksGasTap:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-      wheelPhase: 0, needleAngle: 0,
-    };
-    machines.set(m.id, rec);
-    loadAuthoredGasTap(rec);
-    return rec;
-  }
-
-  function installAuthoredFabricator(rec, group) {
-    const authored = bindAuthoredFabricator(group);
-    authored.group.rotation.z = 0; // authored +X forward; a fabricator has no live contact to face
-    authored.group.position.set(0, 0, 0);
-    rec.group.add(authored.group);
-    rec.authoredGroup = authored.group;
-    rec.dyn = authored.dyn;
-    rec.pulses = authored.pulses;
-    rec.pending = false;
-  }
-
-  function loadAuthoredFabricator(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Fabricator cannot load: works loader unavailable');
-      return;
-    }
-    const token = ++authoredFabricatorGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_fabricator').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Fabricator load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredFabricator(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Fabricator install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Fabricator load failed; leaving machine absent', error);
-      }
-      return null;
-    });
-  }
-
-  function buildAuthoredFabricatorAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksFabricator:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-    };
-    machines.set(m.id, rec);
-    loadAuthoredFabricator(rec);
-    return rec;
   }
 
   // Physically grounded berth hardware mounted beside the authored Cargo Port (sibling of
@@ -5452,16 +5181,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return { fixtures, statusLampMat, statusLamp, floodLensMat };
   }
 
-  function installAuthoredCargoPort(rec, group) {
-    const authored = bindAuthoredCargoPort(group);
-    authored.group.rotation.z = 0; // authored +X loading face
-    authored.group.position.set(0, 0, 0);
-    rec.group.add(authored.group);
+  function installCargoBerth(rec) {
     const berth = buildCargoPortBerthFixtures();
     rec.group.add(berth.fixtures);
-    rec.authoredGroup = authored.group;
     rec.dyn = {
-      ...authored.dyn,
+      ...rec.dyn,
       lamp: berth.statusLampMat,
       lampAnchor: berth.statusLamp,
       ownLight: true,
@@ -5475,70 +5199,76 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         berth.floodLensMat.emissiveIntensity = intensity;
       },
     };
-    rec.pulses = authored.pulses;
     rec.crateStage = 0;
-    rec.pending = false;
-    authored.dyn.setCrateStage(0);
+    rec.dyn.setCrateStage(0);
   }
 
-  function loadAuthoredCargoPort(rec) {
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      rec.loadFailed = true;
-      console.error('[asteroidRenderer3d] authored Cargo port cannot load: works loader unavailable');
+  function installMachinePart(rec, part, group, preview) {
+    const built = part.bind ? part.bind(group) : installAuthoredCore(group, preview);
+    const body = built.group;
+    if (rec.defId === 'sm_gas_tap') {
+      body.rotation.z = preview ? 0 : gasTapSeatingYaw(rec.col, rec.row);
+      body.position.set(0, -S / 2, 0);
+    } else if (rec.defId === 'sm_fabricator' || rec.defId === 'sm_cargo_port') {
+      body.rotation.z = 0;
+      body.position.set(0, 0, 0);
+    }
+    if (preview) rec.materials = makeGhostMaterialShells(body);
+    rec.group.add(body);
+    rec.authoredGroup = body;
+    if (preview) {
+      tintGhost(rec, rec.canOk);
       return;
     }
-    const token = ++authoredCargoPortGen;
-    rec.loadToken = token;
-    rec.loadPromise = loader.loadWorksPart('place_works_cargo_port').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token) {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Cargo port load returned null; leaving machine absent');
-        }
-        return null;
-      }
-      return settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && machines.get(rec.id) === rec && rec.loadToken === token,
-        install: (part) => installAuthoredCargoPort(rec, part),
-        onInstallError: (error) => {
-          rec.loadFailed = true;
-          console.error('[asteroidRenderer3d] authored Cargo port install failed; leaving machine absent', error);
-        },
-      });
-    }).catch((error) => {
-      if (machines.get(rec.id) === rec && rec.loadToken === token) {
-        rec.loadFailed = true;
-        console.error('[asteroidRenderer3d] authored Cargo port load failed; leaving machine absent', error);
-      }
-      return null;
-    });
+    rec.dyn = built.dyn;
+    rec.pulses = built.pulses;
+    if (rec.defId === 'sm_gas_tap') rec.needleAngle = rec.wheelPhase = 0;
+    if (rec.defId === 'sm_cargo_port') installCargoBerth(rec);
+    rec.pending = false;
   }
 
-  function buildAuthoredCargoPortAt(m) {
-    const root = new THREE.Group();
-    root.name = `worksCargoPort:${m.id}`;
-    root.position.set(worldX(m.col), worldY(m.row), 0);
-    siteRoot.add(root);
-    const rec = {
-      id: m.id, group: root, defId: m.defId, dyn: {}, col: m.col, row: m.row,
-      geoSig: '', arms: null, pulses: [], pending: true, loadToken: 0, authoredGroup: null,
-      crateStage: 0,
+  // Each record owns exactly one request. Replacing a machine (even at the
+  // same ID) or moving to another preview retires the old request by identity.
+  async function loadMachinePart(rec, part, preview) {
+    const isLive = () => !disposed && !worksTearingDown
+      && (preview ? ghost === rec : machines.get(rec.id) === rec);
+    const fail = error => {
+      if (!isLive()) return;
+      rec.loadFailed = true;
+      console.error('[asteroidRenderer3d] could not mount', part.id, preview ? 'preview' : 'machine', error);
     };
-    machines.set(m.id, rec);
-    loadAuthoredCargoPort(rec);
-    return rec;
+    try {
+      const loader = ensureWorksLoader();
+      if (!loader) return fail('works loader unavailable');
+      const group = await loader.loadWorksPart(part.id);
+      if (!group) return fail('part load returned null');
+      settleAuthoredWorksArrival({
+        loader, group, isLive,
+        install: body => installMachinePart(rec, part, body, preview),
+        onInstallError: fail,
+      });
+    } catch (error) {
+      fail(error);
+    }
   }
 
   function buildMachineAt(m) {
-    if (m.defId === 'sm_massline_core') return buildAuthoredCoreAt(m);
-    if (m.defId === 'sm_extractor') return buildAuthoredExtractorAt(m);
-    if (m.defId === 'sm_refinery') return buildAuthoredRefineryAt(m);
-    if (m.defId === 'sm_gas_tap') return buildAuthoredGasTapAt(m);
-    if (m.defId === 'sm_fabricator') return buildAuthoredFabricatorAt(m);
-    if (m.defId === 'sm_cargo_port') return buildAuthoredCargoPortAt(m);
+    const part = worksMachinePartFor(m.defId);
+    if (part) {
+      const group = new THREE.Group();
+      group.name = `works${part.name}:${m.id}`;
+      group.position.set(worldX(m.col), worldY(m.row), 0);
+      siteRoot.add(group);
+      const rec = {
+        id: m.id, group, defId: m.defId, dyn: {}, col: m.col, row: m.row,
+        geoSig: '', arms: null, pulses: [], pending: true, authoredGroup: null,
+      };
+      if (m.defId === 'sm_gas_tap') rec.needleAngle = rec.wheelPhase = 0;
+      if (m.defId === 'sm_cargo_port') rec.crateStage = 0;
+      machines.set(m.id, rec);
+      void loadMachinePart(rec, part, false);
+      return rec;
+    }
     const kind = MACHINE_KIND[m.defId] || 'fabricator';
     const built = makeMachine(kind, S, envMap);
     built.group.traverse((o) => {
@@ -5565,7 +5295,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function removeMachine(id) {
     const rec = machines.get(id);
     if (!rec) return;
-    rec.loadToken = -1;
     if (rec.authoredGroup) {
       if (worksLoader) worksLoader.releaseWorksPart(rec.authoredGroup);
       else if (rec.authoredGroup.parent) rec.authoredGroup.parent.remove(rec.authoredGroup);
@@ -5588,41 +5317,37 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // Contact arms follow the LIVE drill field, not the cached projection's geo object. That geo is
   // an alias of rt.geo[id], which is replaced wholesale when a neighbour is bored; until the
   // screen's projection cache catches up the arms would keep clamping a cell that is already hollow.
-  const contactSigParts = [];
-  function liveContactSig(col, row) {
-    contactSigParts.length = 0;
-    for (let i = 0; i < CONTACT_RING.length; i++) {
-      const dc = CONTACT_RING[i][0], dr = CONTACT_RING[i][1];
-      const c = col + dc, r = row + dr;
-      const tile = (c >= 0 && c < COLS && r >= 0 && r < ROWS && field && field[c]) ? field[c][r] : null;
-      const kind = contactKind(tile);
-      contactSigParts.push(`${c},${r},${kind},${kind === 'ore' ? (tile.ore || '') : ''}`);
-    }
-    return contactSigParts.join(';');
-  }
-
   function syncMachineArms(rec) {
-    const isContact = rec.defId === 'sm_extractor' || rec.defId === 'sm_gas_tap' || rec.defId === 'sm_harmonic_resonator';
-    const sig = isContact && field ? liveContactSig(rec.col, rec.row) : '';
-    if (sig === rec.geoSig) return;
-    rec.geoSig = sig;
+    if (rec.defId !== 'sm_extractor' && rec.defId !== 'sm_gas_tap' && rec.defId !== 'sm_harmonic_resonator') return;
+    // Each machine keeps its fixed ring. Read live tiles even on a cached
+    // projection, but only rebuild arms and the probe string on a change.
+    const cells = rec.contacts ??= CONTACT_RING.map(([dc, dr]) => ({
+      col: rec.col + dc, row: rec.row + dr, dx: dc, dy: -dr, kind: null, ore: null,
+    }));
+    let changed = false;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      const tile = cell.col >= 0 && cell.col < COLS && cell.row >= 0 && cell.row < ROWS
+        ? field?.[cell.col]?.[cell.row] : null;
+      const kind = contactKind(tile);
+      const ore = kind === 'ore' ? tile.ore : null;
+      if (kind !== cell.kind || ore !== cell.ore) {
+        cell.kind = kind;
+        cell.ore = ore;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (rec.defId === 'sm_gas_tap') rec.gasYaw = gasTapContactYawForContacts(cells);
+    rec.geoSig = cells.map(cell => `${cell.col},${cell.row},${cell.kind},${cell.ore || ''}`).join(';');
     if (rec.arms) {
       rec.group.remove(rec.arms);
       disposeGroup(rec.arms);
-      rec.arms = null;
     }
-    if (!isContact || !field) return;
     const arms = new THREE.Group();
-    for (let i = 0; i < CONTACT_RING.length; i++) {
-      const dc = CONTACT_RING[i][0], dr = CONTACT_RING[i][1];
-      const c = rec.col + dc, r = rec.row + dr;
-      const tile = (c >= 0 && c < COLS && r >= 0 && r < ROWS && field[c]) ? field[c][r] : null;
-      const kind = contactKind(tile);
-      if (kind === 'empty') continue;
-      if (rec.defId === 'sm_gas_tap' && kind !== 'gas') continue;
-      const cell = { col: c, row: r, kind, ore: kind === 'ore' ? tile.ore : null };
-      const dx = Math.sign(c - rec.col);
-      const dy = -Math.sign(r - rec.row); // world y is up; rows grow down
+    for (const cell of cells) {
+      if (cell.kind === 'empty' || (rec.defId === 'sm_gas_tap' && cell.kind !== 'gas')) continue;
+      const { dx, dy } = cell;
       const len = Math.hypot(dx, dy) * S * 0.5;
       // Physical clamp arms: machined steel with the worked material's tint in the PAINT, not in
       // an emissive. A clamp bolted to a seam is hardware; a glowing bar is an icon (law §2.7).
@@ -5705,6 +5430,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   let indexedProjectionMachines = null;
   const projectionMachinesById = new Map();
   const seenMachineIds = new Set();
+  const cargoView = { port: null, authored: null, total: 0 };
   function syncMachines(site, projection, timeS, dt = 0) {
     // The screen replaces this array when the projection changes. Index once per update,
     // rather than scanning the complete factory again for every machine on every frame.
@@ -5715,6 +5441,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       for (const machine of projectedMachines || []) projectionMachinesById.set(machine.id, machine);
     }
     seenMachineIds.clear();
+    cargoView.port = cargoView.authored = null;
+    cargoView.total = 0;
     wantChipsUsed = 0;
     if (site) {
       for (const m of site.machines) {
@@ -5776,7 +5504,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         rec.lightSettling = settling;
         if (rec.defId === 'sm_cargo_port') {
           rec.portHasPod = !!(site.fleet && site.fleet.podsReady > 0);
-          rec.portHasCargo = storeTotal(site.exportBuffer) > 0;
+          if (!cargoView.port) {
+            cargoView.port = m;
+            cargoView.total = storeTotal(site.exportBuffer);
+          }
+          rec.portHasCargo = cargoView.total > 0;
         }
         const spinAngle = motionReduce ? 0.8 : timeS * 1.1;
         if (rec.dyn.setSpin) rec.dyn.setSpin(spinAngle);
@@ -5785,7 +5517,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         // only while the tap produces (frame delta, never a resume jump), and the gauge needle
         // eases toward the pressure the sim actually reports.
         if (rec.defId === 'sm_gas_tap' && rec.authoredGroup) {
-          rec.authoredGroup.rotation.z = gasTapSeatingYaw(rec.col, rec.row);
+          rec.authoredGroup.rotation.z = rec.gasYaw;
         }
         if (rec.dyn.setWheelPhase) {
           rec.wheelPhase = advanceGasTapWheelPhase(rec.wheelPhase, running, motionReduce, dt);
@@ -5839,17 +5571,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       if (!seenMachineIds.has(id)) removeMachine(id);
     }
     syncMachineLights(timeS);
-    syncCargoPortLight();
+    syncCargoPortLight(cargoView.authored);
   }
 
-  function syncCargoPortLight() {
-    let portRec = null;
-    for (const rec of machines.values()) {
-      if (rec.defId === 'sm_cargo_port' && rec.authoredGroup) {
-        portRec = rec;
-        break;
-      }
-    }
+  function syncCargoPortLight(portRec) {
     if (!portRec) {
       cargoPortLight.intensity = 0;
       cargoPortLight.position.set(0, 0, -900);
@@ -5884,6 +5609,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // Three lamps can never consume the fourth candidate of any rank. Keep insertion order
     // within each rank so machines of equal importance keep the original tie-break.
     for (const rec of machines.values()) {
+      // Preserve mount order even if the site lists two ports in another order.
+      if (!cargoView.authored && rec.defId === 'sm_cargo_port' && rec.authoredGroup) cargoView.authored = rec;
       if (rec.dyn.ownLight) continue;
       if (!(rec.dyn.furnaceAnchor || rec.dyn.lampAnchor)) continue;
       const st = rec.lightState || 'idle';
@@ -6199,23 +5926,32 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // ---------------------------------------------------------------- networks, live (law §7)
   // Read the projection once, publish per-network state, then drive the jackets, the flow and the
   // port pile off it. NOTHING here rebuilds geometry: state moves every frame, topology does not.
+  function runningMachine(id) {
+    return RUNNING_STATES.has(projectionMachinesById.get(id)?.status?.state);
+  }
+
   function syncNetworks(projection, dt) {
-    netState.power.clear();
-    netState.lane.clear();
-    if (projection) {
-      const running = netState.running;
-      running.clear();
-      for (const pm of projection.machines) {
-        if (pm.status && RUNNING_STATES.has(pm.status.state)) running.add(pm.id);
+    // The screen replaces a projection on a topology or production refresh.
+    // Reuse the component records until then, but read live machines and stores.
+    if (indexedNetworkProjection !== projection) {
+      indexedNetworkProjection = projection;
+      netState.power.clear();
+      netState.lane.clear();
+      if (projection) {
+        for (const comp of projection.power) netState.power.set(comp.key, {});
+        for (const comp of projection.lanes) netState.lane.set(comp.key, {});
       }
+    }
+    if (projection) {
       for (const comp of projection.power) {
-        // AN ISLAND IS A NET WITH NO GENERATOR ON IT. Cable bolted to rock, carrying nothing.
-        netState.power.set(comp.key, {
-          live: comp.gen > 0, ratio: comp.ratio, gen: comp.gen, draw: comp.draw,
-        });
+        const power = netState.power.get(comp.key);
+        power.live = comp.gen > 0;
+        power.ratio = comp.ratio;
+        power.gen = comp.gen;
+        power.draw = comp.draw;
       }
       for (const comp of projection.lanes) {
-        const active = comp.machineIds.some((id) => running.has(id));
+        const active = comp.machineIds.some(runningMachine);
         // The screen caches the projection between identity shifts (the cheap-idle ruling), so
         // the snapshot `comp.stored` goes stale the moment production moves stock with no paint,
         // install, or session change in the window — lane density and the dots froze on glass.
@@ -6226,10 +5962,12 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         // `stored` may legally exceed capacity (the A10 over-capacity ruling), so the DISPLAY
         // density clamps — the dots must never claim a spacing tighter than a full lane's.
         const density = comp.capacity > 0 ? Math.min(1, stored / comp.capacity) : 0;
-        netState.lane.set(comp.key, {
-          live: comp.machineIds.length > 0 && (stored > 0 || active),
-          active, density, stored, capacity: comp.capacity,
-        });
+        const lane = netState.lane.get(comp.key);
+        lane.live = comp.machineIds.length > 0 && (stored > 0 || active);
+        lane.active = active;
+        lane.density = density;
+        lane.stored = stored;
+        lane.capacity = comp.capacity;
       }
     }
     // The Network lens brightens what the base board already draws; it never invents a state.
@@ -6279,6 +6017,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // frozen stock on the track is exactly what a backlog looks like.
   function syncFlowDots(dt, lensK) {
     let used = 0;
+    let changed = false;
     const pxPerWu = pxPerWorldUnit();
     // At the site register a work-zoom dot is under two pixels, which is the moire the law warns
     // about. Hold a 3.6px floor so the flow is still a legible row of beads on a 19px cell.
@@ -6299,29 +6038,32 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         for (let i = 0; i < n; i++) {
           if (used >= FLOW_DOT_MAX) break;
           const arc = (flow.phase + i * gap) % route.len;
-          const pt = pointOnRoute(route, arc);
-          dummy.position.set(pt[0], pt[1], Z.overlay + 0.19);   // on the authored belt, under its guard
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.setScalar(S * dotScale);
-          dummy.updateMatrix();
-          flowDots.setMatrixAt(used++, dummy.matrix);
+          if (placeFlowDot(used++, route, arc, S * dotScale)) changed = true;
         }
       }
     }
     flowDots.count = used;
-    if (used) flowDots.instanceMatrix.needsUpdate = true;
+    if (changed) flowDots.instanceMatrix.needsUpdate = true;
     flowDots.visible = used > 0;
     flowDotMat.emissiveIntensity = Math.min(0.95, 0.42 * lensK);
   }
 
-  function pointOnRoute(route, arc) {
+  function placeFlowDot(index, route, arc, scale) {
     const { pts, cum } = route;
-    let hi = 1;
-    while (hi < cum.length - 1 && cum[hi] < arc) hi++;
+    let left = 1, hi = cum.length - 1;
+    while (left < hi) {
+      const mid = (left + hi) >>> 1;
+      if (cum[mid] < arc) left = mid + 1;
+      else hi = mid;
+    }
     const lo = hi - 1;
     const span = cum[hi] - cum[lo];
     const t = span > 1e-6 ? (arc - cum[lo]) / span : 0;
-    return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * t, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * t];
+    return placeMark(flowDots, index,
+      pts[lo][0] + (pts[hi][0] - pts[lo][0]) * t,
+      pts[lo][1] + (pts[hi][1] - pts[lo][1]) * t,
+      Z.overlay + 0.19, scale);
+
   }
 
   // ---- the port stacks crates (law §7) -------------------------------------------------------
@@ -6337,21 +6079,16 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return 5;
   }
 
-  function syncCrates(site, projection, avatar) {
-    const port = site ? site.machines.find((m) => m.defId === 'sm_cargo_port') : null;
-    const total = site
-      ? storeTotal(site.exportBuffer)
-      : (projection ? storeTotal(projection.exportBuffer) : 0);
-    const stage = port ? crateStageFor(total) : 0;
+  function syncCrates(site, avatar) {
+    const { port, total, authored: authoredPort } = cargoView;
+    const stage = crateStageFor(total);
     crateStageNow = stage;
-    // The authored port carries its own five-crate stack as hook children; drive it directly and
-    // keep the procedural pile retired for that site.
-    const authoredPort = port
-      ? [...machines.values()].find((r) => r.defId === 'sm_cargo_port' && r.authoredGroup && r.dyn?.setCrateStage)
-      : null;
-    if (authoredPort) {
-      authoredPort.dyn.setCrateStage(stage);
-      crateCell = [port.col, port.row];
+    if (port && authoredPort?.dyn?.setCrateStage) {
+      if (authoredPort.crateStage !== stage) {
+        authoredPort.dyn.setCrateStage(stage);
+        authoredPort.crateStage = stage;
+      }
+      if (!crateCell || crateCell[0] !== port.col || crateCell[1] !== port.row) crateCell = [port.col, port.row];
       if (crateMesh) crateMesh.visible = false;
       return;
     }
@@ -6420,7 +6157,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     facesCache.t = timeS;
     const { seats, blocked } = surveyWorksBuildSeats({
       asteroidId: d.asteroidId, createInstallChecker,
-      field, avatar: d.avatar, machines: ui.site?.machines, defId, cursor, placement,
+      field, avatar: d.avatar, machines: ui.site?.machines, defId, cursor, placement, byCell: facesCache.byCell,
     });
     facesCache.seats = seats;
     facesCache.blocked = blocked;
@@ -6471,13 +6208,14 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // the bone bracket and nothing else. The plates carry the causes you CANNOT see: an unpaid
     // cost, a rig too far away, a missing gas contact, a rule you have already spent.
     if (ui.buildDefId && ui.cursor) {
-      const near = res.blocked
-        .filter((b) => !SELF_EVIDENT_REFUSALS.has(b.reason))
-        .map((b) => ({ ...b, d2: (b.c - ui.cursor.col) ** 2 + (b.r - ui.cursor.row) ** 2 }))
-        .filter((b) => b.d2 <= 9)
-        .sort((a, b) => a.d2 - b.d2)
-        .slice(0, WHY_MAX);
-      for (const b of near) whyPlate(b.reason, worldX(b.c), worldY(b.r));
+      for (const { dc, dr } of whyOffsets) {
+        const c = ui.cursor.col + dc, r = ui.cursor.row + dr;
+        if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
+        const reason = res.byCell[r * COLS + c]?.reason;
+        if (!reason || SELF_EVIDENT_REFUSALS.has(reason)) continue;
+        whyPlate(reason, worldX(c), worldY(r));
+        if (whyUsed >= WHY_MAX) break;
+      }
     }
     for (let i = whyUsed; i < whyPool.length; i++) whyPool[i].mesh.visible = false;
   }
@@ -6635,7 +6373,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function clearGhost() {
     if (!ghost) return;
     const old = ghost;
-    old.loadToken = -1;
     if (old.authoredGroup) {
       if (worksLoader) worksLoader.releaseWorksPart(old.authoredGroup);
       else if (old.authoredGroup.parent) old.authoredGroup.parent.remove(old.authoredGroup);
@@ -6646,281 +6383,19 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     ghost = null;
   }
 
-  function beginAuthoredCoreGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredCoreGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Massline Core ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_massline_core').then((group) => {
-      const live = !disposed && !worksTearingDown && ghost === record && record.loadToken === token;
-      if (!group) {
-        if (live) console.error('[asteroidRenderer3d] authored Massline Core ghost load returned null');
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          part.rotation.x = Math.PI / 2;
-          part.position.set(0, 0, 0);
-          part.scale.set(1, 1, 1);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Massline Core ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Massline Core ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
-  function beginAuthoredExtractorGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredExtractorGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Extractor ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_extractor').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && ghost === record && record.loadToken === token) {
-          console.error('[asteroidRenderer3d] authored Extractor ghost load returned null');
-        }
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          bindAuthoredExtractor(part);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Extractor ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Extractor ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
-  function beginAuthoredRefineryGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredRefineryGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Refinery ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_refinery').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && ghost === record && record.loadToken === token) {
-          console.error('[asteroidRenderer3d] authored Refinery ghost load returned null');
-        }
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          bindAuthoredRefinery(part);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Refinery ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Refinery ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
-  function beginAuthoredGasTapGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredGasTapGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Gas tap ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_gas_tap').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && ghost === record && record.loadToken === token) {
-          console.error('[asteroidRenderer3d] authored Gas tap ghost load returned null');
-        }
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          bindAuthoredGasTap(part);
-          part.rotation.z = 0;
-          part.position.set(0, -S / 2, 0);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Gas tap ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Gas tap ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
-  function beginAuthoredFabricatorGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredFabricatorGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Fabricator ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_fabricator').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && ghost === record && record.loadToken === token) {
-          console.error('[asteroidRenderer3d] authored Fabricator ghost load returned null');
-        }
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          bindAuthoredFabricator(part);
-          part.rotation.z = 0;
-          part.position.set(0, 0, 0);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Fabricator ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Fabricator ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
-  function beginAuthoredCargoPortGhost(defId) {
-    const root = new THREE.Group();
-    root.renderOrder = 24;
-    fxRoot.add(root);
-    const record = {
-      defId, group: root, authoredGroup: null, materials: null, loadToken: ++authoredCargoPortGhostGen,
-      canOk: true,
-    };
-    ghost = record;
-    const loader = ensureWorksLoader();
-    if (!loader) {
-      console.error('[asteroidRenderer3d] authored Cargo port ghost cannot load: works loader unavailable');
-      return record;
-    }
-    const token = record.loadToken;
-    void loader.loadWorksPart('place_works_cargo_port').then((group) => {
-      if (!group) {
-        if (!disposed && !worksTearingDown && ghost === record && record.loadToken === token) {
-          console.error('[asteroidRenderer3d] authored Cargo port ghost load returned null');
-        }
-        return;
-      }
-      settleAuthoredWorksArrival({
-        loader,
-        group,
-        isLive: () => !disposed && !worksTearingDown && ghost === record && record.loadToken === token,
-        install: (part) => {
-          bindAuthoredCargoPort(part);
-          part.rotation.z = 0;
-          part.position.set(0, 0, 0);
-          record.materials = makeGhostMaterialShells(part);
-          record.group.add(part);
-          record.authoredGroup = part;
-          tintGhost(record, record.canOk);
-        },
-        onInstallError: (error) => console.error('[asteroidRenderer3d] authored Cargo port ghost install failed', error),
-      });
-    }).catch((error) => {
-      if (ghost === record && record.loadToken === token) {
-        console.error('[asteroidRenderer3d] authored Cargo port ghost load failed', error);
-      }
-    });
-    return record;
-  }
-
   function ensureGhost(defId) {
     if (ghost && ghost.defId === defId) return ghost;
     clearGhost();
     if (!defId) return null;
-    if (defId === 'sm_massline_core') return beginAuthoredCoreGhost(defId);
-    if (defId === 'sm_extractor') return beginAuthoredExtractorGhost(defId);
-    if (defId === 'sm_refinery') return beginAuthoredRefineryGhost(defId);
-    if (defId === 'sm_gas_tap') return beginAuthoredGasTapGhost(defId);
-    if (defId === 'sm_fabricator') return beginAuthoredFabricatorGhost(defId);
-    if (defId === 'sm_cargo_port') return beginAuthoredCargoPortGhost(defId);
+    const part = worksMachinePartFor(defId);
+    if (part) {
+      const group = new THREE.Group();
+      group.renderOrder = 24;
+      fxRoot.add(group);
+      ghost = { defId, group, authoredGroup: null, materials: null, canOk: true };
+      void loadMachinePart(ghost, part, true);
+      return ghost;
+    }
     const built = makeMachine(MACHINE_KIND[defId] || 'fabricator', S, envMap);
     built.group.traverse((o) => {
       if (o.isMesh) {
@@ -8036,8 +7511,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         if (g.defId === 'sm_gas_tap' && g.authoredGroup) {
           g.authoredGroup.rotation.z = gasTapSeatingYaw(cursor.col, cursor.row);
         }
-        g.canOk = !!ui.canOk;
-        tintGhost(g, g.canOk);
+        if (g.canOk !== !!ui.canOk) {
+          g.canOk = !!ui.canOk;
+          tintGhost(g, g.canOk);
+        }
       }
       frameMat.color.setHex(ui.canOk ? 0x7cd9a2 : 0xf2e8d5);   // --aw-mint / --aw-ink (bone: refused aim is not a threat)
       frameMat.opacity = 0.85;   // shared material: the build verdict must not leak into drive
@@ -8759,6 +8236,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     facesCache.t = -1e9;
     facesCache.seats = [];
     facesCache.blocked = [];
+    facesCache.byCell.fill(null);
     seatsUsed = 0;
     facesShown = 0;
     seatBrackets.count = 0;
@@ -8768,6 +8246,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     crateStageNow = 0;
     crateCell = null;
     if (crateMesh) crateMesh.visible = false;
+    indexedNetworkProjection = null;
     netState.power.clear();
     netState.lane.clear();
     oreRegisterSig = '';
@@ -9076,7 +8555,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // setTimeout half can starve for the whole settle window on a contended host while frames
     // keep running. No-op unless an acquisition is actually stalled past its budget.
     if (conduitMountLifecycle) conduitMountLifecycle.tick();
-    syncCrates(site, projection, d.avatar);
+    syncCrates(site, d.avatar);
     syncUmbilical(d, rx, ry, moving, dt);
 
     // dig progress: crack + sink the target block, dribble dust off the face
@@ -9123,7 +8602,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // One bracket pool serves the cursor's contact ring AND the Faces seats, so the frame's marks
     // are opened here and flushed once both have had their say.
     seatsUsed = 0;
-    seatGeometryForZoom();
     syncCursor(ui);
     if (ui?.guidedRun) {
       const tint = ui.guidedRun.kind === 'power' ? 'cableRoute' : 'laneRoute';
@@ -9142,6 +8620,29 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     stepDom(d, dt);
   }
 
+  // Three keeps acquired programs in renderer.info.programs. Avoid rebuilding
+  // two sets of long shader keys on every settled frame. Check the actual keys
+  // so equal-length replacements and program releases are still observed.
+  const observedProgramKeys = [];
+  let acquiredPrograms = [];
+  function currentPrograms() {
+    const programs = renderer.info?.programs;
+    const count = Array.isArray(programs) ? programs.length : 0;
+    let changed = count !== observedProgramKeys.length;
+    for (let i = 0; i < count; i++) {
+      const key = programs[i]?.cacheKey || programs[i]?.name || '';
+      if (observedProgramKeys[i] !== key) {
+        observedProgramKeys[i] = key;
+        changed = true;
+      }
+    }
+    if (changed) {
+      observedProgramKeys.length = count;
+      acquiredPrograms = rendererProgramCacheKeys(renderer);
+    }
+    return acquiredPrograms;
+  }
+
   function present(ctx) {
     if (worksTearingDown || disposed) return false;
     if (!renderer) {
@@ -9154,9 +8655,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (!terrainReady || !rockSurfaceReady || !authoredRoverState.ready || terrainFailed) return false;
     let drawn = false;
     const outcome = runWorksPresentedFrame(worksOpeningGate, () => {
-      const before = rendererProgramCacheKeys(renderer);
+      const before = currentPrograms();
       drawn = ctx.draw() !== false;
-      return worksPresentedFrameLinkedKeys(before, rendererProgramCacheKeys(renderer));
+      const after = currentPrograms();
+      return after === before ? [] : worksPresentedFrameLinkedKeys(before, after);
     });
     if (!outcome.drew) {
       const isActive = () => !worksTearingDown && !disposed;
