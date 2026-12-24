@@ -3131,10 +3131,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
   // The two status pools share a 10 Hz collection pass. Every active seat still follows its
   // presented hull every frame, including marks on hulls other than the selected target.
-  const gravityMarkOverlays = Array.from({ length: MAX_GRAVITY_MARK_OVERLAYS }, () => ({
+  const gravityMarkPool = Array.from({ length: MAX_GRAVITY_MARK_OVERLAYS }, () => ({
     x: 0, y: 0, visible: false, _sfOkAt: -Infinity,
   }));
-  const momentumSinkOverlays = Array.from({ length: MAX_MOMENTUM_SINK_OVERLAYS }, () => ({
+  const momentumSinkPool = Array.from({ length: MAX_MOMENTUM_SINK_OVERLAYS }, () => ({
     x: 0, y: 0, visible: false, _sfOkAt: -Infinity,
     seconds: -1, hostile: false, sourceText: null, label: '',
   }));
@@ -3153,8 +3153,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         player.id,
         gravityMarkTargets,
         momentumSinkTargets,
-        gravityMarkOverlays.length,
-        MAX_MOMENTUM_SINK_OVERLAYS,
+        gravityMarkPool.length,
+        momentumSinkPool.length,
       );
       massCouplingScanTick = tick;
     } else if (!player) {
@@ -3182,16 +3182,21 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     return false;
   }
 
-  function updateMassCouplingOverlays(player) {
-    scanMassCouplingOverlays(player);
-    for (let i = 0; i < gravityMarkOverlays.length; i++) {
-      projectCouplingMark(gravityMarkOverlays[i], gravityMarkTargets[i]);
-    }
+  // Hand the canvas only occupied seats and marks still in their exit grace period.
+  // A quiet flight neither projects nor draws the twelve spare seats.
+  function projectCouplingPool(pool, targets, marks, player) {
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
-    for (let i = 0; i < momentumSinkOverlays.length; i++) {
-      const mark = momentumSinkOverlays[i];
-      const entity = momentumSinkTargets[i];
-      if (!projectCouplingMark(mark, entity)) continue;
+    const end = Math.max(targets.length, marks.length);
+    let keep = targets.length;
+    for (let i = 0; i < end; i++) {
+      const mark = pool[i];
+      if (i >= marks.length) marks.push(mark);
+      const entity = targets[i];
+      if (!projectCouplingMark(mark, entity)) {
+        if (mark.visible && i >= keep) keep = i + 1;
+        continue;
+      }
+      if (pool !== momentumSinkPool) continue;
       const active = state.combat?.entities?.[String(entity.id)]?.statuses?.[MOMENTUM_SINK_STATUS_ID];
       const seconds = active ? Math.max(0, Math.ceil((active.expiresTick - tick) / 60)) : 0;
       // A hostile hauler writes its own id onto the pilot's frame. Keep its name and IFF color.
@@ -3203,6 +3208,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         mark.label = `MOMENTUM SINK · ${attribution.label || 'YOUR FRAME'} · ${seconds}s`;
       }
     }
+    if (marks.length !== keep) marks.length = keep;
+  }
+
+  function updateMassCouplingOverlays(player) {
+    scanMassCouplingOverlays(player);
+    projectCouplingPool(gravityMarkPool, gravityMarkTargets, flightMarkerSource.gravityMarkOverlays, player);
+    projectCouplingPool(momentumSinkPool, momentumSinkTargets, flightMarkerSource.momentumSinkOverlays, player);
   }
 
   // Write six canvas seats directly. An offscreen enemy cannot displace a visible one. Projection
@@ -3401,7 +3413,65 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     return true;
   }
-  let gunLineBlocked = false; // refreshed on the overlay cadence (a line-of-sight query per 30 Hz tick)
+  // Both tags prefer below. A blocked seat retires immediately, a missing projection gets
+  // the usual grace window. The mass word must leave the GUNS tag's side free.
+  function seatAimTag(node, text, x, y, hullPx, occupied = null) {
+    const width = WORLD_TAG_PAD_PX + text.length * WORLD_TAG_CHAR_PX;
+    const left = x - width / 2;
+    const below = y + hullPx;
+    const above = y - hullPx - WORLD_TAG_H_PX;
+    const seat = worldTagCenterCovered(x, y, worldTagAvoid.get()) ? null
+      : occupied !== 'below' && worldTagClear(left, below, width, WORLD_TAG_H_PX) ? 'below'
+      : occupied !== 'above' && worldTagClear(left, above, width, WORLD_TAG_H_PX) ? 'above' : null;
+    if (!seat) {
+      node._sfOkAt = 0;
+      return null;
+    }
+    if (node === lockMassTag) setText(lockMassText, text);
+    stampMarkLive(node);
+    setClass(node, 'visible', true);
+    setHudScreenTransform(node, x, seat === 'below' ? below : above, { offset: 'translate(-50%,0)' });
+    return seat;
+  }
+
+  let checkedGunTarget = null;
+  let gunLineBlocked = false;
+  function updateGunTags(player, truth, overlayTick) {
+    const firing = state.input?.fire === true;
+    const showGuns = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET
+      && helpers.worldToScreen && !(isSwarmGlass(state) && state.run?.telemetry?.newPilot !== 1);
+    // The rope's gun target is also the lead hull. Reuse the contact panel's live reads,
+    // falling back to the presentation tables for a target outside the entity map.
+    const id = truth.leadTargetId;
+    const hull = id == null || !(firing || showGuns) ? null
+      : id === truth.selectedId ? frameContact.selection
+      : frameContact.engaged || resolveWorldPresentationEntity(state, id);
+
+    // Only a held trigger can show No shot. Sample on press or target change, then at
+    // the ordinary 30 Hz cadence, using the same shield and occluder rules as the shot.
+    if (!firing || !hull?.alive) {
+      checkedGunTarget = null;
+      gunLineBlocked = false;
+    } else if (overlayTick || checkedGunTarget !== id) {
+      checkedGunTarget = id;
+      gunLineBlocked = !!gunLineDenial(state, player, hull);
+    }
+    const at = gunLineBlocked && reticleScreenPoint();
+    if (at) setHudScreenTransform(noShotTag, at.x + 26, at.y, { offset: 'translate(0,-50%)' });
+    setClass(noShotTag, 'visible', !!at);
+
+    const anchor = showGuns && hull?.alive && presentedEntityAnchor(hull);
+    if (anchor) {
+      const proj = projectTargetCenter(anchor, hull);
+      if (proj.onScreen) {
+        const radius = Math.max(16, targetPixelRadius(anchor, Number(hull.radius) || 8, proj, hull)) + 8;
+        const seat = seatAimTag(lineTargetTag, 'GUNS', proj.x, proj.y, radius);
+        if (seat) return seat;
+      }
+    }
+    setClass(lineTargetTag, 'visible', markStillLive(lineTargetTag));
+    return null;
+  }
   // Minimal contact marks (packet 02): a living contact whose hull is too small on screen to read as
   // a ship by silhouette gets one restrained mark in the radar's own IFF shapes — triangle
   // (hostile), diamond (friendly), square (neutral worker); dashed when it is down, a filled core
@@ -3428,8 +3498,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     lockBrackets,
     proTick,
     lockDiamond,
-    gravityMarkOverlays,
-    momentumSinkOverlays,
+    gravityMarkOverlays: [],
+    momentumSinkOverlays: [],
     sensePips, sensePipCount: 0,
     lineTargetTag,
     lineTargetText,
@@ -4369,6 +4439,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       setDisplay(targetEdge, false);
       setClass(lineTargetTag, 'visible', false);
       setClass(noShotTag, 'visible', false);
+      checkedGunTarget = null;
       setClass(lockMassTag, 'visible', false);
       lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
@@ -4554,86 +4625,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     updateMassCouplingOverlays(p);
 
-    // The hull the guns address (the effective target, or a selected hostile when assist is
-    // off), not the selection when the line has claimed the guns. There is no DOM lead pip:
-    // the world lead glyph (render/targetReticle.js) is the one lead mark.
-    const leadId = truth.leadTargetId;
-    const leadEnt = leadId == null ? null : (leadId === tid ? tgt : resolveWorldPresentationEntity(state, leadId));
-    // Blocked at the point of intent: the straight shot to that hull, judged by the same
-    // line-of-sight witness and shield-panel intercept the shot obeys (combat/contactClassifier.js).
-    if (overlayTick) gunLineBlocked = !!(leadEnt && leadEnt.alive && gunLineDenial(state, p, leadEnt));
-    if (!leadEnt) gunLineBlocked = false;
-    const lineTagWords = 'GUNS';
-    // A blocked shot speaks only while the trigger is held, beside the sight the pilot is looking at.
-    const noShotAt = gunLineBlocked && state.input?.fire === true ? reticleScreenPoint() : null;
-    if (noShotAt) {
-      setHudScreenTransform(noShotTag, noShotAt.x + 26, noShotAt.y, { offset: 'translate(0,-50%)' });
-      setClass(noShotTag, 'visible', true);
-    } else {
-      setClass(noShotTag, 'visible', false);
+    const gunsTagSeat = updateGunTags(p, truth, overlayTick);
+    if (!lockMassTagText || !seatAimTag(lockMassTag, lockMassTagText, lockMassX, lockMassY, lockMassHullPx, gunsTagSeat)) {
+      setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     }
-    // The GUNS tag: shown only when the guns address a hull that is NOT the selection (the Rope
-    // has claimed them), so the player is never left reading a confident mark on the wrong ship.
-    // It sits under the hull, else over it, and never on an instrument: with neither side clear
-    // it drops its words.
-    let tagShown = false;
-    let gunsTagSeat = null;
-    const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
-    // In a Swarm the word is a lesson: it rides the pilot's first real run, then the gear alone says it.
-    const gunsTaught = isSwarmGlass(state) && state.run?.telemetry?.newPilot !== 1;
-    if (lineDivergent && !gunsTaught && helpers.worldToScreen) {
-      const effId = truth.effectiveGunTargetId;
-      const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
-      const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
-      if (effAnchor) {
-        const effProj = projectTargetCenter(effAnchor, effEnt);
-        if (effProj.onScreen) {
-          const effX = effProj.x;
-          const hullPx = Math.max(16, targetPixelRadius(effAnchor, Number(effEnt.radius) || 8, effProj, effEnt)) + 8;
-          const tagW = WORLD_TAG_PAD_PX + lineTagWords.length * WORLD_TAG_CHAR_PX;
-          const below = effProj.y + hullPx;
-          const above = effProj.y - hullPx - WORLD_TAG_H_PX;
-          // The hull's own centre inside an instrument (the player's schematic) drops the
-          // words the same way a blocked seat does.
-          const centreBlocked = worldTagCenterCovered(effX, effProj.y, worldTagAvoid.get());
-          const effY = centreBlocked ? null
-            : (worldTagClear(effX - tagW / 2, below, tagW, WORLD_TAG_H_PX) ? below
-              : (worldTagClear(effX - tagW / 2, above, tagW, WORLD_TAG_H_PX) ? above : null));
-          if (effY !== null) {
-            stampMarkLive(lineTargetTag);
-            setClass(lineTargetTag, 'visible', true);
-            setHudScreenTransform(lineTargetTag, effX, effY, { offset: 'translate(-50%,0)' });
-            gunsTagSeat = effY === below ? 'below' : 'above';
-            tagShown = true;
-          } else {
-            lineTargetTag._sfOkAt = 0;
-          }
-        }
-      }
-    }
-    if (!tagShown) setClass(lineTargetTag, 'visible', markStillLive(lineTargetTag));
-    // The locked sigil's mass tag: under the locked hull, else over it, never on the GUNS
-    // tag's side and never on an instrument. Weight informs; it never refuses (R12).
-    let massTagShown = false;
-    if (lockMassTagText) {
-      const tagW = WORLD_TAG_PAD_PX + lockMassTagText.length * WORLD_TAG_CHAR_PX;
-      const below = lockMassY + lockMassHullPx;
-      const above = lockMassY - lockMassHullPx - WORLD_TAG_H_PX;
-      const centreBlocked = worldTagCenterCovered(lockMassX, lockMassY, worldTagAvoid.get());
-      const seat = centreBlocked ? null
-        : (gunsTagSeat !== 'below' && worldTagClear(lockMassX - tagW / 2, below, tagW, WORLD_TAG_H_PX) ? 'below'
-          : gunsTagSeat !== 'above' && worldTagClear(lockMassX - tagW / 2, above, tagW, WORLD_TAG_H_PX) ? 'above' : null);
-      if (seat) {
-        setText(lockMassText, lockMassTagText);
-        stampMarkLive(lockMassTag);
-        setClass(lockMassTag, 'visible', true);
-        setHudScreenTransform(lockMassTag, lockMassX, seat === 'below' ? below : above, { offset: 'translate(-50%,0)' });
-        massTagShown = true;
-      } else {
-        lockMassTag._sfOkAt = 0;
-      }
-    }
-    if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
       rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections, floatingText.floorPadDots?.shop);
