@@ -322,7 +322,7 @@ function parkingPocket(hall, px, pz) {
     }
     stops.push(...reached);
   }
-  cache.pocket = { near, stops };
+  cache.pocket = { near, stops, lastStop: new WeakMap() };
   return cache.pocket;
 }
 
@@ -338,20 +338,34 @@ export function foundryParkingLine(state, entity, pilot, ready, out) {
   if (!pocket) return false;
   const { x, z } = entity.pos;
   if (ready && segmentClearOfSolids(x, z, pilot.pos.x, pilot.pos.z, PARK_HULL_WU - 4, pocket.near)) return false;
-  let best = Infinity;
-  for (const s of pocket.stops) {
-    const dx = s.x - x, dz = s.z - z;
-    // The longest axis alone can rule out this stop. Strictly shorter
-    // paths still compete in construction order, including exact ties.
-    if (Math.max(Math.abs(dx), Math.abs(dz)) + s.left >= best) continue;
+  // Try the last winning stop first to bound the search. Never reuse the
+  // path itself. A moving ship can lose its sight line, and an earlier stop
+  // in the original construction order must still win an exact tie.
+  const { stops, lastStop, near } = pocket;
+  const hint = lastStop.get(entity);
+  let best = Infinity, winner = -1;
+  for (let k = hint == null ? 0 : -1; k < stops.length; k++) {
+    if (k === hint) continue;
+    const i = k < 0 ? hint : k;
+    const s = stops[i], dx = s.x - x, dz = s.z - z;
+    // Axis and diagonal projections are lower bounds on Euclidean length.
+    const ax = Math.abs(dx), az = Math.abs(dz);
+    const bound = Math.max(ax, az, (ax + az) * 0.707) + s.left;
+    if (bound > best || (bound === best && i > winner)) continue;
     const gap = Math.hypot(dx, dz);
     if (gap < 24 && s.left > 0) continue;
     const length = gap + s.left;
-    if (length < best && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, pocket.near)) {
-      best = length; out.x = s.x; out.z = s.z;
+    if ((length < best || (length === best && i < winner))
+        && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, near)) {
+      best = length;
+      winner = i;
     }
   }
-  return best < Infinity;
+  if (winner < 0) return false;
+  if (winner !== hint) lastStop.set(entity, winner);
+  out.x = stops[winner].x;
+  out.z = stops[winner].z;
+  return true;
 }
 
 /** A hull pressed this far into a face is still only touching it. */
