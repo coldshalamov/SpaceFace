@@ -101,6 +101,36 @@ test('streamed compilation budgets distinct links after a long run of cached mat
   assert.equal(renderer.getRenderTarget(), 'screen');
 });
 
+test('a material array is split before the driver reserves each single or double face', async () => {
+  const scene = bindingScene(1);
+  const mesh = scene.children[0];
+  const materials = mesh.material = [true, false, true, true, false].map(double =>
+    new THREE.MeshBasicMaterial(double ? { transparent: true, side: THREE.DoubleSide, forceSinglePass: false } : {}));
+  const { renderer, issued } = issueRenderer([], () => {});
+  let active = 0, peak = 0;
+  renderer.compile = (view, camera, lights, selected) => view.traverse(draw => {
+    assert.equal(draw.geometry === mesh.geometry, true);
+    assert.equal(Array.isArray(draw.material), false);
+    issued.push(draw.material);
+    const faces = draw.material.side === THREE.DoubleSide ? 2 : 1;
+    for (let i = 0; i < faces; ++i) {
+      peak = Math.max(peak, ++active);
+      let linked = false;
+      selected.add({ program: {}, getUniforms() {}, isReady() {
+        if (!linked) { active--; linked = true; }
+        return true;
+      } });
+    }
+  });
+  renderer.compile.collectsPrograms = renderer.compile.selectsDuringTraversal = true;
+  const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene]);
+  assert.equal(receipt.table, 8);
+  assert.equal(issued.length, materials.length);
+  assert.ok(issued.every((material, i) => material === materials[i]));
+  assert.ok(peak > 0 && peak <= 3);
+  assert.equal(mesh.material === materials, true);
+});
+
 test('a program-table issue no longer buys a presented-frame yield for the device turn it already waited for', async () => {
   // Forty bindings: three a turn while a new program is linking, then eight: seven turns, six idle 4 ms hops
   // between them. A clock that ran through the hops read 4 ms by the second turn and 8 ms by the third.

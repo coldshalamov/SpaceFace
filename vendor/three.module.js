@@ -11002,6 +11002,20 @@ function WebGLState( gl, extensions ) {
 	let enabledCapabilities = {};
 	let parameters = {};
 
+	// SpaceFace: own the unpack layout from context setup, including restores.
+	// Save/restore on the first partial texture upload must not query the driver.
+	function resetUnpackLayout() {
+
+		pixelStorei( gl.UNPACK_ROW_LENGTH, 0 );
+		pixelStorei( gl.UNPACK_IMAGE_HEIGHT, 0 );
+		pixelStorei( gl.UNPACK_SKIP_PIXELS, 0 );
+		pixelStorei( gl.UNPACK_SKIP_ROWS, 0 );
+		pixelStorei( gl.UNPACK_SKIP_IMAGES, 0 );
+
+	}
+
+	resetUnpackLayout();
+
 	let currentBoundFramebuffers = {};
 	let currentDrawbuffers = new WeakMap();
 	let defaultDrawbuffers = [];
@@ -11926,16 +11940,12 @@ function WebGLState( gl, extensions ) {
 		gl.pixelStorei( gl.PACK_ROW_LENGTH, 0 );
 		gl.pixelStorei( gl.PACK_SKIP_PIXELS, 0 );
 		gl.pixelStorei( gl.PACK_SKIP_ROWS, 0 );
-		gl.pixelStorei( gl.UNPACK_ROW_LENGTH, 0 );
-		gl.pixelStorei( gl.UNPACK_IMAGE_HEIGHT, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_PIXELS, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_ROWS, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_IMAGES, 0 );
 
 		// reset internals
 
 		enabledCapabilities = {};
 		parameters = {};
+		resetUnpackLayout();
 
 		currentTextureSlot = null;
 		currentBoundTextures = {};

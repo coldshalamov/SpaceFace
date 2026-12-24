@@ -114,7 +114,12 @@ test('admission pins the native compiled program once across material retirement
 test('adjacent crowd palette rows upload in one rectangle, with sparse float offsets and byte fallback', () => {
   const { canvas, context } = createContext();
   const renderer = new THREE.WebGLRenderer({ canvas, context });
-  const writes = [], skips = [];
+  const writes = [], skips = [], queries = [];
+  const get = context.getParameter;
+  context.getParameter = key => {
+    if ([context.UNPACK_ROW_LENGTH, context.UNPACK_SKIP_PIXELS, context.UNPACK_SKIP_ROWS].includes(key)) queries.push(key);
+    return get(key);
+  };
   context.texSubImage2D = (...args) => writes.push([...args.slice(2, 6), args[9]]);
   context.pixelStorei = (key, value) => {
     if (key === context.UNPACK_SKIP_PIXELS || key === context.UNPACK_SKIP_ROWS) skips.push(value);
@@ -134,6 +139,7 @@ test('adjacent crowd palette rows upload in one rectangle, with sparse float off
   submit(palette);
   assert.deepEqual(writes, [[0, 1, 8, 3, 32], [2, 6, 3, 1, 200]]);
   assert.deepEqual(palette.updateRanges, []);
+  renderer.resetState();
   writes.length = skips.length = 0;
   palette.addUpdateRange(4, 4);
   palette.addUpdateRange(100, 4);
@@ -147,6 +153,7 @@ test('adjacent crowd palette rows upload in one rectangle, with sparse float off
   submit(bytes);
   assert.deepEqual(writes, [[3, 2, 2, 1, undefined]]);
   assert.deepEqual(skips, [3, 2, 0, 0]);
+  assert.deepEqual(queries, [], 'no synchronous unpack reads on the first upload or after a state reset');
   palette.dispose();
   bytes.dispose();
   renderer.dispose();
