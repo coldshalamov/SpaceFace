@@ -14,7 +14,7 @@ const IRON = 'cmdty_ore_iron';
 const CHOICE = 'helios_local_work';
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const WORK = Object.freeze({
-  starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Drill Amp' }),
+  starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Mining Laser' }),
   starter_pelican: Object.freeze({ name: 'Pelican', tool: 'Heavy-Duty Winch' }),
   starter_wasp: Object.freeze({ name: 'Shiv', tool: 'Ram Plate' }),
   starter_mule: Object.freeze({ name: 'Mule', tool: 'Ram Plate' }),
@@ -64,29 +64,33 @@ export function firstShiftReceipt(state, stationId) {
     || state.run?.kind && !['adventure', 'campaign'].includes(state.run.kind)
     || !Number.isFinite(state.simTime)) return null;
   const job = starterJobForShip(activeOwnedShip(state)?.defId);
-  const step1 = job?.steps?.[0];
-  if (!job || !step1) return null;
+  if (!job) return null;
+  // The Hitch's iron ticket gets its own reading when it settles, second in the book.
+  const ironStep = job.steps.find(step => step.cmdtyId === IRON)?.step ?? null;
   const done = state.missions?.starterJobStep?.[job.id] ?? 0;
+  const ironOffer = `starter-${job.id}-${ironStep}`;
+  const ticket = done === ironStep || (done === ironStep - 1
+    && state.missions?.receipts?.some?.(r => r?.sourceOfferId === ironOffer)) ? ironStep : 1;
   const active = state.missions?.active;
-  if (![0, 1].includes(done) || !Array.isArray(state.missions?.receipts)
+  if (![0, 1, ironStep].includes(done) || !Array.isArray(state.missions?.receipts)
     || (active != null && !Array.isArray(active))
     || active?.some(m => m?.status === 'active'
-      && m.params?.starterJobId === job.id && m.params.starterStep === 1)) return null;
-  const step1OfferId = `starter-${job.id}-1`;
-  const rows = state.missions.receipts.filter(r => isFirstShiftDeskReceipt(state, r, { paidOnly: done === 1 })
+      && m.params?.starterJobId === job.id && m.params.starterStep === ticket)) return null;
+  const ticketOfferId = `starter-${job.id}-${ticket}`;
+  const rows = state.missions.receipts.filter(r => isFirstShiftDeskReceipt(state, r, { paidOnly: done >= ticket })
     && r.source === 'starterJob'
-    && r.sourceOfferId === step1OfferId && r.type === step1.type
+    && r.sourceOfferId === ticketOfferId
+    // An older save settled the iron before the rope.
+    && (r.type === job.steps[ticket - 1].type || (ironStep && r.type === 'mining_quota'))
     && r.stationId === STATION && r.destStationId === STATION && r.destSectorId === SECTOR);
   rows.sort((a, b) => b.at_s - a.at_s);
   const receipt = rows[0];
   if (!receipt || rows.filter(r => r.at_s === receipt.at_s).length !== 1
-    || (done === 0 && (receipt.outcome === 'completed' || receipt.rewardCr !== 0))) return null;
+    || (done < ticket && (receipt.outcome === 'completed' || receipt.rewardCr !== 0))) return null;
   return receipt;
 }
 
-function isIronFirstShift(state) {
-  return starterJobForShip(activeOwnedShip(state)?.defId)?.steps?.[0]?.cmdtyId === IRON;
-}
+const isIronShift = receipt => receipt?.type === 'mining_quota';
 
 function receiptWorkLabel(receipt) {
   return typeof receipt?.title === 'string' && receipt.title.trim()
@@ -99,7 +103,7 @@ function pelicanBuoyHandback(state, jobId, done) {
     ? firstBuoyReceivingReceipt(state, state.simTime) : null;
   const buoy = receiving?.starterBuoyRecovery;
   return buoy?.step === done
-    ? `Kessler turns the receiving slip toward you. “${['44-C', 'Claim-rim', 'Outer-yard'][done - 1]} buoy. ${buoy.completionMethod === 'sling_in' ? 'Sling-in' : 'Tow-in'} accepted. The berth has it now.” `
+    ? `${['44-C', 'Claim-rim', 'Outer-yard'][done - 1]} buoy. ${buoy.completionMethod === 'sling_in' ? 'Sling-in' : 'Tow-in'} accepted. `
     : '';
 }
 
@@ -117,7 +121,7 @@ function latestIronSale(state, receipt) {
 }
 
 function marketSlip(state, receipt) {
-  if (!isIronFirstShift(state)) return null;
+  if (!isIronShift(receipt)) return null;
   const free = sellableCargoQuantity(state, IRON);
   return integer(free) && free > 0 ? { receiptId: receipt.id, at_s: receipt.at_s,
     outcome: receipt.outcome, freeIron: free } : null;
@@ -125,8 +129,9 @@ function marketSlip(state, receipt) {
 
 export function kesslerStarterWorkChoice(state, stationId) {
   if (!atDesk(state, stationId)) return null;
-  if (!firstShiftReceipt(state, stationId)) return { id: CHOICE, label: 'Any local work for my ship?' };
-  return { id: CHOICE, label: isIronFirstShift(state) ? 'About my first iron ticket.' : 'About my first ticket.' };
+  const receipt = firstShiftReceipt(state, stationId);
+  if (!receipt) return { id: CHOICE, label: 'Any local work for my ship?' };
+  return { id: CHOICE, label: isIronShift(receipt) ? 'About my first iron ticket.' : 'About my first ticket.' };
 }
 
 // Read-only presentation of the active hull's already-posted Helios ticket. The mission board,
@@ -135,55 +140,55 @@ export function kesslerStarterWorkChoice(state, stationId) {
 function localWorkReply(state, stationId, choiceId) {
   if (choiceId !== CHOICE) return null;
   if (!atDesk(state, stationId)) {
-    return { text: 'Come back to the Helios desk. I need the current board in front of us.' };
+    return { text: 'Come back to Helios. I need my book.' };
   }
 
   const ship = activeOwnedShip(state);
   const job = ship && starterJobForShip(ship.defId);
   const tickets = starterTickets(state);
   if (tickets.length > 1) {
-    return { text: 'More than one local ticket is still open. Check the Mission Log before signing another.' };
+    return { text: 'You’ve got jobs open. Check your log.' };
   }
   const active = tickets[0] || null;
   if (active && active.params.starterJobId !== (job && job.id)) {
     const other = WORK[active.params.starterJobId];
-    return { text: `You still have a ${other.name} ticket open. Changing hulls does not settle it. Check that ticket in the Mission Log before taking more local work.` };
+    return { text: `That ${other.name} job’s still yours. Changing ships won’t shake it.` };
   }
   if (!job) {
-    return { text: 'No local starter ticket is assigned to this hull. Check Contracts for work your current fit can take.' };
+    return { text: 'Nothing here for that hull. Try the board.' };
   }
 
   const voice = WORK[job.id];
   const done = starterJobStepsDone(state, job.id);
   if (done > job.steps.length) {
-    return { text: 'That work record does not match my ticket book. Check the Mission Log before signing another.' };
+    return { text: 'My count doesn’t match yours. Check your log.' };
   }
   // Read the same accepted, time-bounded receipt as the station's receiving scene. A legacy
   // step counter alone cannot invent a physical handback, nor can an older ticket speak for
   // the current book. This is dialogue only: no new receipt, scene, payment or progress.
   const handback = pelicanBuoyHandback(state, job.id, done);
   const memory = handback + (done
-    ? `Your ${voice.name} ticket ${done} is settled. I kept the entry.`
-    : `No settled ${voice.name} ticket beside your name yet.`);
+    ? `${voice.name} job ${done} paid.`
+    : '');
 
   if (active) {
-    return { text: `${memory} You already have a local ticket open. Track it in the Mission Log and follow that ticket’s instructions. An open ticket is not a settlement.` };
+    return { text: `${memory} You’ve still got a job open. Check your log.` };
   }
   if (done === job.steps.length) {
-    return { text: `${memory} The local ticket book has no later step. Other postings stay on the Contracts board.` };
+    return { text: `${memory} That’s my last one. Try the board.` };
   }
   if (!shipCarriesModule(ship, job.requiredModule)) {
-    return { text: `${memory} This work needs your ${voice.tool} fitted. Check the ship’s fittings before taking another ticket.` };
+    return { text: `${memory} I need your ${voice.tool} fitted first.` };
   }
 
   const step = job.steps[done];
   const offer = currentPosting(state, job, step);
   if (!offer) {
-    return { text: `${memory} I do not have one current next-step ticket on this board yet. Open Contracts to check the posting; an unfinished job is not a settled one.` };
+    return { text: `${memory} No fresh job here. Check the board.` };
   }
 
   return {
-    text: `${memory} The Helios board has this ${voice.name} ticket: “${offer.title.trim()}.” ${offer.brief.trim()} Accept + Track if you want the posted job; the Mission Log carries its route and progress.`,
+    text: `${memory} ${offer.title.trim()}. ${offer.brief.trim()}`.trim(),
     missionOffer: offer,
   };
 }
@@ -196,24 +201,24 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
     // Every hull's first paid shift opens the 47-A book (heliosCampaignStage), not only the Hitch's
     // iron ticket, so the Mule's and Wasp's local-work answer points at it too.
     return original.text && heliosCampaignStage(state, stationId)
-      ? { ...original, text: `${original.text} Kessler leaves a second file on the desk. “Ask me about 47-A when you want the other book.”` }
+      ? { ...original, text: `${original.text} Ask me about 47-A.` }
       : original;
   }
   const next = original.missionOffer
-    ? `The next posting is “${original.missionOffer.title}.” Read its terms below before accepting.`
+    ? `Next up. ${original.missionOffer.title}.`
     : state.missions?.active?.some(m => m?.status === 'active' && m.params?.starterJobId)
-      ? 'Your next local ticket is still open. Track it in the Mission Log; this conversation does not settle it.'
-      : 'Ask about local work again when the next posting and your fittings are ready.';
+      ? 'Your next job’s in the log.'
+      : 'Check back for work.';
 
-  if (!isIronFirstShift(state)) {
+  if (!isIronShift(receipt)) {
     const job = starterJobForShip(activeOwnedShip(state)?.defId);
     const handback = receipt.outcome === 'completed' && job ? pelicanBuoyHandback(state, job.id, 1) : '';
     const work = receiptWorkLabel(receipt);
     const pay = receipt.outcome === 'completed'
-      ? `Kessler lays a finger across the first column. “${work}: ${receipt.rewardCr} cr paid. That entry is settled in my book.”`
-      : `Kessler leaves the first column uninitialled. “${work} is ${receipt.outcome}. No ticket pay. An unfinished job does not become a finished shift because you came home.”`;
+      ? `${work}: ${receipt.rewardCr} cr paid.`
+      : `${work} · ${receipt.outcome}. No pay.`;
     const campaign = heliosCampaignStage(state, stationId)
-      ? ' Kessler leaves a second file on the desk. “Ask me about 47-A when you want the other book. Another local ticket will not close it.”' : '';
+      ? ' Ask me about 47-A.' : '';
     return { text: `${handback}${pay} ${next}${campaign}`, firstShiftReceipt: receipt.id,
       ...(original.missionOffer ? { missionOffer: original.missionOffer } : {}) };
   }
@@ -221,17 +226,17 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
   const slip = marketSlip(state, receipt), sale = latestIronSale(state, receipt);
   const held = state.player?.cargo?.items?.[IRON] || 0;
   const pay = receipt.outcome === 'completed'
-    ? `Kessler lays a finger across the first column. “Your cutting ticket: ${receipt.rewardCr} cr paid. That bought your work at the face, not the ore in your hold.”`
-    : `Kessler leaves the first column uninitialled. “Your first cutting ticket is ${receipt.outcome}. No ticket pay. A half-worked face does not become a finished shift because you came home.”`;
+    ? `${receipt.rewardCr} cr paid for the cut. You keep the iron.`
+    : `Iron run · ${receipt.outcome}. No pay.`;
   const stock = slip
-    ? `${slip.freeIron} units of free iron are still aboard. You can keep them or review a separate sale at Market.`
-    : held > 0 ? 'Iron is aboard, but none is free to sell. Reserved cargo stays with its contract.'
-      : 'No iron is aboard now. An empty hold by itself is not a delivery receipt.';
+    ? `${slip.freeIron} ${slip.freeIron === 1 ? 'unit' : 'units'} of free iron. Sell at Market or keep it.`
+    : held > 0 ? 'The iron aboard’s spoken for.'
+      : 'No iron is aboard.';
   const sold = sale
-    ? `He turns the second slip toward you. “The latest Helios iron sale after that ticket: ${sale.qty} units for ${sale.total} cr. That stock reached the buyer. Two columns, two receipts. Keep both.”`
-    : '“No later Helios iron sale is on this recent ledger. Cutting, collecting and selling are three different things.”';
+    ? `Last sale here. ${sale.qty} ${sale.qty === 1 ? 'unit' : 'units'} for ${sale.total} cr.`
+    : 'No later Helios iron sale.';
   const campaign = heliosCampaignStage(state, stationId)
-    ? ' Kessler leaves a second file on the desk. “Ask me about 47-A when you want the other book. Another local cutting ticket will not close it.”' : '';
+    ? ' Ask me about 47-A.' : '';
   return { text: `${pay} ${stock} ${sold} ${next}${campaign}`, firstShiftReceipt: receipt.id,
     ...(original.missionOffer ? { missionOffer: original.missionOffer } : {}),
     ...(slip ? { firstShiftMarket: slip } : {}) };

@@ -256,13 +256,13 @@ test('4242 actual local host, pilot sanitization, pure builders, and persistent 
 test('recognition follows normalized memory and the existing -30/-29 and 149/150 rank boundaries', () => {
   const state = fixture(), host = barkeep(state);
   state.factions[host.factionId] = { rep: 0 };
-  assert.deepEqual(stationRegularRecognition(state, host), { band: 'new', label: 'New arrival', reaction: 'They look up from the counter.' });
+  assert.deepEqual(stationRegularRecognition(state, host), { band: 'new', label: 'New arrival' });
   state.player.stationContacts = { [host.id]: { met: true, standing: 1 } };
-  assert.deepEqual(stationRegularRecognition(state, host), { band: 'recognized', label: 'Recognized', reaction: 'They recognize you before you speak.' });
+  assert.deepEqual(stationRegularRecognition(state, host), { band: 'recognized', label: 'Recognized' });
   state.player.stationContacts[host.id].standing = 3;
-  assert.deepEqual(stationRegularRecognition(state, host), { band: 'trusted', label: 'Trusted', reaction: 'They kept a place for you.' });
+  assert.deepEqual(stationRegularRecognition(state, host), { band: 'trusted', label: 'Trusted' });
   state.factions[host.factionId].rep = -30;
-  assert.deepEqual(stationRegularRecognition(state, host), { band: 'wary', label: 'Guarded', reaction: 'They keep the paperwork between you.' });
+  assert.deepEqual(stationRegularRecognition(state, host), { band: 'wary', label: 'Guarded' });
   state.factions[host.factionId].rep = -29;
   assert.equal(stationRegularRecognition(state, host).band, 'trusted', 'contact trust survives non-hostile rep');
   delete state.player.stationContacts;
@@ -485,22 +485,19 @@ test('live Bar updates owner-backed recognition only while visible and keeps sel
   const target = { closest: (sel) => sel === '[data-contact]' ? button : null };
   for (const handler of rail._listeners.click || []) handler({ target });
   assert.match(stage.innerHTML, /Koda Craine/);
-  assert.match(stage.innerHTML, /They look up from the counter\./);
   const beforeFace = stage.querySelector('[data-bigpic]').lastChild.src;
   assert.match(beforeFace, /barkeep_16\.jpg$/);
   let talks = 0; bus.on('ui:talkContact', () => talks++);
   for (const choiceId of ['rumors', 'word', 'drink']) bus.emit('ui:talkContact', { contactId: host.id, stationId: 'station_helios', name: host.name, choiceId });
   // Role labels are capitalised on the rail like every other station sub-line.
   assert.match(rail.innerHTML, /Barkeep · Trusted/);
-  assert.match(stage.innerHTML, /They kept a place for you\./);
   assert.match(stage.innerHTML, /Koda Craine/);
   assert.equal(stage.querySelector('[data-bigpic]').lastChild.src, beforeFace);
   state.factions[host.factionId].rep = -30; bus.emit('faction:repChanged', { factionId: host.factionId });
-  assert.match(stage.innerHTML, /They keep the paperwork between you\./);
   screen.onHide(); const hidden = stage.innerHTML;
   state.factions[host.factionId].rep = 150; bus.emit('faction:repChanged', { factionId: host.factionId });
   assert.equal(stage.innerHTML, hidden);
-  screen.onShow(); assert.match(stage.innerHTML, /They kept a place for you\./);
+  screen.onShow(); assert.match(rail.innerHTML, /Barkeep · Trusted/);
   assert.equal(talks, 3, 'only explicit choices may emit talk intents');
 });
 

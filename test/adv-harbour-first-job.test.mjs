@@ -146,13 +146,14 @@ function cutIronIntoHold(h, minHeld = 0) {
   if (minHeld > 0) assert.ok((state.player.cargo.items[IRON] || 0) >= minHeld, 'mined free iron reaches the hold');
 }
 
-test('Cut iron from a new pilot pays once, survives cold restart and a second dock, and keeps a bought fit', async (t) => {
+test('Cut iron from a pilot past the rope job pays once, survives cold restart and a second dock, and keeps a bought fit', async (t) => {
   const disk = await campaignStore(t);
   const h = bootFirstPilot(disk.store);
   try {
     const { sim, state, bus, owner, econ, owned, hull, slots } = h;
+    h.state.missions.starterJobStep = { starter_hitch: 1 };
     const ticket = owner.ensureBoard(HELIOS).slots.find((offer) => (
-      offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 1
+      offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 2
     ));
     assert.ok(ticket, 'Helios posts Cut iron for a fresh Hitch pilot');
     assert.equal(owner.acceptMission(ticket.id), true);
@@ -167,8 +168,8 @@ test('Cut iron from a new pilot pays once, survives cold restart and a second do
     cutIronIntoHold(h);
     assert.equal(mission.status, 'completed', 'two iron in the hold settle Cut iron');
     assert.equal(grants.filter((p) => String(p.reason).startsWith('mission:')).length, 1, 'payout is granted once');
-    assert.equal(state.player.credits, NEW_GAME.credits + 420, 'ticket pays its 420 cr rate once');
-    assert.equal(state.missions.starterJobStep?.starter_hitch, 1);
+    assert.equal(state.player.credits, NEW_GAME.credits + 560, 'ticket pays its 560 cr rate once');
+    assert.equal(state.missions.starterJobStep?.starter_hitch, 2);
     assert.equal(state.missions.receipts.filter((r) => r.missionId === mission.id && r.outcome === 'completed').length, 1);
 
     // Bring extra free iron home, dock, sell it, then spend the money on a fitting.
@@ -255,7 +256,7 @@ test('Cut iron from a new pilot pays once, survives cold restart and a second do
       assert.deepEqual({ ...rs.player.cargo.items }, cargoRestored, 'dock after cold return changes no cargo');
       assert.equal(rs.missions.receipts.filter((r) => r.missionId === mission.id && r.outcome === 'completed').length, 1);
       const next = restarted.owner.ensureBoard(HELIOS).slots.find((offer) => (
-        offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 1
+        offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 2
       ));
       assert.equal(next, undefined, 'the settled Cut iron ticket does not repost');
     } finally { restarted.close(); }
@@ -266,15 +267,18 @@ test('old profile recovery: an already-met Cut iron quota saved active settles o
   const h = bootFirstPilot(null, memoryStorage());
   try {
     const { owner } = h;
+    h.state.missions.starterJobStep = { starter_hitch: 1 };
     const ticket = owner.ensureBoard(HELIOS).slots.find((offer) => (
-      offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 1
+      offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 2
     ));
     assert.equal(owner.acceptMission(ticket.id), true);
     const legacy = owner.serialize();
     const activeRow = legacy.active.find((m) => m.params?.starterJobId === 'starter_hitch');
     activeRow.objectiveProgress = activeRow.objectiveTarget;
     delete legacy.starterJobStep;
-    const packed = JSON.parse(JSON.stringify(legacy));
+    // The older order posted the iron first.
+    activeRow.params.starterStep = 1;
+    const packed = JSON.parse(JSON.stringify(legacy).replaceAll('starter-starter_hitch-2', 'starter-starter_hitch-1'));
 
     const recovered = bootFirstPilot(null, memoryStorage());
     try {
@@ -290,13 +294,13 @@ test('old profile recovery: an already-met Cut iron quota saved active settles o
       const mission = packed.active.find((m) => m.params?.starterJobId === 'starter_hitch');
       assert.equal(rs.missions.active.some((m) => m.id === mission.id), false, 'the old active ticket settles at dock');
       assert.equal(grants.filter((p) => String(p.reason).startsWith('mission:')).length, 1, 'it pays once');
-      assert.equal(rs.player.credits, NEW_GAME.credits + 420);
+      assert.equal(rs.player.credits, NEW_GAME.credits + 560);
       assert.equal(rs.missions.starterJobStep?.starter_hitch, 1);
       assert.equal(rs.missions.receipts.filter((r) => r.missionId === mission.id && r.outcome === 'completed').length, 1);
       recovered.bus.emit('dock:docked', { stationId: HELIOS, playerId: rs.playerId });
-      assert.equal(rs.player.credits, NEW_GAME.credits + 420, 'a repeat dock cannot pay the recovered ticket again');
+      assert.equal(rs.player.credits, NEW_GAME.credits + 560, 'a repeat dock cannot pay the recovered ticket again');
       const board = rs.missions.boards[HELIOS];
-      assert.ok(board?.slots?.some((offer) => offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 2),
+      assert.ok(board?.slots?.some((offer) => offer.params?.starterJobId === 'starter_hitch' && offer.params.starterStep === 2 && offer.type === 'tow_recovery'),
         'the dock already refreshed the board with the next starter posting');
     } finally { recovered.close(); }
   } finally { h.close(); }

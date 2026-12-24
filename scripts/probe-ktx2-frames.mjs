@@ -7,7 +7,7 @@
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-ktx2-frames.mjs
 //
 // Scenes (ordinary player route, no debug affordances):
-//   sky    helios_core arrival — the amber-estuary accent plate over the orbital-void base sky
+//   sky    helios_core arrival — the sunward-limb painted sky
 //   planet same Helios arrival, clipped to the signatureHero ringed giant (screenNdc 0.58,0.32)
 //   rocks  sector_ceres_belt aimed into the dense_asteroid pocket at local (600,-400)
 //

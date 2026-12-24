@@ -25,7 +25,7 @@ test('Pause names the 47-A job, not the filing title', () => {
     ui: { trackedMissionId: 'mission-47a' },
     simTime: 30,
   });
-  assert.match(lines.objective, /TRACKED · Bring back the 47-A sample/);
+  assert.match(lines.objective, /^Bring back the 47-A sample/);
   assert.doesNotMatch(lines.objective, /Mass Variance Sample/);
   assert.equal(playerFacingContractTitle({ ...mission, params: { ...mission.params, sampleRecovered: true } }),
     'Bring back the 47-A sample');

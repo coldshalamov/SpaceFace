@@ -1,4 +1,4 @@
-import { RANGED_PRESS_FLOOR_WU } from '../combatDoctrine.js';
+import { gunnerPressed } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
@@ -27,31 +27,61 @@ export function sensorRow() {
   };
 }
 
-// Sensor discs use the squared diagonal of their padded bounds (constant
-// factor cancels). Hazard queries use square footprints expanded by a
-// constant reach. Each occupied cell joins the first cheaper prior group.
-// Reuse the bin as the result so split wings allocate nothing per pair.
-export function mergeObserverBins(occupied, groups, padding = 0) {
-  groups.length = 0;
-  for (const bin of occupied) {
-    const cost = observerArea(bin.maxX - bin.minX, bin.maxZ - bin.minZ, padding);
-    let joined = false;
-    for (const group of groups) {
-      const minX = Math.min(group.minX, bin.minX), maxX = Math.max(group.maxX, bin.maxX);
-      const minZ = Math.min(group.minZ, bin.minZ), maxZ = Math.max(group.maxZ, bin.maxZ);
-      const merged = observerArea(maxX - minX, maxZ - minZ, padding);
-      if (merged >= group.cost + cost) continue;
-      group.minX = minX; group.maxX = maxX;
-      group.minZ = minZ; group.maxZ = maxZ;
-      group.cost = merged;
-      for (const member of bin.members) group.members.push(member);
-      joined = true;
-      break;
+// One synchronous gather per batch. Sensors expand individual discs before
+// merging, steering expands the shared square. Never keep a pilot across ticks.
+export class ObserverGroups {
+  constructor() {
+    this.cells = [];
+    this.count = 0;
+    this.groups = [];
+  }
+
+  add(member, x, z, cellSize, radius = 0) {
+    const ix = Math.floor(x / cellSize), iz = Math.floor(z / cellSize);
+    // Wings occupy few cells. Compare the two integers directly, without
+    // allocating coordinate strings or packing a bounded world into a key.
+    let i = 0;
+    while (i < this.count && (this.cells[i].ix !== ix || this.cells[i].iz !== iz)) i++;
+    const bin = this.cells[i] ??= { members: [] };
+    if (i === this.count) {
+      this.count++;
+      bin.ix = ix; bin.iz = iz;
+      bin.minX = x - radius; bin.maxX = x + radius;
+      bin.minZ = z - radius; bin.maxZ = z + radius;
+    } else {
+      bin.minX = Math.min(bin.minX, x - radius); bin.maxX = Math.max(bin.maxX, x + radius);
+      bin.minZ = Math.min(bin.minZ, z - radius); bin.maxZ = Math.max(bin.maxZ, z + radius);
     }
-    if (!joined) {
+    bin.members.push(member);
+  }
+
+  merge(padding = 0) {
+    const groups = this.groups;
+    // Preserve first-observer order and the first cheaper group on ties.
+    for (let i = 0; i < this.count; i++) {
+      const bin = this.cells[i];
+      const cost = observerArea(bin.maxX - bin.minX, bin.maxZ - bin.minZ, padding);
       bin.cost = cost;
-      groups.push(bin);
+      for (const group of groups) {
+        const minX = Math.min(group.minX, bin.minX), maxX = Math.max(group.maxX, bin.maxX);
+        const minZ = Math.min(group.minZ, bin.minZ), maxZ = Math.max(group.maxZ, bin.maxZ);
+        const merged = observerArea(maxX - minX, maxZ - minZ, padding);
+        if (merged >= group.cost + cost) continue;
+        group.minX = minX; group.maxX = maxX;
+        group.minZ = minZ; group.maxZ = maxZ;
+        group.cost = merged;
+        for (const member of bin.members) group.members.push(member);
+        bin.members.length = 0;
+        break;
+      }
+      if (bin.members.length) groups.push(bin);
     }
+    return groups;
+  }
+
+  release() {
+    for (let i = 0; i < this.count; i++) this.cells[i].members.length = 0;
+    this.count = this.groups.length = 0;
   }
 }
 
@@ -89,9 +119,7 @@ export class SensorRows {
     this.entries = [];
     this.count = 0;
     this.wingPool = [];
-    this.cellBins = new Map();
-    this.cellOrder = [];
-    this.groups = [];
+    this.observers = new ObserverGroups();
     this.dressing = { rows: [], radii: [], ready: false, tetherViews: [],
       sensorWings: [], activeCloaks: [], localFades: false, dirty: false };
   }
@@ -145,8 +173,7 @@ export class SensorRows {
     batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
     for (const wing of batch.sensorWings) wing.clear();
     batch.sensorWings.length = 0;
-    this.cellBins.clear();
-    this.cellOrder.length = this.groups.length = 0;
+    this.observers.release();
   }
 }
 
@@ -190,7 +217,7 @@ export function pressedOnPost(row) {
   if (row.arch.attack !== 'gun_hold' || !row.fire.combatDoctrine?.aimCommit || !row.target?.pos) return false;
   const dx = row.target.pos.x - row.entity.pos.x;
   const dz = row.target.pos.z - row.entity.pos.z;
-  return dx * dx + dz * dz < RANGED_PRESS_FLOOR_WU * RANGED_PRESS_FLOOR_WU;
+  return gunnerPressed(dx, dz, !!row.arch.pairs);
 }
 
 // The same doctrine runtime and event publisher serve both the squad

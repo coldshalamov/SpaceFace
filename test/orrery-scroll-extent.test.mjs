@@ -104,6 +104,14 @@ test('sync paints at once, one watch per scroller re-seats the cue each frame un
   drain();
   assert.equal(callbacks.length, 0, 'every watch ends once nothing moves');
 
+  element.checkVisibility = () => false;
+  syncScrollExtent(element);
+  assert.equal(drain(), 1, 'a screen that is not displayed is not measured frame after frame');
+  element.checkVisibility = () => true;
+  resize.get(element)();
+  assert.equal(callbacks.length, 1, 'showing it resizes the scroller, and the watch starts again');
+  drain();
+
   element.isConnected = false;
   syncScrollExtent(element);
   assert.equal(drain(), 1, 'a scroller that left the page stops its watch on the next frame');

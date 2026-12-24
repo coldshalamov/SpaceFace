@@ -1,7 +1,5 @@
-// fh2-content-first-hour-hitch-iron-then-rope: Ticket 1 for the Hitch is cut-then-rope —
-// cut 2 iron (420), then rope the claim boulder into the claim hopper (520), then the two
-// remaining mining tickets at pays (640/1000; the third mining ticket was lifted 840 -> 1000
-// by fh2-content-first-hour-hull-first-chains so mining's completing step is not lowest). Driven through the live
+// The Hitch's chain: rope the claim boulder into the hopper (520), cut 2 iron once (560), throw a
+// rock through a toll tower (760), rope a crew out from under raiders (1000). Driven through the live
 // starter-job producer: real Helios board offers, real accept, real mining/tether receipts
 // against the real missions system (the lg-starter-jobs harness shape, seed 4242).
 
@@ -72,11 +70,10 @@ function stillActive(h, mission) {
 }
 
 function acceptRopeStep(h) {
-  h.state.missions.starterJobStep = { starter_hitch: 1 };
-  const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
+  const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
   assert.ok(offer, 'the rope step is on the board');
   assert.equal(h.missionsSys.acceptMission(offer.id), true);
-  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
+  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
   assert.ok(rope, 'the rope mission is active');
   const core = h.state.entities.get(rope.targetEntityIds[0]);
   assert.ok(core, 'the claim boulder spawned');
@@ -87,32 +84,29 @@ function acceptRopeStep(h) {
 function finishIronStep(h, mission) {
   const ship = h.state.player.ownedShips[0];
   const kept = ship.fittings.slice();
-  ship.fittings = kept.filter((id) => id !== 'mod_drill_amp');
+  ship.fittings = kept.filter((id) => id !== 'mod_mining_laser_s');
   h.sim.bus.emit('mining:yield', {
     commodityId: mission.params.cmdtyId, qty: mission.objectiveTarget, minerId: h.state.playerId,
   });
-  assert.equal(stillActive(h, mission), true, 'iron cut without the drill amp does not pay the hitch job');
-  ship.fittings = kept;
+  assert.equal(stillActive(h, mission), true, 'iron cut without the mining laser does not pay the hitch job');
+  // Kessler's Swing Drive takes the Drill Amp's mount, and the job still pays.
+  ship.fittings = kept.map((id) => (id === 'mod_drill_amp' ? 'mod_swing_drive_s' : id));
   h.sim.bus.emit('mining:yield', {
     commodityId: mission.params.cmdtyId, qty: mission.objectiveTarget, minerId: h.state.playerId,
   });
   assert.equal(stillActive(h, mission), false, 'the iron ticket settled with the fit aboard');
 }
 
-test('the chain is iron, rope, iron, iron — mining pays 420/640/1000, iron qty 2', () => {
+test('the chain is rope, iron, tower, rescue, each paying more than the last', () => {
   const job = starterJobForShip('ship_kestrel');
   assert.ok(job && job.id === 'starter_hitch');
   assert.deepEqual(job.steps.map((s) => s.step), [1, 2, 3, 4]);
-  assert.deepEqual(
-    job.steps.filter((s) => s.type === 'mining_quota').map((s) => s.rewardCr),
-    [420, 640, 1000],
-    'the three mining steps pay 420/640/1000 (third lifted by hull-first-chains)',
-  );
-  for (const step of job.steps.filter((s) => s.type === 'mining_quota')) {
-    assert.equal(step.cmdtyId, 'cmdty_ore_iron');
-    assert.equal(step.qty, 2, 'iron amount unchanged');
-  }
-  const rope = job.steps[1];
+  assert.deepEqual(job.steps.map((s) => [s.type, s.rewardCr]), [
+    ['tow_recovery', 520], ['mining_quota', 560], ['demolition', 760], ['rescue_under_fire', 1000],
+  ]);
+  assert.equal(job.steps[1].cmdtyId, 'cmdty_ore_iron');
+  assert.equal(job.steps[1].qty, 2);
+  const rope = job.steps[0];
   assert.equal(rope.type, 'tow_recovery');
   assert.equal(rope.objectiveOp, 'rope_deliver');
   assert.equal(rope.claimBodyId, HITCH_CLAIM_STAGE.claimBodyId);
@@ -147,7 +141,8 @@ test('Hitch and the worker receipt credit only the iron that actually entered th
     if (type === 'pickup:collected') receipts.push(projectBridgeEvent(type, payload).flat);
   });
   try {
-    const offer = starterOffer(missionsSys.ensureBoard(h.info.id).slots, 1);
+    state.missions.starterJobStep = { starter_hitch: 1 };
+    const offer = starterOffer(missionsSys.ensureBoard(h.info.id).slots, 2);
     assert.equal(missionsSys.acceptMission(offer.id), true);
     const job = state.missions.active.find(m => m.id === state.ui.trackedMissionId);
     assert.equal(job.params.starterJobId, 'starter_hitch');
@@ -175,38 +170,28 @@ test('Hitch and the worker receipt credit only the iron that actually entered th
     cutter._collectPickupViaEvent(next, player);
     assert.deepEqual(receipts.map(p => [p.amount, p.acceptedAmount, p.rejectedAmount]), [[2, 1, 1], [1, 1, 0]]);
     assert.equal(stillActive(h, job), false);
-    assert.equal(h.payouts.filter(cr => cr === 420).length, 1);
+    assert.equal(h.payouts.filter(cr => cr === 560).length, 1);
   } finally { detach(); sim.dispose(); }
 });
 
-test('live route: cut iron off the board, then reel the claim boulder into the hopper', () => {
+test('live route: reel the claim boulder into the hopper, then the iron posts', () => {
   const h = boot();
   try {
     const ship = h.state.player.ownedShips[0];
     assert.ok(ship.fittings.includes('mod_drill_amp'), 'the hitch wakes with its fit aboard');
 
-    // Step 1: the iron ticket, off the real Helios board.
-    const firstOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
-    assert.ok(firstOffer, 'step 1 is on the Helios board');
-    assert.equal(h.missionsSys.acceptMission(firstOffer.id), true);
-    const iron = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
-    assert.ok(iron && iron.type === 'mining_quota');
-    finishIronStep(h, iron);
-    assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 1);
-    assert.ok(h.payouts.includes(420), 'the iron leg paid 420');
-
-    // Step 2: the rope ticket posts next on the ordinary board.
-    const ropeOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
-    assert.ok(ropeOffer, 'the rope step is on the Helios board after the iron settles');
+    // Step 1: the rope ticket, off the real Helios board.
+    const ropeOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
+    assert.ok(ropeOffer, 'the rope step is on the Helios board');
     assert.equal(ropeOffer.type, 'tow_recovery');
     assert.equal(ropeOffer.reward_cr, 520);
     // The board dossier for the rope leg speaks rope/hopper, never the old claim-rim iron brief.
-    assert.match(ropeOffer.summary, /hopper/i, 'step-2 offer summary names the hopper');
-    assert.match(ropeOffer.summary, /Rope the heavy claim boulder/);
+    assert.match(ropeOffer.summary, /hopper/i, 'the offer summary names the hopper');
+    assert.match(ropeOffer.summary, /Rope the boulder/);
     assert.doesNotMatch(ropeOffer.summary, /more iron|replacement rails|Mine 2 iron/i,
-      'step-2 offer summary is not the iron brief');
+      'the offer summary is not the iron brief');
     assert.equal(h.missionsSys.acceptMission(ropeOffer.id), true);
-    const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
+    const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
     assert.ok(rope, 'the rope mission is active');
     const core = (rope.targetEntityIds || [])
       .map((id) => h.state.entities.get(id))
@@ -248,22 +233,24 @@ test('live route: cut iron off the board, then reel the claim boulder into the h
     assert.equal(h.ropeDelivered[0].missionId, rope.id);
     assert.equal(h.ropeDelivered[0].claimBodyId, 'helios_boulder_mass');
     assert.equal(h.ropeDelivered[0].via, 'reel');
-    assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 2);
+    assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 1);
 
-    const next = nextStarterStep(h.state, 'ship_kestrel');
-    assert.ok(next && next.step.step === 3 && next.step.type === 'mining_quota' && next.step.rewardCr === 640,
-      'the chain continues to the replacement-stock iron ticket');
+    const ironOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
+    assert.equal(ironOffer.type, 'mining_quota');
+    assert.equal(h.missionsSys.acceptMission(ironOffer.id), true);
+    finishIronStep(h, h.state.missions.active.find((row) => row.params && row.params.starterStep === 2));
+    assert.ok(h.payouts.includes(560), 'the iron leg paid 560');
+    assert.equal(nextStarterStep(h.state, 'ship_kestrel').step.type, 'demolition');
   } finally { h.sim.dispose(); }
 });
 
 test('the landed tow dock settle still brings the rope ticket home', () => {
   const h = boot();
   try {
-    h.state.missions.starterJobStep = { starter_hitch: 1 };
-    const ropeOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
+    const ropeOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
     assert.ok(ropeOffer);
     assert.equal(h.missionsSys.acceptMission(ropeOffer.id), true);
-    const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
+    const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
     const core = h.state.entities.get(rope.targetEntityIds[0]);
     let station = [...h.state.entities.values()].find((entity) => (
       entity && entity.type === 'station' && entity.data && entity.data.stationId === rope.destStationId
@@ -374,10 +361,11 @@ test('the mission boulder spawns clear of the pinned field rock; the tracker fol
 test('board sync never reposts a starter step already active', () => {
   const h = boot();
   try {
-    const firstOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
+    h.state.missions.starterJobStep = { starter_hitch: 1 };
+    const firstOffer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
     assert.ok(firstOffer);
     assert.equal(h.missionsSys.acceptMission(firstOffer.id), true);
-    const iron = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
+    const iron = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
     assert.ok(iron, 'the iron ticket is active');
     const whileActive = [];
     h.missionsSys._injectStarterJob(h.info, whileActive, 9);
@@ -386,30 +374,60 @@ test('board sync never reposts a starter step already active', () => {
     const afterSettle = [];
     h.missionsSys._injectStarterJob(h.info, afterSettle, 9);
     assert.equal(afterSettle.length, 1, 'the next step posts once the active job settles');
-    assert.equal(afterSettle[0].params.starterStep, 2);
+    assert.equal(afterSettle[0].params.starterStep, 3);
   } finally { h.sim.dispose(); }
 });
 
-test('the work-site table follows the chain: rope at the hopper, iron sites on steps 3/4', () => {
-  const ropeSite = starterWorkSite('starter_hitch', 2);
-  assert.ok(ropeSite, 'step 2 carries a work site');
-  assert.deepEqual(ropeSite.pos, { ...HITCH_CLAIM_STAGE.hopperLocal }, 'the rope site stands at the hopper');
-  assert.equal(ropeSite.radius, HITCH_CLAIM_STAGE.hopperRadiusWu);
-  assert.match(ropeSite.line, /Rope the claim boulder into the hopper/);
-  assert.match(ropeSite.brief, /hopper/);
-  assert.doesNotMatch(ropeSite.brief, /Mine 2 iron|more iron/i);
+test('every Hitch job has its own marked place, and a job taken under the older order keeps its own', () => {
+  const [rope, iron, tower, rescue] = [1, 2, 3, 4].map((step) => starterWorkSite('starter_hitch', step));
+  assert.deepEqual(rope.pos, { ...HITCH_CLAIM_STAGE.hopperLocal }, 'the rope site stands at the hopper');
+  assert.equal(rope.radius, HITCH_CLAIM_STAGE.hopperRadiusWu);
+  assert.match(iron.label, /Inner claim/);
+  // Trouble only starts outside Helios's gun line.
+  for (const site of [tower, rescue]) {
+    assert.ok(Math.hypot(site.pos.x - 1280, site.pos.z + 420) > 1500, `${site.label} is outside the port's guns`);
+  }
+  assert.equal(starterWorkSite('starter_hitch', 1, 'mining_quota').label, iron.label);
+  assert.equal(starterWorkSite('starter_hitch', 4, 'mining_quota').label, iron.label);
+  assert.equal(starterWorkSite('starter_hitch', 2, 'tow_recovery').label, rope.label);
+});
 
-  const rimSite = starterWorkSite('starter_hitch', 3);
-  assert.ok(rimSite && /Claim rim/.test(rimSite.label), 'step 3 carries the claim-rim iron site');
-  assert.deepEqual(rimSite.pos, { x: 830, z: -180 });
+test('the tower and the pods stand at their marked places, off the real board', () => {
+  for (const [step, type, role] of [[3, 'demolition', 'demolition_tower'], [4, 'rescue_under_fire', 'life_pod']]) {
+    const h = boot();
+    try {
+      h.state.missions.starterJobStep = { starter_hitch: step - 1 };
+      const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, step);
+      assert.equal(offer.type, type);
+      assert.equal(h.missionsSys.acceptMission(offer.id), true);
+      const mission = h.state.missions.active.find((row) => row.params?.starterStep === step);
+      const site = sectorLocalToGlobalForSector(starterWorkSite('starter_hitch', step).pos, h.info.sectorId);
+      const near = (entity) => Math.hypot(entity.pos.x - site.x, entity.pos.z - site.z) < 700;
+      const bodies = mission.targetEntityIds.map((id) => h.state.entities.get(id));
+      assert.ok(bodies.some((entity) => entity.data.physicalRole === role), `${role} stands`);
+      for (const entity of h.state.entityList.filter((row) => row.data?.missionId === mission.id)) {
+        assert.ok(near(entity), `${entity.data.scanLabel || entity.type} is at the site`);
+      }
+      assert.ok(h.state.entityList.some((row) => row.data?.missionId === mission.id && row.type === 'ship'), 'raiders are there');
+      if (step === 3) assert.equal(h.state.entityList.filter((row) => row.data?.scanLabel === 'LOOSE ROCK' && near(row)).length, 3,
+        'there are rocks to throw');
+    } finally { h.sim.dispose(); }
+  }
+});
 
-  const outerSite = starterWorkSite('starter_hitch', 4);
-  assert.ok(outerSite, 'step 4 carries a work site');
-  assert.match(outerSite.label, /Outer seam/, 'step 4 carries the outer-seam site');
-  assert.deepEqual(outerSite.pos, { x: -900, z: 640 });
-
-  const firstSite = starterWorkSite('starter_hitch', 1);
-  assert.ok(firstSite && /Inner claim/.test(firstSite.label), 'step 1 keeps the inner-claim iron site');
+test('a board saved under the older order drops its old iron, and iron already cut is not asked for twice', () => {
+  const h = boot();
+  try {
+    const slots = h.missionsSys.ensureBoard(h.info.id).slots;
+    const index = slots.findIndex((row) => row.source === 'starterJob');
+    slots[index] = { ...slots[index], type: 'mining_quota', params: { ...slots[index].params, requiredModule: 'mod_drill_amp' } };
+    assert.equal(starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1).type, 'tow_recovery');
+    h.state.missions.starterJobStep = { starter_hitch: 1 };
+    h.state.missions.receipts = [{ sourceOfferId: 'starter-starter_hitch-1', type: 'mining_quota' }];
+    const owed = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
+    assert.equal(owed.type, 'tow_recovery', 'the rope job is still owed');
+    assert.match(owed.brief, /hopper/);
+  } finally { h.sim.dispose(); }
 });
 
 test('previous-shape saves load and keep progressing; the landed episode gate is unchanged', () => {
@@ -421,9 +439,6 @@ test('previous-shape saves load and keep progressing; the landed episode gate is
       active: [],
     },
   });
-  // Pre-rope saves carry bag 0..3 over the old three-ticket chain. Every shape loads: fresh and
-  // step-1 saves take the new rope leg next; bag 2/3 saves repeat one mining ticket (the honest
-  // cost of inserting a step) and never strand.
   const expectedNext = [1, 2, 3, 4, null];
   for (let bag = 0; bag <= 4; bag++) {
     const state = stateWithBag(bag);

@@ -18,7 +18,7 @@ import {
   disposeAssetResidency,
   getAssetResidency,
 } from './residencyManager.js';
-import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
+import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
 import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
@@ -59,8 +59,13 @@ function notePresentedFrameDecoderWork(label, startedAt) {
  * A renderer-shaped capability probe for pre-warming the KTX2 pool before the game's own renderer
  * exists. detectSupport only reads WebGL extensions on the WebGL path, so a scratch context gives
  * the workers the same transcoder config the real renderer will stamp later. The context is lost
- * immediately; no drawable state is created or retained.
+ * once it has answered; no drawable state is created or retained.
  */
+const KTX2_FORMAT_EXTENSIONS = Object.freeze([
+  'WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_etc1', 'WEBGL_compressed_texture_etc',
+  'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_bptc',
+  'WEBGL_compressed_texture_pvrtc', 'WEBKIT_WEBGL_compressed_texture_pvrtc',
+]);
 function probeKtx2Support() {
   const doc = globalThis.document;
   if (!doc || typeof doc.createElement !== 'function') return null;
@@ -76,9 +81,17 @@ function probeKtx2Support() {
   const getExtension = (name) => {
     try { return gl.getExtension(name); } catch (_) { return null; }
   };
+  // Ask before the context is lost. A lost context answers null to every name, and the workers keep
+  // the first config they are given, so asking later unpacks every picture to raw RGBA: four times
+  // the memory of BC7.
+  const found = new Map(KTX2_FORMAT_EXTENSIONS.map((name) => [name, getExtension(name)]));
+  const astcProfiles = found.get('WEBGL_compressed_texture_astc')?.getSupportedProfiles?.() ?? [];
+  if (found.get('WEBGL_compressed_texture_astc')) {
+    found.set('WEBGL_compressed_texture_astc', { getSupportedProfiles: () => astcProfiles });
+  }
   const extensions = Object.freeze({
-    has(name) { return !!getExtension(name); },
-    get: getExtension,
+    has(name) { return !!found.get(name); },
+    get(name) { return found.get(name) ?? null; },
   });
   try { getExtension('WEBGL_lose_context')?.loseContext?.(); } catch (_) { /* driver keeps it */ }
   return Object.freeze({ isWebGPURenderer: false, extensions });
@@ -556,7 +569,8 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
       ? navigator.hardwareConcurrency
       : 4;
     const limitStartedAt = decoderNowMs();
-    pool.setWorkerLimit(Math.max(4, Math.min(8, cores - 2)));
+    // Each one keeps its own decoder heap (tens of MB). Eight of them added over 300 MB in three seconds of loading.
+    pool.setWorkerLimit(Math.max(2, Math.min(3, cores - 2)));
     pool.spacefaceWorkerLimitSet = true;
     notePresentedFrameDecoderWork('KTX2 pool resize', limitStartedAt);
   }
@@ -572,10 +586,9 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
       return worker;
     });
   }
-  // The pre-warmed workers live for the session. An idle trim would retire them during a menu
-  // dwell and make the next texture decode pay start-up on a presented frame, which is the stall
-  // this pre-warm exists to remove. Hosts that explicitly want the old trim pass idleTrimMs.
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 0;
+  // Each Basis worker keeps a wasm heap as big as the largest picture it ever unpacked. When the
+  // load goes quiet the pool returns to DECODERS_KEPT_WARM, never to none.
+  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : DECODER_IDLE_TRIM_MS;
   const setIdleTimer = options.setTimer || setTimeout;
   const clearIdleTimer = options.clearTimer || clearTimeout;
   let idleTrimTimer = null;
@@ -584,7 +597,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
     if (idleTrimTimer !== null) clearIdleTimer(idleTrimTimer);
     idleTrimTimer = setIdleTimer(() => {
       idleTrimTimer = null;
-      if (!disposed) pool.trimIdleWorkers();
+      if (!disposed) pool.trimIdleWorkers(DECODERS_KEPT_WARM);
     }, idleTrimMs);
     idleTrimTimer?.unref?.();
   };
@@ -698,12 +711,6 @@ function installWorkerFailureDrain(worker, MessageEventImpl) {
 
 /** Module-lifetime shared KTX2 owner used by every authored-asset runtime in this process. */
 const sharedKtx2LoaderOwner = createSharedKtx2LoaderOwner();
-
-/** Release this realm's idle decoders while keeping its decoded asset leases. */
-export function trimIdleKtx2Workers() {
-  return sharedKtx2LoaderOwner.peek()?.loader?.workerPool?.trimIdleWorkers?.()
-    ?? { instantiated: 0, retired: 0 };
-}
 
 /**
  * Warm the shared Basis workers during title dwell without blocking the first frame. The

@@ -10,6 +10,7 @@
 
 import { createGravityHazardPrewarmGroup } from '../vfx/hazardGravityVfx.js';
 import { createHeatHazardPrewarmGroup } from '../vfx/hazardHeatVfx.js';
+import { createLaunchTotemPrewarmGroup } from '../vfx/launchTotemVfx.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
@@ -19,6 +20,8 @@ import { FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, stencilCel
 import { SMILEY_BONE } from '../smileyMark.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { SPACE_LEVEL_ARENA_IDS, spaceLevelFor } from '../../data/swarmSpaceLevels.js';
+import { addCryoIcePrecompile } from './cryoIce.js';
+import { addLagrangeWellPrecompile } from './lagrangeWell.js';
 
 const TAU = Math.PI * 2;
 const PLANET_SURFACES = Object.freeze({
@@ -71,7 +74,7 @@ void main() {
 }
 `;
 
-function planetSurfaceMaterial(atm) {
+function planetSurfaceMaterial(atm, sun = [60, 140, 40]) {
   // The lit planet disc is a wide receiver: drawn after the hulls that cross it (see
   // markWideReceiver in opaqueStateSort.js), so early depth rejects the hidden hemisphere.
   return markWideReceiver(new THREE.ShaderMaterial({
@@ -79,8 +82,8 @@ function planetSurfaceMaterial(atm) {
     fragmentShader: PLANET_FRAG,
     uniforms: {
       uMap: { value: neutralPlanetMap() },
-      uAtmColor: { value: new THREE.Vector3(atm[0], atm[1], atm[2]) },
-      uSunDir: { value: new THREE.Vector3(60, 140, 40).normalize() },
+      uAtmColor: { value: new THREE.Vector3(...atm) },
+      uSunDir: { value: new THREE.Vector3(...sun).normalize() },
     },
     fog: false,
   }));
@@ -98,10 +101,6 @@ function hdrMaterial(hex, scalar) {
   });
 }
 
-function greyMaterial(hex, roughness = 0.55, metalness = 0.45) {
-  return new THREE.MeshStandardMaterial({ color: hex, roughness, metalness });
-}
-
 /** Mount the below-plane planet, with its atmospheric rim shaded on the same sphere. */
 export function mountBelowPlanePlanet(ctx, opts = {}) {
   const radius = Math.max(1, Number.isFinite(opts.radius) ? opts.radius : 900);
@@ -109,11 +108,11 @@ export function mountBelowPlanePlanet(ctx, opts = {}) {
   const centerX = Number.isFinite(opts.x) ? opts.x : 0;
   const centerZ = Number.isFinite(opts.z) ? opts.z : 0;
   const pal = PLANET_COLORS[opts.planetType] || PLANET_COLORS.rocky;
-  const atm = pal.atm;
   const group = new THREE.Group();
   group.name = 'space-arena-planet';
-  const material = ctx.own(planetSurfaceMaterial(atm));
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), material);
+  const material = ctx.own(planetSurfaceMaterial(opts.atm || pal.atm, opts.sun));
+  // Its limb crosses the picture at launch, so the outline has to be a curve.
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 24), material);
   ctx.own(body.geometry);
   body.name = 'space-arena-planet-body';
   body.scale.setScalar(radius);
@@ -137,387 +136,6 @@ export function mountBelowPlanePlanet(ctx, opts = {}) {
       // The low-contrast neutral surface still preserves the playing field on a failed fetch.
     }) : Promise.resolve();
   return { group, body, ready };
-}
-
-// Three static profiles distinguish the compact inner rubble, broken plate and outer splinters.
-// Every profile fits the existing four-face instanced geometry and opaque vertex-colour shader.
-const SINGULARITY_SHARD_PROFILES = [
-  {
-    corners: [[0.67, 0.42, 0.48], [-0.50, 0.40, -0.54], [-0.58, -0.48, 0.70], [0.45, -0.38, -0.49]],
-    faces: [0x546a7a, 0x34414f, 0x5b707f, 0x253341],
-    fracture: 0.34,
-  },
-  {
-    corners: [[0.76, 0.13, 0.43], [-0.68, 0.18, -0.42], [-0.53, -0.23, 0.66], [0.39, -0.12, -0.70]],
-    faces: [0x57686c, 0x344951, 0x7b807c, 0x2d3b43],
-    fracture: 0.22,
-  },
-  {
-    corners: [[0.20, 0.27, 0.93], [-0.30, 0.15, -0.48], [-0.22, -0.22, 0.53], [0.27, -0.28, -0.94]],
-    faces: [0x62717a, 0x445761, 0x454a4e, 0x7b888d],
-    fracture: 0.10,
-  },
-];
-
-function singularityShardGeometry(accentHex, tier = 0) {
-  const profile = SINGULARITY_SHARD_PROFILES[tier % SINGULARITY_SHARD_PROFILES.length];
-  const geometry = new THREE.TetrahedronGeometry(1, 0);
-  const position = geometry.getAttribute('position');
-  const colours = new Float32Array(position.count * 3);
-  const fracture = new THREE.Color(accentHex).multiplyScalar(0.56);
-  const colour = new THREE.Color();
-  for (let i = 0; i < position.count; i++) {
-    const corner = (position.getY(i) > 0 ? 0 : 2) + (position.getZ(i) > 0 ? 0 : 1);
-    position.setXYZ(i, ...profile.corners[corner]);
-    colour.setHex(profile.faces[Math.floor(i / 3)]);
-    if (corner === 0) colour.lerp(fracture, profile.fracture);
-    colour.toArray(colours, i * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function singularityShardMaterial() {
-  return new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-}
-
-// --- The hungry core: accretion glow, inward dust, and the swallow ghost -------------------------
-// One horizontal additive disc (a flat plane, never a ring) carries the white-hot throat, the
-// amber accretion inflow and the cyan skirt, with spiral arms falling inward. Dust streaks fall
-// along the same falloff the sim's well uses so the pull you read is the pull you feel.
-
-const ACCRETION_VERT = /* glsl */`
-varying vec2 vP;
-void main() {
-  vP = position.xz * 2.0;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const ACCRETION_FRAG = /* glsl */`
-uniform float uClock;
-uniform float uThroat;
-uniform float uFlicker;
-varying vec2 vP;
-void main() {
-  float r = length(vP);
-  if (r >= 1.0) discard;
-  float ang = atan(vP.y, vP.x);
-  // Arms wind inward: the phase falls with radius and runs with the clock.
-  float arms = 0.5 + 0.5 * sin(ang * 3.0 + log(max(r, 0.02)) * 7.0 + uClock * 1.15);
-  float fine = 0.5 + 0.5 * sin(ang * 9.0 - log(max(r, 0.02)) * 15.0 + uClock * 2.3);
-  float swirl = mix(1.0, 0.22 + 0.78 * mix(arms, fine, 0.35), uFlicker);
-  float skirt = pow(1.0 - r, 2.6);
-  float inflow = smoothstep(uThroat * 3.0, uThroat * 1.1, r);
-  float lip = smoothstep(uThroat * 0.82, uThroat * 1.18, r) * (1.0 - smoothstep(uThroat * 1.2, uThroat * 2.4, r));
-  vec3 cyan = vec3(0.22, 0.62, 1.0);
-  vec3 amber = vec3(1.0, 0.50, 0.12);
-  vec3 white = vec3(1.0, 0.94, 0.82);
-  vec3 col = cyan * skirt * 0.75 * swirl;
-  col += amber * inflow * swirl * 0.8;
-  col += white * lip * 0.55;
-  float a = clamp(skirt * 0.5 + inflow * 0.55 + lip * 0.8, 0.0, 1.0);
-  // Inside the throat the dark body shows through: the glow stops at the lip.
-  a *= smoothstep(uThroat * 0.74, uThroat * 0.98, r);
-  gl_FragColor = vec4(col, a);
-  #include <colorspace_fragment>
-}
-`;
-
-function accretionGlowMaterial(throatFrac) {
-  return new THREE.ShaderMaterial({
-    name: 'SF_Lagrange_Accretion',
-    vertexShader: ACCRETION_VERT,
-    fragmentShader: ACCRETION_FRAG,
-    uniforms: {
-      uClock: { value: 0 },
-      uThroat: { value: throatFrac },
-      uFlicker: { value: 1 },
-    },
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-    fog: false,
-    side: THREE.DoubleSide,
-  });
-}
-
-function inflowDustMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.9,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-    fog: false,
-  });
-}
-
-function swallowGhostMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0x9fdcff).multiplyScalar(1.6),
-    transparent: true,
-    opacity: 1,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    // The throat is narrower than the opaque core body: drawn after it, the swallow shows over the core.
-    depthTest: false,
-    toneMapped: false,
-    fog: false,
-  });
-}
-
-export const LAGRANGE_DUST_MAX = 200;
-const DUST_BRIGHT_WU = 750;
-const SWALLOW_S = 0.4;
-const SWALLOW_POOL = 6;
-const SWALLOW_FLASH_CAP = 1.6;
-
-/** Inflow speed at distance `r`: the same (1 - r/R)^falloff shape the sim's well pulls with. */
-export function wellInflowSpeed(r, reach, falloff, peak) {
-  const t = Math.max(0, 1 - r / reach);
-  return peak * Math.pow(t, falloff);
-}
-
-function seededUnit(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function mountHungryCore(ctx, group, opts, radius) {
-  const reach = Number.isFinite(opts.pullRadius) ? opts.pullRadius : 1050;
-  const falloff = Number.isFinite(opts.pullFalloff) ? opts.pullFalloff : 1.15;
-  const throatWu = Number.isFinite(opts.throatRadius) ? opts.throatRadius : 95;
-
-  // Accretion disc, a flat additive plane under the shards.
-  const glowSize = radius * 2.9;
-  const glowMat = ctx.own(accretionGlowMaterial(throatWu / (glowSize / 2)));
-  const glowGeo = ctx.own(new THREE.PlaneGeometry(1, 1));
-  glowGeo.rotateX(-Math.PI / 2);
-  const glow = new THREE.Mesh(glowGeo, glowMat);
-  glow.scale.set(glowSize, 1, glowSize);
-  glow.name = 'space-arena-singularity-accretion';
-  glow.position.y = 1.5;
-  glow.renderOrder = 2;
-  glow.frustumCulled = false;
-  group.add(glow);
-
-  // Inward dust: 200 thin streaks on one instanced draw.
-  const dustGeo = ctx.own(new THREE.BoxGeometry(1, 1, 1));
-  const dustMat = ctx.own(inflowDustMaterial());
-  const dust = new THREE.InstancedMesh(dustGeo, dustMat, LAGRANGE_DUST_MAX);
-  dust.name = 'space-arena-singularity-inflow';
-  dust.frustumCulled = false;
-  dust.renderOrder = 3;
-  const rand = seededUnit(0x1a62a9);
-  const motes = [];
-  for (let i = 0; i < LAGRANGE_DUST_MAX; i++) {
-    motes.push({
-      r: throatWu * 1.2 + rand() * (reach - throatWu * 1.2),
-      a: rand() * TAU,
-      y: (rand() - 0.5) * radius * 0.22,
-      len: 14 + rand() * 22,
-      swirl: 0.35 + rand() * 0.5,
-    });
-    dust.setColorAt(i, new THREE.Color(0, 0, 0));
-  }
-  group.add(dust);
-  const pose = new THREE.Object3D();
-  const colour = new THREE.Color();
-  const PEAK = 300;
-  const stepDust = (dt, motionReduce) => {
-    const pace = motionReduce ? 0.25 : 1;
-    for (let i = 0; i < motes.length; i++) {
-      const m = motes[i];
-      const v = wellInflowSpeed(m.r, reach, falloff, PEAK) + 18;
-      m.r -= v * dt * pace;
-      m.a += (m.swirl * 140 / Math.max(m.r, throatWu)) * dt * pace;
-      if (m.r < throatWu * 1.05) {
-        m.r = reach * (0.82 + rand() * 0.18);
-        m.a = rand() * TAU;
-      }
-      const speed = wellInflowSpeed(m.r, reach, falloff, PEAK) + 18;
-      const x = Math.cos(m.a) * m.r;
-      const z = Math.sin(m.a) * m.r;
-      // Streak long axis points down the fall: toward the core, bent by the swirl.
-      pose.position.set(x, m.y, z);
-      pose.rotation.set(0, -(m.a + Math.PI) - 0.35 * m.swirl, 0);
-      pose.scale.set(m.len * (0.6 + speed / 160), 1.8, 1.8);
-      pose.updateMatrix();
-      dust.setMatrixAt(i, pose.matrix);
-      const near = m.r < DUST_BRIGHT_WU ? 1 - m.r / DUST_BRIGHT_WU : 0;
-      const edge = Math.min(1, (reach - m.r) / 140);
-      // Cold cyan far out, warming to amber as it falls; brighter inside 750 WU.
-      const k = (0.10 + near * near * 1.1) * edge;
-      colour.setRGB(k * (0.30 + near * 0.95), k * (0.62 + near * 0.2), k * (1.0 - near * 0.6));
-      dust.setColorAt(i, colour);
-    }
-    dust.instanceMatrix.needsUpdate = true;
-    if (dust.instanceColor) dust.instanceColor.needsUpdate = true;
-  };
-  stepDust(0, false);
-
-  // Swallow ghosts: a small pool of stand-in hulls stretched down the throat, ending in one flash.
-  const ghostGeo = ctx.own(new THREE.BoxGeometry(1, 0.5, 0.7));
-  // A round flash (radius 0.5 of its scale), so it lights the throat as a ring of heat, not four square tips.
-  const flashGeo = ctx.own(new THREE.CircleGeometry(0.5, 48));
-  flashGeo.rotateX(-Math.PI / 2);
-  const ghostMat = ctx.own(swallowGhostMaterial());
-  const flashMat = ctx.own(swallowGhostMaterial());
-  const ghosts = [];
-  for (let i = 0; i < SWALLOW_POOL; i++) {
-    const mesh = new THREE.Mesh(ghostGeo, ghostMat);
-    mesh.name = 'space-arena-singularity-swallow-ghost';
-    mesh.visible = false;
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 4;
-    const flash = new THREE.Mesh(flashGeo, flashMat);
-    flash.name = 'space-arena-singularity-swallow-flash';
-    flash.visible = false;
-    flash.frustumCulled = false;
-    flash.renderOrder = 5;
-    group.add(mesh);
-    group.add(flash);
-    ghosts.push({ mesh, flash, t: -1, x: 0, z: 0, scale: 30, yaw: 0, ux: 1, uz: 0 });
-  }
-  let nextGhost = 0;
-  /** `x`,`z` are core-relative (group-local); `scale` is the hull's half-length in WU. */
-  const swallow = (info = {}) => {
-    const x = Number(info.x);
-    const z = Number(info.z);
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    const g = ghosts[nextGhost];
-    nextGhost = (nextGhost + 1) % ghosts.length;
-    const d = Math.hypot(x, z) || 1;
-    g.t = 0;
-    g.x = x;
-    g.z = z;
-    g.ux = -x / d;
-    g.uz = -z / d;
-    g.yaw = Math.atan2(-g.uz, g.ux);
-    g.scale = Math.max(8, Math.min(140, Number.isFinite(info.scale) ? info.scale : 30));
-    g.mesh.visible = true;
-    return true;
-  };
-  const stepGhosts = (dt, motionReduce, flashReduce) => {
-    for (const g of ghosts) {
-      if (g.t < 0) continue;
-      g.t += dt;
-      const u = Math.min(1, g.t / SWALLOW_S);
-      if (g.t >= SWALLOW_S + 0.12) {
-        g.t = -1;
-        g.mesh.visible = false;
-        g.flash.visible = false;
-        continue;
-      }
-      if (u < 1) {
-        // Ease-in toward the throat; stretch along the fall, pinch across it.
-        const pull = u * u * (g.x * g.x + g.z * g.z) ** 0.5;
-        const stretch = motionReduce ? 1 : 1 + u * u * 5;
-        const pinch = motionReduce ? 1 : Math.max(0.12, 1 - u * 0.85);
-        g.mesh.position.set(g.x + g.ux * pull * 0.9, 4, g.z + g.uz * pull * 0.9);
-        g.mesh.rotation.set(0, g.yaw, 0);
-        g.mesh.scale.set(g.scale * stretch, g.scale * 0.5 * pinch, g.scale * 0.7 * pinch);
-        ghostMat.opacity = 1;
-        g.flash.visible = false;
-      } else {
-        g.mesh.visible = false;
-        if (!flashReduce) {
-          // One flash at the throat, capped so bloom cannot blow out the frame.
-          const f = 1 - (g.t - SWALLOW_S) / 0.12;
-          const size = throatWu * (1.4 + (1 - f) * 0.8);
-          g.flash.visible = true;
-          g.flash.position.set(0, 3, 0);
-          g.flash.scale.set(size, 1, size);
-          flashMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(SWALLOW_FLASH_CAP * Math.max(0, f));
-        }
-      }
-    }
-  };
-  const anyGhost = () => ghosts.some(g => g.t >= 0);
-
-  let acc = 0;
-  const frame = (dt, { motionReduce = false, flashReduce = false } = {}) => {
-    glowMat.uniforms.uClock.value += dt * (motionReduce ? 0.25 : 1);
-    glowMat.uniforms.uFlicker.value = flashReduce ? 0 : motionReduce ? 0.4 : 1;
-    // Dust is cheap but needs no more than 30 Hz of matrix writes.
-    acc += dt;
-    if (acc >= 1 / 30) { stepDust(acc, motionReduce); acc = 0; }
-    if (anyGhost()) stepGhosts(dt, motionReduce, flashReduce);
-  };
-  return { glow, dust, motes, frame, swallow, ghostCount: () => ghosts.filter(g => g.t >= 0).length };
-}
-
-/**
- * Mount the dark lensing core and its multi-tier 3D shard vortex. `ctx.frameHandlers` receives a
- * deterministic rotator; motionReduce drops the orbit speed to a quarter.
- */
-export function mountSingularityVortex(ctx, opts = {}) {
-  const radius = Math.max(40, Number.isFinite(opts.radius) ? opts.radius : 340);
-  const group = new THREE.Group();
-  group.name = 'space-arena-singularity';
-  group.position.set(
-    Number.isFinite(opts.x) ? opts.x : 0,
-    Number.isFinite(opts.y) ? opts.y : 0,
-    Number.isFinite(opts.z) ? opts.z : 0,
-  );
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0x03060d, fog: false });
-  ctx.own(coreMat);
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 0.30, 3), coreMat);
-  ctx.own(core.geometry);
-  core.name = 'space-arena-singularity-core';
-  group.add(core);
-
-  const tiers = [];
-  const shardMat = singularityShardMaterial();
-  ctx.own(shardMat);
-  const tierCount = Math.max(1, Math.min(4, Number.isInteger(opts.shardTiers) ? opts.shardTiers : 3));
-  for (let tier = 0; tier < tierCount; tier++) {
-    const ring = new THREE.Group();
-    ring.name = `space-arena-singularity-tier-${tier}`;
-    const count = 14 + tier * 9;
-    const orbit = radius * (0.62 + tier * 0.22);
-    const shardGeo = ctx.own(singularityShardGeometry(opts.accentHex ?? 0x6ad4ff, tier));
-    const shards = new THREE.InstancedMesh(shardGeo, shardMat, count);
-    const pose = new THREE.Object3D();
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * TAU + tier * 0.7 + Math.sin(i * 2.37) * 0.11;
-      const band = orbit + Math.sin(angle * 3 + tier) * radius * 0.07;
-      const lift = Math.sin(i * 2.3999 + tier) * radius * (0.12 + tier * 0.045);
-      pose.position.set(Math.cos(angle) * band, lift, Math.sin(angle) * band);
-      const size = radius * (0.025 + ((i * 37 + tier * 11) % 9) * 0.004);
-      const width = 0.42 + ((i * 7 + tier * 3) % 5) * 0.065;
-      const depth = 0.36 + ((i + tier * 3) % 4) * 0.11;
-      pose.scale.set(size * width, size * depth, size * (0.76 + (i % 5) * 0.13));
-      pose.rotation.set(Math.sin(i * 1.7) * 0.7, -angle + Math.sin(i) * 0.6, i * 0.9);
-      pose.updateMatrix();
-      shards.setMatrixAt(i, pose.matrix);
-    }
-    shards.instanceMatrix.needsUpdate = true;
-    ring.add(shards);
-    group.add(ring);
-    tiers.push({ ring, rate: (tier % 2 === 0 ? 1 : -1) * (0.16 + tier * 0.07) });
-  }
-  const hungry = mountHungryCore(ctx, group, opts, radius);
-  ctx.root.add(group);
-  if (typeof ctx.addFrame === 'function') {
-    ctx.addFrame((dt, frameOpts = {}) => {
-      const scale = frameOpts.motionReduce ? 0.25 : 1;
-      for (const tier of tiers) tier.ring.rotation.y += tier.rate * scale * dt;
-      hungry.frame(dt, frameOpts);
-    });
-  }
-  return { group, core, tiers, hungry, swallow: hungry.swallow };
 }
 
 const THERMAL_PLUME_VERTEX = /* glsl */`
@@ -548,16 +166,20 @@ void main() {
   float footprint = length(vec2(crosswind, capOffset));
   float along = clamp(0.5 + vLocal.z / (2.0 * uHalfLength), 0.0, 1.0);
   float roll = sin(along * 9.5 - uClock * 1.4) * mix(0.06, 0.24, along);
-  float streamDistance = abs(crosswind - roll);
-  float tongueWidth = mix(0.48, 0.22, along);
-  float flow = 1.0 - smoothstep(0.025, tongueWidth, streamDistance);
+  // One hot jet inside a torn sheet of licks that reach the edge of the heat, so the edge still shows.
+  float jet = pow(1.0 - smoothstep(0.0, mix(0.30, 0.16, along), abs(crosswind - roll)), 1.6)
+    * smoothstep(-0.95, -0.15, capOffset);
+  float bend = sin(along * 13.0 - uClock * 1.9) * 1.5 + sin(along * 5.3 - uClock * 0.8) * 2.1;
+  float licks = pow(0.5 + 0.5 * sin(crosswind * 13.0 + bend), 5.0)
+    + 0.7 * pow(0.5 + 0.5 * sin(crosswind * 23.0 - bend * 1.4 + along * 9.0), 7.0);
+  float flow = jet + licks * (0.16 + 0.22 * sin(along * 17.0 - uClock * 2.6 + crosswind * 4.0) * sin(along * 7.0 + crosswind * 3.0));
   float streak = 0.74 + 0.26 * sin(along * 22.0 - uClock * 2.2 + crosswind * 6.0);
   float outside = smoothstep(0.78, 1.0, footprint);
   float facing = smoothstep(0.05, 0.75, dot(normalize(vNormal), normalize(vView)));
   float thermal = flow * mix(1.0, 0.58, along) * mix(1.0, streak, uFlicker);
   vec3 light = mix(uAmber, vec3(1.0, 0.60, 0.19), thermal * 0.86);
-  float radiance = 1.05 + 1.8 * thermal;
-  float coverage = (0.14 + thermal * 0.42) * (1.0 - outside) * (0.35 + 0.65 * facing);
+  float radiance = 0.30 + 0.75 * thermal;
+  float coverage = (0.05 + thermal * 0.52) * (1.0 - outside) * (0.35 + 0.65 * facing);
   gl_FragColor = vec4(light * radiance, coverage);
   #include <colorspace_fragment>
 }
@@ -620,43 +242,6 @@ export function mountThermalPlume(ctx, opts = {}) {
   return { group, length };
 }
 
-function warmIslandShimmerMaterial() {
-  return new THREE.ShaderMaterial({
-    name: 'SF_Cryo_Warm_Shimmer',
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uClock; uniform float uMotion; varying vec2 vUv;
-      void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float edge = 1.0 - smoothstep(0.25, 1.0, length(p));
-        float waves = 0.5 + 0.5 * sin(p.x * 24.0 + sin(p.y * 13.0 + uClock) * 2.0 - uClock * 1.4);
-        float heat = edge * mix(0.16, 0.08 + waves * 0.16, uMotion);
-        gl_FragColor = vec4(1.0, 0.42, 0.12, heat);
-        #include <colorspace_fragment>
-      }`,
-    uniforms: { uClock: { value: 0 }, uMotion: { value: 1 } },
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide, toneMapped: false, fog: false,
-  });
-}
-
-/** Heat haze over the sheltered wrecks, kept inside their authored warm pockets. */
-export function mountWarmIslandShimmer(ctx, islands) {
-  const geometry = ctx.own(new THREE.PlaneGeometry(1, 1));
-  geometry.rotateX(-Math.PI / 2);
-  const material = ctx.own(warmIslandShimmerMaterial());
-  for (const island of Object.values(islands || {})) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'cryo-warm-island-shimmer';
-    mesh.position.set(island.x, 45, island.z);
-    mesh.scale.setScalar(island.warmRadius * 1.25);
-    ctx.root.add(mesh);
-  }
-  ctx.addFrame((dt, { motionReduce = false, flashReduce = false } = {}) => {
-    material.uniforms.uClock.value += dt;
-    material.uniforms.uMotion.value = motionReduce || flashReduce ? 0 : 1;
-  });
-}
-
 // --- Kiln's circuit: whose floor this is -----------------------------------------------------------
 // One blood sport on three floors. The Foundry hall opens the circuit (room 1) and the open-space rooms
 // follow in ladder order. Every gate of a room carries its number, so the progression is something a pilot
@@ -665,7 +250,7 @@ export function mountWarmIslandShimmer(ctx, islands) {
 // The chase camera never yaws: it looks along +z from above, so only an upright quad facing -z reads, and
 // only where that face looks into the room — one gate in four. A flat quad facing up reads from every
 // approach instead, like the Foundry's deck stencils, so each open-space numeral lies on a threshold sill
-// spanning the gate pillars just inside the mouth, its top toward screen-up (+z) whatever way the gate
+// just inside the mouth, its top toward screen-up (+z) whatever way the gate
 // faces. The marks are decals from the Foundry's stencil atlas (one load, shared by both open-space rooms)
 // on one static mesh per arena, self-lit because no light reaches the perimeter. Rows are stage-local and
 // shaped like the hall's own stencils, so the Foundry numbers its gatehouse wall (the one upright face the
@@ -675,15 +260,9 @@ export function mountWarmIslandShimmer(ctx, islands) {
 const CIRCUIT_ORDER = Object.freeze([FOUNDRY_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS]);
 
 /**
- * The kit's gate frame: an 18-WU square pillar this far either side of the opening. It stands 150 WU tall
- * about the flight plane, so 75 of it rise above it.
- */
-const GATE_PILLAR_OFFSET = 92;
-const GATE_PILLAR_WIDTH = 18;
-/**
- * The threshold sill a gate's numeral is painted on: a thin runway strip spanning pillar to pillar from the
+ * The threshold sill a gate's numeral is painted on: a thin runway strip across the opening, from the
  * gate plane into the room, below the flight plane, so hulls cross it and the number reads flat from any
- * approach. The strip itself runs from the gate (`NEAR`) to `FAR` inside it, ends embedded in the pillars.
+ * approach. The strip itself runs from the gate (`NEAR`) to `FAR` inside it.
  * Where the number sits on the strip depends on which side of the room the gate is on: at a near or side
  * gate it sits at the mouth, while at a far gate (its `dir` pointing away from the chase camera) it sits
  * deeper in, because the ring's bottom segment lies between the camera and the sill and would otherwise
@@ -743,7 +322,7 @@ export function perimeterBuoyPoints(halfX, halfZ) {
 
 /**
  * The threshold sill at a gate: the runway strip `plate` (its long axis across the opening, the plate's
- * local +x after `yaw`, spanning into both pillars) and the point on it its numeral is painted (`x`, `z`).
+ * local +x after `yaw`) and the point on it its numeral is painted (`x`, `z`).
  * Shared by the plate mount and the rows painted on it, so the number and the sill it sits on cannot
  * disagree.
  */
@@ -931,8 +510,8 @@ function mountCircuitSignage(ctx, parent, rows) {
 
 /**
  * Mount the Jump-Ring gates and perimeter interdiction buoys, each gate numbered for Kiln's circuit.
- * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
- * otherwise a composed industrial lintel (two posts + crossbeam) stands in, never a flat ring.
+ * `opts.gates`: [{ pos, dir, id }] — the authored Jump-Ring hangs over a riveted sill whose toothed
+ * lip and light bar face the room. Nothing stands in the opening: nothing there would stop a ship.
  * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
  * are optional stage-local tips `{ x, z, yaw, lengthWu }` pointing along their rotated local +X.
  */
@@ -957,24 +536,22 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     })), 'space-arena-gates'));
   }
 
-  // Fallback / accent architecture: a heavy doorway the authored ring can dress.
-  const postRows = [];
   const hdrRows = [];
   const thresholdRows = [];
-  const postHex = 0x2a3444;
+  const platingRows = [];
   for (const gate of gates) {
-    const perp = { x: -gate.dir.z, z: gate.dir.x };
-    for (const side of [-1, 1]) {
-      postRows.push([
-        gate.pos.x + perp.x * GATE_PILLAR_OFFSET * side, 0, gate.pos.z + perp.z * GATE_PILLAR_OFFSET * side,
-        GATE_PILLAR_WIDTH, 150, GATE_PILLAR_WIDTH, postHex,
-      ]);
+    const { plate, dir, perp } = thresholdForGate(gate);
+    thresholdRows.push([plate.x, plate.y, plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
+      THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, plate.yaw]);
+    const lay = (rows, across, inward, y, w, h, d) => rows.push([
+      gate.pos.x + perp.x * across + dir.x * inward, y, gate.pos.z + perp.z * across + dir.z * inward,
+      w, h, d, null, plate.yaw]);
+    // Deck plates with dark seams between them, then one gear tooth to each half plate along the lip.
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) lay(platingRows, (i - 1.5) * 44, 21 + j * 42, THRESHOLD_TOP_Y, 41, 1, 39);
     }
-    postRows.push([gate.pos.x, 140, gate.pos.z, 200, 18, 18, postHex]);
-    hdrRows.push([gate.pos.x, 150, gate.pos.z, 150, 4, 4, accentHex]);
-    const sill = thresholdForGate(gate);
-    thresholdRows.push([sill.plate.x, sill.plate.y, sill.plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
-      THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, sill.plate.yaw]);
+    for (let i = 0; i < 8; i++) lay(platingRows, (i - 3.5) * 22, THRESHOLD_FAR_WU + 5, plate.y, 11, THRESHOLD_THICKNESS, 10);
+    lay(hdrRows, 0, THRESHOLD_FAR_WU - 3, THRESHOLD_TOP_Y + 1, 168, 1, 2);
   }
   const corridor = opts.markedCorridor;
   if (corridor) {
@@ -992,19 +569,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
       }
     }
   }
-  if (postRows.length) {
-    const frameMat = ctx.own(greyMaterial(0x3b4658, 0.62, 0.35));
-    buildInstancedBlocks(group, 'space-arena-gate-frames', sharedSimpleBoxGeometry(),
-      frameMat, postRows,
-      { receiveShadow: true, castShadow: false, colored: true, own: ctx.own });
-  }
   if (thresholdRows.length) {
     // Unlit steel: no light reaches the perimeter, and the sill must read as the surface its number is
     // painted on, not as a hole in the dark. The numeral decal above it is unlit for the same reason.
-    const sillMat = ctx.own(new THREE.MeshBasicMaterial({ color: 0x2e394b, fog: false }));
-    buildInstancedBlocks(group, 'space-arena-gate-thresholds', sharedSimpleBoxGeometry(),
-      sillMat, thresholdRows,
-      { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
+    for (const [name, hex, rows] of [['thresholds', 0x070a0e, thresholdRows], ['plating', 0x161d26, platingRows]]) {
+      buildInstancedBlocks(group, `space-arena-gate-${name}`, sharedSimpleBoxGeometry(),
+        ctx.own(new THREE.MeshBasicMaterial({ color: hex, fog: false })), rows,
+        { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
+    }
   }
   if (hdrRows.length) {
     const gatePipMat = ctx.own(hdrMaterial(accentHex, 2.4));
@@ -1030,7 +602,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     }
   }
   if (pipRows.length) {
-    const buoyPipMat = ctx.own(hdrMaterial(accentHex, 2.1));
+    const buoyPipMat = ctx.own(hdrMaterial(accentHex, opts.pipGlow ?? 2.1));
     buildInstancedBlocks(group, 'space-arena-buoy-pips', sharedSimpleBoxGeometry(),
       buoyPipMat, pipRows,
       { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
@@ -1063,17 +635,14 @@ export function createSpaceArenaPrecompileGroup() {
     group.add(mesh);
   };
   add('SF_Precompile_SpaceArenaPlanet', sphere, planetSurfaceMaterial(atm));
-  add('SF_Precompile_SpaceArenaShards', singularityShardGeometry(0x6ad4ff), singularityShardMaterial(), { instanced: true });
   add('SF_Precompile_SpaceArenaPlume', thermalPlumeGeometry(1, 0.2), thermalPlumeMaterial(0xff7b38, 1, 0.2));
-  add('SF_Precompile_CryoWarmShimmer', new THREE.PlaneGeometry(1, 1), warmIslandShimmerMaterial());
-  add('SF_Precompile_SpaceArenaAccretion', new THREE.PlaneGeometry(1, 1), accretionGlowMaterial(0.1));
-  add('SF_Precompile_SpaceArenaInflowDust', new THREE.BoxGeometry(1, 1, 1), inflowDustMaterial(), { instanced: true });
-  group.children[group.children.length - 1].setColorAt(0, new THREE.Color(1, 1, 1));
-  add('SF_Precompile_SpaceArenaSwallowGhost', new THREE.BoxGeometry(1, 0.5, 0.7), swallowGhostMaterial());
+  addCryoIcePrecompile(add);
+  addLagrangeWellPrecompile(add);
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
-  add('SF_Precompile_SpaceArenaFrame', sharedSimpleBoxGeometry(), greyMaterial(0x3b4658, 0.62, 0.35), { instanced: true });
-  // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry.
-  group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup());
+  add('SF_Precompile_SpaceArenaSill', sharedSimpleBoxGeometry(), new THREE.MeshBasicMaterial({ fog: false }), { instanced: true });
+  // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry, and so
+  // do the launch totem's (launchTotemVfx.js), which stands in every room.
+  group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup(), createLaunchTotemPrewarmGroup());
   return group;
 }

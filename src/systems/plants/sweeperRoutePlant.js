@@ -13,6 +13,8 @@
 // - The sweeper is a plant-owned prop (data.runtimeOwner 'plants'), despawned at wave start.
 // - Bounded Maps (memoryCap); hazard scan bounded; one sweeper per between-round window.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 import { plantMapOrder, plantOwnsBody, removePlantProp } from '../plantEntityViews.js';
@@ -153,15 +155,8 @@ export const sweeperRoutePlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _entity: encounter.currentEntity,
 
   _despawn(reason) {
     if (this._sweeperId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -211,8 +206,3 @@ export const sweeperRoutePlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

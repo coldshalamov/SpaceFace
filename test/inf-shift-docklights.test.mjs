@@ -7,10 +7,6 @@ import {
   resolveCollisionProxyManifest,
 } from '../src/data/collisionProxyManifests.js';
 import {
-  buildDockApproachLayout,
-  resolveDockApproachPlan,
-} from '../src/render/dockApproachBeacons.js';
-import {
   StationBerthLightLayer,
   createBerthSplatGeometry,
   writeBerthSplatGeometry,
@@ -26,7 +22,7 @@ function dockStation(overrides = {}) {
   };
 }
 
-test('SHIFT-23 owner publishes mouthRadius + distCenter and the guide breaks at the mouth', () => {
+test('SHIFT-23 owner publishes mouthRadius + distCenter', () => {
   const player = { id: 1, alive: true, pos: { x: 0, z: 0 } };
   const station = dockStation();
   const manifest = resolveCollisionProxyManifest(station);
@@ -56,25 +52,6 @@ test('SHIFT-23 owner publishes mouthRadius + distCenter and the guide breaks at 
     assert.equal(row.corridor.mouthRadius, expectedMouth, 'mouthRadius reaches presentation');
     assert.equal('primitives' in row, false, 'presentation row still carries no collision primitives');
     assert.equal(transported.readout.distCenter, expectedMouth + 40, 'distCenter reaches the public readout');
-    assert.equal(buildDockApproachLayout(row, {}).live, true, 'layout still builds from the row');
-
-    const readout = transported.readout;
-    const outside = resolveDockApproachPlan(row, { ...readout, distCenter: expectedMouth + 1 }, 1.2, false, {});
-    assert.equal(outside.mode, 'guide', 'outside the mouth the guide pattern runs');
-
-    const atMouth = resolveDockApproachPlan(row, { ...readout, distCenter: expectedMouth }, 1.2, false, {});
-    assert.equal(atMouth.mode, 'running', 'at distCenter == mouthRadius the guide pattern breaks');
-    assert.equal(atMouth.live, true, 'the pair still burns at the mouth');
-
-    const inside = resolveDockApproachPlan(row, { ...readout, distCenter: 0 }, 1.2, false, {});
-    assert.equal(inside.mode, 'running', 'inside the mouth the guide pattern stays broken');
-
-    const capture = resolveDockApproachPlan(
-      row, { ...readout, phase: 'capture', distCenter: 0 }, 1.2, false, {});
-    assert.equal(capture.mode, 'acquire', 'capture flash is not the guide pattern and is untouched');
-
-    const unknown = resolveDockApproachPlan(row, { stationId: readout.stationId, phase: 'approach' }, 1.2, false, {});
-    assert.equal(unknown.mode, 'guide', 'no distCenter truth keeps the old guide read');
   } finally {
     owner.destroy();
   }

@@ -56,4 +56,10 @@
 //      lost core and a partial delivery all survive field unload and Continue
 //      without refilling to the authored roll (FND-LIFE-65).
 // v36: bodies in depth boxes keep height and vertical speed across Continue.
-export const CURRENT_VERSION = 36;
+// v37: the retired pursuit-slot assist setting leaves the save shape — a v36 save's
+// settings.gameplay.pursuitSlotAssist is dropped by the migration (STRUCT-SAVE-SHAPE-MIGRATION).
+// v38: player.pointerBond says whether the pilot has the living pointer yet. A pilot from before it
+//      existed already has it; only a New Game goes and finds it.
+// v39: player.strange says where the pilot has left each piece of strange cargo. An older save has
+//      touched none of it.
+export const CURRENT_VERSION = 39;

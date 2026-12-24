@@ -30,7 +30,7 @@
 //
 // The burst deadline lives in run telemetry; it never writes Adventure credits or the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
-import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, swarmRunRank } from '../data/swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, SWARM_CHAIN_REACTOR_ID, SWARM_RANK_RAPID_ID, SWARM_RAPID_KILL_RANK, swarmRunRank } from '../data/swarmRanks.js';
 import { LAW_ARENA_IDS } from './survivalArena.js';
 import {
   SWARM_COVER_BREAK_TICKS,
@@ -100,8 +100,9 @@ const SWARM_ELITE_OWNER = 'survival-wave:swarmElites';
 const SWARM_CHAIN_REACTOR_RANGE = 520;
 const SWARM_CHAIN_REACTOR_DAMAGE = 40;
 const SWARM_CHAIN_REACTOR_DEPTH = 4;
-/** Overclock: seconds of faster, cooler fire after a kill. */
+/** Rapid Fire 2: seconds the guns stay opened up after a ship dies, and after the pack loses one. */
 const SWARM_OVERCLOCK_SECONDS = 3;
+const SWARM_OVERCLOCK_MITE_SECONDS = 0.75;
 /** Rider (inf-current-rider): one ride per window — 4 s on the current, 14 s between rides. */
 const SWARM_RIDE_WINDOW_TICKS = 240;
 const SWARM_RIDE_COOLDOWN_TICKS = 840;
@@ -175,6 +176,9 @@ export const swarmElites = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:spawned', (p) => this._onSpawned(p)));
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
+    this._unsubs.push(this.bus.on('swarm:broodKills', (p) => {
+      if (p?.count > 0) this._openGuns(SWARM_OVERCLOCK_MITE_SECONDS);
+    }));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onRideDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onCoverDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDiveDamage(p)));
@@ -703,10 +707,7 @@ export const swarmElites = {
     if (playerKill && swarmRunRank(run, SWARM_CHAIN_REACTOR_ID) > 0 && links < SWARM_CHAIN_REACTOR_DEPTH) {
       this._chainReactor(victim, player, run, links + 1);
     }
-    // Overclock refreshes from simulation time, including kills made by the chain.
-    if (playerKill && swarmRunRank(run, SWARM_OVERCLOCK_ID) > 0) {
-      run.telemetry.overclockUntil = (Number(this.state.simTime) || 0) + SWARM_OVERCLOCK_SECONDS;
-    }
+    if (playerKill) this._openGuns(SWARM_OVERCLOCK_SECONDS);
 
     // A veteran pair fires both of its tricks — a volatile splitter still blasts AND bursts.
     if (runOwnsReward(victim) && data && bodyHasAffix(data, 'volatile')) {
@@ -715,6 +716,14 @@ export const swarmElites = {
       this._blast(victim, playerKill ? this.state.playerId : (killerId != null ? killerId : id), 'volatile');
     }
     if (runOwnsReward(victim) && data && bodyHasAffix(data, 'splitter')) this._split(victim, run);
+  },
+
+  /** Rapid Fire 2: a kill opens the guns up for a moment. It is sim time in the run, so a save keeps it. */
+  _openGuns(seconds) {
+    const run = liveSwarmRun(this.state);
+    if (!run || swarmRunRank(run, SWARM_RANK_RAPID_ID) < SWARM_RAPID_KILL_RANK) return;
+    const until = (Number(this.state.simTime) || 0) + seconds;
+    if (!(run.telemetry.overclockUntil >= until)) run.telemetry.overclockUntil = until;
   },
 
   _chainReactor(victim, player, run, links) {
@@ -740,7 +749,7 @@ export const swarmElites = {
       source: { kind: 'chain_reactor', chargeId: 'chain_reactor' },
     });
     this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
-      shoves: [], trigger: 'chain_reactor', hostId: victim.id });
+      shoves: [], trigger: 'chain_reactor', hostId: victim.id, ownerId: this.state.playerId });
     route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
       origin: { kind: 'chain_reactor', id: victim.id, links } });
   },

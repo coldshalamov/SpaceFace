@@ -148,6 +148,17 @@ test('a slow flight emits exactly one offer toast, with the Switch action, and n
   assert.equal(h.busToasts.length, 0, 'wall-clock notice: nothing on the bus, where sim listeners would hear it');
 });
 
+test('a slow Swarm run says nothing over the fight: the offer waits on the pause screen', () => {
+  const h = harness();
+  h.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+  h.play(300, 40);
+  assert.equal(h.toasts.length, 0, 'no card over the fight, in any round');
+  assert.equal(h.state.render.slowOffer, SLOW_OFFER_ACTION_ID, 'the pause screen has its row');
+  h.offer.accept();
+  assert.equal(h.state.render.slowOffer, null, 'taking it clears the row');
+  assert.equal(h.state.settings.video.qualityPreset, SLOW_OFFER_PRESET);
+});
+
 test('a healthy 60 fps flight never gets the offer', () => {
   const h = harness();
   h.play(300, 16.67);
@@ -346,7 +357,7 @@ test('Switch applies High performance through settings:changed, one event per ke
   // Balanced and High performance now share the native raster, so only the keys the tier row really
   // changes (the 30 fps cap) plus the preset id move: exactly those, nothing else.
   const tier = ADAPTIVE_QUALITY_TIERS.low;
-  const expectedKeys = ['qualityPreset', ...Object.keys(tier).filter((k) => k !== 'id' && k !== 'label' && k !== 'adaptiveFloor' && before[k] !== tier[k])];
+  const expectedKeys = ['qualityPreset', ...Object.keys(tier).filter((k) => k !== 'id' && k !== 'label' && k !== 'adaptiveFloor' && k !== 'poolCoverBudget' && before[k] !== tier[k])];
   assert.ok(h.settings.some((e) => e.key === 'frameCap' && e.value === tier.frameCap), 'the frame cap moved');
   assert.deepEqual(h.settings.map((e) => e.key).sort(), expectedKeys.sort());
   for (const event of h.settings) {

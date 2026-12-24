@@ -4,7 +4,7 @@
 // Route A proves the public title -> New Game -> ordinary flight -> map waypoint -> physical dock
 // chain, then opens Outfitting and verifies its hover preview against the canonical engineering
 // presenter. From that same run it uses the visible Undock command, takes the authored Hunter
-// origin through Mission Log, tracks its named Yard Perimeter Writ through the public map, and
+// origin through Mission Log, tracks its named Rook Nine at the yard through the public map, and
 // captures readable natural damage from the warranted quarry. The probationary mark cannot kill a
 // passive starter ship by design, so the death leg uses the other ordinary-combat path the same
 // sector offers: fly home on the public waypoint, fire on Helios Station inside its lawful
@@ -274,7 +274,7 @@ try {
     notes: [
       'Primary evidence: no query flags, state writes, entity injection, teleports, direct damage, or internal transition calls.',
       'Engineering expected values are recomputed read-only through the same canonical presenter used by the live Outfitting screen.',
-      'Damage comes from the authored Hunter Yard Perimeter Writ: Mission Log posts Rook Nine as a mission-owned hostile outside Helios sanctuary, then the player uses Track Nav, Local Map, Tab targeting, MMB pursuit, and a Digit0 brake only after the first natural hit.',
+      'Damage comes from the authored Hunter Rook Nine at the yard: Mission Log posts Rook Nine as a mission-owned hostile outside Helios sanctuary, then the player uses Track Nav, Local Map, Tab targeting, MMB pursuit, and a Digit0 brake only after the first natural hit.',
       ...(DEMO_OPENING && ignoredReloadAborts.length > 0
         ? [`Cold reload canceled ${ignoredReloadAborts.length} in-flight blob texture requests; authored flight readiness passed after Continue and every non-navigation error remained fatal.`]
         : []),
@@ -540,7 +540,7 @@ async function proveAuthoredHunterDamageAndRecovery(page, { requireRecovery = tr
       targetPos: target?.pos ? { x: Number(target.pos.x), z: Number(target.pos.z) } : null,
     };
   });
-  assert.equal(authoredMission.title, 'Yard Perimeter Writ', 'public Hunter choice must post the authored opening writ');
+  assert.equal(authoredMission.title, 'Rook Nine at the yard', 'public Hunter choice must post the authored opening writ');
   assert.equal(authoredMission.type, 'bounty_hunt', 'opening writ must use the mission-owned bounty path');
   assert.equal(authoredMission.targetName, 'Rook Nine', 'opening writ must name its authored quarry');
   assert.match(String(authoredMission.targetScanLabel || ''), /ROOK NINE.*WARRANT/i,
@@ -1222,23 +1222,20 @@ async function proveAuthoredHunterDamageAndRecovery(page, { requireRecovery = tr
       text: String(root?.innerText || '').replace(/\s+/g, ' ').trim(),
       fatalSummary: receipt?.fatalSummary || receipt?.cause || null,
       recovery: receipt?.recovery || null,
-      rows: [...(root?.querySelectorAll('.sf-go-grid .v') || [])].map((el) => String(el.textContent || '').trim()),
+      rows: [...(root?.querySelectorAll('.sf-go-recovery, #sf-gameover-title') || [])].map((el) => String(el.textContent || '').trim()),
       deathEvents: window.__M3_DAMAGE_OBSERVER__?.deaths || [],
       playerHits: window.__M3_DAMAGE_OBSERVER__?.playerHits || [],
     };
   });
   assert.match(afterAction.text, /Ship Lost|Run Over/i, 'after-action surface must state the outcome');
-  assert.match(afterAction.text, /Loss cause/i, 'after-action surface must name loss cause');
-  assert.match(afterAction.text, /Final damage/i, 'after-action surface must name final damage');
-  assert.match(afterAction.text, /Recovery dock/i, 'after-action surface must name recovery dock');
-  assert.match(afterAction.text, /Recovery cost/i, 'after-action surface must name recovery cost');
-  assert.match(afterAction.text, /Cargo consequence/i, 'after-action surface must name cargo consequence');
-  assert.match(afterAction.text, /Coverage/i, 'after-action surface must name coverage');
+  assert.match(afterAction.text, /Destroyed by/i, 'after-action surface must name what sank the ship');
+  assert.ok(afterAction.recovery?.stationName && afterAction.text.includes(afterAction.recovery.stationName),
+    'after-action surface must name the dock the ship returns to');
   assert.ok(afterAction.fatalSummary, 'canonical defeat receipt must name the fatal cause');
   const afterActionShot = resolve(OUT_DIR, '03-after-action-receipt.png');
   await page.screenshot({ path: afterActionShot });
 
-  const recoveryButton = page.getByRole('button', { name: /Continue from the recovery berth/i });
+  const recoveryButton = page.getByRole('button', { name: /Return to dock/i });
   await recoveryButton.waitFor({ state: 'visible', timeout: 10_000 });
   await recoveryButton.click();
   await page.waitForFunction(() => {

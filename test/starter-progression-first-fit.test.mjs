@@ -24,7 +24,7 @@ const KESTREL = SHIPS.find((s) => s.id === 'ship_kestrel');
 const SLOTS = buildSlotList(KESTREL);
 const STARTER_FIT = ['wpn_pulse_laser_s', 'mod_shield_booster_s', 'mod_engine_ion_m', null, 'mod_mining_laser_s', 'mod_drill_amp', null];
 const UTIL = STARTER_FIT.indexOf('mod_drill_amp');
-const HITCH_JOB = STARTER_JOBS.find((j) => j.requiredModule === 'mod_drill_amp');
+const HITCH_JOB = STARTER_JOBS.find((j) => j.id === 'starter_hitch');
 
 function harness(credits = NEW_GAME.credits) {
   const state = createGameState(4242);
@@ -71,7 +71,7 @@ test('starter-progression: short of the price, the row names the shortfall and r
   assert.equal(view.state, 'funding');
   assert.equal(view.label, `Need ${shortfall} cr`);
   assert.match(view.title, new RegExp(HITCH_JOB.steps[0].title));
-  assert.match(view.title, /pays 420 cr on this board/);
+  assert.match(view.title, /pays 520 cr on this board/);
   assert.doesNotMatch(view.title, /get more money|Run a contract or trade loop/i);
 
   // A tracked job outranks the board.

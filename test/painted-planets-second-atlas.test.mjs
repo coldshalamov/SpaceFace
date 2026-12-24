@@ -3,8 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as THREE from 'three';
-import { resolveBackgroundComposition, resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
-import { buildSignatureHeroAnchor, SpaceBackground } from '../src/render/spaceBackground.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 import {
   PAINTED_PLANET_URL,
@@ -35,72 +34,6 @@ test('the second atlas and ring ship beside the first', () => {
 test('the first pair still loads first, so the original sky never waits on the second atlas', () => {
   const { loads } = makeLibrary();
   assert.deepEqual(loads.map((load) => load.url), [PAINTED_PLANET_URL, PAINTED_RING_URL, PAINTED_PLANET_URL_2, PAINTED_RING_URL_2]);
-});
-
-test('fixed v17 Helios packet sky only admits its original ring atlas through camera changes', (t) => {
-  class HeldSky extends SpaceBackground {
-    _measureGeometry() { this.heroDist = 400; this.heroSizeK = 4; this.quadSize = 800; }
-    _bakeFlareAtlas() { return null; }
-    bakeAll() {}
-    _createStars() {}
-    _createFlares() {}
-    _createComet() {}
-    _spawnStructureCard() {}
-    _requestSkyPlate() {}
-    _publishOpeningSubmissionPackage() {}
-  }
-  const { library, loads, loader } = makeLibrary({ fixedRingedPlanet: true });
-  const sector = { id: 'sector_helios_prime' };
-  const profile = resolveSectorVisualProfile(sector);
-  const composition = resolveBackgroundComposition(profile);
-  const seed = 4242;
-  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
-  camera.position.set(0, 120, 90);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld(true);
-  const sky = new HeldSky(new THREE.Scene(), { meta: { seed }, mode: 'loading', render: {} },
-    { camera, textureLoader: loader, fixedRingedPlanet: true });
-  try {
-    assert.equal(loads.length, 0, 'provisional heroes must not acquire an atlas');
-    const spec = buildSignatureHeroAnchor(composition, null, null, seed, sector.id);
-    const admitted = sky.paintedPlanets.get(spec);
-    assert.equal(sky.paintedPlanets.ready, false);
-    assert.equal(composition.planetChance, 0);
-    assert.deepEqual(loads.map(({ url }) => url), [PAINTED_RING_URL]);
-    const eager = makeLibrary();
-    assert.deepEqual(admitted.userData, eager.library.get(spec).userData);
-    assert.equal(admitted.colorSpace, eager.library.get(spec).colorSpace);
-    eager.library.dispose();
-    loads[0].onLoad();
-    assert.equal(sky.paintedPlanets.ready, true);
-    sky.onSectorEnter(sector, profile);
-    for (const [zoom, pan] of [[0.65, 30000], [2.1, -30000], [1, 0]]) {
-      camera.zoom = zoom;
-      camera.updateProjectionMatrix();
-      sky.camX = pan;
-      sky.camZ = pan;
-      sky._refreshHeroes(true);
-      assert.equal(sky.paintedPlanets.get(sky._signatureHeroAnchor), admitted);
-    }
-    assert.deepEqual(sky.paintedPlanets.contextLossResources(), [admitted]);
-    assert.equal(loads.length, 1);
-    let retired = 0;
-    admitted.addEventListener('dispose', () => retired++);
-    sky.paintedPlanets.dispose();
-    assert.equal(retired, 1);
-
-    const unused = makeLibrary({ fixedRingedPlanet: true });
-    unused.library.get(spec);
-    t.mock.method(console, 'error', () => {});
-    unused.loads[0].onError(new Error('fixture decode failure'));
-    assert.equal(unused.library.failed, true);
-    assert.equal(unused.library.ready, false);
-    assert.equal(unused.library.get(spec), null);
-    assert.equal(unused.loads.length, 1);
-    unused.library.dispose();
-  } finally {
-    library.dispose();
-  }
 });
 
 test('context-loss provider publishes both atlas textures and every UV view wrapper', () => {
@@ -168,6 +101,60 @@ test('a failed second atlas uses the same reported fallback, so no planet is eve
   try { loads[2].onError(new Error('404')); } finally { console.error = error; }
   assert.equal(library.failed, true);
   assert.equal(library.get({ type: 'rocky', seed: 4 }), null);
+});
+
+async function untilAsks(calls, url) {
+  for (let i = 0; i < 100 && !calls.includes(url); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+test('LOAD-PLANETS-WHEN-SEEN default path: construction asks for nothing, get asks for one picture once, loadAll asks for the rest once', async (t) => {
+  const calls = [];
+  t.mock.method(KTX2Loader.prototype, 'load', (url) => { calls.push(url); });
+  const library = new PaintedPlanets(null, {});
+  t.after(() => library.dispose());
+  assert.deepEqual(calls, [], 'construction alone downloads no picture');
+  assert.equal(library.ready, false);
+  assert.deepEqual(library.contextLossResources(), [], 'nothing started, nothing to lose');
+
+  assert.equal(library.get({ type: 'gas', ring: true, seed: 0 }), null, 'the baked planet draws until the ring decodes');
+  await untilAsks(calls, `${PAINTED_RING_URL}.ktx2`);
+  assert.deepEqual(calls, [`${PAINTED_RING_URL}.ktx2`], 'one get asks for exactly one file');
+  library.get({ type: 'gas', ring: true, seed: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.length, 1, 'a second get of the same spec asks for none');
+
+  library.get({ type: 'rocky', seed: 0 });
+  await untilAsks(calls, `${PAINTED_PLANET_URL}.ktx2`);
+  assert.deepEqual(calls, [`${PAINTED_RING_URL}.ktx2`, `${PAINTED_PLANET_URL}.ktx2`]);
+  assert.equal(library.ready, false, 'asked-for pictures are not in yet');
+
+  library.loadAll();
+  await untilAsks(calls, `${PAINTED_RING_URL_2}.ktx2`);
+  assert.deepEqual(calls.slice(2), [`${PAINTED_PLANET_URL_2}.ktx2`, `${PAINTED_RING_URL_2}.ktx2`],
+    'loadAll starts the rest in the original order');
+  library.loadAll();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.length, 4, 'loadAll asks once only');
+});
+
+test('LOAD-PLANETS-WHEN-SEEN default path: ready means every asked-for picture is in', async (t) => {
+  const pending = new Map();
+  t.mock.method(KTX2Loader.prototype, 'load', (url, onLoad) => { pending.set(url, onLoad); });
+  const library = new PaintedPlanets(null, {});
+  t.after(() => library.dispose());
+  assert.equal(library.ready, false, 'nothing asked for, not ready');
+  library.get({ type: 'gas', ring: true, seed: 0 });
+  await untilAsks([...pending.keys()], `${PAINTED_RING_URL}.ktx2`);
+  assert.equal(library.ready, false);
+  pending.get(`${PAINTED_RING_URL}.ktx2`)(new THREE.Texture());
+  assert.equal(library.ready, true, 'the one asked-for picture is in');
+  library.get({ type: 'rocky', seed: 0 });
+  await untilAsks([...pending.keys()], `${PAINTED_PLANET_URL}.ktx2`);
+  assert.equal(library.ready, false, 'a newly asked picture drops ready until it lands');
+  pending.get(`${PAINTED_PLANET_URL}.ktx2`)(new THREE.Texture());
+  assert.equal(library.ready, true);
 });
 
 test('dispose frees the second atlas and ring and ignores late callbacks', () => {

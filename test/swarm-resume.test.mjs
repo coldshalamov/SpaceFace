@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { pauseResumeRound } from '../src/ui/screens/pause.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -128,6 +129,7 @@ test('a cleared round advances the slot and a quit keeps it for resume', () => {
   assert.equal(state.run.phase, 'cleanup');
   // The slot covers the break and the next fight, including any purchases on exit.
   for (let i = 0; i < SURVIVAL_CLEANUP_TICKS + 10; i++) survivalRun.update(DT);
+  assert.equal(pauseResumeRound(state), 2);
   const resume = swarmResumeFor(loadCrucibleMeta(storage));
   assert.ok(resume, 'a cleared round stamps the slot');
   assert.equal(resume.seed, SEED >>> 0);

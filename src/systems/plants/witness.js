@@ -13,6 +13,7 @@
 //   board and listens for a docking — it steers nobody.
 // - Cooldowns per board key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantMapOrder, plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
 
@@ -29,11 +30,6 @@ export const WITNESS_TUNING = Object.freeze({
 
 export const WITNESS_WRONG_COLOURS = Object.freeze(['grey', 'ochre', 'pale green', 'washed blue', 'rust']);
 export const WITNESS_CHALK_LINE = 'Berth Board: chalked.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): the wrong description the witness gives — wrong colour, wrong tag.

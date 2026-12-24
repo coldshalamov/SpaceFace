@@ -22,7 +22,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
   settingsScreen, SETTINGS_ROW_OWNERS, SETTINGS_TABS, MIRROR_NOTE, fmtUiScale,
-  motionEffectsRow, uiScaleRow,
+  motionEffectsRow, uiScaleRow, shakeRow,
 } from '../src/ui/screens/settings.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -47,7 +47,7 @@ function recorder() {
 
 test('the ownership table is closed, and every home and mirror is a real, distinct tab', () => {
   assert.deepEqual(Object.keys(SETTINGS_ROW_OWNERS).sort(),
-    ['accessibility.motionPreference', 'uiScale']);
+    ['accessibility.motionPreference', 'uiScale', 'video.screenShake']);
   for (const [key, owner] of Object.entries(SETTINGS_ROW_OWNERS)) {
     assert.ok(SETTINGS_TABS.includes(owner.home), `${key}: home "${owner.home}" is not a settings tab`);
     assert.ok(SETTINGS_TABS.includes(owner.mirror), `${key}: mirror "${owner.mirror}" is not a settings tab`);
@@ -74,7 +74,7 @@ test('the Access home is a real control that writes the key', () => {
   uiScaleRow(ui, state, true, (...args) => writes.push(args));
   assert.equal(ui.rows[0].kind, 'slider');
   const [, min, max, step, , onInput] = ui.rows[0].args;
-  assert.deepEqual([min, max, step], [0.75, 2, 0.05]);
+  assert.deepEqual([min, max, step], [0.8, 1.3, 0.1]);
   globalThis.document = { getElementById: () => ({ style: { setProperty: () => {} } }) };
   onInput(1.25, true);
   assert.deepEqual(writes, [[null, 'uiScale', 1.25, true]],
@@ -84,7 +84,7 @@ test('the Access home is a real control that writes the key', () => {
 
 test('the Video mirror is read-only: a shortcut with a note and no write path', () => {
   const state = createGameState(4242).settings;
-  for (const [label, render] of [['Motion effects', motionEffectsRow], ['UI scale', uiScaleRow]]) {
+  for (const [label, render] of [['Motion effects', motionEffectsRow], ['UI scale', uiScaleRow], ['Hero moments', shakeRow]]) {
     const build = recorder();
     render(build, state, false, () => {});
     const row = build.rows[0];
@@ -140,7 +140,7 @@ test('the damage-numbers choice persists, so the toggle is not a lie over two se
   };
   globalThis.localStorage = storage;
   const state = createGameState(4242);
-  save.init({ state, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  save.init({ state, bus: createBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
 
   state.settings.gameplay.damageNumbers = false;
   save._writeProfileSettings();
@@ -149,7 +149,7 @@ test('the damage-numbers choice persists, so the toggle is not a lie over two se
     'turning damage numbers off must survive the next launch');
 
   const next = createGameState(4242);
-  save.init({ state: next, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  save.init({ state: next, bus: createBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
   assert.equal(next.settings.gameplay.damageNumbers, false);
 });
 

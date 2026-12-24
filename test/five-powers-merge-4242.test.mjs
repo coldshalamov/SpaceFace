@@ -88,13 +88,14 @@ test('old names resolve to the power keys; saved custom codes under old names ca
   assert.deepEqual(resolveActionCodes(settingsFor('pilot', { deployRepulsor: ['KeyV'], chargeDetonate: ['KeyB'] }), 'shove'), ['KeyV'],
     'R17: Shove no longer inherits the Detonate key');
   // Pad: defaults and an old remap. CONTROLLER-1: the five powers sit in rank order on the
-  // right thumb and the left bumper (A Pull, B Shove, X Pin, Y Bomb, LB Plow), and
+  // right thumb and the left bumper (A Pull, B Shove, X Pin, Y Bomb, LB+X Plow), and
   // hold-D-pad-down owns the wheel the old power chords used to ride.
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.pull], ['accept']);
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.shove], ['cancel']);
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.pin], ['action']);
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.bomb], ['alt']);
-  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.rig], ['l1']);
+  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.rig], ['l1+action']);
+  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.telekinesis], ['l1']);
   assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.contextWheel], ['dDown']);
   for (const legacy of Object.keys(POWER_VERB_ALIASES)) assert.equal(GAMEPAD_DEFAULT_BINDINGS[legacy], undefined, `${legacy} has no pad seat of its own`);
   // An older remap can already own the new pylon default; introducing equipment cannot steal it.

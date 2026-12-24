@@ -175,7 +175,7 @@ only in this register. This register is **not** a declaration that every listed 
 | `massline_latch` — attachment receipt | `massline` | Reference Massline family and live `_onTetherLatch`. |
 | `massline_tension` — loaded cable/field and load evolution | `massline` | Reference Massline family and live `_updateTetherCable` / Massline presentation. |
 | `massline_release` — snap/clean release and retained-motion presentation | `massline` | Reference Massline family and live release/snap/arc owners; preserve the live particle-silent clean-release grammar. |
-| Massline arc/aim preview and coupled-body momentum/tumble cues | `massline` | Arc-preview and Massline presentation owners; preview is distinguished from an attached loaded line. |
+| Throw preview and coupled-body momentum/tumble cues | `massline` | The dotted path of the throw in hand (`src/render/powerPreview.js`) is the only dashed line in flight; the pilot's own heading is not drawn beside it. |
 | Causal `tether` structural accent | `massline` | `src/presentation/causalVfxGrammar.js` through the existing structural-FX owner; carries the tether event, not an independent explosion recipe. |
 | Tiny sky stars and sparse sky flares, including legacy starfield variants | `background` | `src/render/spaceBackground.js`, `src/render/deepFieldStars.js`, legacy starfield; only the inventory's existing star-sky exception IDs. |
 | Far-sky planets, authored comet, nebular/large sky forms and parallax composition | `background` | `src/render/spaceBackground.js` and background layers; existing distant-impostor records do not grant play-scale permission. |

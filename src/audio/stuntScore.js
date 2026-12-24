@@ -1,5 +1,5 @@
 // Presentation-only stunt phrasing. Reuse the two stunt recipes; never touch combo scoring.
-import { scoreNoteHz, STEM_BPM } from './scoreDirector.js';
+import { scoreNoteHz } from './scoreDirector.js';
 
 const NOTES = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 export function stuntLinkRate(acts, identity) {
@@ -12,15 +12,4 @@ export function stuntLinkRate(acts, identity) {
 export function stuntBankTier(bank) {
   const points = Math.max(0, Number(bank && bank.points) || 0);
   return points >= 2000 ? 2 : points >= 500 ? 1 : 0;
-}
-
-export function stuntScoreBpm(musicState) {
-  return STEM_BPM[musicState === 'combat' ? 'C' : musicState === 'tense' ? 'B' : musicState === 'docked' ? 'D' : musicState === 'boss' ? 'E' : 'A'];
-}
-
-// Double-time performance sixteenths nest inside the score's sixteenths. Their 59–65 ms
-// interval lets musical payoffs wait for the grid without delaying physical impact voices.
-export function stuntGridTime(now, anchor = 0, bpm = 122, stride = 1) {
-  const unit = 60 / bpm / 8 * stride;
-  return anchor + Math.ceil((now - anchor) / unit - 1e-9) * unit;
 }

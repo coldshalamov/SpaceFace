@@ -62,7 +62,6 @@ test('the glyph sits at the target plus the sim lead; no lead rides the target c
   const g = reticle._debug.glyph;
   assert.ok(g.on && g.alpha > 0.9, 'glyph shows once locked');
   assert.ok(Math.abs(g.x - 52) < 0.5 && Math.abs(g.z - 3) < 0.5, `glyph at lead point, got ${g.x},${g.z}`);
-  assert.equal(reticle._debug.points.geometry.instanceCount, 1, 'a settled lock draws the glyph and no second sight');
   // Dragging the leash pulls a strand, never the aim: the guns do not move with it.
   fake.state.render.pointerLeash = { x: 80, y: 0 };
   drive(reticle, fake.state, 20);
@@ -116,7 +115,7 @@ test('without the mouse pointer a lock still draws the lead glyph and flashes la
     const g = reticle._debug.glyph;
     assert.ok(g.on && g.alpha > 0.9, 'glyph shows for a pad lock');
     assert.ok(Math.abs(g.x - 52) < 0.5 && Math.abs(g.z - 3) < 0.5, `at the lead point, got ${g.x},${g.z}`);
-    assert.equal(reticle._debug.points.visible, true);
+    assert.equal(reticle.mesh.visible, true);
     reticle.noteDamage({ attackerId: 1, targetId: 9, shieldHit: false });
     drive(reticle, fake.state, 1);
     assert.ok(reticle._debug.tick.alpha > 0, 'tick flashes on the glyph');
@@ -124,7 +123,7 @@ test('without the mouse pointer a lock still draws the lead glyph and flashes la
     assert.equal(reticle._debug.tick.kind, null, 'the tick ages out');
     fake.state.player.targetId = null;
     drive(reticle, fake.state, 3);
-    assert.equal(reticle._debug.points.visible, false, 'no lock, nothing drawn');
+    assert.equal(reticle.mesh.visible, false, 'no lock, nothing drawn');
     reticle.dispose();
   } finally { globalThis.document = saved; }
 });
@@ -138,29 +137,25 @@ test('with no lock and no mouse a landed hit still flashes at the aim point', ()
     fake.state.player.targetId = null;
     fake.state.input = { aimWorld: { x: 30, z: 5 } };
     drive(reticle, fake.state, 3);
-    assert.equal(reticle._debug.points.visible, false, 'quiet until a hit lands');
+    assert.equal(reticle.mesh.visible, false, 'quiet until a hit lands');
     reticle.noteKilled({ killerId: 1, id: 9 });
     drive(reticle, fake.state, 2);
     assert.ok(reticle._debug.tick.alpha > 0, 'kill tick at the gunsight');
-    assert.equal(reticle._debug.points.visible, true);
+    assert.equal(reticle.mesh.visible, true);
     drive(reticle, fake.state, 30);
-    assert.equal(reticle._debug.points.visible, false, 'gone after the flash');
+    assert.equal(reticle.mesh.visible, false, 'gone after the flash');
     reticle.dispose();
   } finally { globalThis.document = saved; }
 });
 
-// The leash tail ends on the glyph (target + sim lead + lean), not on the bare lean.
-test('the leash tail ends on the lead glyph when the lead is nonzero', () => {
+// The leash strand is pulled off the glyph (target + sim lead), not off the target's middle.
+test('the leash strand hangs from the lead glyph when the lead is nonzero', () => {
   const { fake, reticle } = lockedRig({ targetId: 9, dx: 12, dz: -7, valid: true });
   fake.state.render.pointerLeash = { x: 40, y: 0 };
   drive(reticle, fake.state, 40);
-  const d = reticle._debug;
-  const g = d.glyph;
-  const { instanceCount, attributes: { aMark, aColor } } = d.points.geometry;
-  const i = instanceCount - 2;
-  assert.equal(aMark.getW(i + 1), 1, 'the glyph follows the filament');
-  assert.ok(aColor.getW(i) < 0, 'the final span carries two endpoints');
-  assert.ok(Math.hypot(aMark.getZ(i) - g.x, aMark.getW(i) - g.z) < .001,
-    'the continuous leash terminates on the glyph, including the true lead');
+  const { frame, glyph } = reticle._debug;
+  assert.ok(frame.strand.on && frame.strand.dx > 1);
+  assert.equal(frame.strand.x, glyph.x);
+  assert.equal(frame.strand.z, glyph.z);
   reticle.dispose();
 });

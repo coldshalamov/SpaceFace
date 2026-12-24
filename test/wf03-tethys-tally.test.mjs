@@ -29,7 +29,7 @@ const TALLY_POI_IDS = [
   'poi_tethys_tally_light',
 ];
 
-const HELIOS_GATE = { x: -2729, z: -1819 };
+const HELIOS_GATE = { x: -1577, z: -1149 };
 const MERIDIAN = { x: 1050, z: 380 };
 const CUSTOMS = { x: -640, z: -1180 };
 
@@ -129,7 +129,7 @@ test('the pocket spawns at its authored positions (seed 4242) and the tally post
   assert.ok(plate, 'authored tally post row carries its discovery plate');
   assert.match(plate.title, /WT-TETH/);
   const dressedIds = new Set(dressing.rows.map((r) => r.data?.poiId));
-  for (const id of TALLY_POI_IDS.filter((x) => x !== 'poi_tethys_tally_post')) {
+  for (const id of TALLY_POI_IDS.filter((x) => !poiById(x).discoveryPlate)) {
     assert.ok(dressedIds.has(id), `${id} parked as a dressing row (no live-entity cost)`);
   }
 });

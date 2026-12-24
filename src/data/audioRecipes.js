@@ -1,6 +1,5 @@
-// src/data/audioRecipes.js – audio synthesis recipes and music stem definitions.
+// src/data/audioRecipes.js – audio synthesis recipes.
 // RECIPES: SFX synthesis parameter sets for runtime AudioContext nodes.
-// MUSIC_STEMS: adaptive music stem layer definitions.
 // Pure data, no three/DOM deps.
 //
 // Distortion: a recipe that sets distortionAmount must also set distortionCurve.
@@ -22,6 +21,33 @@ import { SECOND_RINSE_AUDIO_RECIPES } from './secondRinseAudio.js';
 import { DISCOVERY_AUDIO_RECIPES } from './discoveryAudio.js';
 import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
+import { HAUL_AUDIO_RECIPES } from './haulAudio.js';
+
+// A cable letting go of its load: the crack, the air it tears, the recoil in the drum and the drum ringing.
+const CABLE_RECOIL = [
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'highpass', filterFreq: 1300, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.022, sustain: 0.06, release: 0.05 }, gain: 3.4 },
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 900, filterQ: 0.8, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0.08, release: 0.12 }, delayS: 0.012, gain: 2.2 },
+  { type: 'oscillator', wave: 'sine', baseFreq: 190, freqSweep: [190, 46], sweepTimeS: 0.12, gainEnvelope: { attack: 0.001, decay: 0.14, sustain: 0.2, release: 0.18 }, gain: 2.6 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: 371, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.24 }, delayS: 0.012, gain: 0.55 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: 607, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.15, release: 0.18 }, delayS: 0.012, gain: 0.35 },
+];
+
+/** A card dropping on its chain: steel links clattering over a cog, crowding together as it falls, then stopped dead. */
+const chainRun = (start, stop, links, weight) => [
+  ...Array.from({ length: links }, (_, i) => {
+    // No two links land alike: a steady row of them is a zip, and a tuned one is a xylophone.
+    const uneven = (i * 7 % 5) / 5, delayS = start + (stop - start) * ((i + 0.55 * uneven) / links) ** 0.62, hard = 0.7 + 0.5 * uneven;
+    return [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1500 + 900 * uneven, filterQ: 3.5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.12, release: 0.03 }, delayS, gain: 4 * hard },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3900 - 700 * uneven, filterQ: 9, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.2, release: 0.05 }, delayS, gain: 4 * hard },
+      { type: 'oscillator', wave: 'sine', baseFreq: 190, freqSweep: [190, 110], sweepTimeS: 0.02, gainEnvelope: { attack: 0.001, decay: 0.018, sustain: 0, release: 0.01 }, delayS, gain: 1.1 * hard },
+    ];
+  }).flat(),
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'lowpass', filterFreq: 900, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.045, sustain: 0.08, release: 0.04 }, delayS: stop, gain: 8 },
+  { type: 'oscillator', wave: 'sine', baseFreq: weight, freqSweep: [weight, weight * 0.4], sweepTimeS: 0.07, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.12, release: 0.1 }, delayS: stop, gain: 8.5 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 2.17, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.1, release: 0.06 }, delayS: stop, gain: 1.2 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 3.41, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.1, release: 0.05 }, delayS: stop, gain: 0.7 },
+];
 
 export const RECIPES = [
   // Material reactions share the combat voice budget and spatial bus.
@@ -71,6 +97,7 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.01, decay: 0.06, sustain: 0.25, release: 0.18 },
   },
   ...IRON_KRAKEN_AUDIO_RECIPES,
+  ...HAUL_AUDIO_RECIPES,
   ...STATION_LIFE_AUDIO_RECIPES,
   ...DISCOVERY_AUDIO_RECIPES,
   ...MORROW_AUDIO_RECIPES,
@@ -118,11 +145,13 @@ export const RECIPES = [
     category: 'weapon',
     type: 'oscillator',
     wave: 'sawtooth',
-    baseFreq: 520, freqSweep: [520, 110], sweepTimeS: 0.13,
-    gainEnvelope: { attack: 0.003, sustain: 0.0, release: 0.14 },
-    filterType: 'lowpass', filterFreq: 1400, filterQ: 1.6,
+    // Heard more than anything else in the game: a short dry punch, never a squeak.
+    baseFreq: 410, freqSweep: [410, 88], sweepTimeS: 0.07,
+    gainEnvelope: { attack: 0.003, sustain: 0.0, release: 0.08 },
+    gainMult: 0.7,
+    filterType: 'lowpass', filterFreq: 1100, filterQ: 0.9,
     distortionAmount: 0.35, distortionCurve: 'tanh',
-    subBass: { startFreq: 120, endFreq: 42, dur: 0.14, gain: 0.7 },
+    subBass: { startFreq: 120, endFreq: 42, dur: 0.12, gain: 0.7 },
     transientClick: { gain: 0.5 },
     pitchRange: [0.92, 1.08],
   },
@@ -535,6 +564,16 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.012, sustain: 0.0, release: 0.18 },
     filterType: 'bandpass', filterFreq: 760, filterQ: 1.8,
   },
+  // Orbital Lance: a rising whine as long as the paint (swarmCallins LANCE_TELEGRAPH_S).
+  {
+    id: 'sfx_callin_lance_paint',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.78,
+    gainEnvelope: { attack: 0.05, sustain: 0.66, release: 0.08 },
+    filterType: 'bandpass', filterFreq: 900, filterQ: 1.6,
+  },
   // Shared fallbacks keep static SG-08 resolution total; runtime presentation selects the
   // doctrine-specific family below from deterministic cue tags.
   {
@@ -606,6 +645,42 @@ export const RECIPES = [
     baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.96,
     gainEnvelope: { attack: 0.7, decay: 0.24, sustain: 1, release: 0.07 },
     filterType: 'lowpass', filterFreq: 2400, filterQ: 3,
+  },
+  // Choir Zealot: two sung notes swelling as its vane comes round.
+  {
+    id: 'sfx_tell_choir_hum', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 294, freqSweep: [294, 392], sweepTimeS: 0.5,
+    gainEnvelope: { attack: 0.22, decay: 0.2, sustain: 0.8, release: 0.16 },
+    filterType: 'bandpass', filterFreq: 640, filterQ: 0.7,
+  },
+  // Mine-Layer Jackal: four flat beeps, the count before the first mine drops.
+  {
+    id: 'sfx_tell_mine_beeps', category: 'weapon', type: 'oscillator', wave: 'square',
+    baseFreq: 930, freqSweep: [930, 920], sweepTimeS: 0.06,
+    gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.03 },
+    filterType: 'bandpass', filterFreq: 1300, filterQ: 1.6,
+    repeatCount: 3, repeatIntervalS: 0.15,
+  },
+  // Point-Defense Screen: gun drums rattling up to speed.
+  {
+    id: 'sfx_tell_flak_chatter', category: 'weapon', type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.035 },
+    filterType: 'bandpass', filterFreq: 1900, filterQ: 2.2,
+    repeatCount: 7, repeatIntervalS: 0.07,
+  },
+  // Anchor Controller: a drone sinking under the fight as the field spools.
+  {
+    id: 'sfx_tell_field_drone', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 120, freqSweep: [120, 58], sweepTimeS: 0.7,
+    gainEnvelope: { attack: 0.12, decay: 0.3, sustain: 0.8, release: 0.2 },
+    filterType: 'lowpass', filterFreq: 340, filterQ: 3.2,
+  },
+  // Quiet Ghost: a thin glass note sliding down as the shimmer closes.
+  {
+    id: 'sfx_tell_ghost_shimmer', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 2100, freqSweep: [2100, 1180], sweepTimeS: 0.55,
+    gainEnvelope: { attack: 0.18, decay: 0.2, sustain: 0.7, release: 0.12 },
+    filterType: 'highpass', filterFreq: 900, filterQ: 0.8,
   },
   // Capital broadside: two immense, separated battery reports. The low sawtooth sweep stays
   // distinct from the brawler's continuous square growl and from ordinary projectile fire.
@@ -992,11 +1067,15 @@ export const RECIPES = [
   // --- UI SFX ---
   {
     id: 'sfx_ui_click',
+    // A key seating in a steel plate: the tooth, the plate and the knock under it.
     category: 'ui',
-    type: 'oscillator',
-    baseFreq: 880, freqSweep: [880, 660], sweepTimeS: 0.06,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.06 },
-    filterType: 'highpass', filterFreq: 440,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.018 },
+    filterType: 'bandpass', filterFreq: 2300, filterQ: 2, gainMult: 1.8,
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 230, freqSweep: [230, 130], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 713, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.12, release: 0.04 }, gain: 0.35 },
+    ],
   },
   // --- Switch detent: short mechanical notch for slot presses/fit toggles. ---
   {
@@ -1007,7 +1086,7 @@ export const RECIPES = [
     baseFreq: 760, freqSweep: [760, 520], sweepTimeS: 0.035,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.05 },
     filterType: 'bandpass', filterFreq: 980, filterQ: 1.8,
-    gainMult: 0.62,
+    gainMult: 2.79,
   },
   // --- Drawer latch: muted close thump when the module drawer parks shut. ---
   {
@@ -1017,25 +1096,30 @@ export const RECIPES = [
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.07 },
     filterType: 'bandpass', filterFreq: 340, filterQ: 1.5,
-    gainMult: 0.58,
+    gainMult: 2.61,
   },
   {
     // Kit "confirm" (design/frontend/direction/DIRECTION_SHEET.md §8): one clear tone, no sweep,
     // ≤ 300 ms (attack 5 + decay 40 + release 200).
     id: 'sfx_ui_confirm',
+    // A latch: the pawl lifts, then the bolt goes home.
     category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 440, freqSweep: [440, 440], sweepTimeS: 0.01,
-    gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.2 },
-    filterType: 'lowpass', filterFreq: 3000,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.01, sustain: 0.05, release: 0.015 },
+    filterType: 'bandpass', filterFreq: 2700, filterQ: 3, gainMult: 1.4,
+    parts: [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1300, filterQ: 1, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.06, release: 0.03 }, delayS: 0.055, gain: 1.6 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 78], sweepTimeS: 0.06, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.12, release: 0.07 }, delayS: 0.055, gain: 1.7 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 392, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.15, release: 0.12 }, delayS: 0.056, gain: 0.4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 641, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.12, release: 0.08 }, delayS: 0.056, gain: 0.25 },
+    ],
   },
   {
     id: 'sfx_ui_alert',
     category: 'ui',
     type: 'oscillator',
     baseFreq: 440, freqMod: 0.5,
-    gainEnvelope: { attack: 0.01, sustain: 0.3, release: 0.1 },
+    gainEnvelope: { attack: 0.01, sustain: 0.3, release: 0.1 }, gainMult: 4,
     filterType: 'bandpass', filterFreq: 440, filterQ: 3.0,
     repeatCount: 2, repeatIntervalS: 0.4,
   },
@@ -1132,11 +1216,28 @@ export const RECIPES = [
     reverbMix: 0.18, reverbDecay: 0.9,
   },
   {
-    id: 'sfx_swarm_rank_pick',
-    category: 'ui', type: 'oscillator', wave: 'triangle',
-    baseFreq: 392, freqSweep: [392, 588], sweepTimeS: 0.07,
-    gainEnvelope: { attack: 0.003, decay: 0.06, sustain: 0.24, release: 0.17 },
-    filterType: 'lowpass', filterFreq: 2450, filterQ: 0.7,
+    // The card you took is stamped TAKEN: the press lets go, then a die comes down on steel plate.
+    // The strike lands 60 ms in, with the picture (pilotCardsHang.js pc-strike).
+    id: 'sfx_card_taken',
+    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.5,
+    gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 },
+    filterType: 'bandpass', filterFreq: 2600, filterQ: 3,
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 150, freqSweep: [150, 58], sweepTimeS: 0.11, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.16 }, delayS: 0.055, gain: 2.6 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1500, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.05 }, delayS: 0.055, gain: 3 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 287, gainEnvelope: { attack: 0.001, decay: 0.09, sustain: 0.3, release: 0.34 }, delayS: 0.056, gain: 0.75 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 463, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.25, release: 0.26 }, delayS: 0.056, gain: 0.5 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 1181, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.2, release: 0.18 }, delayS: 0.056, gain: 0.26 },
+    ],
+  },
+  {
+    // The two cards you left run out on their chains, one after the other: links over a cog, faster as
+    // they fall, each brought up short by its own weight.
+    id: 'sfx_card_chain_rattle',
+    category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
+    gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.3, release: 0.2 }, gainMult: 0.8,
+    filterType: 'bandpass', filterFreq: 480, filterQ: 0.9,
+    parts: [...chainRun(0.05, 0.44, 12, 132), ...chainRun(0.54, 1, 15, 108)],
   },
   {
     id: 'sfx_swarm_volley_body',
@@ -1308,11 +1409,11 @@ export const RECIPES = [
   // --- UI hover (soft tick, higher than click) ---
   {
     id: 'sfx_ui_hover',
+    // A detent passing under the thumb.
     category: 'ui',
-    type: 'oscillator',
-    baseFreq: 1200, freqSweep: [1200, 1000], sweepTimeS: 0.03,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.03 },
-    filterType: 'highpass', filterFreq: 800,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.008, sustain: 0.05, release: 0.012 },
+    filterType: 'bandpass', filterFreq: 1900, filterQ: 3, gainMult: 4.16,
   },
 
   // --- Panel open: soft rising two-tone (a surface appears). Quieter than confirm. ---
@@ -1326,7 +1427,7 @@ export const RECIPES = [
     baseFreq: 110, freqSweep: [110, 100], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.18 },
     filterType: 'lowpass', filterFreq: 500,
-    gainMult: 0.75,
+    gainMult: 1.95,
   },
   // --- Kit "close": the same thud, lower. ≤ 250 ms. ---
   {
@@ -1337,7 +1438,7 @@ export const RECIPES = [
     baseFreq: 82, freqSweep: [82, 74], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.18 },
     filterType: 'lowpass', filterFreq: 420,
-    gainMult: 0.7,
+    gainMult: 1.82,
   },
   // --- Kit "move" (focus): a barely-there tick, ≤ 60 ms (attack 1 + decay 40 + release 15). ---
   {
@@ -1348,18 +1449,20 @@ export const RECIPES = [
     baseFreq: 660, freqSweep: [660, 640], sweepTimeS: 0.02,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.015 },
     filterType: 'lowpass', filterFreq: 2400,
-    gainMult: 0.55,
+    gainMult: 1.32,
   },
-  // --- Kit "deny": a dull two-note fall over 120 ms, ≤ 300 ms (attack 3 + decay 40 + release 200). ---
   {
     id: 'sfx_ui_error',
+    // A gearbox refusing: two dull knocks, the second one lower and harder.
     category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 330, freqSweep: [330, 247], sweepTimeS: 0.12,
-    gainEnvelope: { attack: 0.003, sustain: 0.04, release: 0.2 },
-    filterType: 'lowpass', filterFreq: 900,
-    gainMult: 0.85,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.06, release: 0.02 }, gainMult: 1.3,
+    filterType: 'bandpass', filterFreq: 900, filterQ: 1.2,
+    parts: [
+      { type: 'oscillator', wave: 'triangle', baseFreq: 196, freqSweep: [196, 140], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 620, filterQ: 1.2, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.08, release: 0.03 }, delayS: 0.085, gain: 1.6 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 147, freqSweep: [147, 88], sweepTimeS: 0.05, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.12, release: 0.05 }, delayS: 0.085, gain: 1.7 },
+    ],
   },
   // G2: Massline refusal. A short dull tick, not the menu fall and not the cable snap.
   {
@@ -1502,18 +1605,6 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.18, sustain: 1.0, release: 0.35 },
     filterType: 'lowpass', filterFreq: 240, filterQ: 1.4,
     lfoRate: 7, lfoDepth: 0.04,
-  },
-
-  // --- Jump/warp charge (rising energy buildup) ---
-  {
-    id: 'sfx_jump_charge',
-    category: 'engine',
-    type: 'oscillator',
-    baseFreq: 80, freqSweep: [80, 800], sweepTimeS: 1.5,
-    wave: 'sawtooth',
-    gainEnvelope: { attack: 0.1, sustain: 0.8, release: 0.3 },
-    filterType: 'lowpass', filterFreq: 600, filterQ: 3.0,
-    lfoRate: 12, lfoDepth: 0.15,
   },
 
   // --- Jump/warp arrival (decompression whoosh + shimmer) ---
@@ -1708,14 +1799,6 @@ export const RECIPES = [
       { type: 'oscillator', wave: 'sine', baseFreq: 130, freqSweep: [130, 42], sweepTimeS: 0.18, gainEnvelope: { attack: 0.005, decay: 0.16, sustain: 0.2, release: 0.14 }, delayS: 0.02, gain: 1.8 },
       { type: 'noise_burst', filterType: 'highpass', filterFreq: 3000, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.02 }, delayS: 0.015, repeatCount: 3, repeatIntervalS: 0.034, gain: 1.6 },
     ],
-  },
-  {
-    // Electrical blowout pop for player shield collapse: sharp capacitive discharge + violent snap
-    id: 'sfx_shield_blowout_pop',
-    category: 'explosion',
-    type: 'layered',
-    layers: ['sfx_shield_blowout_discharge', 'sfx_shield_break_crack'],
-    gainMult: 1.56,
   },
   {
     id: 'sfx_shield_blowout_discharge',
@@ -2163,22 +2246,8 @@ export const RECIPES = [
     layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise', 'sfx_kill_crackle'],
     gainMult: 2.56,
   },
-  // Reactor-overload tell (feature 13): a rising whine under a stressed shudder, ~0.4 s, that
-  // resolves into the delayed boom. Same window the audio kill path already holds for capitals.
   {
-    id: 'sfx_reactor_overload_whine',
-    category: 'explosion',
-    type: 'oscillator',
-    wave: 'sawtooth',
-    baseFreq: 220,
-    freqSweep: [220, 920],
-    sweepTimeS: 0.38,
-    gainEnvelope: { attack: 0.03, sustain: 0.18, release: 0.1 },
-    filterType: 'bandpass', filterFreq: 1100, filterQ: 3.2,
-  },
-  {
-    // Low stressed body under the whine; the whine's sweep drags across its harmonics, which is
-    // where the "machinery running away" beating comes from.
+    // A causal reaction building: a low stressed shudder before the delayed boom.
     id: 'sfx_reactor_overload_shudder',
     category: 'explosion',
     type: 'oscillator',
@@ -2188,13 +2257,6 @@ export const RECIPES = [
     sweepTimeS: 0.36,
     gainEnvelope: { attack: 0.02, sustain: 0.12, release: 0.12 },
     filterType: 'lowpass', filterFreq: 240, filterQ: 1.1,
-  },
-  {
-    id: 'sfx_reactor_overload',
-    category: 'explosion',
-    type: 'layered',
-    layers: ['sfx_reactor_overload_whine', 'sfx_reactor_overload_shudder'],
-    gainMult: 0.64,
   },
   // Docking cradle capture (feature 14): the magnetic guide takes hold — a short servo seat under
   // a soft confirm blip. Quieter than the final dock clunk; this is the approach, not the latch.
@@ -2365,6 +2427,19 @@ export const RECIPES = [
       { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1800, filterQ: 1, gainEnvelope: { attack: 0.002, decay: 0.11, sustain: 0.05, release: 0.06 }, gain: 1.3 },
     ],
   },
+  {
+    // The same cable let go at the very top of the swing: a quarter higher and it rings on.
+    id: 'sfx_rope_launch_razor', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 862.5, freqSweep: [862.5, 412.5], sweepTimeS: 0.088,
+    gainEnvelope: { attack: 0.002, sustain: 0.065, release: 0.46 },
+    lfoRate: 8, lfoDepth: 0.08, transientClick: { gain: 0.34 },
+    reverbMix: 0.18, reverbDecay: 0.6,
+    parts: [
+      { type: 'noise_burst', filterType: 'highpass', filterFreq: 2600, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.015, sustain: 0, release: 0.01 }, gain: 1.4 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 150, freqSweep: [150, 55], sweepTimeS: 0.07, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0.2, release: 0.08 }, gain: 1.6 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 2250, filterQ: 1, gainEnvelope: { attack: 0.002, decay: 0.11, sustain: 0.05, release: 0.06 }, gain: 1.3 },
+    ],
+  },
   // Three ships' own voices for the moment their trick pays. Clockwork first, then the machine.
   {
     // Hitch: the drum groans, the winch runs its whole wheel in one go with the teeth crowding
@@ -2424,6 +2499,12 @@ export const RECIPES = [
     id: 'sfx_rope_ratchet', category: 'weapon', type: 'noise_burst', noiseColor: 'pink',
     filterType: 'bandpass', filterFreq: 1550, filterQ: 3.5,
     gainEnvelope: { attack: 0.001, sustain: 0.005, release: 0.038 },
+    // A pawl dropping into a wheel: the tooth, the pawl's own note, the drum it knocks on.
+    parts: [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2300, filterQ: 2.2, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.02 }, gain: 2.4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 640, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.1, release: 0.04 }, gain: 0.7 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 210, freqSweep: [210, 120], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1.4 },
+    ],
   },
   {
     // The instrument pitches this reed with load, alongside the sampled scrape.
@@ -3045,15 +3126,6 @@ export const RECIPES = [
   // Journey family: a restrained A/E harmonic language. Every recipe is finite; the sustained
   // cruise bed remains exclusively owned by the engine-hum cruise tier.
   {
-    id: 'sfx_travel_lane_lock',
-    category: 'engine',
-    type: 'oscillator',
-    wave: 'triangle',
-    baseFreq: 98, freqSweep: [98, 147], sweepTimeS: 0.24,
-    gainEnvelope: { attack: 0.015, sustain: 0.04, release: 0.24 },
-    filterType: 'lowpass', filterFreq: 760, filterQ: 1.0,
-  },
-  {
     id: 'sfx_travel_gate_approach',
     category: 'engine',
     type: 'oscillator',
@@ -3096,16 +3168,6 @@ export const RECIPES = [
       { type: 'noise_burst', filterType: 'bandpass', filterFreq: 3200, filterQ: 1.2, gainEnvelope: { attack: 0.002, decay: 0.055, sustain: 0.08, release: 0.05 }, gain: 2.6 },
       { type: 'oscillator', wave: 'sawtooth', baseFreq: 350, freqSweep: [350, 1700], sweepTimeS: 0.07, gainEnvelope: { attack: 0.002, decay: 0.07, sustain: 0, release: 0.03 }, filterType: 'lowpass', filterFreq: 3800, distortionAmount: 0.35, distortionCurve: 'tanh', gain: 1.2 },
     ],
-  },
-  // Solution lock: one clean rising blip when the release window first opens (indicator goes hot).
-  {
-    id: 'sfx_massline_solution',
-    category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 660, freqSweep: [660, 990], sweepTimeS: 0.06,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.08 },
-    gainMult: 0.65,
   },
   // Self-sling: a deep swelling whoosh as the anchor flings the ship out.
   // (type was 'noise', which the synth does not render — corrected to 'noise_filtered' so the
@@ -3184,17 +3246,6 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.005, sustain: 0.02, release: 0.16 },
     filterType: 'bandpass', filterFreq: 700, filterQ: 1.4,
     gainMult: 0.55,
-  },
-  // Jettison kick: a blunt rear-quarter thud (reaction mass leaving the hold).
-  // (type was 'noise' — corrected to 'noise_filtered'; intent unchanged.)
-  {
-    id: 'sfx_massline_jettison',
-    category: 'engine',
-    type: 'noise_filtered',
-    baseFreq: 90,
-    gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.18 },
-    filterType: 'lowpass', filterFreq: 420,
-    gainMult: 0.75,
   },
   // FB-073 — cargo jettison: pods leaving the hold. Same blunt rear-quarter thud register as the
   // massline kick (its dash_punch sample binding is shared at rate 0.8), a touch lower and longer
@@ -4182,6 +4233,14 @@ export const RECIPES = [
   // body so the destructive arc reads at range until the grave burst. Envelope rides
   // the thrown mass.
   {
+    // The telekinesis hold: a mainspring held still. High enough for a laptop speaker to carry it.
+    id: 'sfx_telekinesis_hum',
+    category: 'weapon', type: 'continuous_oscillator', wave: 'triangle',
+    baseFreq: 130, gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.2, peak: 0.3 },
+    filterType: 'lowpass', filterFreq: 500, filterQ: 0.7,
+    lfoRate: 0.7, lfoDepth: 0.03,
+  },
+  {
     id: 'sfx_field_loop_gyre_ball',
     category: 'weapon', type: 'continuous_oscillator', wave: 'sine',
     baseFreq: 82, freqSweep: [82, 96], sweepTimeS: 3.2,
@@ -4238,6 +4297,76 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.01, sustain: 0.0, release: 0.12 },
     filterType: 'bandpass', filterFreq: 2400, filterQ: 2.0,
     pitchRange: [0.98, 1.02],
+  },
+  // Lagrange's star (src/systems/lagrangeStar.js). Its tick is an escapement's: the rate and the gap between
+  // ticks say how full it is. The swell is the two seconds before it lets go, and stops dead on the burst.
+  {
+    id: 'sfx_lagrange_star_tick',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 460, freqSweep: [460, 250], sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.2 },
+    subBass: { gain: 0.35 },
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_lagrange_star_swell',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 48, freqSweep: [48, 390], sweepTimeS: 2,
+    gainEnvelope: { attack: 1.7, sustain: 0.0, release: 0.3 },
+    filterType: 'lowpass', filterFreq: 1300, filterQ: 1.2,
+    reverbMix: 0.15, reverbDecay: 0.6,
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_lagrange_star_burst',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_explosion_large', 'sfx_massseed_collapse'],
+    pitchRange: [0.85, 0.9],
+  },
+  // The launch totem (systems/launchTotem.js). One tooth of the ratchet that winds him up: sent faster and
+  // higher as he spins, it becomes the note. Then nothing for a moment, then the crack.
+  {
+    id: 'sfx_launch_totem_tooth',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'square',
+    baseFreq: 210, freqSweep: [210, 150], sweepTimeS: 0.06,
+    gainEnvelope: { attack: 0.001, sustain: 0.03, release: 0.11 },
+    filterType: 'lowpass', filterFreq: 2400, filterQ: 2.5,
+    subBass: { gain: 0.4 },
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_launch_totem_crack',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_gyre_launch_crack', 'sfx_wpn_whip_crack', 'sfx_bomb_concussion_shove'],
+    pitchRange: [0.96, 1.02],
+  },
+  {
+    id: 'sfx_launch_totem_out',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 240, freqSweep: [240, 38], sweepTimeS: 0.9,
+    gainEnvelope: { attack: 0.01, sustain: 0.0, release: 1 },
+    filterType: 'lowpass', filterFreq: 900, filterQ: 1,
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_launch_totem_lit',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 330, freqSweep: [330, 660], sweepTimeS: 0.35,
+    gainEnvelope: { attack: 0.02, sustain: 0.1, release: 0.6 },
+    reverbMix: 0.2, reverbDecay: 0.8,
+    pitchRange: [1, 1],
   },
   // Lash release: the beam letting go without a launch — a short descending glass fizzle
   // over a quick sub exhale. Fired at low gain for an empty-beam close and fuller when a
@@ -4866,6 +4995,13 @@ export const RECIPES = [
     subBass: { startFreq: 62, endFreq: 28, dur: 0.45, gain: 0.95 },
     transientClick: { gain: 0.75 },
     pitchRange: [0.96, 1.03],
+    // The hit is over in a tenth of a second; the wreck goes on folding.
+    parts: [
+      { type: 'oscillator', wave: 'triangle', baseFreq: 118, freqSweep: [118, 44], sweepTimeS: 0.3, gainEnvelope: { attack: 0.002, decay: 0.3, sustain: 0.2, release: 0.35 }, distortionAmount: 0.5, distortionCurve: 'tanh', gain: 1.8 },
+      { type: 'noise_burst', noiseColor: 'pink', filterType: 'bandpass', filterFreq: 260, filterQ: 0.8, gainEnvelope: { attack: 0.004, decay: 0.32, sustain: 0.22, release: 0.4 }, gain: 3 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 720, filterQ: 1.4, gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.1, release: 0.05 }, delayS: 0.13, repeatCount: 3, repeatIntervalS: 0.115, gain: 1.7 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 430, filterQ: 1.6, gainEnvelope: { attack: 0.002, decay: 0.07, sustain: 0.1, release: 0.08 }, delayS: 0.21, repeatCount: 2, repeatIntervalS: 0.19, gain: 2 },
+    ],
   },
   {
     id: 'sfx_rope_release_snap',
@@ -4879,6 +5015,41 @@ export const RECIPES = [
     distortionAmount: 0.25, distortionCurve: 'tanh',
     transientClick: { gain: 0.9 },
     pitchRange: [0.96, 1.05],
+    parts: CABLE_RECOIL,
+  },
+  {
+    // A perfect release rings one clean note over the snap: the fifth of the key, then the tonic
+    // if the next one is perfect too (elementaryVoices.js playRazorOvertone).
+    id: 'sfx_rope_overtone',
+    twin: 'tether:releaseRated',
+    category: 'weapon',
+    type: 'layered',
+    layers: ['sfx_rope_overtone_fund', 'sfx_rope_overtone_partial'],
+    gainMult: 0.9,
+  },
+  {
+    id: 'sfx_rope_overtone_fund',
+    category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 1318.51,
+    gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.5, release: 1.1 },
+  },
+  {
+    id: 'sfx_rope_overtone_partial',
+    category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 3639.09,
+    gainMult: 0.3,
+    gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.4, release: 0.35 },
+  },
+  {
+    // The pull that drags a ship out of a jump: a hawser taking a load too big for it.
+    id: 'sfx_interdiction_groan',
+    twin: 'jump:interdictionWarning',
+    category: 'weapon',
+    type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 95, freqSweep: [95, 48], sweepTimeS: 0.9,
+    gainEnvelope: { attack: 0.08, decay: 0.7, sustain: 0.4, release: 0.42 },
+    filterType: 'lowpass', filterFreq: 400, filterQ: 1.2,
+    distortionAmount: 0.3, distortionCurve: 'tanh',
   },
   {
     id: 'sfx_rope_throw_whoosh',
@@ -4931,47 +5102,18 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.4, release: 0.22 },
     filterType: 'lowpass', filterFreq: 1100, filterQ: 1.1,
   },
-  // Boss down: the wallop under a descending four-note horn (A3, F#3, D3, A2).
+  // Boss down: the wallop, then the floor lands on a low A. The band plays the boss's own figure
+  // upside down over it (bandStings.js).
   {
     id: 'sfx_boss_down',
     twin: 'swarm:bossDown',
     category: 'combat',
     type: 'layered',
-    layers: ['sfx_hero_wallop', 'sfx_boss_down_n1', 'sfx_boss_down_n2', 'sfx_boss_down_n3', 'sfx_boss_down_n4'],
+    layers: ['sfx_hero_wallop', 'sfx_boss_down_floor'],
     gainMult: 0.9,
   },
   {
-    id: 'sfx_boss_down_n1',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.1,
-    baseFreq: 220,
-    gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.12 },
-    filterType: 'lowpass', filterFreq: 1200, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 110, gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.14 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n2',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.28,
-    baseFreq: 185,
-    gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.12 },
-    filterType: 'lowpass', filterFreq: 1100, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 92.5, gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.14 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n3',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.46,
-    baseFreq: 146.8,
-    gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.35, release: 0.14 },
-    filterType: 'lowpass', filterFreq: 1000, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 73.4, gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.35, release: 0.16 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n4',
+    id: 'sfx_boss_down_floor',
     category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.64,
     baseFreq: 110,
     gainEnvelope: { attack: 0.012, decay: 0.12, sustain: 0.5, release: 0.3 },
@@ -4981,32 +5123,6 @@ export const RECIPES = [
     parts: [
       { type: 'oscillator', wave: 'sine', baseFreq: 105, freqSweep: [105, 38], sweepTimeS: 0.28, gainEnvelope: { attack: 0.006, decay: 0.28, sustain: 0.2, release: 0.22 }, gain: 2.4 },
     ],
-  },
-  {
-    id: 'sfx_round_clear',
-    twin: 'swarm:roundClear',
-    category: 'combat',
-    type: 'layered',
-    layers: ['sfx_round_clear_c', 'sfx_round_clear_e', 'sfx_round_clear_g'],
-    gainMult: 0.72,
-  },
-  {
-    id: 'sfx_round_clear_c',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0,
-    baseFreq: 261.6,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
-  },
-  {
-    id: 'sfx_round_clear_e',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0.05,
-    baseFreq: 329.6,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
-  },
-  {
-    id: 'sfx_round_clear_g',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0.1,
-    baseFreq: 392,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
   },
   // Death: a low slide down, then the tape stops.
   {
@@ -5056,6 +5172,23 @@ export const RECIPES = [
     subBass: { startFreq: 95, endFreq: 48, dur: 0.09, gain: 0.85 },
     transientClick: { gain: 0.8 },
     pitchRange: [0.96, 1.04],
+  },
+  {
+    // A hull banks off a steel wall: a struck plate, its overtones out of tune with each other, dying away.
+    id: 'wall_bank_ring',
+    twin: 'combat:wallBank',
+    category: 'impact',
+    type: 'oscillator', wave: 'triangle',
+    baseFreq: 318, freqSweep: [330, 312], sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.001, decay: 0.12, sustain: 0.22, release: 0.5 },
+    subBass: { startFreq: 104, endFreq: 46, dur: 0.12, gain: 0.8 },
+    transientClick: { gain: 0.8 },
+    pitchRange: [0.96, 1.04],
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 877, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.42 }, gain: 0.55 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 1717, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.12, release: 0.26 }, gain: 0.34 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 3100, filterQ: 1.4, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0, release: 0.05 }, delayS: 0.012, gain: 0.5 },
+    ],
   },
   {
     // The crusher's jaws close: grind under a crack.
@@ -5245,13 +5378,11 @@ export const SAMPLE_BINDINGS = {
   sfx_hero_wallop: { id: 'sfx_hero_wallop', share: 0.7 },
   sfx_throw_impact_light: { id: 'sfx_throw_impact_light', share: 0.7 },
   sfx_throw_impact_medium: { id: 'sfx_throw_impact_medium', share: 0.7 },
-  sfx_throw_impact_heavy: { id: 'sfx_throw_impact_heavy', share: 0.7 },
-  sfx_rope_release_snap: { id: 'sfx_rope_release_snap', share: 0.7 },
+  sfx_throw_impact_heavy: { id: 'sfx_throw_impact_heavy', share: 0.45 },
+  sfx_rope_release_snap: { id: 'sfx_rope_release_snap', share: 0.3 },
   sfx_rope_throw_whoosh: { id: 'sfx_rope_throw_whoosh', share: 0.75 },
   sfx_tumble_whoosh: { id: 'sfx_tumble_whoosh', share: 0.75, gain: 0.55 },
   sfx_champion_arrive: { id: 'sfx_champion_arrive', share: 0.7 },
-  sfx_boss_down: { id: 'sfx_boss_down', share: 0.7 },
-  sfx_round_clear: { id: 'sfx_round_clear', share: 0.7 },
   sfx_death_sting: { id: 'sfx_death_sting', share: 0.7 },
   // environment machine voices (fh2-feel-environment-environment-verb-sounds)
   furnace_swallow: { id: 'furnace_swallow', share: 0.7 },
@@ -5286,7 +5417,6 @@ export const SAMPLE_BINDINGS = {
   sfx_shield_break_crystal: { id: 'shield_break', share: 0.6 },
   sfx_shield_break_crack: { id: 'shield_blowout', share: 0.45, rate: 1.4 },
   'sfx.shieldBreak': { id: 'shield_break', share: 0.62 },
-  sfx_shield_blowout_pop: { id: 'shield_blowout', share: 0.62 },
   sfx_shield_blowout_discharge: { id: 'shield_blowout', share: 0.5 },
   sfx_shield_blowout_alarm: { id: 'ui_alert', share: 0.55, rate: 1.2 },
 
@@ -5350,8 +5480,8 @@ export const SAMPLE_BINDINGS = {
   sfx_ui_tab: { id: 'ui_tab', share: 0.5 },
   sfx_ui_switch_detent: { id: 'ui_detent', share: 0.6 },
   sfx_ui_drawer_latch: { id: 'ui_detent', share: 0.5, rate: 0.7 },
-  sfx_ui_confirm: { id: 'ui_confirm', share: 0.6 },
-  sfx_ui_error: { id: 'ui_deny', share: 0.6 },
+  sfx_ui_confirm: { id: 'ui_confirm', share: 0.12 },
+  sfx_ui_error: { id: 'ui_deny', share: 0.12 },
   // TOOL-01: a denied latch is a short mechanical tick (Kenney tick_001 promoted to
   // assets/audio/massline/massline_deny.wav), not the menu error — the successful latch keeps
   // its own tether_latch body.
@@ -5388,12 +5518,10 @@ export const SAMPLE_BINDINGS = {
   'sfx.cruiseCharging': { id: 'travel_gate', share: 0.55 },
   'sfx.cruiseEngaged': { id: 'engine_thrust_loop', share: 0.55 },
   'sfx.cruiseSnared': { id: 'travel_fail', share: 0.55 },
-  sfx_jump_charge: { id: 'jump_charge', share: 0.55 },
   sfx_jump_arrive: { id: 'jump_arrive', share: 0.6 },
 
   // travel family
   sfx_travel_motif: { id: 'travel_lock', share: 0.5, rate: 0.8 },
-  sfx_travel_lane_lock: { id: 'travel_lock', share: 0.6 },
   sfx_travel_gate_approach: { id: 'travel_gate', share: 0.5, rate: 1.2 },
   sfx_travel_gate_align: { id: 'travel_gate', share: 0.55 },
   sfx_travel_commit_window: { id: 'travel_lock', share: 0.5, rate: 1.4 },
@@ -5419,14 +5547,12 @@ export const SAMPLE_BINDINGS = {
 
   // massline / tether
   sfx_massline_throw: { id: 'massline_throw', share: 0.62 },
-  sfx_massline_solution: { id: 'ui_lock', share: 0.5, rate: 0.9 },
   sfx_massline_sling: { id: 'massline_sling', share: 0.62 },
   sfx_massline_tumble: { id: 'massline_tumble', share: 0.6 },
   sfx_massline_bt_in: { id: 'massline_bt', share: 0.6 },
   sfx_massline_bt_out: { id: 'massline_bt', share: 0.6, rate: 1.35 },
   sfx_massline_cloak_on: { id: 'massline_cloak', share: 0.6 },
   sfx_massline_cloak_off: { id: 'massline_cloak', share: 0.6, rate: 1.4 },
-  sfx_massline_jettison: { id: 'dash_punch', share: 0.5, rate: 0.8 },
   // FB-073: the cargo jettison voice shares the massline kick's punch recording at the same rate.
   sfx_cargo_jettison: { id: 'dash_punch', share: 0.5, rate: 0.8 },
   // Aft rack ejector: the massline release recording a register down — ordnance
@@ -5541,100 +5667,3 @@ export const COLLISION_LADDER = Object.freeze({
   ladder_station_medium: { id: 'ladder_station_medium', share: 0.72 },
   ladder_station_heavy: { id: 'ladder_station_heavy', share: 0.72 },
 });
-
-// 4 adaptive music stems (A=ambient/safe, B=tension, C=combat, D=boss).
-// X4 #5 — `bpm` here is the ONE tempo for the state: `src/audio/themeMatrix.js` reads it for the
-// motif and the runtime sequencer reads it for the phrase grid. Do not hard-code a second tempo.
-export const MUSIC_STEMS = [
-  {
-    id: 'stem_a',
-    label: 'Ambient',
-    themeState: 'travel',
-    motif: 'A C E A',
-    authoredSampleId: 'theme_travel',
-    triggerCondition: 'enemyDensityNear < 0.1 && !inCombat',
-    bpm: 80,
-    key: 'Am',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',    gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'bass',   gainBase: 0.3, gainRange: [0.2, 0.5] },
-      { instrument: 'space_fx', gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 3.0,
-  },
-  {
-    id: 'stem_b',
-    label: 'Tension',
-    themeState: 'wanted',
-    motif: 'A Bb A E',
-    authoredSampleId: 'theme_wanted',
-    triggerCondition: 'enemyDensityNear >= 0.1 && !inCombat',
-    bpm: 95,
-    key: 'Am',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',    gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'bass',   gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'perc',   gainBase: 0.3, gainRange: [0.1, 0.5] },
-      { instrument: 'strings', gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 2.0,
-  },
-  {
-    id: 'stem_c',
-    label: 'Combat',
-    themeState: 'combat',
-    motif: 'A E A C',
-    authoredSampleId: 'theme_combat',
-    triggerCondition: 'inCombat && !bossActive',
-    bpm: 130,
-    key: 'Am',
-    loopBars: 4,
-    layers: [
-      { instrument: 'drums',   gainBase: 0.8, gainRange: [0.6, 1.0] },
-      { instrument: 'bass',    gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'synth',   gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'brass',   gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 0.5,
-  },
-  {
-    id: 'stem_d',
-    label: 'Station',
-    themeState: 'station',
-    motif: 'C E G B',
-    authoredSampleId: 'theme_station',
-    triggerCondition: 'docked && !bossActive',
-    bpm: 72,
-    key: 'C',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',      gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'bass',     gainBase: 0.3, gainRange: [0.2, 0.5] },
-      { instrument: 'space_fx', gainBase: 0.4, gainRange: [0.2, 0.6] },
-      { instrument: 'strings',  gainBase: 0.25, gainRange: [0.15, 0.4] },
-    ],
-    crossfadeS: 2.0,
-  },
-  {
-    id: 'stem_e',
-    label: 'Boss',
-    themeState: 'boss',
-    motif: 'A D A F#',
-    authoredSampleId: 'theme_boss',
-    triggerCondition: 'bossActive',
-    bpm: 100,
-    key: 'Am',
-    loopBars: 4,
-    layers: [
-      { instrument: 'drums',   gainBase: 1.0, gainRange: [0.8, 1.0] },
-      { instrument: 'bass',    gainBase: 0.85, gainRange: [0.6, 1.0] },
-      { instrument: 'synth',   gainBase: 0.7, gainRange: [0.5, 0.9] },
-      { instrument: 'brass',   gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'choir',   gainBase: 0.55, gainRange: [0.3, 0.7] },
-      { instrument: 'strings', gainBase: 0.5, gainRange: [0.3, 0.7] },
-    ],
-    crossfadeS: 0.25,
-  },
-];

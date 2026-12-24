@@ -14,6 +14,7 @@
 //   watches (one line of voice), so this plant steers nobody.
 // - Cooldowns per line key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -38,11 +39,6 @@ export const SWING_LINE_TUNING = Object.freeze({
 
 export const SWING_LINE_NOD_LINE = 'Clean run.';
 export const SWING_LINE_CUT_LINE = 'Noted. Got your plate.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): the line's origin — a live lane anchor when one is readable (the

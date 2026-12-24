@@ -80,17 +80,13 @@ function jobNames(job) {
 }
 
 // A [fh2:id] or [FND:id] tag matches a row's id (with or without the fh2- prefix) or an alias.
+function tagMatcher(tags) {
+  const normalized = new Set(Array.from(tags || [], normalizeTag));
+  return job => jobNames(job).some(name => normalized.has(normalizeTag(name)));
+}
+
 export function jobTagLanded(job, landedTags) {
-  if (!job) return false;
-  const tags = landedTags instanceof Set ? landedTags : new Set(landedTags || []);
-  const names = jobNames(job);
-  for (const tag of tags) {
-    const wanted = normalizeTag(tag);
-    for (const name of names) {
-      if (name === tag || normalizeTag(name) === wanted) return true;
-    }
-  }
-  return false;
+  return tagMatcher(landedTags)(job);
 }
 
 function parsePath(path) {
@@ -155,10 +151,10 @@ export function deleteSyntaxProblem(spec) {
 export const DELETES_CLEAR_GUIDANCE = 'to clear this: finish the deletes, correct the job row, '
   + 'or withdraw the claim with a commit whose subject starts with "Revert" and carries the same tag';
 
-function git(root, args, { deadline } = {}) {
+function git(root, args, { deadline, input, encoding = 'utf8' } = {}) {
   const timeout = deadline ? Math.max(1000, deadline - Date.now()) : undefined;
   const result = spawnSync('git', args, {
-    cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true, timeout,
+    cwd: root, input, encoding, maxBuffer: 64 << 20, windowsHide: true, timeout,
   });
   if (result.error) throw result.error;
   return result;
@@ -167,90 +163,87 @@ function git(root, args, { deadline } = {}) {
 function gitOk(root, args, options) {
   const result = git(root, args, options);
   if (result.status !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${(result.stderr || result.stdout || '').trim()}`);
+    throw new Error(`git ${args.join(' ')} failed: ${String(result.stderr || result.stdout || '').trim()}`);
   }
   return result.stdout;
 }
 
-// One cat-file --batch-check process resolves many path existence checks at once.
-function batchPathExists(root, ref, paths, { deadline } = {}) {
-  const unique = [...new Set(paths)];
-  const result = new Map();
-  if (!unique.length) return result;
-  const input = unique.map((path) => `${ref}:${path}\n`).join('');
-  const checked = spawnSync('git', ['cat-file', '--batch-check'], {
-    cwd: root, encoding: 'utf8', input, maxBuffer: 64 << 20, windowsHide: true,
-    timeout: deadline ? Math.max(1000, deadline - Date.now()) : undefined,
-  });
-  if (checked.error) throw checked.error;
-  const fatal = `${checked.stderr || ''}`.trim();
-  if (checked.status !== 0 || /fatal:/i.test(fatal)) {
-    throw new Error(`git cat-file --batch-check failed: ${fatal}`);
+// Resolve paths once in the committed tree. Read each requested file once, even if
+// many rows retire symbols in it. Avoid searching every symbol in every file.
+function prefetchDeletes(entries, { root = process.cwd(), ref = 'HEAD', deadline, pathCache, symbolCache }) {
+  const wanted = new Map();
+  const batchBytes = 16 << 20;
+  for (const entry of entries) {
+    if (pathCache.has(entry.path) && (!pathCache.get(entry.path) || !entry.symbol || symbolCache.has(entry.raw))) continue;
+    if (!wanted.has(entry.path)) wanted.set(entry.path, []);
+    if (entry.symbol) wanted.get(entry.path).push(entry);
   }
-  const lines = checked.stdout.split(/\r?\n/);
-  unique.forEach((path, index) => {
-    const line = lines[index] || '';
-    result.set(path, !!line && !/\smissing$/.test(line));
-  });
-  return result;
-}
-
-// Search a bounded group of literal symbols in one Git process. A hit only
-// counts in its declared file, even when two names occur on the same line.
-function prefetchSymbols(entries, { root, ref, deadline, pathCache, symbolCache }) {
-  const present = entries.filter(e => pathCache.get(e.path) && !symbolCache.has(e.raw));
-  for (let start = 0; start < present.length; start += 64) {
-    const batch = present.slice(start, start + 64);
-    const symbols = [...new Set(batch.map(e => e.symbol))];
-    const paths = [...new Set(batch.map(e => e.path))];
-    const result = git(root, ['grep', '--no-color', '--no-line-number', '-z', '-a', '-F',
-      ...symbols.flatMap(s => ['-e', s]), ref, '--', ...paths], { deadline });
-    if (result.status !== 0 && result.status !== 1) throw Error('git grep failed: ' + result.stderr);
-    const lines = new Map(paths.map(path => [ref + ':' + path, []]));
-    for (const line of result.stdout.split('\n')) {
-      if (!line) continue;
-      const end = line.indexOf('\0');
-      const hits = lines.get(line.slice(0, end));
-      if (!hits) continue;
-      hits.push(line.slice(end + 1));
+  if (!wanted.size) return;
+  const paths = [...wanted.keys()];
+  const blobs = new Map();
+  // A validated path has no pathspec metacharacters. Bound the Windows command line.
+  for (let i = 0; i < paths.length;) {
+    const first = i;
+    for (let chars = 0; i < paths.length && chars < 24000; i++) chars += paths[i].length + 1;
+    const batch = paths.slice(first, i);
+    const tree = gitOk(root, ['ls-tree', '-rztl', ref, '--', ...batch], { deadline });
+    for (const path of batch) pathCache.set(path, false);
+    for (const row of tree.split('\0')) {
+      const tab = row.indexOf('\t');
+      const path = row.slice(tab + 1);
+      if (tab < 0 || !wanted.has(path)) continue;
+      pathCache.set(path, true);
+      const symbols = wanted.get(path);
+      if (!symbols.length) continue;
+      const [, type, oid, size] = row.slice(0, tab).split(/\s+/);
+      if (type !== 'blob') {
+        for (const e of symbols) symbolCache.set(e.raw, false);
+      } else if (Number(size) > batchBytes) {
+        // Large binary assets stay out of the picker process.
+        for (const e of symbols) {
+          const grep = git(root, ['grep', '-q', '-F', '-e', e.symbol, ref, '--', path], { deadline });
+          if (grep.status !== 0 && grep.status !== 1) throw Error('git grep failed: ' + grep.stderr);
+          symbolCache.set(e.raw, grep.status === 0);
+        }
+      } else {
+        if (!blobs.has(oid)) blobs.set(oid, { size: Number(size), symbols: [] });
+        blobs.get(oid).symbols.push(...symbols);
+      }
     }
-    for (const e of batch) {
-      symbolCache.set(e.raw, lines.get(ref + ':' + e.path).some(line => line.includes(e.symbol)));
+  }
+
+  // Git's batch protocol frames blobs by byte count, including UTF-8 and NULs.
+  const pending = [...blobs.keys()];
+  while (pending.length) {
+    const ids = [];
+    for (let bytes = 0; pending.length && bytes < batchBytes;) {
+      const id = pending.pop();
+      ids.push(id);
+      bytes += blobs.get(id).size;
+    }
+    const data = gitOk(root, ['cat-file', '--batch'], { deadline, input: ids.join('\n') + '\n', encoding: null });
+    let offset = 0;
+    for (const id of ids) {
+      const { size, symbols } = blobs.get(id);
+      const start = data.indexOf(10, offset) + 1;
+      if (data.toString('ascii', offset, start - 1) !== id + ' blob ' + size || data[start + size] !== 10) {
+        throw Error('Invalid git cat-file response for ' + id);
+      }
+      const content = data.subarray(start, start + size);
+      for (const e of symbols) symbolCache.set(e.raw, content.includes(e.symbol));
+      offset = start + size + 1;
     }
   }
 }
 
 // Returns true when the path/symbol survives at ref; false when it is absent.
-export function deleteSurvives(spec, { root = process.cwd(), ref = 'HEAD', deadline, pathCache, symbolCache } = {}) {
+export function deleteSurvives(spec, { root = process.cwd(), ref = 'HEAD', deadline, pathCache = new Map(), symbolCache = new Map() } = {}) {
   const problem = deleteSyntaxProblem(spec);
   if (problem) return { survives: true, state: 'invalid', detail: problem.detail };
   const parsed = parseDelete(spec);
-  let exists = pathCache?.get(parsed.path);
-  if (exists === undefined) {
-    const pathResult = git(root, ['cat-file', '-e', `${ref}:${parsed.path}`], { deadline });
-    if (pathResult.status !== 0) {
-      const err = `${pathResult.stderr || ''}`.trim();
-      if (/not a valid object name|bad revision|unknown revision|ambiguous argument/i.test(err)) {
-        throw new Error(`Cannot resolve ${ref}: ${err}`);
-      }
-      exists = false;
-    } else exists = true;
-    pathCache?.set(parsed.path, exists);
-  }
-  if (!exists) return { survives: false, state: 'absent' };
-  if (!parsed.symbol) return { survives: true, state: 'present' };
-  if (symbolCache?.has(parsed.raw)) {
-    const survives = symbolCache.get(parsed.raw);
-    return { survives, state: survives ? 'present' : 'absent' };
-  }
-  const grep = git(root, ['grep', '-q', '-F', '-e', parsed.symbol, ref, '--', parsed.path], { deadline });
-  if (grep.status === 0) return { survives: true, state: 'present' };
-  if (grep.status === 1) return { survives: false, state: 'absent' };
-  const err = `${grep.stderr || ''}`.trim();
-  if (/Not a valid object name|bad revision|unknown revision/i.test(err)) {
-    throw new Error(`Cannot resolve ${ref}: ${err}`);
-  }
-  throw new Error(`git grep failed for ${spec}: ${err}`);
+  prefetchDeletes([parsed], { root, ref, deadline, pathCache, symbolCache });
+  const survives = pathCache.get(parsed.path) && (!parsed.symbol || symbolCache.get(parsed.raw));
+  return { survives, state: survives ? 'present' : 'absent' };
 }
 
 export function evaluateJobDeletes(job, options = {}) {
@@ -260,20 +253,13 @@ export function evaluateJobDeletes(job, options = {}) {
     const detail = 'deletes is not an array of path or path:symbol strings';
     return { ok: false, entries: [{ spec: String(deletes), state: 'invalid', survives: true, detail }], surviving: [String(deletes)] };
   }
-  const pathCache = options.pathCache instanceof Map ? options.pathCache : new Map();
-  const missing = [];
-  for (const spec of deletes) {
-    const parsed = deleteSyntaxProblem(spec) ? null : parseDelete(spec);
-    if (parsed && !pathCache.has(parsed.path)) missing.push(parsed.path);
-  }
-  if (missing.length) {
-    const found = batchPathExists(options.root || process.cwd(), options.ref || 'HEAD', missing, options);
-    for (const [path, exists] of found) pathCache.set(path, exists);
-  }
+  const pathCache = options.pathCache || new Map();
+  const symbolCache = options.symbolCache || new Map();
+  prefetchDeletes(deletes.map(parseDelete).filter(Boolean), { ...options, pathCache, symbolCache });
   const entries = [];
   const surviving = [];
   for (const spec of deletes) {
-    const result = deleteSurvives(spec, { ...options, pathCache });
+    const result = deleteSurvives(spec, { ...options, pathCache, symbolCache });
     const entry = { spec, ...result };
     entries.push(entry);
     if (result.survives) surviving.push(typeof spec === 'string' ? spec.trim() : String(spec));
@@ -282,7 +268,7 @@ export function evaluateJobDeletes(job, options = {}) {
 }
 
 // Find every valid delete entry across jobs whose path or symbol is already absent at ref.
-// Batches the path lookups and symbol greps so linting the open list stays one bounded read.
+// Read the same committed blobs as the picker, including for jobs yet to be claimed.
 export function findAbsentDeletes(jobs, { root = process.cwd(), ref = 'HEAD', deadline } = {}) {
   const pathCache = new Map();
   const symbolCache = new Map();
@@ -295,10 +281,7 @@ export function findAbsentDeletes(jobs, { root = process.cwd(), ref = 'HEAD', de
       if (parsed) entries.push({ job, spec, ...parsed });
     }
   }
-  const paths = [...new Set(entries.map((entry) => entry.path))];
-  const checks = batchPathExists(root, ref, paths, { deadline });
-  for (const [path, exists] of checks) pathCache.set(path, exists);
-  prefetchSymbols(entries.filter((entry) => entry.symbol), { root, ref, deadline, pathCache, symbolCache });
+  prefetchDeletes(entries, { root, ref, deadline, pathCache, symbolCache });
   const absent = [];
   for (const entry of entries) {
     const result = deleteSurvives(entry.spec, { root, ref, deadline, pathCache, symbolCache });
@@ -398,38 +381,26 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
   const pathCache = new Map();
   const options = { root, ref, deadline, pathCache, symbolCache: new Map() };
 
+  const hasTag = tagMatcher(tags);
+
   function prefetch(jobList) {
-    const paths = [];
-    const symbols = [];
-    const pending = new Set();
+    const entries = [];
     for (const job of jobList || []) {
-      if (!jobTagLanded(job, tags) || !Array.isArray(job.deletes)) continue;
-      for (const spec of job.deletes) {
-        if (deleteSyntaxProblem(spec)) continue;
-        const parsed = parseDelete(spec);
-        if (parsed?.symbol) symbols.push(parsed);
-        if (parsed && !pathCache.has(parsed.path) && !pending.has(parsed.path)) {
-          pending.add(parsed.path);
-          paths.push(parsed.path);
-        }
-      }
+      if (Array.isArray(job.deletes) && hasTag(job)) entries.push(...job.deletes.map(parseDelete).filter(Boolean));
     }
-    const checks = batchPathExists(root, ref, paths, { deadline });
-    for (const [path, exists] of checks) pathCache.set(path, exists);
-    prefetchSymbols(symbols, options);
+    prefetchDeletes(entries, options);
   }
 
   function status(job) {
     const key = job?.id ?? job;
     if (statusCache.has(key)) return statusCache.get(key);
-    const claimed = jobTagLanded(job, tags);
-    // A reference brief (no domain) may carry the lead's record that nothing is left to build:
-    // `built` names where the work already lives in the game, `closed` names the decision that cut it.
-    // Foundation rows never take this path: they land by commit tag and their deletions.
-    const record = !job?.domain && [job?.built, job?.closed].find(v => typeof v === 'string' && v.trim());
+    const claimed = hasTag(job);
+    // A cut retires either kind of brief. Only reference briefs can substitute a
+    // "built" note for a commit. Tagged work still has to satisfy its deletions.
+    const record = [job?.closed, !job?.domain && job?.built].find(v => typeof v === 'string' && v.trim());
     let result;
     if (!claimed && record) {
-      const state = job.built ? 'built' : 'closed';
+      const state = record === job.closed ? 'closed' : 'built';
       result = {
         state, claimed: false, landed: true,
         survivingDeletes: [], failedRatchets: [], surviving: [],
@@ -467,7 +438,7 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
     prefetch,
     status,
     isLanded: (job) => status(job).landed,
-    tagLanded: (job) => jobTagLanded(job, tags),
+    tagLanded: hasTag,
   };
 }
 

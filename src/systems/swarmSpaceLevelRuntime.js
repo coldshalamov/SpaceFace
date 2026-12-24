@@ -6,7 +6,7 @@
 // geometry.
 
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { isSpaceLevelArena, spaceLevelFor } from '../data/swarmSpaceLevels.js';
+import { isSpaceLevelArena, spaceLevelFor, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 
 const LEVELS = new WeakMap();
 
@@ -49,6 +49,43 @@ export function ensureSwarmSpaceLevel(state) {
   level.seed = run.seed;
   LEVELS.set(state, level);
   return level;
+}
+
+/** A capital further than this from the pilot comes to him, and stops this near (WU). */
+const CAPITAL_FAR_WU = 600;
+const CAPITAL_SEAT_WU = 300;
+/** How wide of Lagrange's star a capital passes. */
+const CAPITAL_STAR_BERTH_WU = 90;
+
+/**
+ * Where a capital boss in an open room should fly now: writes `out` and returns true while it is on
+ * its way to the pilot, false while its own score has it. A score only holds a place and strikes
+ * from it, so left alone a capital never reaches the fight, or follows one that moves off.
+ */
+export function spaceCapitalLeg(state, entity, out) {
+  const level = activeSwarmSpaceLevel(state);
+  const pilot = level && state.entities.get(state.playerId);
+  if (!pilot?.pos || pilot.alive === false) return false;
+  const { x, z } = entity.pos;
+  const dx = pilot.pos.x - x, dz = pilot.pos.z - z, far = Math.hypot(dx, dz);
+  if (far <= CAPITAL_SEAT_WU) entity.data.spaceCapitalComing = false;
+  else if (far > CAPITAL_FAR_WU) entity.data.spaceCapitalComing = true;
+  else entity.data.spaceCapitalComing ??= true;
+  if (entity.data.spaceCapitalComing !== true) return false;
+  out.x = pilot.pos.x; out.z = pilot.pos.z; out.speed = Infinity;
+  const star = level.vortex;
+  if (star) {
+    const wide = star.radius + CAPITAL_STAR_BERTH_WU;
+    const along = Math.max(0, Math.min(1, ((star.x - x) * dx + (star.z - z) * dz) / (far * far)));
+    const px = x + dx * along - star.x, pz = z + dz * along - star.z, gap = Math.hypot(px, pz);
+    if (along > 0 && along < 1 && gap < wide) {
+      const side = gap > 1 ? { x: px / gap, z: pz / gap } : { x: -dz / far, z: dx / far };
+      out.x = star.x + side.x * (wide + 60);
+      out.z = star.z + side.z * (wide + 60);
+    }
+  }
+  spaceLevelRoute(level, x, z, out.x, out.z, out);
+  return true;
 }
 
 export function forgetSwarmSpaceLevel(state) {

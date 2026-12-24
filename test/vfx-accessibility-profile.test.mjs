@@ -12,6 +12,7 @@ import {
   applyFlashAccessibility,
   flashScreenCapSize,
   resolveVfxAccessibilityProfile,
+  BIG_FLASH_FRACTION, BIG_FLASHES_PER_SECOND, createFlashBudget,
 } from '../src/render/vfxAccessibility.js';
 import {
   RIBBON_DISCONTINUITY_MAX_WU,
@@ -79,8 +80,8 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   assert.ok(reduced.op0 < normal.op0);
   assert.ok(reduced.size1 < normal.size1);
   assert.equal(normalCapped.size1, flashScreenCapSize(144));
-  assert.equal(reducedCapped.size1, flashScreenCapSize(144),
-    'both large flashes can reach the same global screen cap');
+  assert.ok(reducedCapped.size1 < 144 * Math.sqrt(BIG_FLASH_FRACTION),
+    'with reduced flashing no flash covers a big part of the picture');
   assert.ok(reducedCapped.size0 < normalCapped.size0);
   assert.ok(reducedCapped.op0 < normalCapped.op0);
   assert.ok(reducedCombustion.op0 <= 0.32,
@@ -447,9 +448,9 @@ test('reduced motion and flash still the player Line and dim it, and leave its s
     const nicks = [], bends = [], before = cable.ropeFrame.drift;
     for (let i = 0; i < 40; i++) {
       system._updateTetherCable(1 / 60);
-      nicks.push(u.uRopeNick.value); bends.push(cable.bow);
+      nicks.push(u.uRopeNick.value[0]); bends.push(cable.bow);
     }
-    const taut = { light: u.uIntensity.value, cover: u.uOpacity.value, size: cable.core.indexCount };
+    const taut = { light: u.uRopeLight.value[0], cover: u.uRopeCover.value[0], size: cable.core.indexCount };
     tether.tensionEstimate = 1.2; // past its rating
     system._updateTetherCable(1 / 60);
     return { ...taut, nicks, drift: cable.ropeFrame.drift - before, overload: cable.core.indexCount };
@@ -545,7 +546,7 @@ test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion
     'a line back inside its rating drops the overload lift');
 });
 
-test('NPC cables pulse overload from the break authority\'s one load envelope', () => {
+test('other ships\' ropes redden and fray from the break authority\'s one load envelope', () => {
   const ship = (id, x) => ({ id, type: 'ship', team: 2, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 },
     rot: 0, radius: 8, mass: 20, hull: 100, hullMax: 100, flags: {}, data: {} });
   const entityList = [ship(1, 0), ship(2, -50), ship(3, 50)];
@@ -566,20 +567,22 @@ test('NPC cables pulse overload from the break authority\'s one load envelope', 
   assert.equal(made.ok, true, made.reason);
   const link = made.attachment;
   const cables = new NpcCableFx(null, (x, z, out) => Object.assign(out, { x, z }), resolveMasslineAccessibilityPolicy);
-  const core = () => cables.cables[0].group.children[0].material.uniforms;
+  const uniforms = cables.mesh.material.uniforms;
   try {
     attachments.addStoredLoad(link, 0.5);
     state.tick += 1; attachments.updateTelemetryAndBreak();
     cables.update(state);
-    assert.equal(cables.cables[0].group.visible, true);
+    assert.equal(cables.mesh.visible, true);
+    const calm = uniforms.uRopeColor.value[0].getHex(), whole = cables.surface.vertexCount;
     assert.ok(link.loadRatio > 0.45 && link.loadRatio < 1);
-    assert.equal(core().uOverload.value, 0, 'a line inside its rating does not pulse');
+    assert.equal(cables.rope.fray, 0, 'a line inside its rating is whole');
     attachments.addStoredLoad(link, 0.7);
     state.tick += 1; attachments.updateTelemetryAndBreak();
     cables.update(state);
     assert.ok(link.loadRatio > 1, 'the break authority publishes the over-rating envelope');
-    assert.ok(core().uTension.value < 0.88, 'tension alone would not pulse');
-    assert.equal(core().uOverload.value, 1, 'an NPC cable over its envelope pulses the overload read');
+    assert.ok(uniforms.uRopePull.value[0] < 0.88, 'tension alone would not fray it');
+    assert.notEqual(uniforms.uRopeColor.value[0].getHex(), calm, 'over its rating it has reddened');
+    assert.ok(cables.surface.vertexCount > whole, 'and strands have lifted off it');
   } finally {
     cables.dispose();
   }
@@ -665,7 +668,6 @@ test('low detail retains exact warning rails, held junctions and fixed dose band
     assert.equal(last.bolts[0].head === first.bolts[0].head, still);
     assert.deepEqual(core.array.slice(0, 96), original.slice(0, 96));
     assert.equal(core.array.some((n, i) => n !== original[i]), !still);
-    assert.equal(coil.getObjectByName('coil-reach-ring').scale.x, 280);
     assert.equal(bands.scale.x, 240);
     assert.deepEqual(color.array, held);
     assert.ok(held[0] > held[held.length / 2] && held.at(-1) > held[0]);
@@ -683,4 +685,17 @@ test('low detail retains exact warning rails, held junctions and fixed dose band
   coil.removeFromParent();
   cask.removeFromParent();
   tick(3.2);
+});
+
+test('a pile-up of kills shows at most three big flashes in any second', () => {
+  const budget = createFlashBudget();
+  const zoom = 200;
+  const big = zoom * Math.sqrt(BIG_FLASH_FRACTION);
+  let count = 0;
+  for (let i = 0; i < 12; i++) if (budget.take(60, zoom, 5 + i / 30) >= big) count += 1;
+  assert.equal(count, BIG_FLASHES_PER_SECOND);
+  assert.equal(budget.take(10, zoom, 5.4), 10, 'small flashes are never touched');
+  assert.equal(budget.take(60, zoom, 6.4), 60, 'a second later the next is whole again');
+  assert.equal(budget.take(60, zoom, 0.1), 60, 'a new run starts with a full budget');
+  assert.ok(createFlashBudget().take(60, zoom, 1, true) < big, 'reduced flashing has none');
 });

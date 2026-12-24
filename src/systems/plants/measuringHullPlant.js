@@ -18,6 +18,8 @@
 // - Bounded Maps capped by tuning.memoryCap; the pacer never closes inside paceOffsetWu/2.
 // - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { hash32 } from '../../core/rng.js';
@@ -39,11 +41,6 @@ export const MEASURING_HULL_TUNING = Object.freeze({
 
 export const MEASURING_HULL_SCAN_LABEL = 'UNMARKED HULL';
 export const MEASURING_HULL_WONDER_LINE = 'What were they measuring?';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure pace-point geometry: the fixed wake offset behind the player's heading. */
 export function pacePoint(playerPos, playerVel, offsetWu) {
@@ -148,44 +145,20 @@ export const measuringHullPlant = {
     }, 2);
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
 
   _paceSpeed(player) {
     return Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
   },
 
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= MEASURING_HULL_TUNING.memoryCap) {
@@ -265,11 +238,7 @@ export const measuringHullPlant = {
     this._resetSector();
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     const bolt = this._memory.get('bolt');
@@ -283,12 +252,7 @@ export const measuringHullPlant = {
     }
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   // Sector-scoped reset: the pacer dies, the bolt lease stamp (a session row) survives so
   // the bolting hull is still released and despawned politely after the sector line.
@@ -313,7 +277,5 @@ export const measuringHullPlant = {
     if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason, t: this._now() });
   },
 
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
+  _comms: encounter.trafficComms,
 };

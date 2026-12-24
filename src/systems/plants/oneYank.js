@@ -19,6 +19,7 @@
 // the pile lands on them — a real impulse through the physics authority
 // (queuePhysicsImpulse, src/core/physicsAuthority.js) plus the deny beat.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
@@ -51,11 +52,6 @@ export const ONE_YANK_TUNING = Object.freeze({
 });
 
 export const ONE_YANK_LANDED_LINE = 'The whole pile. Smooth.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: an ambient hauler able to make the practiced yank.

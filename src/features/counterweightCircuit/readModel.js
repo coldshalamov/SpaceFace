@@ -16,7 +16,7 @@ import { ghostAllowed } from './ghost.js';
 import { copyCounterweightHandling } from './handlingReadout.js';
 
 const LEG_LABEL = {
-  attach: 'Line', swing: 'Swing', release: 'Release', transit: 'Gate',
+  attach: 'Rope', swing: 'Swing', release: 'Release', transit: 'Gate',
   seat: 'Seat', contain: 'Contain', parkAll: 'Park both', reacquire: 'Reacquire',
 };
 

@@ -50,14 +50,14 @@ test('structure the pilot steers around is authored a step above the deck, hazar
   }
 });
 
-test('deck albedo reads as night steel: plating 0.055 to 0.085 linear once the worn map multiplies it', () => {
+test('deck albedo reads as worn steel in the dark: plating 0.10 to 0.14 linear once the worn map multiplies it', () => {
   const finishes = foundryDeckAlbedoFinishes();
   const mean = finishes.reduce((sum, hex) => {
     const c = new THREE.Color(hex);
     return sum + lum([c.r, c.g, c.b]);
   }, 0) / finishes.length;
   const plate = mean * FOUNDRY_WORN_STEEL_MEAN;
-  assert.ok(plate >= 0.055 && plate <= 0.085, `plate luminance ${plate} stays within 0.055 to 0.085 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
+  assert.ok(plate >= 0.10 && plate <= 0.14, `plate luminance ${plate} stays within 0.10 to 0.14 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
 });
 
 test('Foundry work lights sit below warnings and the crane hands off the same hot-edged billet', async t => {
@@ -65,11 +65,34 @@ test('Foundry work lights sit below warnings and the crane hands off the same ho
   t.after(() => set.dispose());
   await set.ready;
   const find = name => set.root.getObjectByName('Foundry ' + name);
-  const work = find('work-lamp lenses').material.color;
-  const warning = find('blast door lamps').material.color;
+  const workMesh = find('work-lamp lenses');
+  const warningMesh = find('blast door lamps');
+  assert.equal(workMesh.material, warningMesh.material, 'work and warning lenses share the one unlit material');
+  for (const name of ['bank marker lenses', 'press lamps', 'press tell bars', 'live hearth and mouths', 'escapement pit']) {
+    assert.equal(find(name).material, workMesh.material, `${name} shares the one unlit material`);
+  }
+  const lensTint = mesh => new THREE.Color().fromBufferAttribute(mesh.geometry.attributes.color, 4)
+    .multiplyScalar(1 / 2.85).multiply(mesh.material.color);
+  const work = lensTint(workMesh);
+  const warning = lensTint(warningMesh);
   const core = foundryCoreColor();
   assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
-  assert.equal(find('billet drop zone').material, find('blast door lamps').material);
+  const drop = find('billet drop zone');
+  assert.equal(drop.material.customProgramCacheKey(), warningMesh.material.customProgramCacheKey());
+  assert.ok(drop.material.transparent && !drop.material.depthWrite);
+  const { position, color } = drop.geometry.attributes;
+  set.warnCrane({ entityId: 5, x: 150, z: 280, radius: 40, releaseAt: 2 });
+  const start = position.getX(0);
+  const initial = color.array.slice();
+  set.frame(.016, null, { simTime: 1.2 });
+  assert.ok(position.getX(0) < start, 'the shadow advances under the suspended load');
+  assert.notDeepEqual(color.array, initial, 'the lenses chase');
+  set.frame(.016, null, { simTime: 1.4, flashReduce: true });
+  const steady = color.array.slice();
+  set.frame(.016, null, { simTime: 1.7, flashReduce: true });
+  assert.deepEqual(color.array, steady);
+  set.releaseCrane({ entityId: 5 });
+  assert.equal(drop.visible, false);
   const factory = createVisualFactory();
   const billet = factory.build({
     type: FOUNDRY_BILLET.entityType, radius: FOUNDRY_BILLET.radius,
@@ -132,8 +155,8 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 // Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner). The hearth's
 // bars stand 2.4 over the deck. The start press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top. The top wall's cap
 // lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
-// there now, and they cut across it.
-const HEAD_ROW_TOPS = [-23.4, -23, -22, -21.6, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
+// there now, and they cut across it. The freight strip's dashes (top -23.4) became tape in the floor paint batch.
+const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
   // The columns are sawn off at 34, under the lens.
@@ -214,8 +237,8 @@ test('ships near a blast light up: the hull tint reads the splat and its program
   assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v4$/);
 });
 
-test('T4 albedo bands: plate 0.055-0.085, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
-  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.055 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.085);
+test('T4 albedo bands: plate 0.10-0.14, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
+  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.10 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.14);
   assert.equal(FOUNDRY_GRATING_ALBEDO_LINEAR, 0.06);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR >= 0.03);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR <= FOUNDRY_DECK_ALBEDO_LINEAR * 0.65 + 1e-9, 'grout is at least 35 percent darker than plate');

@@ -20,7 +20,9 @@ import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
+import { liveTeachVerb } from './powerRail.js';
+import { teachLaneRect } from './threatHalo.js';
+import { nearestSwarmFloorPad, swarmFloorPadCanBuy } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
@@ -371,7 +373,18 @@ export function createFloatingText(ctx, shared = null) {
   // Lean presentation (track D, step D3): far floor-pad dots draw on the HUD's marker canvas,
   // pad cards and floating words write their transform only when they moved half a pixel, and
   // pad words come from the quantised format cache.
-  const floorPadDots = { count: 0, dots: [] };
+  const floorPadDots = { count: 0, dots: [], shop: null };
+  const shop = { id: null, x: 0, y: 0, price: 0 };
+  let roundAt = state.simTime || 0, shopUntil = null, bossAlive = false;
+  on('run:waveStarted', () => {
+    roundAt = state.simTime || 0;
+    shopUntil = null;
+    shop.id = null;
+    bossAlive = false;
+  });
+  on('swarm:bossHp', p => { bossAlive = !!p?.alive; });
+  on('swarm:bossDown', () => { bossAlive = false; });
+  on('swarm:floorPadBought', () => { shopUntil = 0; });
   injectStyle();
   const layer = document.createElement('div');
   layer.id = 'sf-floattext';
@@ -548,6 +561,7 @@ export function createFloatingText(ctx, shared = null) {
   function syncPadLabels() {
     padLabelRects.length = 0;
     floorPadDots.count = 0;
+    floorPadDots.shop = null;
     // The loading shell covers the HUD: the pad pass under it only restyles elements nobody sees.
     if (loadingShellVisible(document)) return;
     if (!helpers.worldToScreen || typeof state.entities?.values !== 'function') return;
@@ -600,6 +614,10 @@ export function createFloatingText(ctx, shared = null) {
       }
     }
 
+    const run = state.run;
+    const guide = run?.ruleset === 'swarm' && run.phase === 'active' && player?.pos
+      && now - roundAt >= 20 && !bossAlive && !liveTeachVerb.mechanic && !teachLaneRect.width && (shopUntil == null || now < shopUntil);
+    let bestShop = Infinity;
     for (const e of padScratch) {
       const rec = e && e.data && e.data.swarmFloorPad;
       if (!rec || e.alive === false || !e.pos) continue;
@@ -678,6 +696,16 @@ export function createFloatingText(ctx, shared = null) {
       }
       const quiet = !near && !priced;
       const onScreen = s.onScreen !== false;
+      if (guide && !onScreen && (shopUntil == null || shop.id === e.id)
+          && rec.price > 0 && rec.price <= run.credits && rec.stock !== 0 && swarmFloorPadCanBuy(run, rec)) {
+        const distance = rec.kind === 'repair' && player.hull < .4 * player.hullMax ? -1
+          : (e.pos.x - player.pos.x) ** 2 + (e.pos.z - player.pos.z) ** 2;
+        if (distance < bestShop && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+          bestShop = distance;
+          shop.x = s.x; shop.y = s.y; shop.id = e.id; shop.price = rec.price;
+          floorPadDots.shop = shop;
+        }
+      }
       const show = !quiet && Number.isFinite(s.x) && Number.isFinite(s.y)
         && (onScreen || (far && (s.x !== 0 || s.y !== 0)));
       const termsVisible = selected && near && show && onScreen;
@@ -697,6 +725,8 @@ export function createFloatingText(ctx, shared = null) {
         visiblePads.push(node);
       }
     }
+    if (floorPadDots.shop) shopUntil ??= now + 8;
+    else if (shopUntil != null) shopUntil = 0;
     for (const [id, node] of padNodes) {
       if (node.seen) { node.seen = false; continue; }
       node.el.parentNode && node.el.parentNode.removeChild(node.el);

@@ -110,7 +110,7 @@ test('PQ-164.03 + FB-005: shipped tick drives dual-rumble; haptics off resets th
   const bus = createBus();
   const state = makeState();
   state.entities.get(1).vel = { x: HAPTIC_REF_MOMENTUM, z: 0 }; // full-speed
-  pad.buttons[5] = { pressed: true, value: 1, touched: true };  // RB / R1 = boost
+  pad.buttons[10] = { pressed: true, value: 1, touched: true };  // the left stick click = boost
 
   const gp = createGamepad({ bus, state });
   state.tick = 1;
@@ -122,7 +122,7 @@ test('PQ-164.03 + FB-005: shipped tick drives dual-rumble; haptics off resets th
   assert.ok(boostEffect.weakMagnitude > 0 && boostEffect.strongMagnitude > 0);
 
   // Boost released, coasting: no rumble, and the motors are reset once.
-  pad.buttons[5] = { pressed: false, value: 0, touched: false };
+  pad.buttons[10] = { pressed: false, value: 0, touched: false };
   state.tick = 2;
   gp.tick(0.016, state);
   assert.equal(gp.haptics.enabled, true);

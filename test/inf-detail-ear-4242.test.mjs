@@ -15,7 +15,6 @@ import {
   RESPAWN_CAPTION,
   saleCaption,
 } from '../src/audio/audioSystem.js';
-import { stuntScoreBpm } from '../src/audio/stuntScore.js';
 import { jumpTollCr, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { resolveGateVerdictRingRate } from '../src/render/infrastructureMotion.js';
 import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
@@ -157,7 +156,7 @@ test('field lifecycle captions name deploy, warning, and collapse once each', ()
     bus.emit('mission:accepted', {});
     bus.emit('mission:completed', {});
     bus.flush();
-    assert.deepEqual(captions.slice(3).map((c) => c.text), ['Mission accepted.', 'Mission complete.'], 'Adventure words demo pass');
+    assert.deepEqual(captions.slice(3).map((c) => c.text), ['Mission accepted.', 'Contract complete.'], 'Adventure words demo pass');
   } finally {
     ear.destroy();
   }
@@ -200,7 +199,7 @@ test('slam and chain climb sit on the grid and move with the sector key', () => 
 });
 
 test('discovery motif notes land on grid sixteenths and two keys differ', () => {
-  const sixteenth = 60 / stuntScoreBpm('explore') / 4;
+  const sixteenth = 60 / 112 / 4;
   const low = discoveryMotifVoices((note) => (note === 'C' ? 523 : note === 'E' ? 659 : 784), 4, sixteenth, 523);
   const high = discoveryMotifVoices((note) => (note === 'C' ? 392 : note === 'E' ? 494 : 587), 4, sixteenth, 523);
   assert.equal(low.length, 3);
@@ -212,6 +211,7 @@ test('discovery motif notes land on grid sixteenths and two keys differ', () => 
   try {
     ear._stuntGridTime = () => 4;
     ear._noteFreq = (note) => (note === 'C' ? 523 : note === 'E' ? 659 : 784);
+    ear._scoreStepS = () => sixteenth;
     ear.rt.musicState = 'explore';
     ear._onDiscoveryUnlocked({ sectorId: 'sector_helios_prime', poiId: 'poi_test' });
     assert.equal(plays.length, 3);

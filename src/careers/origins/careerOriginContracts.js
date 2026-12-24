@@ -18,19 +18,35 @@ export const ORIGIN_ROLE_KITS = Object.freeze({
   hauler: Object.freeze({
     defId: 'mod_market_data_s',
     label: 'Market Data Uplink S',
-    tradeoff: 'Occupies the Hitch utility slot; favors route intelligence over armor or winch force.',
+    tradeoff: 'Uses the Hitch utility slot. Check prices before you haul.',
   }),
   hunter: Object.freeze({
     defId: 'mod_ram_plate',
     label: 'Ram Plate',
     tradeoff: 'Occupies the Hitch utility slot; favors close pursuit over freight or extraction tools.',
+    // The Mule and the Shiv leave the yard with a Ram Plate already bolted on.
+    whenHeld: Object.freeze({
+      defId: 'mod_grip_bumper_s',
+      label: 'Grip Bumper S',
+      issuedBy: 'Helios',
+      tradeoff: 'Occupies the utility slot; Boost catches a light runner on the nose and carries it.',
+    }),
   }),
   prospector: Object.freeze({
     defId: 'mod_winch_hd',
     label: 'Heavy-Duty Winch',
-    tradeoff: 'Occupies the Hitch utility slot; favors mass handling over market or combat tools.',
+    tradeoff: 'Uses the Hitch utility slot. Pull heavier loads.',
   }),
 });
+
+/** The kit this pilot is paid: the career's own, or its stand-in when they already hold that part. */
+export function originRoleKitFor(careerId, player) {
+  const kit = ORIGIN_ROLE_KITS[careerId];
+  if (!kit?.whenHeld) return kit || null;
+  const held = (player?.moduleInventory || []).some((item) => item?.defId === kit.defId)
+    || (player?.ownedShips || []).some((ship) => (ship?.fittings || []).includes(kit.defId));
+  return held ? kit.whenHeld : kit;
+}
 
 // The Hitch ships with one utility slot, and the generic new-game fit fills it with the
 // drill amp. A career's role kit is that same slot. Requiring the amp AND the kit is a
@@ -75,7 +91,7 @@ export const HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR = 2100;
 
 const HUNTER_CONTRACTS = Object.freeze([
   Object.freeze({
-    id: 'yard_writ', title: 'Yard Perimeter Writ', type: 'bounty_hunt',
+    id: 'yard_writ', title: 'Rook Nine at the yard', type: 'bounty_hunt',
     stationId: 'station_helios', destSectorId: 'sector_helios_prime', factionId: 'faction_scn',
     riskTier: 0, rewardCr: YARD_WRIT.rewardCr,
     description: yardWritTerms(YARD_WRIT.rewardCr),
@@ -90,11 +106,11 @@ const HUNTER_CONTRACTS = Object.freeze([
     }),
   }),
   Object.freeze({
-    id: 'belt_pursuit', title: 'Belt Pursuit Writ', type: 'bounty_hunt',
+    id: 'belt_pursuit', title: 'Hunt Red Ledger', type: 'bounty_hunt',
     stationId: 'station_helios', destSectorId: 'sector_ceres_belt', factionId: 'faction_scn',
     riskTier: 1, rewardCr: 480,
-    description: 'Hold contact through the quarry doctrine. Finish clean.',
-    objective: 'Pursue the marked hostile into Ceres',
+    description: 'Red Ledger’s running through Ceres. Stay close. Watch the crossfire.',
+    objective: 'Hunt Red Ledger in the Ceres Belt',
     storyTarget: Object.freeze({
       id: 'origin_hunter_belt_mark', name: 'Red Ledger', label: 'RED LEDGER — WARRANT',
       role: 'pursuit_writ', archetype: 'reaver_pirate', factionId: 'faction_reach',
@@ -102,11 +118,11 @@ const HUNTER_CONTRACTS = Object.freeze([
     }),
   }),
   Object.freeze({
-    id: 'junction_counter', title: 'Junction Counter-Writ', type: 'bounty_hunt',
+    id: 'junction_counter', title: 'Catch Needle Wake', type: 'bounty_hunt',
     stationId: 'station_ceres', destSectorId: 'sector_tethys_junction', factionId: 'faction_scn',
     riskTier: 1, rewardCr: 650,
-    description: 'Read the telegraph. Close the warrant without WANTED heat.',
-    objective: 'Close the marked warrant at Tethys',
+    description: 'Needle Wake’s at Tethys. Watch for the turn. Keep your fire off the traffic.',
+    objective: 'Hunt Needle Wake at Tethys',
     storyTarget: Object.freeze({
       id: 'origin_hunter_junction_mark', name: 'Needle Wake', label: 'NEEDLE WAKE — WARRANT',
       role: 'counterplay_writ', archetype: 'corsair_raider', factionId: 'faction_reach',
@@ -120,7 +136,7 @@ const PROSPECTOR_CONTRACTS = Object.freeze([
     id: 'ceres_survey', title: 'Ceres Survey Sample', type: 'recon_scan',
     stationId: 'station_helios', destSectorId: 'sector_ceres_belt', factionId: 'faction_dmc',
     riskTier: 0, rewardCr: 220,
-    description: 'Pulse one Ceres field, then cut a three-unit iron sample from the scanned seam.',
+    description: 'Scan a field at Ceres. Cut 3 iron from the seam you scanned.',
     objective: 'Survey a Ceres field and mine a 3u iron sample',
     params: Object.freeze({
       scanTargets: 1,
@@ -133,14 +149,14 @@ const PROSPECTOR_CONTRACTS = Object.freeze([
   Object.freeze({
     id: 'iron_sample', title: 'Iron Seam Sample', type: 'mining_quota',
     stationId: 'station_helios', destSectorId: 'sector_ceres_belt', factionId: 'faction_dmc',
-    riskTier: 0, rewardCr: 220, description: 'Cut six units of iron from scanned seams.',
+    riskTier: 0, rewardCr: 220, description: 'I need 6 iron from Ceres. Scan the seam before you cut.',
     objective: 'Mine 6u iron in Ceres', params: Object.freeze({ cmdtyId: 'cmdty_ore_iron', qty: 6 }),
   }),
   Object.freeze({
     id: 'refinery_assay', title: 'Refinery Assay', type: 'bulk_trade',
     stationId: 'station_ceres', destStationId: 'station_ceres',
     destSectorId: 'sector_ceres_belt', factionId: 'faction_dmc',
-    riskTier: 0, rewardCr: 260, description: 'Dock at Ceres Refinery. Sell six units of sampled iron.',
+    riskTier: 0, rewardCr: 260, description: 'Sell 6 iron at Ceres Refinery. The buyer’s at Market.',
     objective: 'Sell 6u iron at Ceres Refinery', params: Object.freeze({ cmdtyId: 'cmdty_ore_iron', qty: 6 }),
   }),
 ]);

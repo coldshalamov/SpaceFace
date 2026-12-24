@@ -6,6 +6,7 @@
 // imported block lands in the local crucible profile so the existing Ghost race offer — and the
 // translucent hull presentation — pick it up unchanged.
 
+import { yearsWords } from '../../data/swarmSentence.js';
 import {
   GHOST_SHARE_PREFIX,
   decodeRunShareCode,
@@ -318,18 +319,6 @@ export function ghostShareForRun(profile, { seed = null, hash = null } = {}) {
 const RAW_ID_WORD = /^[a-z0-9]+(?:[_-][a-z0-9]+)+$|[a-z][A-Z]/;
 const SUMMARY_VERB_LIMIT = 4;
 
-/** 1234 -> "1.2K", 1_200_000 -> "1.2M": a score read out loud, not a column of digits. */
-function compactCount(value) {
-  const n = Math.max(0, Math.floor(Number(value) || 0));
-  if (n < 1000) return String(n);
-  const units = [[1e3, 'K'], [1e6, 'M'], [1e9, 'B']];
-  let i = n >= 1e9 ? 2 : n >= 1e6 ? 1 : 0;
-  let scaled = Math.round((n / units[i][0]) * 10) / 10;
-  // 999_950 rounds to 1000K: that is 1M, not a four-digit K.
-  if (scaled >= 1000 && i < units.length - 1) { i += 1; scaled = Math.round((n / units[i][0]) * 10) / 10; }
-  return `${scaled >= 100 ? Math.round(scaled) : scaled}${units[i][1]}`;
-}
-
 /** The arena's authored name, or '' - an id never reaches a pasted line. */
 function arenaWordFor(arenaId) {
   const arena = survivalArenaById(arenaId);
@@ -370,7 +359,7 @@ export function runShareSummary(result, { code = null } = {}) {
   const chain = Math.max(0, Math.floor(Number(res.bestChain) || 0));
   const figures = [`${swarm ? 'Round' : 'Wave'} ${reached}`];
   if (swarm && chain > 0) figures.push(`chain x${chain}`);
-  if (score > 0) figures.push(`score ${compactCount(score)}`);
+  if (score > 0) figures.push(yearsWords(score));
   parts.push(figures.join(', '));
   if (Number.isInteger(res.seed)) parts.push(`seed ${res.seed}`);
   const verbs = pickVerbsFor(res.picks);

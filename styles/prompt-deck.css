@@ -47,14 +47,17 @@
   white-space: nowrap;
 }
 
-/* A clipped receiver with a single state-coloured index. The denser glass
-   keeps a bright landing pad or another instrument from printing through. */
+/* The confirm box's riveted plate, small: a bright landing pad never prints through it. */
 .sf-prompt {
-  --signal:var(--visor-ice, var(--dp-phos));
+  --signal:#f7b83d;
   flex:0 0 auto; position:relative; contain:layout paint style; box-sizing:border-box;
   pointer-events:auto; padding:14px 16px 12px;
-  background:var(--sf-pop-glass, #081019);
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-rule)); clip-path:var(--visor-notch);
+  --rivet:radial-gradient(circle at 45% 38%, #e9dfc5 0 1px, #736f62 1.5px, #383833 2px, #090a0c 3px, transparent 4px);
+  background:
+    var(--rivet) left 3px top 5px / 8px 8px no-repeat, var(--rivet) right 3px top 5px / 8px 8px no-repeat,
+    var(--rivet) left 3px bottom 3px / 8px 8px no-repeat, var(--rivet) right 3px bottom 3px / 8px 8px no-repeat,
+    linear-gradient(108deg,#252729,#101417 44%,#18191a);
+  border:1px solid #736f62;
   color:var(--visor-copy, var(--dp-ink)); font-variation-settings:normal;
 }
 .sf-prompt::before {
@@ -73,8 +76,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
 
 .sf-prompt__head {
   display:flex; align-items:center; gap:10px; margin-bottom:9px;
-  color:var(--signal); font:600 var(--sf-hud-fs-label,14px)/1.22 var(--dp-face-code);
-  letter-spacing:.045em;
+  color:var(--signal); font:700 var(--sf-hud-fs-label,14px)/1.22 var(--dp-face-read);
 }
 .sf-prompt__head::before {
   content:""; flex:none; width:20px; height:20px; background:currentColor;
@@ -88,8 +90,8 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
 .sf-prompt__flag[hidden] { display: none !important; }
 
 .sf-prompt__headline {
-  margin:0; font:750 clamp(var(--sf-hud-fs-lead,17px),1.46vw,24px)/1.14 var(--dp-face-display);
-  letter-spacing:-.01em; overflow-wrap:anywhere; color:var(--dp-ink-hi);
+  margin:0; font:400 clamp(var(--sf-hud-fs-lead,17px),1.46vw,24px)/1.1 var(--dp-face-stencil);
+  text-transform:uppercase; text-wrap:balance; overflow-wrap:anywhere; color:var(--dp-ink-hi);
 }
 .sf-prompt__detail, .sf-prompt__content {
   margin:6px 0 0; font:450 clamp(var(--sf-hud-fs-label,14px),1.04vw,18px)/1.36 var(--dp-face-read);
@@ -143,8 +145,8 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   --action:var(--dp-lamp-hot);
   display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px;
   position:relative; min-width:0; min-height:41px; padding:5px 24px 5px 9px;
-  border:0; border-top:1px solid var(--visor-flight-glass-rim); border-radius:0;
-  background:rgb(166 216 238 / .04); color:inherit; text-align:left; cursor:pointer;
+  border:0; border-top:1px solid #736f6280; border-radius:0;
+  background:none; color:inherit; text-align:left; cursor:pointer;
   font:540 clamp(var(--sf-hud-fs-label,14px),1.09vw,19px)/1.22 var(--dp-face-read);
   letter-spacing:0; text-transform:none; box-shadow:none;
   transition:background-color 130ms ease, color 130ms ease, transform 85ms ease;
@@ -158,6 +160,8 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   transition:background-color 130ms ease,color 130ms ease;
 }
 .sf-prompt__choice b:empty { visibility:hidden; }
+.sf-prompt__choices.is-touch .sf-prompt__choice { grid-template-columns:minmax(0,1fr); }
+.sf-prompt__choices.is-touch .sf-prompt__key { display:none; }
 .sf-prompt__choice--danger { --action:var(--dp-danger-hot); }
 .sf-prompt__choice--danger b { color:var(--action); border-color:currentColor; }
 /* The caret and edge light move inside reserved space. Focus cannot rewrap
@@ -196,7 +200,7 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   justify-content: flex-start;
   gap: 10px;
   min-height: 34px;
-  padding: 6px 12px; border:1px solid var(--visor-flight-glass-rim); border-radius:2px; background:var(--sf-pop-glass,#081019);
+  padding: 6px 12px; border:1px solid #736f62; border-radius:0; background:#101417;
   pointer-events: auto;
   color: var(--dp-ink, #e8e2d4);
   font: 500 12px/1.3 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -268,11 +272,16 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
 
 /* A sideways phone flying on its touch deck keeps the power fan, Line and More keys in that right
    column (bench mobile-flight 844x390: a decision's choices sat under PULL/SHOVE/PIN). The clear
-   block is the middle-left one between BOOST and the fan, above the stick, so the card seats there;
+   block runs from the BACK key to the fan, so no answer sits under a thumb key;
    a left-handed deck mirrors the controls and the card follows them to the right. */
 @media (orientation: landscape) and (max-height: 620px) {
-  :root[data-sf-mobile-flight="1"] #sf-prompt-deck { top: 68px; bottom: auto; left: 92px; right: auto; width: min(392px, calc(100vw - 452px)); max-height: calc(100vh - 140px); }
-  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-prompt-deck { left: auto; right: 92px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck { top: 68px; bottom: auto; left: 163px; right: auto; width: min(392px, calc(100vw - 452px)); max-height: calc(100vh - 140px); }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-prompt-deck { left: auto; right: 163px; }
+  /* Short answers share a line, so the card ends above the pilot's own ship in the middle of the glass. */
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt { padding: 9px 12px 8px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__head { margin-bottom: 4px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choices:not([hidden]) { display: flex; flex-wrap: wrap; margin-top: 8px; }
+  :root[data-sf-mobile-flight="1"] #sf-prompt-deck .sf-prompt__choice { flex: 1 1 auto; min-height: 44px; padding: 4px 10px; }
 }
 
 @media (max-width: 420px) {
@@ -285,57 +294,11 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   }
 }
 
-/* The Cargo hold and a live decision have independent controls. Give each its own region
-   while both are open so a raised card cannot cover the hold's title, tabs or actions. */
-body.sf-cargo-open.sf-flight-decision-open {
-  --sf-cargo-deck-gap: 16px;
-  --sf-cargo-deck-width: min(364px, 32vw);
+/* The bag and a live decision share the right edge. While both are open the bag steps in beside
+   the card, so neither covers the other's buttons. */
+@media (min-width: 1100px) and (min-height: 580px) {
+  body.sf-flight-decision-open #hud .sf-bag { right: calc(34px + clamp(334px, 24.4vw, 405px) + var(--sf-safe-inset-x, 0px)); }
 }
-body.sf-cargo-open.sf-flight-decision-open #sf-prompt-deck {
-  top: 24px;
-  right: var(--sf-cargo-deck-gap);
-  bottom: auto;
-  left: auto;
-  width: var(--sf-cargo-deck-width);
-  max-height: calc(100dvh - 48px);
-  max-block-size: calc(100dvh - 48px);
-}
-body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel.open {
-  left: calc((100vw - var(--sf-cargo-deck-width) - var(--sf-cargo-deck-gap)) / 2);
-  bottom: auto;
-  width: min(980px, calc(100vw - var(--sf-cargo-deck-width) - 3 * var(--sf-cargo-deck-gap)));
-}
-@media (max-width: 960px), (max-height: 620px) {
-  body.sf-cargo-open.sf-flight-decision-open {
-    --sf-cargo-deck-width: calc(100vw - 2 * var(--sf-cargo-deck-gap));
-    --sf-cargo-deck-height: min(40dvh, 280px);
-  }
-  body.sf-cargo-open.sf-flight-decision-open #sf-prompt-deck {
-    top: var(--sf-cargo-deck-gap);
-    height: calc(var(--sf-cargo-deck-height) - var(--sf-cargo-deck-gap));
-  }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel.open {
-    left: var(--sf-cargo-deck-gap);
-    top: calc(var(--sf-cargo-deck-height) + var(--sf-cargo-deck-gap));
-    width: var(--sf-cargo-deck-width);
-    height: calc(100dvh - var(--sf-cargo-deck-height) - 2 * var(--sf-cargo-deck-gap));
-    transform: none;
-  }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-body {
-    display: block;
-    overflow-y: auto;
-  }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel__head { flex-wrap: wrap; gap: 8px; }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel__close { margin-left: auto; }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-left-rail {
-    width: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-rail-btn { width: auto; }
-  body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-inspector { width: auto; }
-}
-
 
 html.sf-reduce-motion .sf-prompt,
 html.sf-reduce-motion .sf-prompt__choice,

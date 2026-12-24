@@ -30,7 +30,8 @@ function generateWithoutDiskWrites() {
     ROOT, join, existsSync, readdirSync, readFileSync, validateEncounterShape,
     writeFileSync: (path, content) => outputs.set(path, content),
     unlinkSync() {}, mkdirSync() {},
-    process: { argv: ['node', generatorPath] }, console: { log() {} },
+    // The generator only writes behind --write; the stubbed writeFileSync above is the sink.
+    process: { argv: ['node', generatorPath, '--write'] }, console: { log() {} },
   }, { filename: generatorPath, timeout: 15_000 });
   return outputs;
 }

@@ -68,7 +68,7 @@ export function statisticsModel({ career = {}, playerStats = {}, law = null } = 
   const lineExtras = [
     counted('Throws', counter(career, 'throws')),
     counted('Ropes', counter(career, 'latches')),
-    counted('Razor releases', counter(career, 'razorReleases')),
+    counted('Timed throws', counter(career, 'razorReleases')),
     counted('Crushing impacts', counter(career, 'crushingImpacts')),
   ].filter(Boolean);
   const fight = [

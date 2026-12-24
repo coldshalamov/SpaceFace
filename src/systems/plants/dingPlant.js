@@ -13,6 +13,8 @@
 // - One ding schedule per warning serial; bounded serial memory (memoryCap).
 // - The dings always finish before the arena's warning window expires.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { queryTypes } from '../../core/entityQuery.js';
 
@@ -106,9 +108,7 @@ export const dingPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _reset() {
     this._schedule = [];
@@ -170,9 +170,4 @@ export const dingPlant = {
 /** Pure: is this run a Storm Lattice floor? */
 export function isStormArena(arenaId, tuning = DING_TUNING) {
   return typeof arenaId === 'string' && arenaId.startsWith(tuning.stormArenaPrefix);
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }

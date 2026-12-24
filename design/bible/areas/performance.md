@@ -37,13 +37,13 @@ The aim after that is a steady 60 pictures a second.
 
 ### PERF-03 What do we fix first?
 
-**Decision.** Waste, in this order: memory created every step (1,133 KiB now, 150 the goal), then how many systems run (a Swarm run needs about 40, not about 154), then materials per frame. No new objects for each ship on each step in hot code.
+**Decision.** The page's own work for each picture, in this order: visiting every object to pose and draw it, then draws and materials that could be shared, then pixels. No new objects for each ship on each step in hot code.
 
-**Why.** Clean-up pauses are the hitches people feel, and busy machines cannot fake this number.
+**Why.** On 23 December, throwing every draw call away left a Foundry fight at the same 27 pictures a second. Clean-up pauses are not the hitches: 5 of 640 slow steps.
 
-**Check.** Bytes per step in the headless fight.
+**Check.** Page milliseconds and draws per picture in the round 12 Foundry fight, in alternating pairs.
 
-**Now.** Not built — see the engine target.
+**Now.** Part built. A see-through crystal no longer draws every solid object twice, and the menu keeps moving while shaders are prepared. See trial 1 in the engine target.
 
 **Picture.** No
 

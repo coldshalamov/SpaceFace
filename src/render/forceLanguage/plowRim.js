@@ -109,6 +109,7 @@ export function installPlowRimMaterial(material) {
     priorRender?.call(this, renderer, scene, camera, geometry, object, group);
     uniforms.sfPlowRim.value = Number(object?.userData?.powerPlowRim) || 0;
   };
+  material.onBeforeRender.sfObjectUniforms = [...(priorRender?.sfObjectUniforms || []), 'sfPlowRim'];
   material.customProgramCacheKey = () => `${priorKey}|${PLOW_RIM_PROGRAM}`;
   material.userData = { ...material.userData, powerPlowRimInstalled: true };
   material.needsUpdate = true;

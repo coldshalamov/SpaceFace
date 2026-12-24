@@ -16,12 +16,14 @@ const WHOLE_SHIP_ASSET_ID_BY_DEF_ID = Object.freeze(Object.fromEntries(
 // for packages that lack the complete in-file contract.
 const WHOLE_SHIP_IN_FILE_TIER_FILES = new Set([
   'wholeships/apron_shuttle.glb',
+  'wholeships/ashline_choir_bell.glb',
   'wholeships/ashline_dart.glb',
   'wholeships/ashline_dart_choir.glb',
   'wholeships/ashline_lode.glb',
   'wholeships/ashline_lode_vael.glb',
   'wholeships/ashline_rig.glb',
   'wholeships/ashline_rig_corsair_blade.glb',
+  'wholeships/ashline_rig_hook.glb',
   'wholeships/ashline_rig_quiet.glb',
   'wholeships/ceres_breaker.glb',
   'wholeships/drifter_archive_censor.glb',
@@ -124,17 +126,16 @@ function packagedLiveWholeShipFile(file) {
   return PACKAGED_LIVE_WHOLE_SHIP_FILES.has(relative) ? relative : null;
 }
 
-// S6 faction hulls: palette + lit-trim variants of the hull the enemy already renders (same
-// geometry, collider fit and sockets; tools/blender/forge/variant.py). Enemy-id keyed on purpose:
+// Faction hulls include both bespoke airframes and livery variants. Enemy-id keyed on purpose:
 // the live entity's factionId is whatever zone or encounter fielded it, the enemy id is not.
 //   patrol_lawman                 Concord navy Hornet interdictor
 //   customs_cutter                Concord Hornet with an armored pale forebody
 //   quiet_ghost                    The Quiet's ink-violet Wasp (lancer_sniper and the pirate Wasp stay put)
-//   choir_zealot                   Ascendant Choir plum/magenta dart (the Reach dart keeps its sodium)
+//   choir_zealot                   Ascendant Choir crescent shield with an exposed drive
 //   warden_escort                  Vael teal lode (the Reach bruisers keep the oxide lode)
 const WHOLE_SHIP_FILE_BY_HOSTILE_ID = Object.freeze({
   wasp_swarmer: 'wholeships/ashline_dart.glb',
-  choir_zealot: 'wholeships/ashline_dart_choir.glb',
+  choir_zealot: 'wholeships/ashline_choir_bell.glb',
   lancer_sniper: 'wholeships/wasp_production_v1.glb',
   quiet_ghost: 'wholeships/wasp_quiet_ghost.glb',
   patrol_lawman: 'wholeships/hornet_scn_interdictor.glb',
@@ -147,13 +148,13 @@ const WHOLE_SHIP_FILE_BY_HOSTILE_ID = Object.freeze({
   mine_layer_jackal: 'wholeships/swarm_jackal.glb',
   picket: 'wholeships/swarm_picket.glb',
   corsair_raider: 'wholeships/ashline_rig_corsair_blade.glb',
-  tether_control_raider: 'wholeships/ashline_rig.glb',
+  tether_control_raider: 'wholeships/ashline_rig_hook.glb',
   mule_trader: 'wholeships/helios_span.glb',
   load_tug: 'wholeships/yard_tug.glb',
 });
 const WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID = Object.freeze({
   wasp_swarmer: 'SF_WHOLESHIP_ASHLINE_DART',
-  choir_zealot: 'SF_WHOLESHIP_ASHLINE_DART_CHOIR',
+  choir_zealot: 'SF_WHOLESHIP_ASHLINE_CHOIR_BELL',
   lancer_sniper: 'SF_WASP_PRODUCTION_V1',
   quiet_ghost: 'SF_WASP_QUIET_GHOST',
   patrol_lawman: 'SF_HORNET_SCN_INTERDICTOR',
@@ -166,7 +167,7 @@ const WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID = Object.freeze({
   mine_layer_jackal: 'SF_SWARM_JACKAL',
   picket: 'SF_SWARM_PICKET',
   corsair_raider: 'SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE',
-  tether_control_raider: 'SF_WHOLESHIP_ASHLINE_RIG',
+  tether_control_raider: 'SF_WHOLESHIP_ASHLINE_RIG_HOOK',
   mule_trader: 'SF_WHOLESHIP_HELIOS_SPAN',
   load_tug: 'SF_WHOLESHIP_YARD_TUG',
 });

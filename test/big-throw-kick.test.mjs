@@ -36,7 +36,7 @@ function rig(t, video = {}) {
   t.after(registerTimeBeats({ state, bus }));
   const collisions = Object.assign(Object.create(collisionConsequences), { state, bus });
   return {
-    state, bus, camera, cameraGate,
+    state, bus, camera, cameraGate, collisions,
     landThrow() { collisions._finishThrowImpact(null, CONTACT, 200, false, true); },
     drawHeldFrame(wallNowMs = 2000) { camera.follow(beginWorldFrame({ worldState: 'held', wallNowMs }), 1); },
   };
@@ -104,6 +104,23 @@ test('the Screen shake slider scales the heavy-throw kick: 0% gives no kick, 50%
   assert.equal(events[0].kind, 'kick');
   assert.equal(events[0].ok, true);
   assert.equal(events[0].amount, 0.09, 'the kick amplitude is scaled by screenShakeScale before the gate');
+});
+
+test('a thrown wreck that kills a light ship is the hero shot; a rock or your own hull is not', (t) => {
+  const { state, bus, collisions } = rig(t);
+  const causes = [];
+  bus.on(HERO_BEAT_EVENT, (beat) => causes.push(beat.cause));
+  const victim = { id: 2, type: 'ship', team: 1, alive: false, data: { ai: { huntPlayer: true } } };
+  const hits = (type, thrown, who = victim) => {
+    state.simTime += 1;
+    collisions._finishThrowImpact({ id: 9, type }, CONTACT, 14, false, thrown, who);
+  };
+  hits('asteroid', true);
+  hits('wreck', false);
+  hits('wreck', true, { ...victim, team: 0 });
+  assert.deepEqual(causes, []);
+  hits('wreck', true);
+  assert.deepEqual(causes, ['caromKill']);
 });
 
 test('a heavy throw in reduced effects leaves the camera still', (t) => {

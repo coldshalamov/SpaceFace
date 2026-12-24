@@ -28,6 +28,12 @@ const ARROW_LEN_WU = 6;
 const ARROW_HALF_WU = 3.2;
 const Y = 0.6;
 const BLOCKED_DIM = 0.35;
+// The path of the throw in hand. It is up through every fast swing, so it stays quieter than the trail
+// behind the ball, and it begins where the ball ends.
+const DASH_WU = 4;
+const DASH_STEP_WU = 8;
+const DASH_OPACITY = 0.35;
+const STUB_WU = 12; // two dashes are left of it when something is right in front of the ball
 const ROLE_OPACITY = Object.freeze({
   field: 0.55, blast: 0.7, armed: 0.38, lock: 0.6, trap: 0.5, fold: 0.3, route: 0.5,
 });
@@ -128,6 +134,39 @@ export function createPowerPreview({ THREE, scene }) {
     return writeRibbon(pts, Math.min(pts.length / 2, OUTLINE_POINTS), 0, 0, OUTLINE_HALF_WU, false, opacity);
   }
 
+  // The dashes keep their distance from the ball, so they ride along with it. `seat` puts the path at
+  // the ball as drawn this frame, turned as far as the throw has turned since the plan.
+  function dashes(plan, pts, seat, hex) {
+    rgb.setHex(hex);
+    const opacity = DASH_OPACITY * (seat ? seat.level * seat.fade : 1);
+    if (!(opacity > 0.002)) return;
+    const x = pts[0], z = pts[1], cos = seat ? seat.cos : 1, sin = seat ? seat.sin : 0;
+    const ox = seat ? seat.x : x, oz = seat ? seat.z : z;
+    const until = Math.max(STUB_WU, (seat ? seat.reach : plan.length) - plan.radius);
+    let along = -plan.radius, left = OUTLINE_POINTS - 1, ux = plan.dirX, uz = plan.dirZ;
+    for (let i = 2; i <= pts.length && along < until && left > 0; i += 2) {
+      const ax = pts[i - 2] - x, az = pts[i - 1] - z;
+      // Drawn longer than it is, for the moment it takes to draw in or as a stub, it goes straight on.
+      let length = until - along, dx = ux * length, dz = uz * length;
+      if (i < pts.length) {
+        dx = pts[i] - x - ax; dz = pts[i + 1] - z - az; length = Math.hypot(dx, dz);
+        if (!(length > 0)) continue;
+        ux = dx / length; uz = dz / length;
+      }
+      const end = Math.min(along + length, until);
+      for (let k = Math.max(0, Math.floor(along / DASH_STEP_WU)); k * DASH_STEP_WU < end && left > 0; k++) {
+        const from = (Math.max(k * DASH_STEP_WU, along) - along) / length;
+        const to = (Math.min(k * DASH_STEP_WU + DASH_WU, end) - along) / length;
+        if (!(to > from)) continue;
+        const x0 = ax + dx * from, z0 = az + dz * from, x1 = ax + dx * to, z1 = az + dz * to;
+        marks.seg(ox + x0 * cos - z0 * sin, oz + x0 * sin + z0 * cos,
+          ox + x1 * cos - z1 * sin, oz + x1 * sin + z1 * cos, PATH_HALF_WU, rgb.r, rgb.g, rgb.b, opacity);
+        left--;
+      }
+      along += length;
+    }
+  }
+
   function bodyPath(m, dx, dz, hex, opacity) {
     rgb.setHex(hex);
     const path = m.path || shape;
@@ -153,8 +192,11 @@ export function createPowerPreview({ THREE, scene }) {
      * @param {ReturnType<import('../data/powerPreview.js').powerPreviewPlan>} plan
      * @param {(x:number, z:number, out:{x:number,z:number}) => {x:number,z:number}} [localize]
      * @param {object} [state] read-only: rings follow each body's live position between plans
+     * @param {{x:number,z:number,cos:number,sin:number,level:number,fade:number,reach:number}} [seat] where a
+     *   dotted plan's ball is drawn this frame, how far its throw has turned since the plan, how strongly and
+     *   how far from the ball's middle to show it
      */
-    update(plan, localize = null, state = null) {
+    update(plan, localize = null, state = null, seat = null) {
       toLocal = localize;
       marks.reset();
       if (!plan) {
@@ -193,7 +235,10 @@ export function createPowerPreview({ THREE, scene }) {
         if (plan.power === 'pin' && plan.blocked && a.role === 'lock') continue;
         const opacity = (ROLE_OPACITY[a.role] ?? 0.5) * dim;
         if (a.kind !== 'ring') {
-          if (oi++ < OUTLINE_POOL) areaOutline(a, hex, opacity);
+          if (oi++ < OUTLINE_POOL) {
+            if (plan.dotted) dashes(plan, a.points, seat, hex);
+            else areaOutline(a, hex, opacity);
+          }
         } else if (a.role === 'casket-risk') {
           if (ri + 1 >= RING_POOL) continue;
           placeRing(AREA, a.x, a.z, a.r, MARKED_RING_HALF_WU, TINT_HEX.red, 0.92 * dim);

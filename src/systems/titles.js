@@ -26,11 +26,13 @@ import { KNOWN_TRICK_IDS } from '../combat/stuntRecognition.js';
 import { journalFor } from '../combat/stuntEvidence.js';
 import { adventureStunts, boundStuntNarrative, completeWitness, deliverWitnessReports, incidentIdentity, observeStuntWitnesses, qualifyStuntTitles, sampledStuntWitnesses, sendWitnessReports } from '../combat/stuntWitnesses.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { systemCadenceTicks } from '../sim/schedule.js';
 
 function witnessSweepDue(state) {
   const tick = state && state.tick;
   if (!(state && state.runtime && state.runtime.profileId === 'production')) return true;
-  if (!Number.isInteger(tick) || tick % 30 === 0) return true;
+  // Every other turn of this owner's beat (schedule.js); its turns never fall on a multiple of 30.
+  if (!Number.isInteger(tick) || tick % 30 < systemCadenceTicks('titles')) return true;
   const roots = journalFor(state)?.roots;
   if (!roots || !roots.size) return true;
   for (const root of roots.values()) {

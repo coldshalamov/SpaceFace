@@ -55,7 +55,7 @@ test('a partial trade updates the active dial, return selects the tracked row wi
   assert.equal(root.querySelector('.orr-mdial__w').textContent, '3 of 5');
   assert.match(root.querySelector('.orr-mdial').getAttribute('aria-label'), /60% complete, 3 of 5/);
   log._listEl.querySelectorAll('.k-row')[1].click();
-  assert.doesNotMatch(root.querySelector('.orr-mdial').textContent, /%| of /);
+  assert.equal(root.querySelector('.orr-mdial'), null, 'a job with nothing to count and no clock has no dial');
   let repins = 0;
   bus.on('ui:trackMission', () => { repins++; });
   const jump = root.querySelector('.sf-mlog-jump');

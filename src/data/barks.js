@@ -46,9 +46,40 @@ export const KILN_ZONE_BARKS = Object.freeze({
   2: Object.freeze({ speaker: 'Kiln', text: 'Zone three. The Anvil does not move. Feed it.' }),
 });
 
+// CONTENT-BOSS-WORDS: the one line under a boss's name as it walks in. Never advice.
+const SWARM_BOSS_BILLING = Object.freeze({
+  iron_maw: 'It eats. You cater.',
+  tidal_engine: 'The tide comes in. So do you.',
+  manifold_warden: 'Collects heat. Doesn’t give change.',
+  corsair_wing: 'Five aces. One brain between them.',
+  mirrorjaw_foreman: 'Everything you send comes back.',
+  yardmaster: 'He’s union. Mind the hook.',
+  the_anvil: 'Two thousand four hundred tonnes of no.',
+  forge_regent: 'Thirty rounds of practice. Now the exam.',
+  quiet_choir: 'Dead air.',
+});
+/** A boss's billing line, or null. */
+export function swarmBossBillingFor(bossId) {
+  return Object.hasOwn(SWARM_BOSS_BILLING, bossId) ? SWARM_BOSS_BILLING[bossId] : null;
+}
+
+// CONTENT-BOSS-QUIET: Kiln's once-per-fight boss lines, keyed by boss then moment. Authored
+// lines; the bank's six-lines-per-event rule does not apply to them.
+export const KILN_BOSS_EVENT_LINES = Object.freeze({
+  iron_maw: Object.freeze({ firstSwallow: 'Seconds?', liveDartSwallow: 'Spicy.' }),
+  tidal_engine: Object.freeze({ coreStrike: 'Through the hole. Tidy.', reversal: 'Tide’s turned. Wasn’t me.' }),
+  manifold_warden: Object.freeze({ hoseSnapped: 'Debt cancelled.', shocked: 'Hot and cold. Classic.' }),
+  corsair_wing: Object.freeze({ scattered: 'Formation’s a suggestion now.', tied: 'Married. Briefly.' }),
+  mirrorjaw_foreman: Object.freeze({ caughtReturn: 'Returned with interest.', mirrorShattered: 'Seven years’ bad luck. His.' }),
+  yardmaster: Object.freeze({ hookRoped: 'That’s his hook. Was.', derailed: 'Off the rails. Paperwork.' }),
+  the_anvil: Object.freeze({ seamHit: 'Found the soft bit.', walks: 'Oh. It walks.' }),
+  forge_regent: Object.freeze({ nozzleJammed: 'Fussy eater.', crownReturned: 'Hand-delivered.' }),
+});
+
 // Kiln's one line for the Foundry's bridge crane, spoken the first time its drop stencil lights in a
 // run (src/systems/survivalArena.js).
 export const KILN_CRANE_LINE = 'Mind the load, darling.';
+export const KILN_SHOP_PRESS_LINE = "Shop floor's open. Mind the hands.";
 
 // The code faction ids with a voice corpus, exported for validators/consumers.
 // Appended ids keep earlier indices stable: the generated line_*.wav corpus is indexed by
@@ -80,60 +111,60 @@ export const BARKS = {
   faction_scn: {
     scan: [
       'Concord Patrol. Stand by for routine transponder verification. Ref 44-C.',
-      'Vessel identified. Your manifest is subject to inspection. Do not deviate.',
-      'Automated hail: comply with sensor sweep. Non-compliance is logged.',
-      'Transponder query logged under your registry. Your prior operator already answered this one.',
+      'We’ve got your number. Hold steady for the scan.',
+      'Patrol here. Keep still till the sweep’s done.',
+      'Funny. Last pilot gave us the same number.',
     ],
     warn: [
-      'You are entering a controlled corridor. Reduce speed or be cited.',
-      'Advisory: your heading violates transit protocol. Correct it now.',
-      'This is a Concord checkpoint. Present clearance or hold position.',
-      'Corridor closed under Ref 44-C. The closure does not require a reason. It requires a signature.',
+      'Slow down. You’re in our lane.',
+      'Wrong heading. Bring her round.',
+      'Concord checkpoint. Hold there.',
+      'Lane’s shut. I’ve got the key.',
     ],
     'demand-cargo': [
-      'Cargo seizure authorized under Ref 44-C. Cut your drive and prepare for boarding.',
-      'Your goods are flagged for administrative review. Surrender them.',
-      'Compliance is not optional. Jettison contraband for collection.',
-      'The cargo was reclassified before we hailed you. The haul is ours in the ledger either way.',
+      'Cut your drive. We’re coming for the cargo.',
+      'Open the hold. That load stays here.',
+      'Dump the contraband where I can see it.',
+      'I know what’s in there. Put it outside.',
     ],
     attack: [
-      'Resistance noted. Escalating to enforcement action.',
-      'You are now non-compliant. Ordnance authorized.',
-      'Filing use-of-force report. Weapons free.',
-      'Force report pre-dated to your first deviation. Saves a step.',
+      'That’s far enough. Open fire.',
+      'Take the shot.',
+      'Weapons free. Mind the haulers.',
+      'You had room to stop.',
     ],
     flee: [
-      'Disengaging. Your registry has been flagged for follow-up.',
-      'Pursuit suspended. This incident remains open, Ref 44-C.',
-      'Withdrawing to reassess. The paperwork does not withdraw.',
-      'Your escape is filed as evasion. Evasion accrues a surcharge per cycle. We invoice.',
+      'Break off. I’ve got their number.',
+      'Let them go. Call the next patrol.',
+      'Pull back. Give them room.',
+      'I’ll know that hull next time.',
     ],
     reinforce: [
-      'Requesting patrol support. Additional units inbound.',
-      'Escalation approved. Standby elements, converge.',
-      'Backup dispatched. Maintain containment.',
-      'Two patrol calls filed. Budget covers the second. Always has.',
+      'Patrol, I need another pair of guns.',
+      'All units, close on me.',
+      'Hold them here. Help’s coming.',
+      'Send two. I said two.',
     ],
     taunt: [
-      'Every maneuver you make is being logged. All of it.',
-      'You cannot outrun a filing.',
-      'The fine accrues whether you comply or not.',
-      'Your transponder’s already filed as non-compliant. Catch up.',
-      'Three of your tags predate your ownership of this hull. We filed the rest.',
+      'I can see your drive flare.',
+      'Keep running. I’ve got your number.',
+      'You’re making a long shift longer.',
+      'I know that dent.',
+      'Third pilot I’ve chased in that hull.',
     ],
     'patrol-greeting': [
-      'Concord Patrol on station. Keep your transponder lit and pass.',
-      'Routine patrol. Nothing to see. Move along.',
-      'Lawful transit acknowledged. Safe passage.',
-      'Customs net is live this shift. Keep your manifests honest.',
-      'Shift 14. The same corridor. The same seven seal codes. Filed.',
-      'Pass. The order holds. Bring your fees current before the next cycle.',
+      'Concord Patrol. Keep your light on. Go through.',
+      'Keep moving. You’re clear.',
+      'Clear through. Mind the crossing.',
+      'Customs is out. Watch what you carry.',
+      'Fourteen shifts on this stretch. I know the regulars.',
+      'Go on. Leave room for the next one.',
     ],
     distress: [
-      'Declaring emergency under Ref 77-A. All stations render aid.',
-      'Hull integrity critical. Filing the casualty pre-report now.',
-      'This vessel is going down. Witnesses are requested for the record.',
-      'Mayday logged. Next of kin will be invoiced for the filing.',
+      'Mayday. Anybody close enough to take a line?',
+      'Losing air. Get a tug over here.',
+      'We’re going down. Mark us.',
+      'Mayday. Still got crew aboard.',
     ],
   },
 
@@ -141,61 +172,61 @@ export const BARKS = {
   faction_mts: {
     scan: [
       'Meridian Trade. Just confirming your account is in good standing. Nothing personal.',
-      'Pinging your registry — call it market research. Hold still.',
-      'Syndicate hail. We do like to know who we are doing business with.',
-      'Account check. Your balance is healthy. The health of your competitors is on the board.',
-      'Tethys lane control: pinging registry against open bills of lading. Maintain heading.',
+      'Hold still. I want to see what you paid for.',
+      'Meridian here. Let’s see who’s buying.',
+      'Checking the hold. Call it a free appraisal.',
+      'Tethys lane control. Hold steady. I’m counting seals.',
     ],
     warn: [
-      'This lane carries a toll, friend. You have not paid it.',
-      'You are trading in our territory without a license. That is a fee waiting to happen.',
-      'Consider this a courtesy notice before it becomes an invoice.',
-      'Your cargo is shorting the wrong position. Move it or we move the price.',
+      'You missed the toll.',
+      'Trading on our patch costs extra.',
+      'Last chance at the cheap rate.',
+      'You’re cutting into our trade. Move along.',
     ],
     'demand-cargo': [
-      'Let us make a deal: your cargo, our terms. The alternative costs more.',
-      'A small percentage of your hold and we forget we saw you. Reasonable, yes?',
-      'Consider this an acquisition. The price is everything you are carrying.',
-      'The hold contents are already booked to our margin. Hand them over and we’ll waive the storage fee.',
+      'Let’s trade. The cargo for your hull.',
+      'Leave us a share and we forget your face.',
+      'Empty the hold. That’s my price.',
+      'I’ve got a buyer for that load. Drop it.',
     ],
     attack: [
-      'You should have paid. Now the markup applies.',
-      'Regrettable. This will be itemized.',
-      'Bad for business, but we do settle accounts.',
-      'Your insurance countersigned our terms. Payout begins on your hull debris.',
+      'Should’ve taken the first price.',
+      'Take out the drive. Spare the hold.',
+      'Deal’s off. Hit them.',
+      'Leave enough to sell.',
     ],
     flee: [
-      'Pleasure not doing business. Your balance remains open.',
-      'We will meet again. The Syndicate always collects.',
-      'Withdrawing. Consider the account merely deferred.',
-      'Run. Your debt compounds every cycle you stay ahead of us.',
+      'Cut the loss. We’re out.',
+      'Next time, cash up front.',
+      'That’s enough. We’re losing money.',
+      'Keep it. I’m down to my last plate.',
     ],
     reinforce: [
-      'Calling in the collections team. Do stay put.',
-      'Additional assets inbound. This is now a priority acquisition.',
-      'Backup en route — the investment must be protected.',
-      'Recovery filed. The board does not write off assets. It repossesses them.',
+      'Bring the second crew. There’s enough to split.',
+      'Get another ship out here.',
+      'Cover us. This load’s worth it.',
+      'I need guns. I’ll pay double.',
     ],
     taunt: [
-      'Everything has a price. Even you. Especially you.',
+      'I could sell that hull by the metre.',
       'You cannot afford this argument.',
-      'The house always wins, and we are the house.',
-      'Your account moved to collections the moment you opened fire.',
-      'The Pit’s air index moved two points while you were shooting. Someone thanked you.',
+      'I know what those plates cost.',
+      'There goes the resale price.',
+      'Every shot costs you.',
     ],
     'patrol-greeting': [
-      'Meridian escort. Rates are fair, mostly. Fly safe.',
-      'Trade lane secured. Keep your credits handy.',
-      'Syndicate convoy passing. No fees today. Enjoy it.',
-      'Good cycle. Clear Air is up. Don’t ask who it’s down on.',
-      'Tethys exchange hail: present bill of lading or settle the transit tariff at the buoy.',
-      'Tethys trader inbound: bonded freight clearance logged with Meridian exchange.',
+      'Meridian escort. Tuck in behind us.',
+      'Trade lane’s open. Give the freight some room.',
+      'Syndicate convoy. No toll today.',
+      'Air’s up again. Good day to own a tank.',
+      'Tethys exchange hail. Who’s buying your load?',
+      'Tethys trader inbound. I’ve paid for that berth.',
     ],
     distress: [
-      'We are losing her. Invoice the rescue to our account.',
-      'Hull failing. The Syndicate pays for recovery, not eulogies.',
-      'Breaking up. Charge the salvage to the house.',
-      'Mayday. The board reimburses whoever pulls us out.',
+      'Losing her. I’ll pay for a tow.',
+      'Hull’s going. Name your price.',
+      'Breaking up. Send a tug.',
+      'Mayday. Double pay if you get us out.',
     ],
   },
 
@@ -2935,12 +2966,12 @@ export function dockDeedBarkFor(tone, index, tokens = {}) {
 // should speak these rows.
 
 export const LAW_STEP_BARKS = Object.freeze({
-  'law:fineAssessed': 'Assessment posted. The warrant prices itself — answer it before it answers for you.',
-  'law:sanctuaryWithdrawal': 'Contact broke at the station ring. Withdrawal logged; the lane holds.',
-  'law:responseDeferred': 'Response queued at capacity. Dispatch holds until the grid clears a slot.',
-  'law:incidentResolved': 'Incident closed at the cordon. The approach is secure — resume transit.',
-  'law:wantedWarrantReleased': 'The posted warrant is released. The ledger keeps what the hunt recorded.',
-  'law:distressRaised': 'Distress acknowledged on the guard channel. Patrol is burning for the marker.',
+  'law:fineAssessed': 'There’s a fine on your head. Pay it.',
+  'law:sanctuaryWithdrawal': 'Lost them at the ring. Pull back.',
+  'law:responseDeferred': 'All crews out. You’ll have to wait.',
+  'law:incidentResolved': 'Approach is clear. Go through.',
+  'law:wantedWarrantReleased': 'Warrant’s off the board. Call off the hunt.',
+  'law:distressRaised': 'Heard your call. Patrol’s headed your way.',
 });
 
 /** The lawful-register receipt line for a law event; null for anything outside the corpus. */

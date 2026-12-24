@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
+import { MeshStandardMaterial } from 'three';
 import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFailedProgram } from '../src/render/pipelineReadiness.js';
 import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import {
   admitStaticProjectionGroup, invalidateStaticProjectionGroup, freezeStaticChildMatrices,
 } from '../src/render/staticChildMatrices.js';
@@ -495,6 +498,51 @@ test('a rigid assembly uses one bound and one draw, retaining live visibility an
   renderer.dispose();
 });
 
+test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
+  const { canvas, context } = createContext([{ name: 'sfPlowRim', type: 0x1406, size: 1 }]);
+  let sent = 0;
+  const drawn = [];
+  context.uniform1f = (location, value) => { if (location === 'sfPlowRim') sent = value; };
+  context.drawElements = () => drawn.push(sent);
+  context.drawElementsInstanced = () => drawn.push(sent);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const paint = new MeshStandardMaterial(); // from the copy of Three the game's own files load under Node
+  installIllustratedSurface(paint);
+  const geometry = new THREE.PlaneGeometry(0.2, 0.2);
+  const ships = [0, 1, 2].map(i => {
+    const ship = new THREE.Group();
+    ship.add(new THREE.Mesh(geometry, paint));
+    ship.position.x = i / 4;
+    ship.children[0].renderOrder = i;
+    scene.add(ship);
+    return ship;
+  });
+  markPlowRim(ships[1], 0.5);
+  renderer.render(scene, camera);
+  assert.deepEqual(drawn.splice(0), [0, 0.5, 0], 'only the ship on the haul');
+  markPlowRim(ships[1], 0); markPlowRim(ships[0], 0.25);
+  renderer.render(scene, camera);
+  assert.deepEqual(drawn.splice(0), [0.25, 0, 0], 'the mark moves with the haul');
+
+  scene.remove(...ships);
+  const plates = new THREE.Group();
+  for (let i = 0; i < 4; i++) plates.add(new THREE.Mesh(geometry, paint));
+  scene.add(plates);
+  freezeStaticChildMatrices(plates);
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  const draw = () => {
+    guard.hide(scene);
+    try { renderer.render(scene, camera); } finally { guard.restore(); }
+  };
+  draw();
+  markPlowRim(plates, 0.5);
+  draw();
+  assert.deepEqual(drawn, [0, 0.5], 'like plates are one draw, and it wears their mark');
+  renderer.dispose();
+});
+
 test('ordinary projection retains fifty rows across append and repairs a swapped resource in place', async () => {
   const { canvas, context } = createContext();
   const renderer = new THREE.WebGLRenderer({ canvas, context });
@@ -928,4 +976,27 @@ test('a stock fallback still uploads numeric light uniforms through Three', () =
   assert.deepEqual(writes.get('pointLights[0].color'), [2, 0, 0]);
   assert.equal(writes.get('spotLights[0].distance'), 12);
   renderer.dispose();
+});
+
+test('a program in use lets its two shaders go, and one that failed to link keeps them for the report', () => {
+  for (const linked of [true, false]) {
+    const { canvas, context } = createContext(linked ? undefined : []);
+    const attached = new Map(), get = context.getProgramParameter;
+    context.createShader = type => ({ type });
+    context.attachShader = (program, shader) => attached.set(program, [...(attached.get(program) ?? []), shader]);
+    context.detachShader = (program, shader) => attached.set(program, attached.get(program).filter(s => s !== shader));
+    context.getProgramParameter = (program, key) => !linked && key === context.ACTIVE_ATTRIBUTES ? 0 : get(program, key);
+    const renderer = new THREE.WebGLRenderer({ canvas, context });
+    renderer.debug.checkShaderErrors = false; // as in the game
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    renderer.compile(scene, camera);
+    const program = renderer.properties.get(mesh.material).currentProgram;
+    const [vertex, fragment] = attached.get(program.program);
+    program.getUniforms(); program.getAttributes();
+    assert.deepEqual(attached.get(program.program), linked ? [] : [vertex, fragment]);
+    assert.equal(program.fragmentShader, linked ? null : fragment);
+    renderer.dispose();
+  }
 });

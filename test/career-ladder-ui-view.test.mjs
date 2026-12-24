@@ -151,7 +151,7 @@ test('latent ready after origin complete: Start-enabled, non-binding peers', () 
   assert.equal(hauler.canAccept, true);
   assert.equal(hauler.canDecline, false);
   assert.equal(hauler.nextAction, 'Start this professional path when ready.');
-  assert.match(hauler.objective, /Desk wants real tickets/i);
+  assert.match(hauler.objective, /Ten food crates/i);
 
   assertNoDebugLeak(model);
 });
@@ -255,7 +255,7 @@ test('active hauler risk_lane_tax: all three choice labels', () => {
   assert.deepEqual(ids, ['pay_toll', 'run_guns', 'veer_slip']);
   assert.equal(hauler.choices[0].label, 'Pay the lane toll');
   assert.equal(hauler.choices[1].label, 'Run the guns');
-  assert.equal(hauler.choices[2].label, 'Veer the slip');
+  assert.equal(hauler.choices[2].label, 'Slip past');
   assert.equal(hauler.nextAction, 'Pay, run, or veer — pick the lane.');
   // No raw consequence amounts / credit dumps on choice objects
   for (const ch of hauler.choices) {
@@ -291,7 +291,7 @@ test('hunter capture_window + ledger_choice labels; prospector has no choices', 
 
   assert.equal(h.canChoose, true);
   assert.deepEqual(h.choices.map((c) => c.id), ['capture', 'execute']);
-  assert.deepEqual(h.choices.map((c) => c.label), ['Take them in', 'Finish clean']);
+  assert.deepEqual(h.choices.map((c) => c.label), ['Take them in', 'Kill the mark']);
   assert.equal(h.nextAction, 'Choose how this closes.');
   assert.match(h.objective, /Disable the mark/i);
 
@@ -308,7 +308,7 @@ test('hunter capture_window + ledger_choice labels; prospector has no choices', 
   const model2 = buildLadderRailModel(state);
   const h2 = cardById(model2, 'hunter');
   assert.deepEqual(h2.choices.map((c) => c.id), ['file_law', 'sell_dark']);
-  assert.deepEqual(h2.choices.map((c) => c.label), ['File with law', 'Sell dark']);
+  assert.deepEqual(h2.choices.map((c) => c.label), ['File with law', 'Sell off the books']);
 });
 
 test('recovering countdown from simTime; ready unlocks recover', () => {
@@ -331,7 +331,7 @@ test('recovering countdown from simTime; ready unlocks recover', () => {
   assert.equal(hauler.recovery.secondsLeft, 30);
   assert.equal(hauler.recovery.readyAtS, 130);
   assert.equal(hauler.canRecover, false);
-  assert.equal(hauler.nextAction, 'Wait 30s, then retry.');
+  assert.equal(hauler.nextAction, 'Wait 30s, then try again.');
   assert.equal(hauler.attemptMultLabel, 'Pay reduced (×0.85)');
   assert.ok(hauler.failureLine);
 
@@ -342,7 +342,7 @@ test('recovering countdown from simTime; ready unlocks recover', () => {
   assert.equal(hauler.recovery.ready, true);
   assert.equal(hauler.recovery.secondsLeft, 0);
   assert.equal(hauler.canRecover, true);
-  assert.equal(hauler.nextAction, 'Retry the step.');
+  assert.equal(hauler.nextAction, 'Try again.');
 });
 
 test('step_failed status supported for recover/abandon gates', () => {

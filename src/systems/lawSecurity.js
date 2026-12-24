@@ -15,6 +15,7 @@ import { pilotHas } from '../data/pilotTree.js';
 import { releasableContractUnits, removeCargo } from './cargo.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
+import { isScanDue } from '../core/runReset.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { findClearSpawnPoint, resolveClearSpawnPos, spawnClearanceRadius } from './spawnClearance.js';
@@ -107,6 +108,7 @@ import {
   entityIndexLaneVersion,
 } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
+import { isWorkingHull } from '../data/trafficPresentationReads.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
@@ -1295,6 +1297,9 @@ export const lawSecurity = {
 
     const targetProtected = target.id === state.playerId || isLawful(target) || isProtectedCivilian(target);
     if (!targetProtected || isLawful(attacker)) return;
+    // Two launches scraping at the berth is an accident. Tried as piracy it sent interceptors to shoot a
+    // commuter shuttle dead beside a pilot five seconds into a new game.
+    if (payload.origin?.kind === 'collision' && isWorkingHull(attacker)) return;
     // X-02 v4: the onboarding wing's lesson rounds on the player are not a law case while the
     // raid beat is current — no hostile_fire incident, no dispatch. Normal law resumes after it.
     if (attacker.data?.onboardingRaidWing === true && target.id === state.playerId
@@ -7125,14 +7130,19 @@ export const lawSecurity = {
     // stop is a new one with its own way out.
     const taken = own.playerSurrender;
     const heat = Number(state.player && state.player.heat) || 0;
-    if (taken && taken.phase === 'accepted' && (heat <= 0 || heat > taken.heat + 0.02)) {
-      delete own.playerSurrender;
-      own.surrenderLot = (Number(own.surrenderLot) || 0) + 1;
+    if (taken && taken.phase === 'accepted') {
+      if (heat <= 0 || heat > taken.heat + 0.02) {
+        delete own.playerSurrender;
+        own.surrenderLot = (Number(own.surrenderLot) || 0) + 1;
+      } else if (heat < taken.heat) taken.heat = heat; // the sheet cools: a crime from here is still an addition
     }
     const tier = wantedTierFor(state.player && state.player.heat);
     const custody = tier === WANTED_TIER.NETS || tier === WANTED_TIER.IMPOUND;
     if (!custody && !(offer && offer.open)) return;
-    if ((Number(state.tick) || 0) % LAW_SURRENDER_OFFER_POLL_TICKS) return;
+    // This owner has its own beat (schedule.js), so it counts from its last look: no fixed tick is sure to be its.
+    const tick = Number(state.tick) || 0;
+    if (!isScanDue(tick, this._nextSurrenderLookTick, LAW_SURRENDER_OFFER_POLL_TICKS)) return;
+    this._nextSurrenderLookTick = tick + LAW_SURRENDER_OFFER_POLL_TICKS;
     const phase = own.playerSurrender && own.playerSurrender.phase;
     const free = custody && phase !== 'holding' && phase !== 'accepted'
       && (!state.mode || state.mode === 'flight') && !(state.ui && state.ui.docked === true);

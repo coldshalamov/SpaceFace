@@ -22,6 +22,7 @@
 //   Durable verdicts ride story flags (`plantsPl271*`). Props respawn on sector re-entry.
 // - One cache, one cell; restock bounded (memoryCap); a sold route is forever (durable flag).
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { queryLane } from '../../../core/entityQuery.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
@@ -187,15 +188,8 @@ export function createPl271MapInTheLid() {
       this._found = false;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;
@@ -278,14 +272,7 @@ export function createPl271MapInTheLid() {
       if (ent && ent.id != null) this._cellPodId = ent.id;
     },
 
-    _playerPos() {
-      const s = this.state;
-      const ent = s?.entities?.get && s.playerId != null ? s.entities.get(s.playerId) : null;
-      const px = Number((ent && ent.pos && ent.pos.x) ?? (s?.player?.pos && s.player.pos.x));
-      const pz = Number((ent && ent.pos && ent.pos.z) ?? (s?.player?.pos && s.player.pos.z));
-      if (!Number.isFinite(px) || !Number.isFinite(pz)) return null;
-      return { x: px, z: pz };
-    },
+    _playerPos: encounter.playerPosition,
 
     _sellRoute(now) {
       const flags = this._flags();

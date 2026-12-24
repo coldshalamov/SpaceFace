@@ -57,7 +57,7 @@ test('quiet Foundry walls stay outside the roster and can still catch fire on im
     attachmentId: 'att_000001', reason: 'tether_cut',
   });
   ctx.bus.emit('physics:impact', {
-    consequenceKernelVersion: 1, tick: state.tick, aId: rock.id, bId: wall.id,
+    consequenceKernelVersion: 1, tick: state.tick, preSolveClosingSpeed: 120, aId: rock.id, bId: wall.id,
     aGeneration: rock.occupantGeneration, bGeneration: wall.occupantGeneration,
   });
   state.tick++;

@@ -197,6 +197,21 @@ test('renderer wiring: duck runs after cam.follow and reaches both instanced pat
     'asteroid pool recomposes owner roots — the duck rides root.position');
 });
 
+test('nothing is drawn round a ducked solid: it sits right under the pilot and shows itself', () => {
+  const parent = new THREE.Group();
+  const state = createCameraOccluderState();
+  const mesh = makeRoot();
+  mesh.position.set(0, 0, 15);
+  parent.add(mesh);
+  const rec = { entity: { id: 7, type: 'asteroid', radius: 40, alive: true, pos: { x: 0, y: 0, z: 15 } }, mesh, x: 0, y: 0, z: 15, visible: true, viewCulled: false };
+  for (let i = 0; i < 240; i++) updateCameraOccluders(state, [rec], CAM, FOCUS, 1 / 60, { playerId: 99 });
+  assert.ok(mesh.position.y < 0, 'the rock slid under the ship');
+  assert.deepEqual([mesh.position.x, mesh.position.z], [0, 15], 'straight down, where its solid is');
+  assert.deepEqual(parent.children, [mesh], 'and nothing else joined the scene');
+  updateCameraOccluders(state, [], CAM, FOCUS, 1 / 60, { playerId: 99 });
+  assert.equal(mesh.position.y, 0);
+});
+
 test('no per-frame allocations: the corridor test and sink map reuse retained state', () => {
   const src = readFileSync(join(ROOT, 'src/render/cameraOccluders.js'), 'utf8');
   // The per-record loop must not build objects; entries/record hits are reused module scratch.

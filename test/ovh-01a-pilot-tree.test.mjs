@@ -131,7 +131,7 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
     'gunner', 'bruiser', 'rigger', 'conjurer', 'juggernaut', 'ghost', 'trader', 'prospector', 'builder',
   ]);
   assert.deepEqual(PILOT_BRANCHES.map((branch) => branch.name), [
-    'Guns', 'Knockback', 'Line', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
+    'Guns', 'Knockback', 'Rope', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
   // Door-flagged nodes: Telekinesis (Swarm owns it from round one), plus Ricochet, Heavy Slugs,
@@ -228,7 +228,7 @@ test('draw rule: three distinct door-eligible cards for a fresh pilot, over many
 test('Swarm reserves the first post-round card only when a branch holds at least three points', () => {
   const gunnerNodes = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum'];
   for (const [ruleset, held, committed] of [
-    ['swarm', 1, false], ['swarm', 2, false], ['swarm', 3, true], ['scored', 1, true],
+    ['swarm', 1, false], ['swarm', 2, false], ['swarm', 3, true],
   ]) {
     let otherBranchSeen = false;
     for (let seed = 1; seed <= 12; seed++) {
@@ -298,15 +298,11 @@ test('draw rule: a capstone appears only once its branch holds 5 points', () => 
     }
   }
   assert.ok(cradleSeen > 0, 'a capstone is dealt at least once once its branch holds 5');
-  // Owner 12-08: under Swarm the ranked Pierce card replaces Gold Thread, so the Guns capstone is never dealt there.
-  assert.equal(goldThreadSeen, false, 'Swarm no longer deals Gold Thread (ranked Pierce replaces it)');
+  assert.equal(goldThreadSeen, false, 'Gold Thread needs five Guns picks');
 }));
 
-test('draw rule: Swarm never deals Ricochet or Gold Thread, even to a deep Guns pilot', () => withAllCardsLive(() => {
-  // The capstone test above holds Knockback points, so with zero Guns points it can never be dealt
-  // Gold Thread in the first place. This pilot holds the Guns branch five deep, where both cards
-  // would be eligible (Ricochet at tier 3, Gold Thread at the capstone), so only the Swarm filter
-  // at src/systems/runSession.js:961 keeps them out of the hand.
+test('draw rule: Swarm deals Gold Thread but keeps Ricochet in Adventure', () => withAllCardsLive(() => {
+  let gold = false;
   const gunsFive = [
     'gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution',
   ];
@@ -316,9 +312,10 @@ test('draw rule: Swarm never deals Ricochet or Gold Thread, even to a deep Guns 
     harness.state.run.pilot = { points: { gunner: 5 }, nodes: gunsFive.slice(), banked: 0, offer: null };
     for (const id of drawPilotOffer(harness.state)) {
       assert.notEqual(id, 'gunner_ricochet', `seed ${seed}: Swarm never deals Ricochet`);
-      assert.notEqual(id, 'gunner_gold_thread', `seed ${seed}: Swarm never deals Gold Thread`);
+      if (id === 'gunner_gold_thread') gold = true;
     }
   }
+  assert.ok(gold, 'a pilot five deep in Guns can draw Gold Thread');
 }));
 
 test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(() => {
@@ -977,6 +974,7 @@ test('fh2-x-god-deck: crossing Powers 4 beside Ramming 4 deals Pile Driver, and 
         banked: 2,
         offer: { cards: ['conjurer_strong_mind'], rerolls: 0 },
       };
+      Object.assign(harness.state.run, { phase: 'draft', wave: 2 }); // hands are answered at the break
       harness.bus.emit('run:pilotCardRequested', { index: 0 });
       assert.equal(harness.state.run.pilot.points.conjurer, 4, `seed ${seed}: the pick crosses Powers 4`);
       const cards = harness.state.run.pilot.offer && harness.state.run.pilot.offer.cards;

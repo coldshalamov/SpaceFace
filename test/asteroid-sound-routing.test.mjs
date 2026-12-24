@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------------------------------------------------------------------------
-// Mock Web Audio (same shape as scripts/check-first-hour-audio-identity.mjs)
+// Mock Web Audio
 // ---------------------------------------------------------------------------
 class MockAudioParam {
   constructor(v = 1) { this.value = v; this.timeline = []; }

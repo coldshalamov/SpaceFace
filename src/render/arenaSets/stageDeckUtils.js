@@ -2,6 +2,7 @@
 // non-Foundry Swarm arena stages (src/render/arenaSets/arenaStageSet.js).
 // Pure presentation: zero collisions, zero sim writes, zero runtime THREE.PointLight mutations.
 import * as THREE from 'three';
+import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
@@ -263,177 +264,6 @@ export function buildInstancedBlocks(parent, name, geometry, material, rows, {
 // Authored LOD1 static-prop mounting (mirrors foundrySet.js merge-by-material).
 // ---------------------------------------------------------------------------
 
-function textureIdentityKey(texture) {
-  if (!texture) return 'none';
-  const sourceKey = texture.userData?.spacefaceSharedImageSourceKey
-    || texture.source?.uuid
-    || texture.image?.src
-    || texture.uuid;
-  return `${sourceKey}:${texture.wrapS}:${texture.wrapT}:${texture.channel || 0}`;
-}
-
-function staticMaterialKey(material) {
-  if (!material || Array.isArray(material) || material.transparent || material.alphaTest > 0) return null;
-  if (!material.isMeshStandardMaterial && !material.isMeshBasicMaterial
-      && !material.isMeshPhongMaterial && !material.isMeshLambertMaterial) return null;
-  const programKey = typeof material.customProgramCacheKey === 'function'
-    ? String(material.customProgramCacheKey()) : '';
-  const emissiveHex = material.emissive ? material.emissive.getHexString() : '000000';
-  const emissiveIntensity = Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 0;
-  const lampChannel = material.userData?.spacefaceLampBusChannel || material.userData?.lampBus || '';
-  const role = material.userData?.spacefaceMaterialRole || '';
-  const textures = [
-    textureIdentityKey(material.map),
-    textureIdentityKey(material.normalMap),
-    textureIdentityKey(material.roughnessMap),
-    textureIdentityKey(material.metalnessMap),
-    textureIdentityKey(material.aoMap),
-    textureIdentityKey(material.emissiveMap),
-  ].join('/');
-  const isLambert = material.isMeshLambertMaterial === true;
-  return [
-    material.type,
-    programKey,
-    isLambert ? '' : role,
-    lampChannel,
-    isLambert ? '0' : Number(material.roughness ?? 1).toFixed(3),
-    isLambert ? '0' : Number(material.metalness ?? 0).toFixed(3),
-    isLambert ? '0' : Number(material.envMapIntensity ?? 1).toFixed(3),
-    material.dithering ? 1 : 0,
-    material.flatShading ? 1 : 0,
-    emissiveHex,
-    emissiveHex === '000000' ? '0.000' : emissiveIntensity.toFixed(3),
-    textures,
-  ].join('|');
-}
-
-const _mVec = new THREE.Vector3();
-const _mNorm = new THREE.Vector3();
-const _mNormMat = new THREE.Matrix3();
-
-function mergeStaticChunkGeometries(chunks, bakeVertexColors) {
-  const first = chunks[0].geometry;
-  const candidateAttrs = ['position', 'normal', 'tangent', 'uv'];
-  const attrNames = candidateAttrs.filter((name) => {
-    const ref = first.getAttribute(name);
-    if (!ref) return false;
-    return chunks.every(({ geometry }) => {
-      const a = geometry.getAttribute(name);
-      return !!a && a.itemSize === ref.itemSize;
-    });
-  });
-  if (!attrNames.includes('position')) return null;
-
-  let vertexTotal = 0;
-  let indexTotal = 0;
-  for (const { geometry } of chunks) {
-    const pos = geometry.getAttribute('position');
-    if (!pos || pos.count <= 0) return null;
-    for (const name of attrNames) {
-      const a = geometry.getAttribute(name);
-      if (!a.array || a.array.length < a.count * a.itemSize) return null;
-    }
-    if (geometry.index && (!geometry.index.array || geometry.index.array.length < geometry.index.count)) return null;
-    vertexTotal += pos.count;
-    indexTotal += geometry.index ? geometry.index.count : pos.count;
-  }
-  if (vertexTotal <= 0 || vertexTotal > 1500000) return null;
-
-  const out = {};
-  for (const name of attrNames) {
-    out[name] = new Float32Array(vertexTotal * first.getAttribute(name).itemSize);
-  }
-  if (bakeVertexColors) out.color = new Float32Array(vertexTotal * 3);
-  const index = vertexTotal <= 65535 ? new Uint16Array(indexTotal) : new Uint32Array(indexTotal);
-
-  let vOffset = 0;
-  let iOffset = 0;
-  for (const { geometry, matrix, material } of chunks) {
-    const pos = geometry.getAttribute('position');
-    const count = pos.count;
-    const flipWinding = matrix.determinant() < 0;
-    _mNormMat.getNormalMatrix(matrix);
-
-    for (const name of attrNames) {
-      const a = geometry.getAttribute(name);
-      const size = a.itemSize;
-      const dst = out[name];
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * size;
-        if (name === 'position') {
-          _mVec.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix4(matrix);
-          dst[o] = _mVec.x; dst[o + 1] = _mVec.y; dst[o + 2] = _mVec.z;
-        } else if (name === 'normal') {
-          _mNorm.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix3(_mNormMat).normalize();
-          dst[o] = _mNorm.x; dst[o + 1] = _mNorm.y; dst[o + 2] = _mNorm.z;
-        } else if (name === 'tangent' && size === 4) {
-          _mNorm.set(a.getX(v), a.getY(v), a.getZ(v)).transformDirection(matrix);
-          dst[o] = _mNorm.x; dst[o + 1] = _mNorm.y; dst[o + 2] = _mNorm.z;
-          dst[o + 3] = flipWinding ? -a.getW(v) : a.getW(v);
-        } else {
-          for (let c = 0; c < size; c++) {
-            dst[o + c] = c === 0 ? a.getX(v) : c === 1 ? a.getY(v) : c === 2 ? a.getZ(v) : a.getW(v);
-          }
-        }
-      }
-    }
-
-    if (bakeVertexColors) {
-      const tint = material.color;
-      const r = tint ? tint.r : 1;
-      const g = tint ? tint.g : 1;
-      const b = tint ? tint.b : 1;
-      const srcColor = geometry.getAttribute('color');
-      const dst = out.color;
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * 3;
-        if (srcColor) {
-          dst[o] = srcColor.getX(v) * r;
-          dst[o + 1] = srcColor.getY(v) * g;
-          dst[o + 2] = srcColor.getZ(v) * b;
-        } else {
-          dst[o] = r; dst[o + 1] = g; dst[o + 2] = b;
-        }
-      }
-    }
-
-    if (geometry.index) {
-      const srcIdx = geometry.index;
-      if (flipWinding) {
-        for (let k = 0; k < srcIdx.count; k += 3) {
-          index[iOffset + k] = srcIdx.getX(k) + vOffset;
-          index[iOffset + k + 1] = srcIdx.getX(k + 2) + vOffset;
-          index[iOffset + k + 2] = srcIdx.getX(k + 1) + vOffset;
-        }
-      } else {
-        for (let k = 0; k < srcIdx.count; k++) index[iOffset + k] = srcIdx.getX(k) + vOffset;
-      }
-      iOffset += srcIdx.count;
-    } else if (flipWinding) {
-      for (let k = 0; k < count; k += 3) {
-        index[iOffset + k] = vOffset + k;
-        index[iOffset + k + 1] = vOffset + k + 2;
-        index[iOffset + k + 2] = vOffset + k + 1;
-      }
-      iOffset += count;
-    } else {
-      for (let k = 0; k < count; k++) index[iOffset + k] = vOffset + k;
-      iOffset += count;
-    }
-    vOffset += count;
-  }
-
-  const merged = new THREE.BufferGeometry();
-  for (const name of attrNames) {
-    merged.setAttribute(name, new THREE.BufferAttribute(out[name], first.getAttribute(name).itemSize));
-  }
-  if (bakeVertexColors) merged.setAttribute('color', new THREE.BufferAttribute(out.color, 3));
-  merged.setIndex(new THREE.BufferAttribute(index, 1));
-  merged.computeBoundingBox();
-  merged.computeBoundingSphere();
-  return merged;
-}
-
 function demoteForIntegrated(material, own) {
   if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
       || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
@@ -483,7 +313,7 @@ function mountStaticChunks(parent, chunks, own, cheapMat = false) {
     const hasDistinctColors = bucket.some((c) => (c.material.color ? c.material.color.getHex() : 0xffffff) !== baseHex);
     const hasVertexColors = bucket.some((c) => !!c.geometry.getAttribute('color'));
     const bakeVertexColors = hasDistinctColors || hasVertexColors;
-    const mergedGeo = mergeStaticChunkGeometries(bucket, bakeVertexColors);
+    const mergedGeo = mergeStaticChunkGeometries(bucket, bakeVertexColors, false, 1_500_000);
     if (!mergedGeo) {
       for (const item of bucket) fallback.push(item);
       continue;

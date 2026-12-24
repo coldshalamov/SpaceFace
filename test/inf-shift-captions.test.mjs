@@ -69,7 +69,6 @@ test('SHIFT-13: the spool voice itself stays caption-silent so the named line ne
     assert.equal(h.host.rt.voices.length, 1, 'the spool voice still plays');
     assert.equal(h.captions.length, 0, 'no generic spool caption stacks on the named one');
     assert.equal(JUMP_SPOOL_CAPTION_TEXT, 'Drive winding up.');
-    assert.equal(captionForGameplayRecipe('sfx_jump_charge', { category: 'cue' }).text, 'Drive winding up.');
     assert.equal(captionForGameplayRecipe('sfx_travel_gate_align', { category: 'cue' }).text, 'Drive winding up.');
   } finally { h.host.destroy(); }
 });
@@ -79,7 +78,7 @@ test('SHIFT-13: the spool voice itself stays caption-silent so the named line ne
 test('SEED-SE-02: accepted and completed say so in one handler-named caption each', () => {
   const cases = [
     ['mission:accepted', 'Mission accepted.'],
-    ['mission:completed', 'Mission complete.'],
+    ['mission:completed', 'Contract complete.'],
   ];
   for (const [event, expected] of cases) {
     const h = ear();
@@ -112,7 +111,7 @@ test('SEED-SE-02: failed and expired each emit one refusal-register caption', ()
 
 test('SEED-SE-02: missionMomentCaption names all four outcomes', () => {
   assert.equal(missionMomentCaption('mission:accepted'), 'Mission accepted.');
-  assert.equal(missionMomentCaption('mission:completed'), 'Mission complete.');
+  assert.equal(missionMomentCaption('mission:completed'), 'Contract complete.');
   assert.equal(missionMomentCaption('mission:failed'), 'Mission failed.');
   assert.equal(missionMomentCaption('mission:expired'), 'Mission expired.');
 });
@@ -120,7 +119,7 @@ test('SEED-SE-02: missionMomentCaption names all four outcomes', () => {
 test('SEED-SE-02: handler-named captions survive rejected audio and never stack generic lines', () => {
   for (const [event, expected] of [
     ['mission:accepted', 'Mission accepted.'],
-    ['mission:completed', 'Mission complete.'],
+    ['mission:completed', 'Contract complete.'],
     ['mission:failed', 'Mission failed.'],
     ['mission:expired', 'Mission expired.'],
   ]) {
@@ -145,7 +144,7 @@ test('SEED-SE-02: the comms outcome stinger does not double the handler voice', 
     h.bus.emit('audio:cue', { id: 'sfx_mission_complete', hero: true, duck: true, importance: 0.9, captionOwned: true });
     h.bus.flush();
     assert.equal(h.host.rt.voices.length, 1, 'one completion ding, not two');
-    assert.deepEqual(h.captions.map(p => p.text), ['Mission complete.']);
+    assert.deepEqual(h.captions.map(p => p.text), ['Contract complete.']);
   } finally { h.host.destroy(); }
 });
 

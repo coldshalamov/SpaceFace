@@ -132,5 +132,5 @@ test('SW-07 decoy: a soft lure the pack can latch, dead when its battery runs ou
   survivalArena.update(1 / 60, h.state);
   assert.equal(decoy.alive === false || h.helpers.despawned.includes(decoy.id), true,
     'the lure dies like debris when the battery does');
-  assert.equal(swarmCallinCount(h.state.run, 'decoy'), 1, 'the ledger row stays (the record is the receipt)');
+  assert.equal(swarmCallinCount(h.state.run, 'decoy'), 0, 'a thrown lure is spent, so the shelf can sell another');
 });

@@ -65,6 +65,7 @@ import {
   TETHYS_BLACK_MARKET_RUN,
   tethysBlackMarketRun,
 } from '../data/frontierRumors.js';
+import { restoreRoadside, saveRoadside } from '../data/roadsideJobs.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod } from './lootShards.js';
 import {
   VESTA_ORE_CACHE,
@@ -357,6 +358,9 @@ function applySameSectorPlayerRelocation(state, entryPoint) {
 
 // ---- global tuning constants (design 05 "GLOBAL TUNING CONSTANTS" + "Formulas") -------------
 const DEFAULT_WORLD_RADIUS = 4000;
+// How far inside its gate a jumping ship comes out, and how widely that spot varies.
+const GATE_ARRIVAL_WU = 240;
+const GATE_ARRIVAL_SPREAD_RAD = 0.6;
 const EMPTY_ONE_OFF_PARTS = []; // no-cluster one-offs iterate this (no allocation per spawn)
 // Sealed cache payoffs (_spawnCachePayoffs): fixed sector-local offset from the opened cache
 // marker, sized like the Kettle strongbox's authored offset so the pod reads beside the cache.
@@ -1538,6 +1542,7 @@ export const world = {
       return superseded() ? null : active;
     }
     this._flushPendingSpawns(sectorId, sector);
+    if (opts.opening === true) this._spawnOpeningFreight(sector);
 
     // Boot and restore can still paint between spawning and the event tail.
     if (!staged) {
@@ -4617,6 +4622,26 @@ export const world = {
     }
   },
 
+  /** The loose cargo a new pilot finds beside the opening seat (sectors.js openingFreight). */
+  _spawnOpeningFreight(sector) {
+    for (const row of sector.openingFreight || []) {
+      const pod = spawnJettisonedCargoPod(this.state, {
+        ...row, pos: this._toGlobal(row.pos, sector.id), vel: { x: 0, z: 0 },
+        originId: sector.id, factionId: sector.factionId,
+      }, this.helpers);
+      if (!pod) continue;
+      // Yard freight, not a dumped pod: a pilot has to rope it. Brushing past, the Slipway stream
+      // and passing scoops leave it where it floats.
+      pod.data.payloadType = 'yard_freight';
+      pod.data.ropeToTake = true;
+      pod.data.name = row.name;
+      pod.data.placeId = row.placeId;
+      pod.data.packagedPropFile = `places/${row.placeId}.glb`;
+      pod.data.packagedPropSlot = 'place';
+      this._stampHomeSector(pod, sector.id);
+    }
+  },
+
   _onCachePayoffsSignalInvestigated(payload) {
     const worldBag = this.state && this.state.world;
     const active = worldBag && worldBag.activeSector;
@@ -5705,10 +5730,19 @@ export const world = {
     }
     const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
     if (fromSectorId && (sector.neighbors || []).includes(fromSectorId)) {
-      // arrive near the gate back to where we came from, facing inward
-      const ang = this._bearingTo(sector, safeSector(this.state, fromSectorId), rng);
-      const r = wr * 0.78;
-      const lx = Math.cos(ang) * r, lz = Math.sin(ang) * r;
+      // Come out of the gate back to where we came from, facing inward. Every authored sector has
+      // that gate; the rim bearing only covers a sector whose gate is missing.
+      const gate = (sector.gates || []).find((g) => g && g.to === fromSectorId && g.pos);
+      let lx, lz;
+      if (gate) {
+        const ang = Math.atan2(-gate.pos.z, -gate.pos.x) + (rng() - 0.5) * GATE_ARRIVAL_SPREAD_RAD;
+        lx = gate.pos.x + Math.cos(ang) * GATE_ARRIVAL_WU;
+        lz = gate.pos.z + Math.sin(ang) * GATE_ARRIVAL_WU;
+      } else {
+        const ang = this._bearingTo(sector, safeSector(this.state, fromSectorId), rng);
+        lx = Math.cos(ang) * wr * 0.78;
+        lz = Math.sin(ang) * wr * 0.78;
+      }
       const heading = Math.atan2(-lz, -lx); // face sector origin
       const global = this._toGlobal({ x: lx, z: lz }, sector.id);
       return { x: global.x, z: global.z, heading };
@@ -9224,6 +9258,7 @@ export const world = {
     const savedFuelCurrent = unfiledCommitted && state.jump.state === 'CHARGING'
       ? Math.max(0, state.fuel.current - (state.jump._fuelCost || 0))
       : state.fuel.current;
+    const roadside = saveRoadside(state.world);
     const alienEcology = serializeAlienEcologyState(state);
     Object.assign(alienEcology.sectorFlags, projectBolusRows(this));
     return {
@@ -9259,6 +9294,8 @@ export const world = {
       // so a save that never met a hostile sector keeps its exact old shape.
       ...(state.world.ambientCast && Object.keys(state.world.ambientCast).length
         ? { ambientCast: cloneSaveTree(state.world.ambientCast) } : {}),
+      // Roadside jobs already done stay done. Absent until the first one, so older saves keep their shape.
+      ...(roadside ? { roadside } : {}),
       // Alien Ecology: revelation tier, site aftermath, taxonomy unlocks (doc 08 §persist).
       alienEcology,
       sectorOwners: this._ownerOverlay(),
@@ -9335,6 +9372,7 @@ export const world = {
     // Absent (pre-ledger saves): every sector adopts its living hostiles as its cast on the next
     // FULL build, or rolls once if it has none (see _ambientRollWanted).
     state.world.ambientCast = normalizeAmbientCast(data.ambientCast);
+    restoreRoadside(state.world, data.roadside);
     state.world.embodiment = normalizeEmbodimentCache(data.embodiment);
     deserializeAlienEcologyState(state, data.alienEcology);
     yield 'world-alien-ecology';
@@ -9407,6 +9445,7 @@ export const world = {
     state.world.resourceBodies = createEmptyResourceBodyBag();
     state.world.opticSpent = {};
     state.world.ambientCast = {};
+    restoreRoadside(state.world, null);
     state.world.embodiment = createEmptyEmbodimentCache();
     state.world.residentSectors = {};
     state.world.sectorContents = {};

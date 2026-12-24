@@ -241,7 +241,7 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
   bus.on('toast', receipt => toasts.push(receipt));
   swarmJuiceHud.init({ state, bus });
   // FX-20: the run plate is the single owner of the boss instruction line; the juice
-  // layer only publishes the boss facts (bossMove/bossInstruction) onto the bridge.
+  // layer only publishes the boss facts (bossMove/bossOpening) onto the bridge.
   survivalHud.init({ state, bus });
   const plate = createSwarmRunHud({ bus, readView: (st) => survivalHud.swarmRunView(st) });
   bus.emit('swarm:bossHp', { name: "Dreadnought 'Iron Maw'", frac: 1 });
@@ -260,14 +260,14 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     // Owner 2026-11-23: Swarm seats no boss card on any screen. The open mouth's one short
     // line rides the boss bar in the HUD's own type and follows what the player holds.
     const paint = () => { swarmJuiceHud.update(DT, state); plate.update(state); };
-    // The plate's bossInst line: `<move> · <instruction>` (survivalHud.swarmRunView).
-    const instLine = (text) => `${IRON_MAW.swarmMouth.recoveryTitle} · ${text}`;
+    // The lit section owns the short order. The full call stays in the live region.
     const barLine = () => { syncFight(); mount.draw(state); paint();
       return plate.dom.bossInst; };
     const instruction = barLine();
     assert.equal(shown(), undefined, 'no boss card over the fight');
     assert.equal(instruction.hidden, false);
-    assert.equal(instruction.textContent, instLine(hullInstruction));
+    assert.equal(plate.dom.bossWindow.hidden, false);
+    assert.equal(instruction.textContent, hullInstruction);
     assert.equal(canvas.hidden, false);
     assert.ok(canvas._drawCalls.includes('stroke') && !canvas._drawCalls.includes('fillText'));
     const live = findAll(env.root, n => n.getAttribute?.('aria-live') === 'polite');
@@ -278,15 +278,15 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     state.entities.set(dart.id, dart);
     state.masslineAcquisition = { validUntil: state.simTime + 1,
       selected: { targetId: dart.id, occupantGeneration: 6, status: 'ready' } };
-    assert.equal(barLine().textContent, instLine(hullInstruction), 'the READY preview must name the current life');
+    assert.equal(barLine().textContent, hullInstruction, 'the READY preview must name the current life');
     state.masslineAcquisition.selected.occupantGeneration = dart.occupantGeneration;
     state.masslineAcquisition.validUntil = state.simTime - 1;
-    assert.equal(barLine().textContent, instLine(hullInstruction), 'the old preview is no longer actionable');
+    assert.equal(barLine().textContent, hullInstruction, 'the old preview is no longer actionable');
     state.masslineAcquisition.validUntil = state.simTime + 1;
     state.masslineAcquisition.selected.status = 'blocked';
-    assert.equal(barLine().textContent, instLine(hullInstruction), 'a live blocked Dart does not earn a throw instruction');
+    assert.equal(barLine().textContent, hullInstruction, 'a live blocked Dart does not earn a throw instruction');
     state.masslineAcquisition.selected.status = 'ready';
-    assert.equal(barLine().textContent, instLine(latchInstruction));
+    assert.equal(barLine().textContent, latchInstruction);
     assert.ok(live.some(region => region.textContent.includes(latchInstruction)));
 
     env.doc.documentElement.setAttribute('data-sf-mobile-flight', '1');
@@ -294,18 +294,18 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     paint();
     assert.equal(shown(), undefined);
     assert.equal(instruction.hidden, false);
-    assert.equal(instruction.textContent, instLine(latchInstruction));
+    assert.equal(instruction.textContent, latchInstruction);
 
     state.player.tether = { active: true, targetId: dart.id, attachmentId: 'maw-line' };
     const line = { state: 'active', ownerId: state.playerId, targetId: dart.id, targetGeneration: 6 };
     state.combat.attachments = { byId: { 'maw-line': line } };
     mount.draw(state);
     paint();
-    assert.equal(instruction.textContent, instLine(hullInstruction), 'a stale active line cannot promise a latch or throw');
+    assert.equal(instruction.textContent, hullInstruction, 'a stale active line cannot promise a latch or throw');
     line.targetGeneration = dart.occupantGeneration;
     mount.draw(state);
     paint();
-    assert.equal(instruction.textContent, instLine(throwInstruction), 'the live phone instruction follows the newly held Dart');
+    assert.equal(instruction.textContent, throwInstruction, 'the live phone instruction follows the newly held Dart');
     assert.ok(live.some(region => region.textContent.includes(throwInstruction)));
     const updates = moveEvents.length;
     mount.draw(state);
@@ -313,12 +313,12 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     dart.alive = false;
     mount.draw(state);
     paint();
-    assert.equal(instruction.textContent, instLine(hullInstruction), 'the removed payload leaves no live target');
+    assert.equal(instruction.textContent, hullInstruction, 'the removed payload leaves no live target');
 
     // The old generic 90-tick exposure is well inside the jaw-open clock; CX-113's wider verb
     // window (450) may outlive the jaw, so the instruction follows the 300-tick jaw itself.
     fight.clock = fight.recovery.startedAt + 90;
-    assert.equal(barLine().textContent, instLine(hullInstruction), 'the generic exposure cannot close the Swarm instruction');
+    assert.equal(barLine().textContent, hullInstruction, 'the generic exposure cannot close the Swarm instruction');
     assert.equal(capitalBossReadouts(state)[0].move.endAt, fight.recovery.startedAt + openingTicks);
     fight.clock = fight.recovery.startedAt + openingTicks - 1;
     assert.equal(barLine().hidden, false, 'the full 300-tick opening remains actionable');
@@ -349,15 +349,15 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     fight.cast = null;
     fight.recovery = { beatId: beat.id, startedAt: fight.clock, durationTicks: openingTicks, cancelled: false };
     assert.equal(barLine().hidden, false, 'the next jaw opening repeats the actionable cue');
-    assert.equal(instruction.textContent, instLine(hullInstruction), 'the previous Dart was consumed');
+    assert.equal(instruction.textContent, hullInstruction, 'the previous Dart was consumed');
     const cargo = { id: 4, occupantGeneration: 1, alive: true };
     state.entities.set(cargo.id, cargo);
     state.player.tether.targetId = cargo.id;
     line.targetId = cargo.id;
     line.targetGeneration = cargo.occupantGeneration;
-    assert.equal(barLine().textContent, instLine(throwInstruction), 'the repeated cue follows freshly latched cargo');
+    assert.equal(barLine().textContent, throwInstruction, 'the repeated cue follows freshly latched cargo');
     state.player.tether.active = false;
-    assert.equal(barLine().textContent, instLine(hullInstruction), 'the repeated cue changes when cargo is released');
+    assert.equal(barLine().textContent, hullInstruction, 'the repeated cue changes when cargo is released');
     fight.clock += openingTicks;
     assert.equal(barLine().hidden, true, 'the repeated cue clears when the jaw closes');
     assert.equal(canvas.hidden, true);

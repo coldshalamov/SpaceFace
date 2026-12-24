@@ -37,7 +37,7 @@ import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActi
 import { clearAttr, setAttr, setClass } from '../kit/bind.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
-import { createFlightCluster, currentPowerSlot } from './flightCluster.js';
+import { createFlightCluster, currentPowerSlot, paintToolArrival } from './flightCluster.js';
 import { applyOrreryHudSkin } from './hudSkin.js';
 import { currentDenial, mountArsenalDenials } from '../arsenalDenials.js';
 import { digitIndex, getPromptDeck } from '../promptDeck.js';
@@ -63,7 +63,7 @@ const VERB_TO_SLOT = Object.freeze({
   pull: 1, deployWell: 1,
   shove: 2, deployRepulsor: 2,
   pin: 3, deployMassSeed: 3,
-  bomb: 4, chargeThrow: 4, dropBomb: 4, swarmBombThrow: 4, chargeDetonate: 4,
+  bomb: 4, chargeThrow: 4, dropBomb: 4, chargeDetonate: 4,
   rig: 5, plow: 5, toggleClearingCone: 5, toggleSkimCollector: 5,
   line: 6, tether: 6,
 });
@@ -551,8 +551,13 @@ function bindTouchInstruments(root) {
   let last = null;
   return {
     root,
-    update(model) {
+    update(model, motionReduced, flashReduced) {
       setClass(root, 'is-strained', model.tether?.strain >= .85 || model.tether?.nearLimit === true);
+      if (model.ordnance !== last || model.arrivalLive) {
+        for (const { button, id } of keys) {
+          paintToolArrival(button, model.ordnance[id], model.simTime, motionReduced, flashReduced);
+        }
+      }
       if (model.ordnance === last) return;
       last = model.ordnance;
       const current = currentPowerSlot(last);
@@ -572,6 +577,7 @@ function bindTouchInstruments(root) {
     dispose() {
       setClass(root, 'is-strained', false);
       for (const { button, label } of keys) {
+        paintToolArrival(button, null);
         button.hidden = false;
         clearAttr(button, 'data-readiness');
         setClass(button, 'is-current', false);
@@ -580,6 +586,45 @@ function bindTouchInstruments(root) {
       }
     },
   };
+}
+
+// Settings shares the instrument and its bindings without mounting a second
+// flight host, owning the document skin or subscribing to game events.
+export function createPilotCluster(state, { onActivateSocket, onOpenMore } = {}) {
+  const player = state?.entities?.get?.(state.playerId);
+  const shipId = player?.data?.defId || player?.data?.shipId || 'ship_kestrel';
+  const def = SHIP_BY_ID.get(shipId);
+  return createFlightCluster({
+    shipId,
+    name: customNameForActiveHull(state) || def?.name || 'Hull',
+    classLine: `${def?.role || 'hull'} · tier ${Number.isFinite(def?.tier) ? def.tier : 0}`,
+    groups: buildOrdnanceGroups(readClusterBindings(state)),
+    restSlot: String(REST_SLOT_INDEX),
+    onActivateSocket,
+    onOpenMore,
+  });
+}
+
+export function unseenToolSlots(wave, seen, met, unmet = new Set()) {
+  if (wave === null) return null;
+  const record = { seen, wave };
+  unmet.clear();
+  for (const tool of SWARM_TOOLS) {
+    if (!met?.has(tool) && !swarmToolShown(record, tool)) {
+      unmet.add(tool === 'tk' ? TK_SLOT_INDEX : VERB_TO_SLOT[tool]);
+    }
+  }
+  return unmet;
+}
+
+export function readFlightDisplay(state, player, ordnance, root) {
+  const model = readClusterModel(state, player, { ordnance });
+  if (!model) return null;
+  const device = state?.input?.promptDevice || getPromptDevice();
+  model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
+    ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(state, 'contextWheel') || 'Q';
+  if (fightGlassOn(state, root)) model.speed = null;
+  return model;
 }
 
 /**
@@ -591,12 +636,6 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
   ensureStyle(document, 'sf-orrery-hud-host', HOST_CSS);
-  const player = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
-  const defId = (player && player.data && (player.data.defId || player.data.shipId)) || 'ship_kestrel';
-  const def = SHIP_BY_ID.get(defId);
-  const defName = (def && def.name) || 'Hull';
-  const classLine = `${def && def.role ? def.role : 'hull'} · tier ${def && Number.isFinite(def.tier) ? def.tier : 0}`;
-  const customName = customNameForActiveHull(state);
   const host = document.createElement('div');
   host.className = 'orr-hud-cluster';
 
@@ -728,16 +767,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     }
   };
 
-  const cluster = createFlightCluster({
-    shipId: defId,
-    name: customName || defName,
-    classLine,
-    groups: buildOrdnanceGroups(readClusterBindings(state)),
-    // before anything is engaged the Hand rests on the Line: the game's signature verb
-    restSlot: String(REST_SLOT_INDEX),
-    onActivateSocket,
-    onOpenMore,
-  });
+  const cluster = createPilotCluster(state, { onActivateSocket, onOpenMore });
   cluster.el.setAttribute('data-why-above', '');
   host.appendChild(cluster.el);
   // The visor layout names itself on the host and on #hud (the rules that used :has() to find it
@@ -750,10 +780,17 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   cluster.arrive();
   const tracker = createCooldownTracker();
   let ordnance = null;
+  // Compare actual paints, not scheduler reads. updateSlow can rebuild the
+  // model before the next frame, and multiple tools can land together.
+  let painted = null;
+  let arrivingUntil = -Infinity;
+  const arrivalSlots = [1, 2, 3, 4, 5, TK_SLOT_INDEX];
   let lastWave = null;
   const met = new Set();
   const unmet = new Set();
   const offStarted = bus?.on?.('run:started', () => {
+    painted = null;
+    arrivingUntil = -Infinity;
     met.clear();
     cachedProfileRunId = null;
     ordnance = null;
@@ -766,14 +803,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   const readUnmet = liveState => {
     lastWave = teachingWave(liveState);
     if (lastWave === null) return null;
-    const record = { seen: readProfileForRun(liveState)?.toolsSeen, wave: lastWave };
-    unmet.clear();
-    for (const tool of SWARM_TOOLS) {
-      if (!met.has(tool) && !swarmToolShown(record, tool)) {
-        unmet.add(tool === 'tk' ? TK_SLOT_INDEX : VERB_TO_SLOT[tool]);
-      }
-    }
-    return unmet;
+    return unseenToolSlots(lastWave, readProfileForRun(liveState)?.toolsSeen, met, unmet);
   };
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
@@ -879,21 +909,35 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
-      const model = readClusterModel(liveState, p, { ordnance });
+      const model = readFlightDisplay(liveState, p, ordnance, root);
       if (model) {
-        const device = liveState?.input?.promptDevice || getPromptDevice();
-        model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
-          ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
+        model.simTime = liveState.simTime;
+        if (painted !== ordnance) {
+          if (painted && lastWave !== null) {
+            for (const id of arrivalSlots) {
+              const entry = ordnance[id];
+              if (!entry || entry.hidden) continue;
+              const prior = painted[id];
+              const at = prior?.hidden ? model.simTime : prior?.arrivedAt;
+              if (at != null && model.simTime < at + .2) {
+                entry.arrivedAt = at;
+                arrivingUntil = Math.max(arrivingUntil, at + .2);
+              }
+            }
+          }
+          painted = ordnance;
+        }
+        model.arrivalLive = arrivingUntil !== -Infinity;
+        if (model.simTime >= arrivingUntil) arrivingUntil = -Infinity;
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
-        if (fightGlassOn(liveState, root)) model.speed = null;
         cluster.update(model, p, step, motionReduced, flashReduced);
         if (document.documentElement?.dataset?.sfMobileFlight === '1') {
           if (!touch || touch.root.isConnected === false) {
             touch?.dispose();
             touch = bindTouchInstruments(document.getElementById('sf-touch-overlay'));
           }
-          touch?.update(model);
+          touch?.update(model, motionReduced, flashReduced);
         }
       }
     },

@@ -45,6 +45,12 @@ export const PLACES = Object.freeze({
     ],
     shade: 'linear-gradient(90deg, rgb(4 8 12 / .74) 0%, rgb(4 8 12 / .58) 40%, transparent 58%)',
   },
+  'cell-door': Object.freeze({
+    at: [85, 44],
+    lamps: [lamp(60.3, 6.8, 10, undefined, 'breathe', .22), lamp(69.7, 12.8, 8), lamp(91.2, 46, 4)],
+    sparks: null,
+    shade: 'linear-gradient(90deg, rgb(6 8 11 / .42), transparent 46%), linear-gradient(0deg, rgb(6 8 11 / .88), transparent 14%)',
+  }),
   'pit-bay': Object.freeze({
     at: [0, 62],
     lamps: [lamp(78, 24, 25, HOT, 'furnace', 0.4), lamp(59.4, 27, 5), lamp(94.4, 25.5, 5), lamp(49.8, 80.3, 7), lamp(78.6, 82.6, 7),
@@ -231,7 +237,7 @@ export const PLACES = Object.freeze({
 
 const CSS = `
 /* screens hand their children positions and stacking; a room is never one of those children */
-@layer base { .sf-place { position:absolute !important; inset:0 !important; width:auto !important; height:auto !important; margin:0 !important; z-index:-1 !important; } }
+@layer base { .sf-place { position:absolute !important; inset:0 !important; width:auto !important; height:var(--place-height, auto) !important; margin:0 !important; z-index:-1 !important; } }
 /* A recorded fight playing behind the end of a run is the better picture: the painting steps aside for it.
    Only there: the docked station and the Swarm door also run a live scene, and their paintings stand in front. */
 :is([data-screen="gameOver"], [data-screen="crucibleResults"])[data-k-stage="live"] > .sf-place { opacity:0; visibility:hidden; }

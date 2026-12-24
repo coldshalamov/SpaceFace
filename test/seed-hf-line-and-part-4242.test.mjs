@@ -42,7 +42,7 @@ function boot() {
   };
 }
 
-test('seed 4242: a hostile latch warns LINE ON YOU; the player\'s own latch stays a latch', () => {
+test('seed 4242: a hostile latch warns ROPE ON YOU; the player\'s own latch stays a latch', () => {
   const recipe = getPresentationRecipe('tether.line_on_you');
   assert.ok(recipe, 'the warning has a presentation recipe');
   assert.equal(validatePresentationRecipes().ok, true);
@@ -60,15 +60,15 @@ test('seed 4242: a hostile latch warns LINE ON YOU; the player\'s own latch stay
     assert.equal(hostile[0].sourceId, ENEMY_ID);
     const banner = h.ui.find((row) => row.cueId === 'tether.line_on_you');
     assert.ok(banner, 'the warning reaches the banner');
-    assert.equal(banner.text, 'LINE ON YOU');
+    assert.equal(banner.text, 'ROPE ON YOU');
     assert.equal(banner.sev, 'warn');
     const caption = h.captions.find((row) => row.id === 'tether.line_on_you');
-    assert.equal(caption.text, 'A hostile line is on your hull.');
+    assert.equal(caption.text, 'A hostile rope is on your hull.');
 
     h.bus.emit('tether:attached', { actorId: PLAYER_ID, targetId: ENEMY_ID, attachmentId: 'att-mine' });
     h.bus.flush();
     const own = h.cues.filter((cue) => cue.id === 'tether.attach');
-    assert.equal(own.length, 1, 'the player latching someone else stays MASSLINE ATTACHED');
+    assert.equal(own.length, 1, 'the player latching someone else stays ROPE ATTACHED');
     assert.equal(h.cues.filter((cue) => cue.id === 'tether.line_on_you').length, 1);
   } finally {
     h.teardown();

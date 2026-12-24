@@ -14,10 +14,15 @@ import '../src/render/precompile.js'; // installs the manifest's lean probe, as 
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
 import { TRAFFIC_ROLES } from '../src/data/trafficPresentationReads.js';
 
 const manifest = swarmContentManifest();
 const hullIds = new Set(manifestFamily(manifest, 'enemy-hull').map((entry) => entry.id));
+// Arena boss skins with their own whole-ship hull (BOSS_HULL_BY_DRESSING_KIND): manifested
+// as enemy-hull rows so their GLBs prewarm with the room, but they are dressings on boss
+// bodies, not enemy defs, and the roster exemplar feed never carries them.
+const SKIN_HULLS = new Set(['manifold_warden', 'tidal_engine']);
 const KNOWN = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
 
 test('the manifest is deterministic', () => {
@@ -43,22 +48,33 @@ test('every archetype a Swarm spawn table can produce is in the manifest (missin
   assert.ok(SWARM_WAVE_MAX <= 150);
 });
 
-test('every manifest hull is a real enemy def and has a wreck family', () => {
-  for (const id of hullIds) assert.ok(KNOWN.has(id), `${id} is unknown to ENEMY_TYPES`);
+test('every manifest hull is a real enemy def or a pinned boss skin, and defs have a wreck family', () => {
+  assert.deepEqual(Object.keys(BOSS_HULL_BY_DRESSING_KIND).sort(), [...SKIN_HULLS].sort(),
+    'the pinned skins are exactly the whole-ship boss dressing hulls');
+  for (const id of SKIN_HULLS) assert.ok(hullIds.has(id), `${id} skin hull is manifested`);
+  for (const id of hullIds) {
+    if (SKIN_HULLS.has(id)) continue;
+    assert.ok(KNOWN.has(id), `${id} is unknown to ENEMY_TYPES`);
+  }
   const wrecks = new Set(manifestFamily(manifest, 'enemy-wreck').map((entry) => entry.id));
-  for (const id of hullIds) assert.ok(wrecks.has(id), `${id} lacks a wreck entry`);
+  for (const id of hullIds) {
+    if (SKIN_HULLS.has(id)) continue;
+    assert.ok(wrecks.has(id), `${id} lacks a wreck entry`);
+  }
   assert.ok(manifestFamily(manifest, 'pickup').length > 0);
   assert.ok(manifestFamily(manifest, 'arena-set').length >= COMBAT_LAB_ARENAS.length);
 });
 
 test('load-time prewarm feeds consume the whole manifest', () => {
   const exemplars = new Set(swarmRosterShipExemplarSpecs('t:').map((spec) => spec.data.lootTableId));
-  const notWarmed = [...hullIds].filter((id) => !exemplars.has(id));
+  const notWarmed = [...hullIds].filter((id) => !exemplars.has(id) && !SKIN_HULLS.has(id));
   assert.deepEqual(notWarmed, [], 'swarm exemplar warm misses manifest hulls');
+  assert.deepEqual([...hullIds].filter((id) => SKIN_HULLS.has(id) && !exemplars.has(id)).sort(), [...SKIN_HULLS].sort(),
+    'boss skins warm through the manifest whole-ship files, not the roster exemplar feed');
   // Hulls sharing a (ship, silhouette) program family share one spec, so compare by program key.
   const keys = new Set(allShipSpecsForPrecompile().map((spec) => spec.key));
   const byId = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy]));
-  const cold = [...hullIds].filter((id) => !keys.has(shipArchetypeKeyForDefId(byId.get(id).shipId, byId.get(id).silhouette || id)));
+  const cold = [...hullIds].filter((id) => !SKIN_HULLS.has(id) && !keys.has(shipArchetypeKeyForDefId(byId.get(id).shipId, byId.get(id).silhouette || id)));
   assert.deepEqual(cold, [], 'global precompile misses manifest hull program families');
 });
 

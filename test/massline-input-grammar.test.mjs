@@ -247,27 +247,27 @@ test('Cargo-owned pad input stays out of flight through close until the held but
   hardware([6]);
   assert.equal(state.input.actions.massline.source, 'gamepad');
 
-  // CONTROLLER-1 seats: A = Accept/Pull, B = Back/Shove, RB = Boost, LT = the Line.
-  hardware([0, 1, 5, 6], true);
+  // CONTROLLER-1 seats: A = Accept/Pull, B = Back/Shove, left stick click = Boost, LT = the Line.
+  hardware([0, 1, 10, 6], true);
   assert.equal(state.input.boost, false);
   assert.equal(state.input.moveZ, 0);
   assert.equal(state.input.actions.massline.cut, false, 'taking the UI pad does not cut a short Line hold');
   assert.notEqual(state.input.actions.pull?.pressed, true);
   assert.notEqual(state.input.actions.shove?.pressed, true);
-  hardware([0, 1, 5, 6]);
-  assert.equal(state.input.boost, false, 'Cargo-held RB cannot become a held Boost after close');
+  hardware([0, 1, 10, 6]);
+  assert.equal(state.input.boost, false, 'A Cargo-held stick click cannot become a held Boost after close');
   assert.equal(state.input.moveZ, 0);
   assert.equal(state.input.moveX, 0, 'the captured stick stays fenced too');
   assert.notEqual(state.input.actions.pull?.pressed, true, 'Cargo Accept cannot become a fresh Pull after close');
   assert.notEqual(state.input.actions.shove?.pressed, true, 'Cargo Back cannot become a fresh Shove after close');
   hardware([]);
-  hardware([0, 1, 5]);
-  assert.equal(state.input.boost, true, 'a fresh RB press is Boost again');
+  hardware([0, 1, 10]);
+  assert.equal(state.input.boost, true, 'a fresh click is Boost again');
   assert.equal(state.input.actions.pull.pressed, true, 'a fresh A press reaches the Pull power');
   assert.equal(state.input.actions.shove.pressed, true, 'a fresh B press reaches the Shove power');
   assert.equal(state.input.actions.bomb.pressed, false, 'those buttons do not reach Bomb');
 
-  // Use Y alone so the RB+Y Gyre Snare chord cannot mask Bomb quarantine.
+  // Use Y alone so the LB+Y Gyre Snare chord cannot mask Bomb quarantine.
   hardware([3], true);
   assert.notEqual(state.input.actions.bomb?.pressed, true, 'Cargo captures Y');
   hardware([3]);
@@ -279,7 +279,7 @@ test('Cargo-owned pad input stays out of flight through close until the held but
 
   state.ui.cargoPanelOpen = true;
   host.ingestLaneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
-  hardware([0, 1, 5]);
+  hardware([0, 1, 10]);
   assert.equal(state.input.boost, false, 'same-realm Cargo ownership also fences the pad');
   assert.equal(state.input.moveZ, 1, 'keyboard steering remains live');
 });

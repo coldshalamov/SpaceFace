@@ -18,6 +18,7 @@
 //   and the knocker, clears session state (tuning.memoryCap).
 // - One working night: the marks are laid once, on the first night after the street exists.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 import { makeShipEntitySpec } from '../ships.js';
@@ -98,13 +99,7 @@ export function createPl233TheFreshMark() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._nightDone = false;
@@ -128,10 +123,7 @@ export function createPl233TheFreshMark() {
       this._fitchSilenced = this._markedCount > 0 ? this._fitchSilenced : false;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _hull(index) {
       const id = this._hullIds[index];

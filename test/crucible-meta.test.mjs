@@ -369,6 +369,7 @@ test('Run Over words: the verdict fits eight words and the new thing shows as an
   assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_mutator_wreck_ballast', 'unlock_kit_web'] }),
     'New rule in the Pact: Wreck Ballast.', 'only the first new thing is shown');
   assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_trial_one_hull'] }), 'New trial: One Hull.');
+  assert.equal(runOverNewThingLine({ unlocksEarned: ['unlock_kit_web'], crossoverEarned: ['hull:ship_saucer'] }), 'The Saucer is yours.');
   assert.equal(runOverNewThingLine({ unlocksEarned: [] }), null);
   assert.equal(runOverNewThingLine(null), null);
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
 import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
@@ -8,9 +9,10 @@ import {
   FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
+import { DISC_BLACKOUT_S } from '../../data/saucer.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
 import { createHallShafts } from '../post/hallShafts.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -27,6 +29,10 @@ import { isReleaseAssetMode } from '../releaseMode.js';
 import { buildFoundryBillet, instantiatePackagedPrimitives } from '../visualFactory.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
+import {
+  PRESS_BEACON_SCALE_ALONG_X, PRESS_BEACON_SCALE_ALONG_Z,
+  buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows,
+} from './foundryPressMachinery.js';
 import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
@@ -34,6 +40,7 @@ import { createFoundryStoredLightDirection } from './foundryStoredLightDirection
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
+import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -55,14 +62,15 @@ import { bossOf } from '../../systems/capitalBossRecord.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline, createMovingRowSightlineCutaway } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
+import { visitStandInBatchMeshes } from '../standInBatch.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
-export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.5;
+export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
 // Night Shift: a dark, near-neutral worn plate. The colour in the room belongs to the lamps and the fires, so the
 // open deck stays quiet under the hulls and the heat at the machines has something dark to land on.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.07;
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 /** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
 export const FOUNDRY_STRUCTURE_FILL = 0.62;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
@@ -70,8 +78,8 @@ export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
 /** Mean linear luminance of the decoded deck plate tile (foundry-deck-x3.webp). */
 export const FOUNDRY_WORN_STEEL_MEAN = 0.261;
-/** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
-export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
+/** The joints are well under the plate and never below 0.03 linear, so they read as lines, not holes. */
+export const FOUNDRY_GROUT_ALBEDO_LINEAR = 0.0455;
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
 const DECK_FINISH_HUES = [0x43413f, 0x484441, 0x41403e, 0x464442, 0x444241];
 const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -81,6 +89,15 @@ export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
   const mean = hues.reduce((sum, c) => sum + linearLuminance(c), 0) / hues.length;
   const scale = target / FOUNDRY_WORN_STEEL_MEAN / mean;
   return hues.map(c => c.multiplyScalar(scale).getHex());
+}
+
+// Old machine paint, bay by bay, worn back to the plate: primer red, faded ochre and shop green.
+const DECK_PAINT_HUES = [0x5b3a30, 0x6b4827, 0x38473f];
+/** Every colour a plate can wear: the five steels first, then the paints on the same scale. */
+export function foundryDeckPalette() {
+  const steel = foundryDeckAlbedoFinishes();
+  const gain = 4; // a plate's colour is multiplied by its tile, whose mean is well under one
+  return { steel, paint: DECK_PAINT_HUES.map(hex => new THREE.Color(hex).multiplyScalar(gain).getHex()) };
 }
 
 const bodyTintOwners = new WeakMap();
@@ -165,6 +182,13 @@ const LIVE_PRESS_LAYOUT = [...FOUNDRY_LIVE_PRESS_IDS].map(id => {
   return { press, lamps };
 });
 const LIVE_PRESS_LAMP_ROWS = LIVE_PRESS_LAYOUT.flatMap(layout => layout.lamps);
+const PRESS_FRAME_ROWS = buildPressFrameRows(LIVE_PRESS_LAYOUT);
+const PRESS_TELL_BAR_ROWS = buildPressTellBarRows(LIVE_PRESS_LAYOUT);
+const PRESS_LAMP_COLORS = Object.freeze({
+  off: new THREE.Color(0x000000),
+  amber: new THREE.Color(0xffa13b),
+  red: new THREE.Color(0xff3025),
+});
 
 // fh2-x-art-foundry: the press reads as teeth coming down through slats with live light in the gaps. The die beds
 // and the smelter mouth grates are real slat faces with real openings (the slat strip's own texels on each slat,
@@ -219,9 +243,22 @@ const SMELTER_IDLE_HEX = 0x6c231b;
 function grateGlowRow(grate) {
   const across = grate.depth * (1 - SLAT_TOP_RAIL - SLAT_BOTTOM_RAIL);
   const centre = grate.depth * (SLAT_BOTTOM_RAIL - SLAT_TOP_RAIL) / 2;
-  return grate.alongX
-    ? [grate.x, GRATE_GLOW_Y, grate.z + centre, grate.length, 0.2, across]
-    : [grate.x + centre, GRATE_GLOW_Y, grate.z, across, 0.2, grate.length];
+  // A bed of coals: each gap burns unevenly along its length and cools against both rails.
+  const positions = [], gains = [], index = [];
+  const bands = [.08, .55, .95, 1, .95, 1, .9, .5, .08];
+  const columns = 2 * grate.gaps + 1;
+  for (let j = 0; j < bands.length; j++) {
+    const v = centre + across * (j / (bands.length - 1) - .5);
+    for (let i = 0; i < columns; i++) {
+      const u = grate.length * (i / (columns - 1) - .5);
+      const k = gains.length;
+      positions.push(grate.x + (grate.alongX ? u : v), GRATE_GLOW_Y, grate.z + (grate.alongX ? v : -u));
+      const coal = .5 + .5 * Math.sin(i * 5.1 + j * 1.7) * Math.sin(i * 2.3 - j * 2.6);
+      gains.push((i % 2 ? 1.5 : .05) * bands[j] * (.1 + .9 * coal * coal));
+      if (i && j) index.push(k - columns - 1, k - 1, k, k, k - columns, k - columns - 1);
+    }
+  }
+  return { positions, gains, index };
 }
 
 /**
@@ -245,7 +282,7 @@ function foundryHeatRows() {
       const { hz, top } = FOUNDRY_OBSTACLE_KINDS.smelter;
       rows.push(heatCrust(machine.x, top + 0.5, machine.z - hz - 15, 46, 46, rows.length));
       const grate = LEVEL_ROWS.grates.find(row => row.kind === 'smelter' && row.id === machine.id);
-      if (grate) rows.push(heatBox(grateGlowRow(grate)));
+      if (grate) rows.push(grateGlowRow(grate));
     }
     fixtures.push({ machine, first, end: rows.length, last: -1 });
   }
@@ -253,7 +290,7 @@ function foundryHeatRows() {
   for (const grate of LEVEL_ROWS.grates) {
     if (grate.kind !== 'press') continue;
     pressRow.set(grate.id, rows.length);
-    rows.push(heatBox(grateGlowRow(grate)));
+    rows.push(grateGlowRow(grate));
   }
   // The lift shaft's fire, through the torn back wall of the gatehouse: seen when the door stands open.
   const gate = FOUNDRY_GATEHOUSE;
@@ -392,6 +429,9 @@ const CRANE_TROLLEY_ROWS = [
   // The legs stand either side of the jaws' swing.
   ...[-1, 1].flatMap(x => [-1, 1].map(z => [x * 46, 78, z * 15, 10, 60, 6, 0x39404b])),
 ];
+for (const row of [...CRANE_RAIL_ROWS, ...CRANE_HOUSE_ROWS, ...CRANE_TROLLEY_ROWS]) {
+  row.push(0, row[6] === WORKS_AMBER ? STEEL.strap : STEEL.flange, STEEL.rail);
+}
 const CRANE_JAW_ROWS = [5, 6];
 // How far each jaw swings out when the latch trips.
 const CRANE_JAW_OPEN_WU = 12;
@@ -449,6 +489,7 @@ export function isFoundrySetEntry(event, arenaId, runKind = null) {
  * shares the cell, so one write moves them all and no lamp object changes.
  */
 function useLampTint(material, tint) {
+  material.vertexColors = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.foundryLampTint = tint;
     shader.fragmentShader = `uniform vec3 foundryLampTint;\n${shader.fragmentShader}`
@@ -538,6 +579,8 @@ function buildPaintMarkGeometry() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(
     [-0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5], 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  // The floor's shared program reads a row's pigment only on a surface that declares vertex colour.
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.computeBoundingBox();
   geometry.boundingBox.min.y = -0.5; // keep the unit box's bounds: visibility cells union the full row box
@@ -588,47 +631,52 @@ function deckExtent() {
   };
 }
 
-/** Calls `visit(row, col, x, z)` for every steel plate the deck lays, in build order. */
+/**
+ * Calls `visit(x, z, width, depth, bay, i)` for every steel plate the deck lays: the hall's own bays, then a plain
+ * skirt of whole plates (bay -1) from its walls out under the works beyond them.
+ */
 function forEachDeckPlate(visit) {
+  forEachFoundryPlate(visit);
   const { minX, maxX, minZ, maxZ } = deckExtent();
-  const cols = Math.ceil((maxX - minX) / BAY);
-  const rowsN = Math.ceil((maxZ - minZ) / BAY);
-  for (let r = 0; r < rowsN; r++) {
-    const stagger = r % 2 === 0 ? 0 : BAY / 2;
-    for (let c = 0; c < cols; c++) {
-      const x = minX + BAY / 2 + c * BAY + stagger;
-      const z = minZ + BAY / 2 + r * BAY;
-      if (x > maxX + BAY / 2) continue;
-      visit(r, c, x, z);
-    }
-  }
+  let i = 0;
+  const lay = (x0, x1, z0, z1) => {
+    const cols = Math.round((x1 - x0) / BAY);
+    const rows = Math.round((z1 - z0) / BAY);
+    const w = (x1 - x0) / cols;
+    const d = (z1 - z0) / rows;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) visit(x0 + (c + 0.5) * w, z0 + (r + 0.5) * d, w - 1, d - 1, -1, i++);
+  };
+  lay(minX, maxX, minZ, -FOUNDRY_HALL_HALF_Z);
+  lay(minX, maxX, FOUNDRY_HALL_HALF_Z, maxZ);
+  lay(minX, -FOUNDRY_HALL_HALF_X, -FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_HALF_Z);
+  lay(FOUNDRY_HALL_HALF_X, maxX, -FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_HALF_Z);
+}
+
+function buildUnderfloorGeometry() {
+  const { minX, maxX, minZ, maxZ } = deckExtent();
+  return writeFoundryUnderfloor(new THREE.BufferGeometry(), THREE.BufferAttribute,
+    { minX, maxX, minZ, maxZ, y: FOUNDRY_DECK_Y - 1.25 });
 }
 
 function buildDeck(root, planeMaterial, steel, plateGeometry) {
-  const { minX, maxX, minZ, maxZ } = deckExtent();
-  const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
+  // One sheet under the plates: the dark in their joints, and every open channel with the works running in it.
+  // Its material is a wide receiver (see markWideReceiver in opaqueStateSort.js), so the opaque sort draws it after
+  // the plates and early depth rejects all but the visible joints and channels.
+  const foundation = new THREE.Mesh(buildUnderfloorGeometry(), planeMaterial);
   foundation.name = 'Foundry deck foundation';
-  foundation.rotation.x = -Math.PI / 2;
-  foundation.position.set((minX + maxX) / 2, FOUNDRY_DECK_Y - 1.25, (minZ + maxZ) / 2);
   foundation.castShadow = false;
   foundation.receiveShadow = true;
-  // The grout plane lies under the whole screen, beneath the steel plates. Its material is a
-  // wide receiver (see markWideReceiver in opaqueStateSort.js), so the opaque sort draws it after
-  // the plates and early depth rejects all but the visible joints.
   freezeStaticMatrix(foundation);
 
   const plate = [];
-  const finishes = foundryDeckAlbedoFinishes();
-  forEachDeckPlate((r, c, x, z) => {
-    // The quadratic pattern gives the two plates under the gate arrow the same
-    // finish. Step through the existing alloys along the throw, keeping the seams.
-    const approach = x >= FOUNDRY_GATE_FACE_X && x <= FOUNDRY_HALL_START.x
-      && Math.abs(z - FOUNDRY_GATEHOUSE.z) < FOUNDRY_GATEHOUSE.doorHalfWidth;
-    const finish = (r * 19 + c * 13 + (approach ? 0 : c * c)) % finishes.length;
-    // The square plate silhouette is unchanged by quarter turns, while its worn
-    // surface no longer repeats in the same orientation on every bay.
-    const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
-    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish], yaw]);
+  const { steel: steels, paint: paints } = foundryDeckPalette();
+  forEachDeckPlate((x, z, width, depth, bay, i) => {
+    // A bay is one job of steel with a sheet or two let in later; better than one bay in four was painted once.
+    const seed = hash32('foundry-plate', bay);
+    const painted = bay >= 0 && seed % 100 < 28 && (seed >>> 9) % 5 !== i % 5;
+    const finish = painted ? paints[(seed >>> 13) % paints.length]
+      : steels[((seed >>> 5) + (hash32('foundry-plate', bay, i) % 3 === 0 ? i : 0)) % steels.length];
+    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, width, 1.2, depth, finish]);
   });
   const tiles = blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
   return { foundation, tiles };
@@ -657,6 +705,7 @@ export function foundryProceduralMeshes() {
   const plate = buildDeckPlateGeometry();
   const simple = buildSimpleBoxGeometry();
   const machine = buildMachineBoxGeometry();
+  const lens = buildLampLens();
   const paintMark = buildPaintMarkGeometry();
   const machined = machinedBoxGeometry();
   let plates = 0;
@@ -665,25 +714,28 @@ export function foundryProceduralMeshes() {
   const belts = CONVEYORS.length * 3;
   const doorCount = FOUNDRY_LEVEL_PLAN.doors.length;
   const rows = [
-    ['Foundry deck foundation', new THREE.PlaneGeometry(1, 1), 1],
+    ['Foundry deck foundation', buildUnderfloorGeometry(), 1],
     ['Foundry steel plating', plate, plates],
     ['Foundry machinery and trusses', machine, levelBlocks.length + openings.length + belts],
-    ['Foundry work-lamp lenses', simple, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
+    ['Foundry work-lamp lenses', lens, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
     ['Foundry bridge crane', simple, CRANE_RAIL_ROWS.length],
     ['Foundry crane hoist house', simple, CRANE_HOUSE_ROWS.length],
     ['Foundry crane trolley', simple, CRANE_TROLLEY_ROWS.length],
-    ['Foundry billet drop zone', simple, 32 + 2 * 5],
+    ['Foundry billet drop zone', buildDropStencil().geometry, 1],
     ['Foundry escapement wheel', createFoundryEscapementGeometry(), 1],
     ['Foundry escapement pit', createFoundryHeatGeometry(foundryEscapementPitRows()).geometry, 1],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
-    ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
+    ['Foundry bank marker lenses (capacity)', lens, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
-    ['Foundry blast door lamps', simple, doorCount * 2],
-    ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + 4],
-    ['Foundry press lamps', simple, LIVE_PRESS_LAMP_ROWS.length],
+    ['Foundry blast door lamps', lens, doorCount * 2],
+    ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + (LIVE_PRESS_LAYOUT.length - 1) * 4],
+    ['Foundry press frames', simple, PRESS_FRAME_ROWS.length],
+    ['Foundry press jaws', buildPressJawGeometry(), LIVE_PRESS_LAYOUT.length],
+    ['Foundry press lamps', lens, LIVE_PRESS_LAMP_ROWS.length],
+    ['Foundry press tell bars', simple, PRESS_TELL_BAR_ROWS.length],
     ['Foundry live hearth and mouths', createFoundryHeatGeometry(foundryHeatRows().rows).geometry, 1],
     ['Foundry slat grates', buildSlatGrateGeometry(), 1],
     ['Foundry press racks', buildPressRackGeometry(), 1],
@@ -778,6 +830,96 @@ export function wallTagRowIndex(rows, tag) {
   return -1;
 }
 
+// A single translucent pass over the deck. The paint is cut to the strike radius,
+// while the billet's shadow grows independently. All distances here are in radii.
+const DROP_LAMP_ROWS = 4;
+function buildDropStencil() {
+  const positions = [], colors = [], index = [], lamps = [];
+  const vertex = (x, z, r, g, b, a) => {
+    positions.push(x, 0, z);
+    colors.push(r, g, b, a);
+  };
+  const strip = i => index.push(i - 2, i, i - 1, i, i + 1, i - 1);
+  // The square shadow has soft shoulders. Draw it first so the hazard paint stays legible.
+  const edges = [-1, -.72, .72, 1];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+    const k = positions.length / 3;
+    vertex(edges[i], edges[j], 0, 0, 0, Math.max(Math.abs(edges[i]), Math.abs(edges[j])) === 1 ? 0 : .84);
+    if (i && j) index.push(k - 5, k - 1, k, k, k - 4, k - 5);
+  }
+  // Chipped hazard paint, in diagonal strips. Break the ends and leave a
+  // narrow clear space between passes of the roller.
+  for (let line = -5; line <= 5; line++) {
+    const u = line * .177;
+    for (let step = 0; step <= 18; step++) {
+      const k = positions.length / 3;
+      for (const side of [-1, 1]) {
+        const flake = Math.sin((line * 12.9 + step * 78.2 + side * 37.7) * 437.5);
+        const across = u + side * (.056 - (flake > .72 ? .03 : 0));
+        const along = (step / 9 - 1) * Math.sqrt(1 - across * across);
+        const wear = .56 + .08 * flake;
+        vertex(.8 * across - .6 * along, .6 * across + .8 * along, .84, .16, .012, wear);
+      }
+      if (step) strip(k);
+    }
+  }
+  // Lamps let into the deck run inwards from four sides and stop at the true limit. They stand
+  // outside the strike because the load hangs between them and the eye: seen from straight above it
+  // covers one and a half radii of floor. The pair across the rails starts beyond them.
+  for (let row = 0; row < DROP_LAMP_ROWS; row++) {
+    lamps.push(positions.length / 3);
+    for (const [ux, uz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const base = (ux ? 1.6 : 1.14) + (DROP_LAMP_ROWS - 1 - row) * .36;
+      const start = positions.length / 3;
+      for (const across of [-.34, 0, .34]) for (const dx of [-.11, -.064, -.02, .028, .067, .11]) {
+        const out = base + .62 * Math.abs(across) + dx;
+        vertex(ux * out - uz * across, uz * out + ux * across, 0, 0, 0, .9);
+      }
+      for (let j = 1; j <= 2; j++) for (let i = 1; i < 6; i++) {
+        const k = start + j * 6 + i;
+        index.push(k - 7, k - 1, k, k, k - 6, k - 7);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  const position = new THREE.Float32BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+  const color = new THREE.Float32BufferAttribute(colors, 4).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('color', color);
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  const gain = [.009, .28, 1.6, 1.1, .17, .012];
+  function advance(progress, steady) {
+    const size = steady ? 1 : .42 + .58 * progress;
+    for (let i = 0; i < 16; i++) position.setXYZ(i, positions[i * 3] * size, 0, positions[i * 3 + 2] * size);
+    position.needsUpdate = true;
+    for (let row = 0; row < lamps.length; row++) {
+      const chase = steady ? 1 : .5 + .5 * Math.cos((progress * 4.5 - row / lamps.length) * Math.PI * 2);
+      for (let i = 0; i < 72; i++) {
+        const hot = gain[i % 6] * (i % 18 < 6 || i % 18 >= 12 ? .64 : 1);
+        color.setXYZ(lamps[row] + i, hot * (.3 + 1.6 * chase), hot * (.03 + chase * .75), hot * .14 * chase);
+      }
+    }
+    color.needsUpdate = true;
+  }
+  return { geometry, advance };
+}
+
+// Recessed glass and its dark metal seat occupy the old unit lens box.
+function buildLampLens(tint = null) {
+  const geometry = new THREE.PlaneGeometry(1, 1, 2, 2).rotateX(-Math.PI / 2);
+  const p = geometry.attributes.position, colors = [];
+  const tr = tint ? tint.r : 1, tg = tint ? tint.g : 1, tb = tint ? tint.b : 1;
+  for (let i = 0; i < p.count; i++) {
+    const centre = i === 4;
+    const gain = centre ? 2.85 : i % 2 ? .24 : .025;
+    p.setY(i, centre ? .5 : i % 2 ? .15 : -.5);
+    colors.push(gain * tr, gain * tg, gain * tb);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geometry;
+}
+
 function buildMachinery(root, steel, simpleBox, fixtures) {
   const rows = [...LEVEL_ROWS.blocks, ...LEVEL_ROWS.openings];
   const { lamps } = LEVEL_ROWS;
@@ -789,9 +931,9 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   }
   const machinery = steelBlocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  const lenses = blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
+  const lenses = blocks(root, 'Foundry work-lamp lenses', fixtures.workLens, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
-  const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
+  const gateRoof = steelBlocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
   return { machinery, gateRoof, lenses, rows };
 }
 
@@ -866,182 +1008,6 @@ export function recordAtLod(record, lod = SET_PIECE_LOD) {
 function recordAtPreferredLod(record, preferredLod = STATIC_PROP_LOD) {
   const picked = recordAtLod(record, preferredLod);
   return picked !== record ? picked : recordAtLod(record, SET_PIECE_LOD);
-}
-
-function textureIdentityKey(texture) {
-  if (!texture) return 'none';
-  const sourceKey = texture.userData?.spacefaceSharedImageSourceKey
-    || texture.source?.uuid
-    || texture.image?.src
-    || texture.uuid;
-  return `${sourceKey}:${texture.wrapS}:${texture.wrapT}:${texture.channel || 0}`;
-}
-
-function staticMaterialKey(material) {
-  if (!material || Array.isArray(material) || material.transparent || material.alphaTest > 0) return null;
-  if (!material.isMeshStandardMaterial && !material.isMeshBasicMaterial
-      && !material.isMeshPhongMaterial && !material.isMeshLambertMaterial) return null;
-  const programKey = typeof material.customProgramCacheKey === 'function'
-    ? String(material.customProgramCacheKey()) : '';
-  const emissiveHex = material.emissive ? material.emissive.getHexString() : '000000';
-  const emissiveIntensity = Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 0;
-  const lampChannel = material.userData?.spacefaceLampBusChannel || material.userData?.lampBus || '';
-  const role = material.userData?.spacefaceMaterialRole || '';
-  const textures = [
-    textureIdentityKey(material.map),
-    textureIdentityKey(material.normalMap),
-    textureIdentityKey(material.roughnessMap),
-    textureIdentityKey(material.metalnessMap),
-    textureIdentityKey(material.aoMap),
-    textureIdentityKey(material.emissiveMap),
-  ].join('/');
-  const isLambert = material.isMeshLambertMaterial === true;
-  return [
-    material.type,
-    programKey,
-    isLambert ? '' : role,
-    lampChannel,
-    isLambert ? '0' : Number(material.roughness ?? 1).toFixed(3),
-    isLambert ? '0' : Number(material.metalness ?? 0).toFixed(3),
-    isLambert ? '0' : Number(material.envMapIntensity ?? 1).toFixed(3),
-    material.dithering ? 1 : 0,
-    material.flatShading ? 1 : 0,
-    emissiveHex,
-    emissiveHex === '000000' ? '0.000' : emissiveIntensity.toFixed(3),
-    textures,
-  ].join('|');
-}
-
-const _mergeVec = new THREE.Vector3();
-const _mergeNormal = new THREE.Vector3();
-const _mergeNormalMat = new THREE.Matrix3();
-
-function mergeStaticChunkGeometries(chunks, bakeVertexColors, projectedSteel = false) {
-  const first = chunks[0].geometry;
-  // Only the single stored-light hall draw derives steel UVs from hall position and normal.
-  // Its initial Lambert material also has no map. Keep all authored streams on the other paths.
-  const candidateAttrs = projectedSteel ? ['position', 'normal'] : ['position', 'normal', 'tangent', 'uv'];
-  const attrNames = candidateAttrs.filter((name) => {
-    const ref = first.getAttribute(name);
-    if (!ref) return false;
-    return chunks.every(({ geometry }) => {
-      const a = geometry.getAttribute(name);
-      return !!a && a.itemSize === ref.itemSize;
-    });
-  });
-  if (!attrNames.includes('position')) return null;
-
-  let vertexTotal = 0;
-  let indexTotal = 0;
-  for (const { geometry } of chunks) {
-    const pos = geometry.getAttribute('position');
-    if (!pos || pos.count <= 0) return null;
-    // A package geometry whose CPU arrays were released after upload cannot be read back: leave
-    // those pieces unmerged (they draw from their own GPU buffers through the fallback path).
-    for (const name of attrNames) {
-      const a = geometry.getAttribute(name);
-      if (!a.array || a.array.length < a.count * a.itemSize) return null;
-    }
-    if (geometry.index && (!geometry.index.array || geometry.index.array.length < geometry.index.count)) return null;
-    vertexTotal += pos.count;
-    indexTotal += geometry.index ? geometry.index.count : pos.count;
-  }
-  if (vertexTotal <= 0 || vertexTotal > 2000000) return null;
-
-  const out = {};
-  for (const name of attrNames) {
-    out[name] = new Float32Array(vertexTotal * first.getAttribute(name).itemSize);
-  }
-  if (bakeVertexColors) out.color = new Float32Array(vertexTotal * 3);
-  const index = vertexTotal <= 65535 ? new Uint16Array(indexTotal) : new Uint32Array(indexTotal);
-
-  let vOffset = 0;
-  let iOffset = 0;
-  for (const { geometry, matrix, material } of chunks) {
-    const pos = geometry.getAttribute('position');
-    const count = pos.count;
-    const det = matrix.determinant();
-    const flipWinding = det < 0;
-    _mergeNormalMat.getNormalMatrix(matrix);
-
-    for (const name of attrNames) {
-      const a = geometry.getAttribute(name);
-      const size = a.itemSize;
-      const dst = out[name];
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * size;
-        if (name === 'position') {
-          _mergeVec.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix4(matrix);
-          dst[o] = _mergeVec.x; dst[o + 1] = _mergeVec.y; dst[o + 2] = _mergeVec.z;
-        } else if (name === 'normal') {
-          _mergeNormal.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix3(_mergeNormalMat).normalize();
-          dst[o] = _mergeNormal.x; dst[o + 1] = _mergeNormal.y; dst[o + 2] = _mergeNormal.z;
-        } else if (name === 'tangent' && size === 4) {
-          _mergeNormal.set(a.getX(v), a.getY(v), a.getZ(v)).transformDirection(matrix);
-          dst[o] = _mergeNormal.x; dst[o + 1] = _mergeNormal.y; dst[o + 2] = _mergeNormal.z;
-          dst[o + 3] = flipWinding ? -a.getW(v) : a.getW(v);
-        } else {
-          for (let c = 0; c < size; c++) {
-            dst[o + c] = c === 0 ? a.getX(v) : c === 1 ? a.getY(v) : c === 2 ? a.getZ(v) : a.getW(v);
-          }
-        }
-      }
-    }
-
-    if (bakeVertexColors) {
-      const tint = material.color;
-      const r = tint ? tint.r : 1;
-      const g = tint ? tint.g : 1;
-      const b = tint ? tint.b : 1;
-      const srcColor = geometry.getAttribute('color');
-      const dst = out.color;
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * 3;
-        if (srcColor) {
-          dst[o] = srcColor.getX(v) * r;
-          dst[o + 1] = srcColor.getY(v) * g;
-          dst[o + 2] = srcColor.getZ(v) * b;
-        } else {
-          dst[o] = r; dst[o + 1] = g; dst[o + 2] = b;
-        }
-      }
-    }
-
-    if (geometry.index) {
-      const srcIdx = geometry.index;
-      if (flipWinding) {
-        for (let k = 0; k < srcIdx.count; k += 3) {
-          index[iOffset + k] = srcIdx.getX(k) + vOffset;
-          index[iOffset + k + 1] = srcIdx.getX(k + 2) + vOffset;
-          index[iOffset + k + 2] = srcIdx.getX(k + 1) + vOffset;
-        }
-      } else {
-        for (let k = 0; k < srcIdx.count; k++) index[iOffset + k] = srcIdx.getX(k) + vOffset;
-      }
-      iOffset += srcIdx.count;
-    } else if (flipWinding) {
-      for (let k = 0; k < count; k += 3) {
-        index[iOffset + k] = vOffset + k;
-        index[iOffset + k + 1] = vOffset + k + 2;
-        index[iOffset + k + 2] = vOffset + k + 1;
-      }
-      iOffset += count;
-    } else {
-      for (let k = 0; k < count; k++) index[iOffset + k] = vOffset + k;
-      iOffset += count;
-    }
-    vOffset += count;
-  }
-
-  const merged = new THREE.BufferGeometry();
-  for (const name of attrNames) {
-    merged.setAttribute(name, new THREE.BufferAttribute(out[name], first.getAttribute(name).itemSize));
-  }
-  if (bakeVertexColors) merged.setAttribute('color', new THREE.BufferAttribute(out.color, 3));
-  merged.setIndex(new THREE.BufferAttribute(index, 1));
-  merged.computeBoundingBox();
-  merged.computeBoundingSphere();
-  return merged;
 }
 
 // The integrated/software tier draws the hall's authored props on Lambert (one light response,
@@ -1348,7 +1314,7 @@ function* createFoundrySetSteps(scene, {
   // key, its practicals and its pools, so the steel takes none of it.
   if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0;
   // Floor paint is flat worn paint: no sheen, no panel seams, no sky.
-  const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
   const floor = markWideReceiver(own(steel.clone()));
   // The map replaces its own mean in one material write. Compacted instances
   // keep their exact colours through streaming, a missing map and the light bake.
@@ -1369,15 +1335,17 @@ function* createFoundrySetSteps(scene, {
   const backdrop = createFoundryBackdrop(root, own, GANTRIES, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, loadSetTexture
     && (path => loadSetTexture(path).then(texture => (active() ? texture : (texture?.dispose?.(), null)))));
   backdrop.set(foundryBackdropForRound(runRound));
+  // One opaque unlit material for every lamp lens, warning beacon, press tell bar, hearth, mouth,
+  // press bed and escapement pit. Per-fixture brightness is baked into vertex colours (and press
+  // state into instanceColour) so repeated housing lenses stay below bloom while door warnings keep
+  // their bright cores, all sharing the boss tint cell and breaker blackout scalar.
   const fixtures = {
-    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55) })),
+    lens: own(buildLampLens()),
+    workLens: own(buildLampLens(new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55))),
+    warningLens: own(buildLampLens(new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15))),
+    lamp: own(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })),
   };
-  // Repeated housing lenses stay below bloom. Door and crane warnings keep
-  // their bright cores and the same boss tint, with no extra lamp draws.
-  const warningLens = own(fixtures.lamp.clone());
-  warningLens.color.setHex(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15);
   useLampTint(fixtures.lamp, lampTint);
-  useLampTint(warningLens, lampTint);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const machineBox = own(buildMachineBoxGeometry());
@@ -1480,16 +1448,20 @@ function* createFoundrySetSteps(scene, {
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
   let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses]);
+  // Architecture appends a housing for every lens in lamp order. Live
+  // presses have their own warning bank, outside this packed work-light draw.
+  const lampSeats = LEVEL_ROWS.lamps.map((row, i) => LIVE_PRESS_LAMP_ROWS.includes(row)
+    ? -1 : LEVEL_ROWS.blocks.length - LEVEL_ROWS.lamps.length + i).filter(i => i >= 0);
+  const hiddenLamps = new Uint8Array(lampSeats.length);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow } = foundryHeatRows();
-  // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds and the Escapement's pit share the material.
-  const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }));
+  // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds, the Escapement's pit
+  // and all opaque lamps share the single unlit material (1-instance batches match the lamp shader).
   const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
   const pit = createFoundryHeatGeometry(foundryEscapementPitRows(), 'sf-foundry-escapement-pit');
-  const heatMesh = freezeStaticMatrix(new THREE.Mesh(own(heat.geometry), heatMaterial));
-  heatMesh.name = 'Foundry live hearth and mouths';
+  const heatMesh = blocks(root, 'Foundry live hearth and mouths', own(heat.geometry), fixtures.lamp,
+    [[0, 0, 0, 1, 1, 1]], false, false);
   heatMesh.frustumCulled = false; // it spans the hall
-  root.add(heatMesh);
   const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
   for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
   heat.setRow(shaftRow, heatColor.setHex(HEARTH_HEX.swell));
@@ -1497,8 +1469,7 @@ function* createFoundrySetSteps(scene, {
     heatColor.setHex(machine.kind === 'hearth' ? HEARTH_HEX.idle : SMELTER_IDLE_HEX);
     for (let row = first; row < end; row++) heat.setRow(row, heatColor);
   }
-  // The bridge crane (runway, hoist house, trolley) and one stencilled lamp, all on the hall's
-  // existing box programs. The warning unit circle is scaled to the actual load radius.
+  // Runway, hoist house and trolley share the hall's steel.
   const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
   const craneHouse = steelBlocks(root, 'Foundry crane hoist house', simpleBox, steel, CRANE_HOUSE_ROWS, false, false);
   const craneTrolley = steelBlocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
@@ -1557,27 +1528,23 @@ function* createFoundrySetSteps(scene, {
     craneTrolley.instanceMatrix.needsUpdate = true;
     craneTrolley.computeBoundingSphere();
   };
-  const strips = [];
-  for (let i = 0; i < 32; i++) {
-    const a = i * Math.PI / 16;
-    strips.push([Math.sin(a), 0, Math.cos(a), .16, .5, .084, i % 4 ? 0xffa126 : 0xffed95, a]);
-  }
-  for (const sign of [-1, 1]) {
-    strips.push([0, .02, 0, .7, .5, .07, 0xffbc42, sign * Math.PI / 4]);
-    for (let i = 0; i < 3; i++) {
-      strips.push([sign * (.55 + i * .14), 0, 0, .07, .5, .34, 0xffbc42, sign * .48]);
-    }
-    strips.push([sign * .6, 155, 0, .034, 45, .034, 0xffb23d]);
-  }
-  const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, warningLens, strips, false, false);
+  const stencilDrop = buildDropStencil();
+  const dropMaterial = own(fixtures.lamp.clone());
+  dropMaterial.transparent = true;
+  dropMaterial.depthWrite = false;
+  dropMaterial.color.setScalar(1);
+  useLampTint(dropMaterial, lampTint);
+  const dropLight = freezeStaticMatrix(new THREE.Mesh(own(stencilDrop.geometry), dropMaterial));
+  dropLight.name = 'Foundry billet drop zone';
   dropLight.visible = false;
+  root.add(dropLight);
+  let dropAt = 0;
   let litBillet = null;
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
   const escapement = blocks(root, 'Foundry escapement wheel', createFoundryEscapementGeometry(), steel, ESCAPEMENT_WHEEL_ROW, false, true);
-  const escapementPit = freezeStaticMatrix(new THREE.Mesh(own(pit.geometry), heatMaterial));
-  escapementPit.name = 'Foundry escapement pit';
-  root.add(escapementPit);
+  const escapementPit = blocks(root, 'Foundry escapement pit', own(pit.geometry), fixtures.lamp,
+    [[0, 0, 0, 1, 1, 1]], false, false);
   const paintPit = hex => {
     heatColor.setHex(hex);
     for (let i = 0; i < ESCAPEMENT_PIT_SECTORS; i++) pit.setRow(i, heatColor);
@@ -1602,7 +1569,7 @@ function* createFoundrySetSteps(scene, {
   const walls = own(steelBlocks(root, 'Foundry bank foundations', box, steel,
     Array(BANK_CAPACITY * 9).fill(blank), true, true));
   let publishBankSightlineCutaway = null;
-  const bankLenses = own(blocks(root, 'Foundry bank marker lenses', simpleBox, fixtures.lamp,
+  const bankLenses = own(blocks(root, 'Foundry bank marker lenses', fixtures.workLens, fixtures.lamp,
     Array(BANK_CAPACITY * 2).fill(blankUncolored), false, false));
   walls.count = bankLenses.count = 0;
   const pose = new THREE.Object3D();
@@ -1618,12 +1585,14 @@ function* createFoundrySetSteps(scene, {
   let cargoVisibility = 3;
   let elapsed = 0;
   let lightElapsed = 0;
+  let breakerAt = null;
+  let lastUnlitGain = 1;
   let housePulse = 0;
   let machineStartedAt = null;
-  // R13-6: the start press's trap clock — `{ originS, tellS, surgeS }` in machine-elapsed units,
-  // null until the first trap-fired stroke. Rebuilt on each `foundry:machineClock` trap receipt
-  // so the visible tell is the same short clock the crusher's verdict reads.
-  let pressTrapClock = null;
+  // R13-6: per-press trap clocks — `{ originS, tellS, surgeS }` in machine-elapsed units,
+  // keyed by pressId. Rebuilt on each `foundry:machineClock` trap receipt so the visible tell
+  // is the same short clock the crusher's verdict reads.
+  const pressTrapClocks = new Map();
   let roundFurnace = 0;
   let furnaceFlare = false;
   let bankWave = null;
@@ -1636,7 +1605,7 @@ function* createFoundrySetSteps(scene, {
   const gateDoor = doors.find(d => d.door.opening === true) || null;
   const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
-  const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, warningLens,
+  const doorLamps = own(blocks(root, 'Foundry blast door lamps', fixtures.warningLens, fixtures.lamp,
     Array(doors.length * 2).fill(blankUncolored), false, false));
   const updateDoorMotion = createFoundryDoorMotion({
     doors, leaves, doorLamps, leafColor: LEVEL_COLORS.leaf, hazardColor: LEVEL_COLORS.hazard,
@@ -1666,19 +1635,128 @@ function* createFoundrySetSteps(scene, {
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
   const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
-  const pressLampMaterial = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  useLampTint(pressLampMaterial, lampTint);
-  const pressLamps = own(blocks(root, 'Foundry press lamps', simpleBox, pressLampMaterial,
-    LIVE_PRESS_LAMP_ROWS, false, false));
-  const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => ({
-    id: press.id,
-    toy: null,
-    paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
-    motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
-      firstLampIndex: ramIndex * 2, openFrameIndex: rimIndex[ramIndex] }),
-    glowRow: pressGlowRow.get(press.id),
-    glow: new THREE.Color(GRATE_GLOW_HEX.cold),
-  }));
+  // Static industrial press superstructure (yokes, collars, bolsters, slide guide channels).
+  const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
+  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS);
+  // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
+  const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
+    const { x, z } = foundryRamFootprint(press);
+    return [x, ramY, z, 1, 1, 1, LEVEL_COLORS.piston, press.yaw % 2 === 1 ? Math.PI / 2 : 0];
+  });
+  const jawGeometry = own(buildPressJawGeometry());
+  const jawMesh = own(blocks(root, 'Foundry press jaws', jawGeometry, steel, jawRows, true, false));
+  jawMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  jawMesh.frustumCulled = false;
+  const jawHidden = new Uint8Array(jawRows.length);
+  const jawCutPose = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+  const jawCamWorld = new THREE.Vector3();
+  const jawCamLocal = new THREE.Vector3();
+  const jawFocusLocal = new THREE.Vector3();
+  const jawInvWorld = new THREE.Matrix4();
+  const jawBoundsRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
+    const { x, z } = foundryRamFootprint(press);
+    const alongZ = press.yaw % 2 === 0;
+    const offset = 21.8;
+    return [
+      alongZ ? [x, ramY, z - offset, 92, 6.6, 7.2, 0, 0] : [x - offset, ramY, z, 7.2, 6.6, 92, 0, 0],
+      alongZ ? [x, ramY, z + offset, 92, 6.6, 7.2, 0, 0] : [x + offset, ramY, z, 7.2, 6.6, 92, 0, 0],
+    ];
+  });
+  jawMesh.userData.sightlineHidden = jawHidden;
+  const publishJawCutaway = (camera, focusWorld) => {
+    const useCamera = !!(camera && focusWorld);
+    if (useCamera) {
+      camera.getWorldPosition(jawCamWorld);
+      jawInvWorld.copy(jawMesh.matrixWorld).invert();
+      jawCamLocal.copy(jawCamWorld).applyMatrix4(jawInvWorld);
+      jawFocusLocal.copy(focusWorld).applyMatrix4(jawInvWorld);
+    }
+    let changed = false;
+    let hiddenCount = 0;
+    for (let i = 0; i < livePresses.length; i++) {
+      const bars = jawBoundsRows[i];
+      const dropY = ramY - (livePresses[i].frame?.dropWu ?? 0);
+      bars[0][1] = dropY;
+      bars[1][1] = dropY;
+      const wasHidden = jawHidden[i] === 1;
+      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+      const blocksView = useCamera
+        && (foundryRowBlocksSightline(bars[0], jawCamLocal, jawFocusLocal, test)
+          || foundryRowBlocksSightline(bars[1], jawCamLocal, jawFocusLocal, test));
+      if (blocksView) hiddenCount++;
+      if (blocksView === wasHidden) continue;
+      jawHidden[i] = blocksView ? 1 : 0;
+      if (blocksView) {
+        jawCutPose.setPosition(bars[0][0], dropY, bars[0][2]);
+        jawMesh.setMatrixAt(i, jawCutPose);
+      } else {
+        posedJaw.copy(livePresses[i].raisedJaw);
+        posedJaw.elements[13] -= livePresses[i].frame?.dropWu ?? 0;
+        jawMesh.setMatrixAt(i, posedJaw);
+      }
+      changed = true;
+    }
+    if (changed) jawMesh.instanceMatrix.needsUpdate = true;
+    jawMesh.userData.movingSightlineCutawayCount = hiddenCount;
+    return changed;
+  };
+  // Keep each press lamp seated at its column centre, enlarged into a readable overhead beacon bar.
+  const enlargedPressLampRows = LIVE_PRESS_LAYOUT.flatMap(({ press, lamps }) => {
+    const scale = press.yaw % 2 === 1 ? PRESS_BEACON_SCALE_ALONG_X : PRESS_BEACON_SCALE_ALONG_Z;
+    return lamps.map(([x, y, z]) => [x, y, z, scale[0], scale[1], scale[2]]);
+  });
+  const pressLamps = own(blocks(root, 'Foundry press lamps', fixtures.lens, fixtures.lamp,
+    enlargedPressLampRows, false, false));
+  // Four corner tell bars on every live press yoke, sharing fixtures.lamp and lamp state.
+  // Give the tell bar geometry a constant vertex colour so it matches pressLamps' USE_COLOR program.
+  const tellBarGeometry = own(simpleBox.clone());
+  tellBarGeometry.setAttribute('color', new THREE.Float32BufferAttribute(
+    new Float32Array(tellBarGeometry.attributes.position.count * 3).fill(1.45), 3));
+  const pressTellBars = own(blocks(root, 'Foundry press tell bars', tellBarGeometry, fixtures.lamp,
+    PRESS_TELL_BAR_ROWS, false, false));
+  pressTellBars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PRESS_TELL_BAR_ROWS.length * 3), 3);
+  pressTellBars.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const publishTellBarCutaway = createMachinerySightlineCutaway(pressTellBars, PRESS_TELL_BAR_ROWS);
+  const raisedJawPose = new THREE.Matrix4();
+  const posedJaw = new THREE.Matrix4();
+  const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => {
+    jawMesh.getMatrixAt(ramIndex, raisedJawPose);
+    return {
+      id: press.id,
+      toy: null,
+      frame: null,
+      elapsedS: -1,
+      lastJawDropWu: 0,
+      lastTellLamp: 'off',
+      raisedJaw: raisedJawPose.clone(),
+      paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
+      motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
+        firstLampIndex: ramIndex * 2, openFrameIndex: rimIndex[ramIndex] }),
+      glowRow: pressGlowRow.get(press.id),
+      glow: new THREE.Color(GRATE_GLOW_HEX.cold),
+    };
+  });
+  function syncPressJawAndTells(press, index) {
+    const frame = press.frame;
+    const dropWu = frame?.dropWu ?? 0;
+    if (dropWu !== press.lastJawDropWu) {
+      if (jawHidden[index] !== 1) {
+        posedJaw.copy(press.raisedJaw);
+        posedJaw.elements[13] -= dropWu;
+        jawMesh.setMatrixAt(index, posedJaw);
+        jawMesh.instanceMatrix.needsUpdate = true;
+      }
+      press.lastJawDropWu = dropWu;
+    }
+    const lamp = frame?.lamp ?? 'off';
+    if (lamp !== press.lastTellLamp) {
+      const tint = PRESS_LAMP_COLORS[lamp] ?? PRESS_LAMP_COLORS.off;
+      const first = index * 4;
+      for (let k = 0; k < 4; k++) pressTellBars.setColorAt(first + k, tint);
+      pressTellBars.instanceColor.needsUpdate = true;
+      press.lastTellLamp = lamp;
+    }
+  }
   const warningPresses = WARNING_LIGHTS.map(light => livePresses.find(row => row.id === light.id));
   pressLamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   // The toothed rack face on each live ram's top: shown with the closed face, riding the stroke, gone with the cutaway.
@@ -1809,14 +1887,16 @@ function* createFoundrySetSteps(scene, {
     storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
       ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.24 }
       : { x: machine.x, z: smelterMouthZ(machine), radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.20 })));
-    storedLight.eventLight.setMachineWarnings(WARNING_LIGHTS.map(({ x, z, reach }) => ({ x, z, reach })));
+    storedLight.eventLight.setMachineWarnings([
+      ...WARNING_LIGHTS.map(({ x, z, reach }) => ({ x, z, reach })),
+      { x: FOUNDRY_CRANE.x, z: FOUNDRY_CRANE.z, reach: FOUNDRY_BILLET.radius + 32 },
+    ]);
     publishBankSolids();
     storedLight.eventLight.warm();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
     const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: FOUNDRY_DECK_LIGHT_RESPONSE, lambert: cheapMat })));
-    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
     const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })), { underlay: true });
     const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
@@ -1829,23 +1909,29 @@ function* createFoundrySetSteps(scene, {
     // The slat grates and the rams' rack faces are lit as the deck is, by the light stored at their place in the hall.
     const grates = own(makeFoundryStoredLightMaterial(grateMaterial, storedLight, { floor: true, lambert: true }));
     const racks = own(makeFoundryStoredLightMaterial(rackMaterial, storedLight, { floor: true, lambert: true }));
-    const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled],
+    const materials = new Map([[paint, painted], [grout, joint], [stencil, stenciled],
       [grateMaterial, grates], [rackMaterial, racks]]);
-    // Keep the authored foot, face and worn lip on every machine. The wheel
+    // Keep the authored foot, face and worn lip on every machine. The gatehouse roof, wheel
     // and crane use the same box coordinates and steel as the press and walls.
     // Everything the pilot steers around takes the shop fill, so it stands off the deck.
     const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
       { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
-    for (const mesh of [machinery, walls, leaves, ramMesh, escapement, crane, craneHouse, craneTrolley]) {
+    for (const mesh of [machinery, gateRoof, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
       mesh.material = tintedStructure;
     }
     tiles.material = deck;
+    const propMaterials = new Map();
     for (const object of root.children) {
       const material = materials.get(object.material);
       if (object !== tiles && material) object.material = material;
       else if (object.isMesh && /^Foundry (static props|panel racks|maintenance gantries|bay |conveyor truss|cargo)/.test(object.name)
         && !Array.isArray(object.material)) {
-        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
+        let next = propMaterials.get(object.material);
+        if (!next) {
+          next = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
+          propMaterials.set(object.material, next);
+        }
+        object.material = next;
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
@@ -1855,6 +1941,10 @@ function* createFoundrySetSteps(scene, {
 
   function updateCargo() {
     for (const { batch, poses, primitive } of cargo) {
+      if (!cargoVisibility) {
+        batch.count = 0;
+        continue;
+      }
       let count = 0;
       for (let i = 0; i < poses.length; i++) {
         const beltIndex = Math.floor(i / CRATES_PER_BELT);
@@ -1889,7 +1979,7 @@ function* createFoundrySetSteps(scene, {
       if (camera && cargo.length > 0) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         cargoFrustum.setFromProjectionMatrix(cargoProjection);
-        backdrop.cull(cargoFrustum, cargoWorldBounds);
+        backdrop.cull(cargoFrustum, cargoWorldBounds, camera);
         visibility = 0;
         for (let i = 0; i < cargoBounds.length; i++) {
           if (cargoFrustum.intersectsBox(cargoWorldBounds.copy(cargoBounds[i]).applyMatrix4(root.matrixWorld))) {
@@ -1904,14 +1994,23 @@ function* createFoundrySetSteps(scene, {
       const rowsChanged = staticRows?.publish(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
+      if (cutawayChanged) {
+        const hidden = machinery.userData.sightlineHidden;
+        for (let i = 0; i < lampSeats.length; i++) hiddenLamps[i] = hidden[lampSeats[i]];
+        staticRows?.setHiddenRows(lenses, hiddenLamps);
+      }
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
       const ramChanged = publishRamCutaway(camera, focusWorld);
-      syncPressRacks();
+      const frameChanged = publishFrameCutaway(camera, focusWorld);
+      const jawChanged = publishJawCutaway(camera, focusWorld);
+      const tellBarChanged = publishTellBarCutaway(camera, focusWorld);
+      if (ramChanged) syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
       const railChanged = publishRailCutaway(camera, focusWorld);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
       return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+        || frameChanged || jawChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
@@ -1922,7 +2021,7 @@ function* createFoundrySetSteps(scene, {
       const installed = Number.isFinite(installedAtSim) && Array.isArray(toySpecs);
       pressInstalledAtSim = installed ? installedAtSim : null;
       machineStartedAt = installed && Number.isFinite(foundryMachineStartedAt) ? foundryMachineStartedAt : null;
-      pressTrapClock = null;
+      pressTrapClocks.clear();
       // The hall's crane and Escapement stay drawn through a round's install and release; only
       // the round's drop stencil goes out with the round.
       dropLight.visible = false;
@@ -1934,10 +2033,21 @@ function* createFoundrySetSteps(scene, {
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
       furnaceFlare = false;
       spokenPresses.clear();
-      for (const press of livePresses) {
+      for (let i = 0; i < livePresses.length; i++) {
+        const press = livePresses[i];
         press.toy = installed ? toySpecs.find(toy => toy?.kind === 'crusher' && toy.pressId === press.id) ?? null : null;
-        if (!press.toy) press.paint(press.motion.update(null, 0));
+        if (!press.toy) {
+          press.frame = press.motion.update(null, 0);
+          press.paint(press.frame);
+          syncPressJawAndTells(press, i);
+          pressBedGlow(press.frame, color);
+          if (!color.equals(press.glow) && press.glowRow != null) {
+            press.glow.copy(color);
+            heat.setRow(press.glowRow, color);
+          }
+        }
       }
+      syncPressRacks();
     },
     pressSpoke(pressId) { spokenPresses.add(pressId); },
     updateTally(wave, remaining) { tallyBoard?.update(wave, remaining); },
@@ -1950,6 +2060,8 @@ function* createFoundrySetSteps(scene, {
     warnCrane(p) {
       if (!Number.isFinite(p?.x) || !Number.isFinite(p.z) || !(p.radius > 0)) return;
       litBillet = p.entityId;
+      dropAt = p.releaseAt;
+      stencilDrop.advance(0, craneFlashReduce);
       dropLight.position.set(p.x - center.x, FOUNDRY_DECK_Y + 1.1, p.z - center.z);
       dropLight.scale.set(p.radius, 1, p.radius);
       dropLight.updateMatrix();
@@ -2000,9 +2112,9 @@ function* createFoundrySetSteps(scene, {
     // trap's short tell and surge. `trapAtS` is sim time, `epochS` the hall's machine epoch the
     // sim sent with it; the clock the press motion reads is in machine-elapsed units, the same
     // units crusherPhase's clock takes. A fresh object per receipt so the motion resamples.
-    trapMachineClock(trapAtS, tellS, surgeS, epochS) {
+    trapMachineClock(trapAtS, tellS, surgeS, epochS, pressId = 'foundry_start_press') {
       if (!Number.isFinite(trapAtS) || !Number.isFinite(epochS)) return;
-      pressTrapClock = { originS: trapAtS - epochS, tellS, surgeS };
+      pressTrapClocks.set(pressId || 'foundry_start_press', { originS: trapAtS - epochS, tellS, surgeS });
     },
     anchorHall(at) {
       center.x = at.x;
@@ -2028,8 +2140,9 @@ function* createFoundrySetSteps(scene, {
       }
       return () => { for (const mesh of touched) releaseBodyTint(mesh); };
     },
-    tintBodies(records, asteroidPool) {
+    tintBodies(records, asteroidPool, scene) {
       if (!storedLight) return;
+      if (scene) visitStandInBatchMeshes(scene, tintBody);
       for (const record of records ?? []) {
         if (record.visible !== false && record.viewCulled !== true) record.mesh?.traverse(tintBody);
       }
@@ -2208,15 +2321,20 @@ function* createFoundrySetSteps(scene, {
         root.updateMatrix();
       }
       backdrop.frame(options.motionReduce || !options.camera?.position ? 0 : options.camera.position.x - local.x);
-      const pressElapsed = simTime - pressInstalledAtSim;
-      const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
-      for (const press of livePresses) {
+      // The hall's moving parts that ride with live bodies (the presses, the Escapement's teeth,
+      // the crane's trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
+      const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
+      const pressElapsed = pressInstalledAtSim == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - pressInstalledAtSim;
+      const machineElapsed = machineStartedAt == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - machineStartedAt;
+      for (let i = 0; i < livePresses.length; i++) {
+        const press = livePresses[i];
         const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';
         press.elapsedS = hallClock ? machineElapsed : pressElapsed;
         const waiting = !hallClock && press.toy?.ram !== true && !spokenPresses.has(press.id);
         press.frame = press.motion.update(waiting ? null : press.toy, press.elapsedS, options,
-          press.id === 'foundry_start_press' ? pressTrapClock : null);
+          pressTrapClocks.get(press.id) ?? null);
         press.paint(press.frame);
+        syncPressJawAndTells(press, i);
         pressBedGlow(press.frame, color);
         if (!color.equals(press.glow) && press.glowRow != null) {
           press.glow.copy(color);
@@ -2224,9 +2342,6 @@ function* createFoundrySetSteps(scene, {
         }
       }
       syncPressRacks();
-      // The hall's moving parts that ride with live bodies (the Escapement's teeth, the crane's
-      // trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
-      const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
       // The Escapement reads the hall's machine clock, as survivalArena bites on it: still and
       // calm until the round is live, then a tooth a beat with the pit flaring on the CLACK.
       const wheelElapsed = machineStartedAt == null ? -1 : drawnNow - machineStartedAt;
@@ -2246,6 +2361,10 @@ function* createFoundrySetSteps(scene, {
       // The trolley stays over the billet the room carries down the rail on the same law
       // (foundryCraneTrolleyZ).
       craneFlashReduce = flashReduce;
+      if (dropLight.visible) {
+        const progress = Number.isFinite(dropAt) && Number.isFinite(drawnNow) ? 1 - (dropAt - drawnNow) / FOUNDRY_CRANE.warnS : 0;
+        stencilDrop.advance(Math.max(0, Math.min(1, progress)), flashReduce || options.motionReduce);
+      }
       if (Number.isFinite(drawnNow)) {
         if (trolley.at == null) trolley.at = drawnNow;
         const trolleyZ = foundryCraneTrolleyZ(drawnNow - trolley.at, trolley.fromZ, trolley.toZ);
@@ -2278,7 +2397,7 @@ function* createFoundrySetSteps(scene, {
         const clock = foundryMachinePhase(fixture.machine, machineElapsed);
         const active = clock?.phase === 'surge';
         const hearth = fixture.machine.kind === 'hearth';
-        const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 8) % 2 === 0);
+        const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 5) % 2 === 0);
         if (hearth && active) hearthSwell = 1;
         // A furnace spits slag onto the deck the moment it surges: one orange pool at its mouth.
         if (!hearth) {
@@ -2313,10 +2432,24 @@ function* createFoundrySetSteps(scene, {
         storedLight.dials.set(Math.min(1, lightElapsed / 1.2),
           (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
           gateDoor?.open ?? 0);
+        // The works under the floor and the crane overhead keep one slow clock; a player who asked for less motion sees them stand.
+        if (!options.motionReduce) storedLight.works.x = (storedLight.works.x + dt) % 3600;
         storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
-        if (options.saucerFlight && !options.discharge) {
-          storedLight.dials.y *= 0.08;
-          storedLight.housePulse.value *= 0.06;
+        // The illegal flight: somebody pulls the breaker as the disc lifts. The fires, floods, gate and
+        // grates die in two kicks, and the rays own the room until the field wall brings it all back.
+        // On the sim's clock, so the lights are still up when the loading cover lifts.
+        breakerAt = options.saucerFlight ? breakerAt ?? simTime : null;
+        const breakerS = breakerAt == null ? 0 : simTime - breakerAt;
+        const dead = breakerS > DISC_BLACKOUT_S[1]
+          || (!flashReduce && breakerS > DISC_BLACKOUT_S[0] && breakerS < DISC_BLACKOUT_S[0] + 0.16);
+        const lit = dead ? 0.04 : 1;
+        storedLight.dials.y *= lit;
+        storedLight.dials.z *= lit;
+        storedLight.housePulse.value *= lit;
+        storedLight.works.y = lit;
+        if (lit !== lastUnlitGain) {
+          lastUnlitGain = lit;
+          fixtures.lamp.color.setScalar(lit);
         }
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
@@ -2329,10 +2462,15 @@ function* createFoundrySetSteps(scene, {
             const frame = press?.frame;
             if (frame?.phase === 'warning') {
               level = warningLevel(Math.max(0, press.elapsedS - frame.sampledAtS) + 0.05, flashReduce);
+            } else if (frame?.phase === 'surge') {
+              level = 1;
+            } else if (frame?.heat > 0) {
+              level = frame.heat * 0.45;
             }
           }
           storedLight.eventLight.setMachineWarning(i, level);
         });
+        storedLight.eventLight.setMachineWarning(WARNING_LIGHTS.length, dropLight.visible ? .85 : 0);
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }

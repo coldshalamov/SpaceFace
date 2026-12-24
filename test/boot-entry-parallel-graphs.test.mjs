@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { BOOT_ENTRY, TITLE_CHUNK, INTRO_REMIX, bootEntryHarness } from './helpers/bootEntryHarness.mjs';
+import { BOOT_ENTRY, TITLE_CHUNK, bootEntryHarness } from './helpers/bootEntryHarness.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const MAIN_URL = new URL('src/main.js', ROOT);
@@ -23,7 +23,7 @@ test('the page waits for the title chunk only: no game graph and no registry gra
   const at = (event) => entry.events.indexOf(event);
   assert.ok(at(`import:${TITLE_CHUNK}`) < at('yield'), 'the title chunk is requested before the entry yields to paint');
   await running;
-  assert.deepEqual(entry.imports, [TITLE_CHUNK, INTRO_REMIX], 'the title optics are the only other import');
+  assert.deepEqual(entry.imports, [TITLE_CHUNK], 'no extra imports after mounting the title');
   assert.ok(entry.events.includes('title-mounted'));
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(entry.events.includes('game-graph-loaded'), 'the retry guard clears once the game has booted under the title');
@@ -56,4 +56,24 @@ test('the title chunk imports main.js by literal specifier, and the registry gra
   assert.ok(MAIN.includes("await import('./runtime/presentationRegistry.js')"),
     'the worker lane still awaits the registry inside boot(), where a failed load reaches showBootError');
   assert.match(MAIN, /const registry = createPresentationRegistry\(ctx\)/);
+});
+
+test('only the start picture sheets hold the first paint, and the title waits for the rest', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sheets = [...html.matchAll(/<link rel="stylesheet"[^>]*>/g)].map(([tag]) => tag);
+  const holding = sheets.filter((tag) => !tag.includes('media="print"')).map((tag) => /styles\/([\w.-]+)"/.exec(tag)[1]);
+  assert.deepEqual(holding.sort(), ['brand-mark.css', 'fonts.css', 'intro.css']);
+  for (const tag of sheets.filter((t) => t.includes('media="print"'))) {
+    assert.match(tag, /onload="this\.media='all'" onerror="this\.media='all'"/, tag);
+  }
+
+  const parked = new EventTarget();
+  const boot = bootEntryHarness();
+  boot.document.querySelectorAll = () => [parked];
+  const done = boot.start();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(!boot.events.includes('title-mounted'), 'the title must not be built without its styles');
+  parked.dispatchEvent(new Event('error'));
+  await done;
+  assert.ok(boot.events.includes('title-mounted'), 'a sheet that fails does not strand the start');
 });

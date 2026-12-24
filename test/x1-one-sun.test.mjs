@@ -8,8 +8,8 @@
 // height and reported agreement > 0.99 while the projected key actually sits at dot 0.873–0.979.
 //
 // This test measures the projected direction and sets an honest same-side bar. The residual is the
-// key's out-of-plane component (it is above the sky plane), not a second sun. Only Helios has a
-// reviewed capture; Vesta/Veil are data-proven here, not visually proven.
+// key's out-of-plane component (it is above the sky plane), not a second sun. Helios's star is
+// painted into its sky and lights the hulls through composition.keyAngle (look-moods.test.mjs).
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -74,14 +74,13 @@ test('every PROFILE_BY_ID sky hero follows its projected key (one sun)', (t) => 
     // Every authored hero sits above the flight line, so its lit limb must too.
     assert.ok(sky.y > 0, `${sectorId} is lit from below the horizon`);
   }
-  assert.equal(heroes, 19, 'the nineteen authored sky heroes are covered');
+  assert.equal(heroes, 18, 'the eighteen authored sky heroes are covered');
   t.diagnostic(`projected-key agreement ${minDot.toFixed(3)}..${maxDot.toFixed(3)} (bar 0.85)`);
 });
 
-test('the old Helios, Vesta and Veil terminators would fail the projected-key rule', () => {
+test('the old Vesta and Veil terminators would fail the projected-key rule', () => {
   const compositionFor = (id) => resolveBackgroundComposition(PROFILE_BY_ID.get(id));
   for (const [id, oldAngle] of [
-    ['sector_helios_prime', -0.72],
     ['sector_vesta_forge', -0.6],
     ['sector_veil_nebula', -1.4],
   ]) {

@@ -103,7 +103,7 @@ export function mountPhysicsVenueHud({ root, state, bus, screens }) {
   const controls = el('div', 'race-tape-actions');
   const button = (label, fn) => { const b = el('button', 'k-word', label); b.type = 'button'; b.addEventListener('click', fn); controls.append(b); };
   const intent = verb => { const kind = state.physicsVenuePublic?.kind; if (kind) bus.emit(`${kind === 'gallery' ? 'orbital-gallery' : 'kinetic-league'}:${verb}`, {}); };
-  button('Retry', () => intent('retry'));
+  button('Try again', () => intent('retry'));
   button('Challenges', () => screens?.pushScreen?.('physicsVenues'));
   button('Leave event', () => intent('leave'));
   readings.append(title, result, hint); panel.append(readings, controls); root.append(panel);

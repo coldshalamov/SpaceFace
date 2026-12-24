@@ -481,6 +481,25 @@ test('distress calls route to whoever is near, including the player', () => {
   assert.equal(commsEvents[0].channel, 'distress');
 });
 
+test('a scrape between working hulls is an accident; a ram by the pilot and gunfire are not', () => {
+  const { state, bus, helpers, player } = createMockState(77);
+  const trafficSys = createTrafficSystem(state, bus, helpers);
+  const tug = helpers.spawnEntity({ type: 'ship', pos: { x: 200, z: 0 }, data: { trafficRole: 'tug' } });
+  const launch = helpers.spawnEntity({ type: 'ship', pos: { x: 230, z: 0 }, data: { trafficRole: 'shuttle' } });
+  let calls = 0;
+  bus.on('distress:call', () => { calls += 1; });
+  const alarms = () => (trafficSys._violenceRing || []).filter((slot) => slot.t > -Infinity).length;
+  const hit = (attackerId, kind) => {
+    tug.data.lastDistressSimT = 0;
+    bus.emit('combat:damage', { applied: 5, targetId: tug.id, attackerId, pos: { x: 200, z: 0 }, origin: { kind } });
+    return [calls, alarms()];
+  };
+  assert.deepEqual(hit(null, 'collision'), [0, 0], 'a rock or a crate');
+  assert.deepEqual(hit(launch.id, 'collision'), [0, 0], 'another working hull');
+  assert.deepEqual(hit(player.id, 'collision'), [1, 1], 'the pilot rammed it');
+  assert.deepEqual(hit(launch.id, 'weapon'), [2, 2], 'it was shot');
+});
+
 test('ordinary ships obey the same physics everyone else does (no teleporting out of danger)', () => {
   const { state, bus, helpers, station } = createMockState(888);
   const trafficSys = createTrafficSystem(state, bus, helpers);

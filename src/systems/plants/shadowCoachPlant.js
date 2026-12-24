@@ -16,6 +16,8 @@
 //   and destroy.
 // - Bounded state: sample ring capped, one ghost, one replay; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 
 export const PLANTS_SHADOW_COACH_EVENT = 'plants:shadowCoach';
@@ -144,20 +146,9 @@ export const shadowCoachPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.currentEntity,
 
   _resetRun() {
     this._route = [];
@@ -239,8 +230,3 @@ export const shadowCoachPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

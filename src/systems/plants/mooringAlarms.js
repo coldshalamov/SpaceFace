@@ -13,6 +13,7 @@
 //   move — alarms and complaint barks only, so this plant leases nobody.
 // - Cooldowns per ship key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantMapOrder } from '../plantEntityViews.js';
 
@@ -36,11 +37,6 @@ export const MOORING_TUNING = Object.freeze({
   scanBudget: 48,             // entities examined per update tick (bounded walk)
   memoryCap: 48,              // bounded per-ship rows
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a parked ship (dead in the water, not the player, not a gate prop).

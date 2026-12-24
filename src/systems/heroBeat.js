@@ -6,6 +6,7 @@
 //   razorRelease   - the line is let go at the top of a real swing (classification 'razor')
 //   bossBreak      - a Swarm champion wing is down
 //   haulBurst      - a haul let go bursts, and has hit something
+//   caromKill      - a wreck or ship the player threw, no longer ploughing, kills a hostile ship
 //
 // One gate for all: at most one beat per HERO_BEAT_REARM_S of SIM time (0.8 s). The clock is
 // state.simTime, so replays stay exact. The renderer subscribes to hero:beat to request
@@ -15,10 +16,10 @@
 //   { cause, pos: { x, z }, impactNormal: { x, z }, massClass }
 //
 // `massClass` is the existing hull class table's answer (hullClassForMass). `impactNormal` is the
-// contact normal for the two collision causes and the zero vector for razor and boss.
+// contact normal for the three collision causes and the zero vector for the rest.
 //
 // Event-only by design: the sources are existing receipts or call sites
-// (tether:releaseRated, swarm:bossDown, haul:burst, and the two collision receipts emitted by
+// (tether:releaseRated, swarm:bossDown, haul:burst, and the three collision receipts emitted by
 // collisionConsequences/ploughFlight). The declared table clock keeps the manifest's
 // combat-flight scope; there is no per-tick work.
 import { HAUL } from '../data/haul.js';
@@ -36,6 +37,7 @@ export const HERO_BEAT_CAUSES = Object.freeze({
   BOSS_BREAK: 'bossBreak',
   WING_BREAK: 'wingBreak',
   HAUL_BURST: 'haulBurst',
+  CAROM_KILL: 'caromKill',
 });
 
 const ZERO_NORMAL = Object.freeze({ x: 0, z: 0 });
@@ -107,8 +109,10 @@ export const heroBeat = {
       HERO_BEAT_CAUSES.PLOUGH_KILL, payload));
     this._listen('combat:throwKillHeavy', (payload) => this._onCollisionBeat(
       HERO_BEAT_CAUSES.THROW_KILL_HEAVY, payload));
+    this._listen('combat:caromKill', (payload) => this._onCollisionBeat(HERO_BEAT_CAUSES.CAROM_KILL, payload));
     // A throw that hits nothing gets no held breath, or the one that does hit has nothing left to say.
-    this._listen('haul:burst', p => {
+    // It can hit with the lump, or a moment after the burst with one of its ships.
+    for (const event of ['haul:burst', 'haul:landed']) this._listen(event, p => {
       if (p.count >= HAUL.beatFrom && p.struck >= 1) this._beat(HERO_BEAT_CAUSES.HAUL_BURST, p, ZERO_NORMAL, 200);
     });
   },

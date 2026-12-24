@@ -46,7 +46,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { provisionElectronRuntime } from './lib/electronRuntimeProvisioning.mjs';
-import { products } from './generated.mjs';
+import { products } from './fresh.mjs';
 import { createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
@@ -168,7 +168,8 @@ export function sourceInputs({ root = ROOT } = {}) {
     'scripts/lib/retailBundleAliases.mjs',
     'scripts/lib/vercelReleaseBase.mjs',
     'scripts/lib/retailRuntimeWorkers.mjs',
-    'scripts/generated.mjs',
+    'scripts/fresh.mjs',
+    'scripts/fresh-manifest.json',
     ...products.map(row => row.generator).filter(Boolean),
   ]) {
     if (existsSync(path.join(root, file))) out.push(file);
@@ -856,9 +857,20 @@ export async function runSmoke({ build, shell, webRoot, port, log = console.log,
 }
 
 // ── entry ───────────────────────────────────────────────────────────────────────────────────
+// The dev build serves the source tree as-is, so generated files must be refreshed first:
+// cheap stale rows rebuild here; slower ones print their rebuild command instead of blocking.
+function refreshGeneratedFiles() {
+  const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fresh.mjs'), '--write', '--cheap'], {
+    cwd: ROOT, stdio: 'inherit', windowsHide: true,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error('Generated files are stale and could not be refreshed (see above).');
+}
+
 export async function launch(options, { log = console.log, errorLog = console.error } = {}) {
   const opts = validateLaunchArgs(options);
   if (!opts) { log(USAGE); return 0; }
+  if (opts.build === 'dev') refreshGeneratedFiles();
 
   let webRoot = null;
   let expectedDigest = null;

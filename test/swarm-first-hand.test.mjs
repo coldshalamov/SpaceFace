@@ -161,6 +161,7 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
       child.parentNode = null;
     };
     element.removeEventListener = () => {};
+    element.remove = () => element.parentNode?.removeChild(element);
     return element;
   };
   doc.body = doc.createElement('body');
@@ -186,7 +187,7 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
   manager.register(pilotCardsScreen);
   juiceHud.update(DT, state);
   const { tally, tallyTitle, tallyKiln } = juiceHud._dom;
-  assert.equal(tallyTitle.textContent, 'Round 1 clear · LAST ONE');
+  assert.equal(tallyTitle.textContent, 'Round 1 clear');
   assert.equal(tallyKiln.root.hidden, true, 'the stencil lands first');
   tick(40);
   juiceHud.update(DT, state);
@@ -222,13 +223,11 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
 
   const shot = findButtons(screens).find((button) => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
   assert.ok(shot, '+1 Shot appears as a playable card');
-  const otherCards = findButtons(screens).filter((button) => button.dataset.nodeId && button !== shot);
   const pickAt = performance.now();
   let press;
   bus.on('run:pilotCardRequested', p => { press = p; });
   shot.click();
   assert.equal(shot.dataset.chosen, '1');
-  assert.ok(otherCards.every((card) => card.dataset.dimmed === '1'));
   assert.equal(state.run.pilot.banked, 1);
   assert.equal(state.run.pilot.offer, null, 'the surplus pick waits');
   bus.emit('run:pilotCardRequested', press);
@@ -275,7 +274,14 @@ for (const device of ['keyboard', 'pad', 'pointer']) test(`the floor waits for $
   tick();
   assert.equal(state.run.phase, 'draft');
   if (device === 'keyboard') document.dispatch('keydown', { key: 'Enter', code: 'Enter' });
-  else if (device === 'pad') assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  else if (device === 'pad') {
+    // A is Pull and B is Shove out here. The floor is still in play, so they stay the ship's.
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), false);
+    assert.equal(deck.gamepadCapture({ cancel: { pressed: true } }), false);
+    tick(2);
+    assert.equal(state.run.phase, 'draft');
+    assert.equal(deck.gamepadCapture({ cargo: { pressed: true } }), true);
+  }
   else assert.equal(deck.choose('swarm:next-round', 'next'), true);
   tick(2);
   ctl.tick();

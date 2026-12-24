@@ -65,7 +65,7 @@ import {
 import { swarmCastIssues } from '../data/swarmCourseCast.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
-import { swarmTwistFor, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
+import { swarmTwistFor, SWARM_EMG_SECONDS, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds, swarmThreatPressureMult } from '../data/swarmThreats.js';
 import { CRUCIBLE_REEF_LAYOUT_ID, CRUCIBLE_SLALOM_WELL_COUNT } from '../data/survivalMutators.js';
@@ -625,9 +625,11 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   }
   const surge = !circuitRound && !heaviesOnly && SWARM_EVENT_BY_ID.chaff_surge.rounds.includes(w)
     ? SWARM_EVENT_BY_ID.chaff_surge : null;
+  // The sale runs as long as its banner and its countdown say.
+  const surgeTicks = twist?.id === 'everything_must_go' ? SWARM_EMG_SECONDS * 60 : SWARM_WAVE_DURATION_TICKS;
   const schedule = expandSchedule(packages);
   if (surge) {
-    const surgePackage = { atTick: SWARM_WAVE_DURATION_TICKS - surge.leadTicks,
+    const surgePackage = { atTick: surgeTicks - surge.leadTicks,
       gateGroup: packages[0].gateGroup, enemyId: surge.enemyId, role: surge.role,
       count: surge.count, batchSize: 1, batchGapTicks: surge.intervalTicks, chaffSurge: true };
     for (const entry of expandSchedule([surgePackage])) {
@@ -645,12 +647,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   if (characterLanded) swarm.character = { enemyId: character.enemyId, scoreId: character.scoreId,
     name: character.name, variant: character.variant };
   if (biasedRoster) {
-    swarm.roster = biasedRoster.map((entry) => ({
-      enemyId: entry.enemyId,
-      role: entry.role,
-      weight: entry.weight,
-      fromWave: entry.fromWave,
-    }));
+    // Past round 30 the block's shares carry the round's named twist, so the build bends those.
+    swarm.roster = biasSwarmRosterForBuild(swarm.roster, dominant);
     swarm.pressureLine = SWARM_PRESSURE_LINE[dominant] || null;
     swarm.buildPressure = dominant;
   }
@@ -680,14 +678,9 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   // and an act round's stream keeps the loose-mass lesson supplied the same way.
   // Build pressure still wins when it is live — the read on the run's build outranks either.
   if (!cast && (massGapBlock || bossWave || (act && act.streamBias === 'fodder')) && !biasedRoster) {
-    swarm.roster = swarmRosterFor(w).map((entry) => ({
-      enemyId: entry.enemyId,
-      role: entry.role,
-      weight: SWARM_FODDER_ROLES.includes(entry.role)
-        ? entry.weight * SWARM_MASS_GAP_FODDER_SCALE
-        : entry.weight,
-      fromWave: entry.fromWave,
-    }));
+    // Bent from the block's own shares, so the round's named twist stays in them.
+    swarm.roster = swarm.roster.map((entry) => (SWARM_FODDER_ROLES.includes(entry.role)
+      ? { ...entry, weight: entry.weight * SWARM_MASS_GAP_FODDER_SCALE } : entry));
   }
   if (heaviesOnly) {
     swarm.roster = HEAVIES_ONLY_ROSTER.map((entry) => ({
@@ -769,7 +762,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     }
   }
   // The surge is a clocked payoff: the stream keeps feeding until the round clock expires.
-  if (surge) { swarm.killTarget = 0; swarm.durationTicks = SWARM_WAVE_DURATION_TICKS; }
+  if (surge) { swarm.killTarget = 0; swarm.durationTicks = surgeTicks; }
   const rewards = swarmRewards(w);
   const earnMul = circuitRound && Number(circuitRound.earnMul) > 0 ? circuitRound.earnMul : 1;
   const earn = stake.earn * earnMul;

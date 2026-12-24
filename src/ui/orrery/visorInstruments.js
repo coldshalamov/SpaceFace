@@ -15,7 +15,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   --gap:var(--flight-gap,6px);
   --backing:rgb(var(--visor-smoke,5 11 17) / .91);
   /* One vitals row: a stencil name, then its bar. State words stand above the bar, never on it. */
-  --speed-width:4.8em;
+  --speed-width:5.2em; /* four digits: the number fills from the outer edge and never reaches the bars */
   --vital-label:calc(var(--visor-type) * 4.6);
   --vital-gap:8px;
   --vital-word:calc(var(--visor-type) - 4px);
@@ -55,7 +55,6 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__readouts:has(.orr-cluster__payload:not([hidden])) .orr-ratchet.is-burning .orr-ratchet__read {
   inset:calc(50% + var(--visor-type) * 1.8) auto auto calc(100% + var(--gap));
   width:calc(100cqw - var(--visor-dial-size) - var(--gap)); justify-content:flex-end;
-  padding-right:calc((var(--speed-width) - var(--visor-type) * 3.6) / 2); box-sizing:border-box;
 }
 .orr-cluster--visor .orr-cluster__payload {
   position:absolute; bottom:0; left:0; width:var(--visor-dial-size); text-align:center;
@@ -94,9 +93,10 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:none; pointer-events:none;
 }
 .orr-visor__velocity {
-  grid-area:1 / 2; align-self:center; text-align:center; white-space:normal; width:min-content; justify-self:center;
+  grid-area:1 / 2; align-self:center; text-align:right; white-space:normal; width:min-content; justify-self:end;
   font:500 var(--visor-type)/1.15 var(--visor-font); font-variant-numeric:tabular-nums;
-  color:var(--flight-dim); text-shadow:inherit; transition:color 140ms ease-out;
+  color:var(--flight-dim); transition:color 140ms ease-out;
+  text-shadow:0 0 2px #03080c,0 0 7px #03080c,0 1px 12px #03080c; /* legible over a lit station */
 }
 .orr-visor__velocity::first-line {
   font:430 calc(var(--visor-type) * 2.18)/1.05 var(--visor-font); letter-spacing:-.035em; color:var(--flight-paper);
@@ -335,7 +335,7 @@ html.sf-reduce-motion .orr-visor__more svg { transition:none; }
 @media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
   .orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:none; }
   .orr-cluster--visor {
-    width:min(318px,54vw); --visor-dial-scale:.27; --socket:24px; --gap:3px; --speed-width:58px;
+    width:min(318px,54vw); --visor-dial-scale:.27; --socket:24px; --gap:3px; --speed-width:64px;
     --vital-bar:6px; --vital-label:0px; --vital-gap:0px;
   }
   .orr-cluster--visor .orr-cluster__keys { padding-top:0; }
@@ -391,10 +391,10 @@ function createMeterTrack(fill) {
 }
 
 function paintBand(node, from, to, opacity) {
-  const left = Math.round(from * 1000);
-  const width = Math.round(to * 1000) - left;
+  const left = Math.round(from * 400) * 2.5; // the fill's own quarter-percent grid (hullIntegrity)
+  const width = Math.round(to * 400) * 2.5 - left;
   if (!(width > 0)) { setOpacity(node, 0); return; }
-  setStyle(node, 'transform', `translateX(${(left / 10).toFixed(1)}%) scaleX(${(width / 1000).toFixed(3)})`);
+  setStyle(node, 'transform', `translateX(${left / 10}%) scaleX(${width / 1000})`);
   setOpacity(node, opacity);
 }
 

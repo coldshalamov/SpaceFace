@@ -60,7 +60,7 @@ test('garden return acknowledges growth without promising the optional payout tw
 test('old choices cannot navigate after payment, location or progress changes',()=>{
  for(const mutate of [s=>s.missions.receipts[0].rewardCr++,s=>s.ui.docked=false,s=>s.story.campaign47a.stepProgress['2'].completed.push('compost')]){
  const s=returnState(),c=contact(s),p=pick(s,c,'return_garden'),events=[];mutate(s);
- assert.match(cinderDepartureReply({state:s,bus:{emit:(...e)=>events.push(e)}},'station_expanse',c,p.id).text,/current slip is different/);assert.equal(events.length,0);
+ assert.match(cinderDepartureReply({state:s,bus:{emit:(...e)=>events.push(e)}},'station_expanse',c,p.id).text,/Job’s changed\. Ask again/);assert.equal(events.length,0);
  }
 });
 test('serialized receipts retain the distinct return account without a new ledger',()=>{

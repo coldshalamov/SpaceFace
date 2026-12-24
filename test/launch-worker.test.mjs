@@ -44,7 +44,7 @@ test('only the acknowledged launch can hand its pilot to flight', async t => {
   assert.equal(discarded, 0);
   for (const bad of [old, { ok: true }, { aborted: true }]) {
     await assert.rejects(start(second, bad), error =>
-      error.code === 'LAUNCH_PILOT_MISSING' && describeGameStartFailure(error).text.includes('Retry'));
+      error.code === 'LAUNCH_PILOT_MISSING' && describeGameStartFailure(error).text.includes('Try again'));
   }
   assert.equal(discarded, 3);
   assert.deepEqual(entered, []);

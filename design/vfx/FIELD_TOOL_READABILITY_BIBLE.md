@@ -136,7 +136,7 @@ SHARED DNA (all citations verified in tree)
 │   ├─ createPlumeMaterial / createPlumeVolume  ("liquid blue fire" plume;
 │   │    colorA #36c8ff → colorB #6a4cff defaults; uBoost heat ramp)
 │   │    └─→ reentry bow-shock sheath (§7), skim plasma fringe (§7)
-│   ├─ createMasslineRibbonMaterial  (aAlong/aSide ribbon; uPulseSpeed travel
+│   ├─ createOrbitBandMaterial  (aAlong/aSide ribbon; uPulseSpeed travel
 │   │    pulse; uTension/uOverload/uReel state uniforms)
 │   │    └─→ field filaments (§1–3), transfer conduit (§5), destination
 │   │        thread (§6), annular band streaking (§7), corridor bank pulse (§3)
@@ -469,7 +469,7 @@ stall + straight spokes. No hue required.
 `createEnergyVolume` halo recipe in `energyMaterials.js:448`) plus a MeshStandard facet shell
 underneath for the lighting read. Ribs: instanced streak quads from the same trail-streak
 family as §4.1's filaments, configured radial, pulse phase from sim time — or a thin
-`createMasslineRibbonMaterial` strip per rib with `uTension` mapped from field strength and
+`createOrbitBandMaterial` strip per rib with `uTension` mapped from field strength and
 the traveling `uPulseSpeed` proportional to push rate (the shipped ribbon already does
 direction-of-travel pulse; reuse it verbatim). Berm: the normal-blended smoke bucket
 (`makeSmokeTexture`, `vfx.js:5840`) — 8–14 lobed `SPR_PUFF` sprites held resident in a fixed
@@ -535,7 +535,7 @@ mouth/exit asymmetry, flow direction, clear timing.
 mouth vs faded exit; dashes inside the lane. In grayscale it cannot be confused with the
 Intake (radial), the Plow (radial), or a beam (no banks).
 
-**(g) Three.js implementation.** Banks: two thin `createMasslineRibbonMaterial` strips (the
+**(g) Three.js implementation.** Banks: two thin `createOrbitBandMaterial` strips (the
 `_initTetherCable` band construction, `vfx.js:2715`, is the direct ancestor) with chevron
 `InstancedMesh` overlays (cone idiom from `buildMassSeed`); filaments: trail-streak pool;
 push wave: one sequenced set of `SPR_FLASH` at bank points, event-driven. The whole corridor
@@ -628,7 +628,7 @@ ways; a colored circle or bloom blob at the contact point.
 
 **The shared beam body.** Extend the shipped mining beam (`vfx.js:2517` `_initMiningBeam`:
 flat ribbon quad + wider glow underlay, additive, ore-tinted) by graduating its core to the
-`createMasslineRibbonMaterial` family so all four contexts share the aAlong pulse idiom and
+`createOrbitBandMaterial` family so all four contexts share the aAlong pulse idiom and
 pulse direction reads flow direction: **extract** pulses travel target→ship; **transfer**
 source→destination; **cut** has no travel pulse (a taut, thin, steady filament); **repair**
 emits one slow pulse per stitch. The combat-beam pool's two-layer construction
@@ -774,7 +774,7 @@ three questions at 1×:
 
 **DESTINATION — read by the thread.**
 - A thin **destination thread** (1–2 px at 1×) from payload to its receiver, present ONLY
-  while a delivery contract is live: a narrow `createMasslineRibbonMaterial` strip with the
+  while a delivery contract is live: a narrow `createOrbitBandMaterial` strip with the
   shipped marching-pulse idiom traveling TOWARD the destination (the Route Beam law from
   COMMAND_DECK §1.8: beams only where flow is real and active; a plotted-but-inactive route
   is a static dashed line — here, no route, no thread at all).
@@ -914,7 +914,7 @@ Each stage is a distinct silhouette + state, never a recolor:
 
 ### 7.5 Implementation
 
-- Band streaking: one annular ribbon per band with `createMasslineRibbonMaterial` (`aAlong`
+- Band streaking: one annular ribbon per band with `createOrbitBandMaterial` (`aAlong`
   wraps the annulus; pulse = flow direction; `uTension` from band density), plus streak-pool
   motes for the harvest drift. Keep the planet's additive shell untouched; bands render just
   outside it (renderOrder above the shell, depth-test on — the energy strand's depth-soft

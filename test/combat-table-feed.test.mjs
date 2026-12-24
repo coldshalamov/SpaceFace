@@ -17,6 +17,7 @@ function fixture(tick, { beam = true, boltX = 10 } = {}) {
     id: 40, occupantGeneration: 3, alive: true, type: 'projectile', pos: { x: boltX + tick, y: 0.3, z: 4 },
     vel: { x: 60, y: 0, z: 0 }, rot: 0, radius: 1, team: 1, ownerId: 1, data: { weaponId: beamWeapon }, flags: {},
   };
+  entities.set(bolt.id, bolt); // the writer adopts live bolts from the world's own map
   return {
     tick, simTime: tick / 60, entities, playerId: 1, entityList: [bolt],
     combat: { beams: beam ? [{ ownerId: 1, sourceLife: 1, beamBurst: 2, weaponId: beamWeapon, beamKey: '1:0',

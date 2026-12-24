@@ -4,7 +4,7 @@
 // owner (runSession.drawPilotOffer) on state.rng, so a seed always draws the same offer.
 //
 // Shape, so nobody re-derives it from prose:
-//  * Six combat branches shared by both doors (Guns, Knockback, Line, Powers, Ramming, Stealth) and
+//  * Six combat branches shared by both doors (Guns, Knockback, Rope, Powers, Ramming, Stealth) and
 //    three work branches that exist only in Adventure (Trading, Mining, Building).
 //  * Each node is one plain line a player feels within thirty seconds. A node whose effect is not
 //    in the build is not in this table (the old placeholders — the fifteen power bends, Second Line,
@@ -28,7 +28,8 @@ import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
   SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
-  SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, pilotRankIn, swarmShotRank,
+  SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, pilotRankIn, swarmShotRank,
+  SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID,
 } from './swarmRanks.js';
 
 function snake(name) {
@@ -57,7 +58,7 @@ function branchNodes(branch, rows) {
 export const PILOT_BRANCHES = Object.freeze([
   Object.freeze({ id: 'gunner', name: 'Guns', motto: 'nothing survives the stream' }),
   Object.freeze({ id: 'bruiser', name: 'Knockback', motto: 'one shot and he\'s across the room, through his friends' }),
-  Object.freeze({ id: 'rigger', name: 'Line', motto: 'grab it, swing it, throw it' }),
+  Object.freeze({ id: 'rigger', name: 'Rope', motto: 'grab it, swing it, throw it' }),
   Object.freeze({ id: 'conjurer', name: 'Powers', motto: 'one press and the whole field moves' }),
   Object.freeze({ id: 'juggernaut', name: 'Ramming', motto: 'I don\'t dodge. I\'m the obstacle.' }),
   Object.freeze({ id: 'ghost', name: 'Stealth', motto: 'they never saw which way it came from' }),
@@ -89,7 +90,6 @@ function rankedExtra(id, maxRank = SWARM_RANK_MAX) {
 
 const GUNNER = branchNodes('gunner', [
   [1, 'Chain Reactor', SWARM_RANK_STEPS[SWARM_CHAIN_REACTOR_ID][0], { ...rankedExtra(SWARM_CHAIN_REACTOR_ID, 1), wildOnly: true }],
-  [1, 'Overclock', SWARM_RANK_STEPS[SWARM_OVERCLOCK_ID][0], { ...rankedExtra(SWARM_OVERCLOCK_ID, 1), wildOnly: true }],
   [1, '+1 Shot', SWARM_RANK_STEPS[SWARM_RANK_SHOT_ID][0], rankedExtra(SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX)],
   [1, 'Bounce', SWARM_RANK_STEPS[SWARM_RANK_BOUNCE_ID][0], rankedExtra(SWARM_RANK_BOUNCE_ID)],
   [1, 'Pierce', SWARM_RANK_STEPS[SWARM_RANK_PIERCE_ID][0], rankedExtra(SWARM_RANK_PIERCE_ID)],
@@ -97,32 +97,34 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.', { adventureOnly: true }],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.', { adventureOnly: true }],
-  [2, 'Drum', 'Every fifth shot from a direct projectile gun fires one extra round. Beams and flame deal 20% more. Direct guns only.'],
-  [2, 'Spin-Up', 'Hold the trigger: rapid guns wind up near double in two seconds.'],
-  [3, 'Execution', 'Last fifth of hull? Your next hit finishes it, in chunks.'],
+  [2, 'Drum', 'Every fifth volley fires an extra bolt; beams burn hotter.', { adventureOnly: true }],
+  [2, 'Spin-Up', 'Hold fire to wind up rapid guns.', { adventureOnly: true }],
+  [3, 'Execution', 'One more hit finishes any nearly wrecked ship.'],
   [3, 'Ricochet', 'Your bullets bounce once — off rock, off walls.', { swarmHidden: true, adventureOnly: true }],
-  ['capstone', 'Gold Thread', 'Every shot punches through the first two ships it hits.', { swarmHidden: true }],
+  ['capstone', 'Gold Thread', 'A bolt that kills keeps going.'],
 ]);
 
 const BRUISER = branchNodes('bruiser', [
   [1, 'Knockback', SWARM_RANK_STEPS[SWARM_RANK_KNOCK_ID][0], rankedExtra(SWARM_RANK_KNOCK_ID)],
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.', { adventureOnly: true }],
-  [1, 'Stagger', 'A hard knock stops them firing for a second.'],
-  [1, 'Cue Sight', 'Your Impact gun\'s aim line previews the second bounce and hits rocks harder.', { adventureOnly: true }],
-  [2, 'Billiards', 'Knock one flying: it kills the first enemy it meets, whatever its hull.'],
-  [3, 'Pass It On', 'Your flying body knocks the next one flying too.'],
-  [3, 'Wall Splat', 'Anything you knock into a wall or station dies.'],
-  ['capstone', 'Newton\'s Cradle', 'A flying body stops and hands its speed on, five bodies deep.'],
+  [1, 'Stagger', 'Hard hits briefly silence enemy guns.'],
+  [1, 'Cue Sight', 'Your Concussion Cannon shows the second bounce.', { adventureOnly: true }],
+  [2, 'Billiards', 'A ship you knock away wrecks the first enemy it hits.'],
+  [3, 'Pass It On', 'Ships you knock away kick the next ship too.', { adventureOnly: true }],
+  [3, 'Wall Splat', 'Smash ships against walls to wreck them.'],
+  ['capstone', 'Newton\'s Cradle', 'One kick can travel through five ships.'],
 ]);
 
 const RIGGER = branchNodes('rigger', [
   // Adventure keeps the single-use +50% node; Swarm's ranked Long Reel (curve-06) rides beside it
   // under its own id, the way Bounce rides beside Adventure's Ricochet (curve-01b).
-  [1, 'Long Reel', 'Your Line reaches half again as far.', { adventureOnly: true }],
+  [1, 'Long Reel', 'Your Rope reaches half again as far.', { adventureOnly: true }],
   [1, 'Long Reel', SWARM_RANK_STEPS[SWARM_RANK_LONG_REEL_ID][0], rankedExtra(SWARM_RANK_LONG_REEL_ID)],
-  [1, 'Quick Latch', 'Up close, your Line grabs the instant you press.'],
-  [2, 'Hummingbird', 'Orbiting an anchor, your ship moves and fires a third faster.'],
-  [2, 'Crane', 'On your Line, everything hits twice as heavy.'],
+  [1, 'Quick Latch', 'Your Rope switches to close targets faster.'],
+  [2, 'Hummingbird', 'Fly and fire faster while your Rope holds.'],
+  [2, 'Crane', 'Whatever you swing on your Rope hits harder.'],
+  [2, 'Cheese Wire', SWARM_RANK_STEPS[SWARM_CHEESE_WIRE_ID][0], rankedExtra(SWARM_CHEESE_WIRE_ID, 1)],
+  ['capstone', 'Lasso', 'Swing a full circle to yank ships into your load.', { swarmOnly: true }],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
   // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
   // drops their saved ids (and Slingshot's) and gives each paid point back to the bank.
@@ -132,21 +134,25 @@ const CONJURER = branchNodes('conjurer', [
   // Telekinesis (right mouse). Swarm owns it from round one, so the root is Adventure only; the nodes
   // that build on it count as unlocked in Swarm (see needMet).
   [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
-  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MIND_MAX }],
+  [1, 'Strong Mind', SWARM_RANK_STEPS[SWARM_RANK_MIND_ID][0], { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MIND_MAX }],
   [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
   [1, 'Wide Mind', SWARM_RANK_STEPS[SWARM_RANK_WIDE_ID][0], { needs: 'conjurer_telekinesis', ...rankedExtra(SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX) }],
-  [1, 'Cold Grip', 'Boxed bodies stop dead and lose control for two seconds, ready for the throw.', { needs: 'conjurer_telekinesis' }],
-  [1, 'Quick Cast', 'Every power comes back a quarter sooner.'],
-  [1, 'Wide Bore', 'Every power reaches further and covers more ground.'],
-  [2, 'Implode', 'Pull becomes a small, fierce well — triple strength, packed tight.'],
-  [2, 'Heavy Shove', 'Shove throws with twice the force.'],
-  [2, 'Vortex', 'Pull becomes a wide swirling maelstrom — half again as wide, twice as long.'],
-  [2, 'Shockwave', 'Shove sweeps nearly twice as wide and recharges a quarter faster.', { id: 'conjurer_shove_wave' }],
-  [3, 'Aftershock', 'Pull, Shove and Bomb echo: half strength, half a second later.', { id: 'conjurer_echo' }],
-  [3, 'Combo', 'Two powers on one body in two seconds? It blows up.'],
-  [3, 'Deep Scoop', 'Your Plow catches half again as many rocks and holds them tighter.', { id: 'conjurer_plow_scoop' }],
-  [3, 'High Sluice', 'Your Plow fires its captured load half again as fast and handles heavier rock.', { id: 'conjurer_plow_sluice' }],
-  ['capstone', 'Landslide', 'The Plow holds double, hauls heavier rock, scoops enemies no heavier than you, fires double-fast.', { id: 'conjurer_avalanche' }],
+  [1, 'Cold Grip', 'Ships freeze in your grip before the throw.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
+  [1, 'Pull', SWARM_RANK_STEPS[SWARM_PULL_CARD_ID][0], rankedExtra(SWARM_PULL_CARD_ID, 1)],
+  [1, 'Shove', SWARM_RANK_STEPS[SWARM_SHOVE_CARD_ID][0], rankedExtra(SWARM_SHOVE_CARD_ID, 1)],
+  [1, 'Pin', SWARM_RANK_STEPS[SWARM_RANK_PIN_ID][0], rankedExtra(SWARM_RANK_PIN_ID, 1)],
+  [1, 'Bomb', SWARM_RANK_STEPS[SWARM_RANK_BOMB_ID][0], rankedExtra(SWARM_RANK_BOMB_ID, 1)],
+  [1, 'Quick Cast', 'Pull, Shove, Pin and Bomb recharge faster.', { adventureOnly: true }],
+  [1, 'Wide Bore', 'Pull, Shove, Pin and Bomb reach farther.', { adventureOnly: true }],
+  [2, 'Implode', 'Pull yanks ships into a tight knot.'],
+  [2, 'Heavy Shove', 'Shove flings ships farther.', { adventureOnly: true }],
+  [2, 'Vortex', 'Pull grabs a wider crowd for longer.', { adventureOnly: true }],
+  [2, 'Shockwave', 'Shove sweeps wider and recharges faster.', { id: 'conjurer_shove_wave', adventureOnly: true }],
+  [3, 'Aftershock', 'Pull, Shove and Bomb repeat at half strength.', { id: 'conjurer_echo' }],
+  [3, 'Combo', 'Two different powers in quick succession blast the target.'],
+  [3, 'Deep Scoop', 'Your Plow holds more rocks.', { id: 'conjurer_plow_scoop', adventureOnly: true }],
+  [3, 'High Sluice', 'Your Plow fires heavier rocks faster.', { id: 'conjurer_plow_sluice', adventureOnly: true }],
+  ['capstone', 'Landslide', 'Your Plow scoops light ships and fires them like rocks.', { id: 'conjurer_avalanche' }],
 ]);
 
 const JUGGERNAUT = branchNodes('juggernaut', [
@@ -155,12 +161,12 @@ const JUGGERNAUT = branchNodes('juggernaut', [
   [1, 'Ram Plate', 'Slow, nose-on bumps never hurt you.', { adventureOnly: true }],
   [1, 'Ballast', 'Your ship is a third heavier: you win every shoving match.', { adventureOnly: true }],
   [1, 'Thick Skin', 'Four quiet seconds and your armour grows back.', { adventureOnly: true }],
-  [2, 'Snowplow', 'Ram any enemy no heavier than you at speed — it dies, pieces flying ahead.', { id: 'juggernaut_snowplough' }],
+  [2, 'Snowplow', 'Ram at speed to wreck ships no heavier than yours.', { id: 'juggernaut_snowplough' }],
   [2, 'Run-Up', 'Hold boost: your top speed climbs to double.', { adventureOnly: true }],
-  [2, 'Shoulder Check', 'Boost into them: knocked away like a Thump hit.'],
-  [3, 'Last Stand', 'Hull nearly gone? Every ram you land repairs you.'],
-  [3, 'Dozer Blade', 'While boosting, your Plow wedge rides your bow automatically.'],
-  ['capstone', 'Juggernaut', 'Above cruise speed, nothing you hit hurts you, and everything you hit takes double.'],
+  [2, 'Shoulder Check', 'Boost into a ship to knock it flying.'],
+  [3, 'Last Stand', 'Near death, ram through enemy hulls to repair yours.'],
+  [3, 'Dozer Blade', 'Boost to raise your Plow automatically.'],
+  ['capstone', 'Juggernaut', 'Above cruise speed, ram harder without taking collision damage.'],
 ]);
 
 // Stealth's root is the cloak itself: taking it gives the ship a cloak on V (no module needed).
@@ -176,35 +182,35 @@ const GHOST = branchNodes('ghost', [
 // The work branches: Adventure only (ruling R21 — each rung of the ladder is its own game).
 const TRADER = branchNodes('trader', [
   [1, 'Long Memory', 'Price charts show twice as much history.'],
-  [1, 'Market Sense', 'Price charts name what a market is doing and for how long: "Climbing for 12 min".'],
+  [1, 'Market Sense', 'Price charts call the move: "Climbing for 12 min".'],
   [1, 'Best Buyer', 'Anything in your hold shows the best price you know for it, and where.'],
-  [2, 'Soft Hands', 'Your own trades dent local prices half as hard - good routes last longer.'],
-  [2, 'Quick Turn', 'Station docking repairs and refuel cost a third less.', { id: 'trader_quick_turn' }],
-  [3, 'House Terms', 'Station trading fees drop by a third on every buy and sell.', { id: 'trader_broker_margin' }],
-  [3, 'Bulk Ledger', 'Buying or selling 10 or more units at once earns a small break on every unit.', { id: 'trader_bulk_ledger' }],
-  ['capstone', 'Golden Route', 'Trade profits pay half again as much experience and surface route tips across charted sectors.'],
+  [2, 'Soft Hands', 'Your trades dent local prices half as hard.'],
+  [2, 'Quick Turn', 'Repairs and fuel cost a third less at stations.', { id: 'trader_quick_turn' }],
+  [3, 'House Terms', 'Stations take a third less in trading fees.', { id: 'trader_broker_margin' }],
+  [3, 'Bulk Ledger', 'Trade 10 or more at once for a better price on every unit.', { id: 'trader_bulk_ledger' }],
+  ['capstone', 'Golden Route', 'Half again the experience from trades, and route tips from every charted sector.'],
 ]);
 
 const PROSPECTOR = branchNodes('prospector', [
   [1, 'Steady Beam', 'Your mining laser pulls twice the share of good ore and less of the slag.'],
-  [1, 'Deep Bite', 'Your mining laser cuts through rock half again as fast.'],
+  [1, 'Deep Bite', 'Your mining laser cuts half again as fast.'],
   [1, 'Ore Magnet', 'Loose ore drifts to your ship from twice as far, even with no tractor fitted.'],
-  [2, 'Nimble Rig', 'Your asteroid rover moves a quarter faster through tunnels and cools faster.', { id: 'prospector_quick_rover' }],
-  [2, 'Clean Cut', 'Your mining laser builds a third less heat on sustained cuts.', { id: 'prospector_clean_cut' }],
-  [3, 'Core Assay', 'Cockpit scans reveal full vein richness and pull a quarter more ore from deep seams.', { id: 'prospector_deep_assay' }],
-  [3, 'Seam Sense', 'Staying locked on a rich seam ramps ore yield up to a third higher.', { id: 'prospector_seam_sense' }],
-  ['capstone', 'Motherlode', 'Every mined rock yields a third more ore and resists head heat on tough rock.'],
+  [2, 'Nimble Rig', 'Your rover tunnels a quarter faster and cools quicker.', { id: 'prospector_quick_rover' }],
+  [2, 'Clean Cut', 'Your mining laser builds a third less heat.', { id: 'prospector_clean_cut' }],
+  [3, 'Core Assay', 'Scans show how rich a vein is. Deep seams give a quarter more ore.', { id: 'prospector_deep_assay' }],
+  [3, 'Seam Sense', 'Stay on one rich seam and it pays up to a third more.', { id: 'prospector_seam_sense' }],
+  ['capstone', 'Motherlode', 'Every rock gives a third more ore, and tough rock heats your drill less.'],
 ]);
 
 const BUILDER = branchNodes('builder', [
   [1, 'Foundations', 'Build the Gas Tap and Press in your yard. Your claims also unlock the Cargo Depot and Defense Battery.'],
-  [1, 'Tight Packing', 'Build a Sensor Post on a claim to pick up one free local rumor per sector-day.', { needs: 'builder_foundations' }],
+  [1, 'Ear to the Rock', 'Build a Sensor Post on a claim. It overhears one local rumor a day.', { id: 'builder_tight_packing', needs: 'builder_foundations' }],
   [1, 'Yard Hand', 'Build the Mass Driver and Lattice Synth in your yard. Your claims also unlock the On-Site Refinery.', { needs: 'builder_tight_packing' }],
   [2, 'Flush Seams', 'Claim machines touching rock or ore veins gain a quarter extra adjacency output.', { id: 'builder_tight_seams' }],
-  [2, 'Field Kit', 'Claiming a rock and building yard modules costs a fifth less.', { id: 'builder_field_kit' }],
-  [3, 'Drone Wing', 'Each claimed rock supports an extra transport drone slot with a fifth less upkeep.'],
-  [3, 'Hardened Pads', 'Your claim defense batteries hit half again as hard and repair yards twice as fast.', { id: 'builder_hardened_pads' }],
-  ['capstone', 'Foreman', 'Your yards store half again as much stock and take half as much wear from raids.'],
+  [2, 'Field Kit', 'Claims and yard modules cost a fifth less.', { id: 'builder_field_kit' }],
+  [3, 'Drone Wing', 'One more transport drone on every claim, and a fifth less upkeep.'],
+  [3, 'Hardened Pads', 'Claim batteries hit half again as hard. Yards mend twice as fast.', { id: 'builder_hardened_pads' }],
+  ['capstone', 'Foreman', 'Your yards store half again as much, and raids do half the damage.'],
 ]);
 
 export const PILOT_NODES = Object.freeze([
@@ -214,20 +220,20 @@ export const PILOT_NODES = Object.freeze([
 
 // The evolutions: named builds a player can describe, each opened by two branches at 4 points.
 export const PILOT_EVOLUTIONS = Object.freeze([
-  Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Line, sawing with its guns', text: 'On the Line, every shot goes through every ship in its path.', requires: Object.freeze(['gunner', 'rigger']) }),
-  Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Anything you knock or throw flying keeps killing — never stops at the first enemy.', requires: Object.freeze(['bruiser', 'rigger']) }),
-  Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul breaks a ship of any size.', requires: Object.freeze(['juggernaut', 'rigger']) }),
-  Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Rocks fired from the Plow kill every enemy they hit — and keep going.', requires: Object.freeze(['conjurer', 'gunner']) }),
-  Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Going dark leaves a strong Pull well where you stood. The pack falls in.', requires: Object.freeze(['conjurer', 'ghost']) }),
+  Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Rope, sawing with its guns', text: 'On the Rope, every shot cuts through the pack.', requires: Object.freeze(['gunner', 'rigger']) }),
+  Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Ships you fling wreck enemy after enemy.', requires: Object.freeze(['bruiser', 'rigger']) }),
+  Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul wrecks fighters of any weight.', requires: Object.freeze(['juggernaut', 'rigger']) }),
+  Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Plow rocks smash through ship after ship.', requires: Object.freeze(['conjurer', 'gunner']) }),
+  Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Cloak to leave a Pull well behind.', requires: Object.freeze(['conjurer', 'ghost']) }),
   // fh2-x-god-deck — the rope x mind and ram x mind pairs (Freight Train is rope x ram). Each
   // reads the telekinesis level, so every Strong Mind rank makes the combination hit harder.
-  Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship and your mind throws it: it leaves at telekinesis speed and smashes the next.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
+  Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship to hurl it with your mind.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
 ]);
 
 // CX-144 rule 2 — the different-branch partner of every combat branch, read straight off the
-// named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Line,
-// Wrecking Ball pairs Knockback with Line, Freight Train pairs Ramming with Line, Meteor Shower
-// pairs Powers with Guns, Black Hole pairs Powers with Stealth, Slingshot pairs Line with Powers
+// named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Rope,
+// Wrecking Ball pairs Knockback with Rope, Freight Train pairs Ramming with Rope, Meteor Shower
+// pairs Powers with Guns, Black Hole pairs Powers with Stealth, Slingshot pairs Rope with Powers
 // and Pile Driver pairs Ramming with Powers. This is not new content — it
 // is the existing two-branch build table, so a card from a partner is a card that makes the
 // player's current verb part of a named build rather than a fifth point in the same branch.
@@ -266,9 +272,10 @@ export function pilotBendGroupFor(nodeId) {
 }
 
 /** Same warning for the hand and the permanent tree, next to the action that commits it. */
-export function pilotBendWarning(nodeId) {
-  const bend = pilotBendGroupFor(nodeId);
-  return bend ? 'Locks out ' + bend.siblings.map(id => NODE_BY_ID.get(id).name).join(', ') : '';
+export function pilotBendWarning(nodeId, door = 'adventure') {
+  const siblings = (pilotBendGroupFor(nodeId)?.siblings || []).map(id => NODE_BY_ID.get(id))
+    .filter(node => nodeAvailableInDoor(node, door));
+  return siblings.length ? 'Locks out ' + siblings.map(node => node.name).join(', ') : '';
 }
 
 /**
@@ -556,7 +563,7 @@ export function pilotCardWeight(card, pilot) {
 // branch that improves it. A weapon that is also a physical tool (a concussion cannon, a gravity
 // mortar) deliberately names both branches: the player's build is both things at once.
 const FITTING_BRANCH_RULES = Object.freeze([
-  // The Line's own hardware: heads, winches, whips, snares, spools, swing assists, line tools.
+  // The Rope's own hardware: heads, winches, whips, snares, spools, swing assists, Rope tools.
   Object.freeze({
     branch: 'rigger',
     pattern: /line_|winch|whip|sweep|snare|spool|twin_bridle|swing_drive|massline|momentum_sink|grav_anchor|quantum_sympathy/,

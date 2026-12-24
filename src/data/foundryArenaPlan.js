@@ -191,6 +191,9 @@ const ROUND_FOUR_PRESS_WARMUP_S = 9.5;
 const START_PRESS_RAM_SPEED_WU_S = 45;
 
 export const FOUNDRY_SHOP_PRESS_BEAT_S = 2;
+export const FOUNDRY_SHOP_PRESS_CYCLE = Object.freeze({
+  warningS: 1.5, surgeS: 1, calmS: 4 * FOUNDRY_SHOP_PRESS_BEAT_S - 2.5,
+});
 
 // Clockwise from screen bottom-right (-x, -z). A missing corner leaves its beat silent.
 export function foundryShopPresses(def = foundryHallDefinition()) {
@@ -210,7 +213,24 @@ export function foundryShopPresses(def = foundryHallDefinition()) {
   return Object.freeze(out.sort((a, b) => a.id < b.id ? -1 : 1));
 }
 
-export const FOUNDRY_SHOP_PRESS_IDS = Object.freeze(foundryShopPresses().map(press => press.id));
+const SHOP_PRESSES = foundryShopPresses();
+export const FOUNDRY_SHOP_PRESS_IDS = Object.freeze(SHOP_PRESSES.map(press => press.id));
+
+// All working beds share one striking face, aimed away from the pilot's start.
+function hallRam(press, start, cycle, firstWarningDelayS, shop = false) {
+  const anvil = { ...press.pos };
+  const dir = press.yaw % 2 === 0 ? { x: 0, z: anvil.z >= start.z ? 1 : -1 }
+    : { x: anvil.x >= start.x ? 1 : -1, z: 0 };
+  return {
+    id: shop ? 'foundry_shop_press_ram_' + press.id : 'foundry_start_press_ram',
+    kind: 'crusher', ram: true, hallPress: true, pressId: press.id, ...(shop && { shop }),
+    verb: 'kill', hazardType: 'debris', usable: true,
+    pos: alongBearing(anvil, dir, -46), anvil, dir,
+    radius: 60, strength: 240, anvilRadius: FOUNDRY_PRESS_TRAP.anvilRadius, falloff: 1.08,
+    halfAngleRad: Math.PI / 9, edgeSoftRad: 0.1,
+    cycle: { ...cycle }, firstWarningDelayS, ramSpeedWuS: START_PRESS_RAM_SPEED_WU_S,
+  };
+}
 
 /** True when hall-local (x, z) is on the gatehouse or in its door's apron (plate radius padded). */
 function onGatehouseApron(x, z) {
@@ -393,26 +413,14 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   }
   const startPress = hall?.presses?.find(press => press.id === FOUNDRY_START_PRESS_ID);
   if (startPress) {
-    const anvil = { ...startPress.pos };
     const alongZ = startPress.yaw % 2 === 0;
-    const dir = alongZ ? { x: 0, z: anvil.z >= hall.start.z ? 1 : -1 }
-      : { x: anvil.x >= hall.start.x ? 1 : -1, z: 0 };
-    toys.push({
-      id: 'foundry_start_press_ram', kind: 'crusher', ram: true, pressId: startPress.id,
-      verb: 'kill', hazardType: 'debris', usable: true,
-      pos: alongBearing(anvil, dir, -46), anvil, dir,
-      radius: 60, strength: 240, anvilRadius: 22, falloff: 1.08,
-      halfAngleRad: Math.PI / 9, edgeSoftRad: 0.1,
-      cycle: { ...START_PRESS_CYCLE },
-      firstWarningDelayS: wave === 4 ? ROUND_FOUR_PRESS_WARMUP_S : START_PRESS_WARMUP,
-      ramSpeedWuS: START_PRESS_RAM_SPEED_WU_S,
-    });
+    const ram = hallRam(startPress, hall.start, START_PRESS_CYCLE,
+      wave === 4 ? ROUND_FOUR_PRESS_WARMUP_S : START_PRESS_WARMUP);
+    toys.push(ram);
     // R13-6: the press is a trap, not only a metronome. Its bed (the machine's full footprint)
     // trips a short stroke when a hostile or a body the pilot set moving enters it, and the
     // stroke flattens the whole bed. The room owner keeps the trap's clock on this record.
-    const ram = toys[toys.length - 1];
     const k = FOUNDRY_OBSTACLE_KINDS.press;
-    ram.anvilRadius = FOUNDRY_PRESS_TRAP.anvilRadius;
     ram.trap = {
       bedHalfX: alongZ ? k.hx : k.hz,
       bedHalfZ: alongZ ? k.hz : k.hx,
@@ -476,6 +484,10 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     // The hall's own machines run in every round of the run: the bridge crane and the Escapement.
     toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
     toys.push(foundryEscapementToy(at));
+    for (const { id, offsetS } of SHOP_PRESSES) {
+      const press = hall.presses?.find(p => p.id === id);
+      if (press) toys.push(hallRam(press, hall.start, FOUNDRY_SHOP_PRESS_CYCLE, START_PRESS_WARMUP + offsetS, true));
+    }
     if (wave === 1) toys.push({ ...FOUNDRY_SPILL_CRATE, pos: point(at, FOUNDRY_SPILL_CRATE.x, FOUNDRY_SPILL_CRATE.z) });
   }
   return toys;

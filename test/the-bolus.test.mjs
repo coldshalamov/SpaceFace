@@ -31,7 +31,7 @@ test('the Bolus is a real interior sector linked to Charon and Ashfall', () => {
   assert.deepEqual(cough.pos, { x: 2347, z: 1173 });
   const charon = byId.get('sector_charon_expanse');
   const ashfall = byId.get('sector_ashfall_reach');
-  assert.deepEqual(charon.gates.find((gate) => gate.to === BOLUS_SECTOR_ID).pos, { x: 0, z: 3936 });
+  assert.deepEqual(charon.gates.find((gate) => gate.to === BOLUS_SECTOR_ID).pos, { x: -40, z: 2970 });
   assert.deepEqual(ashfall.gates.find((gate) => gate.to === BOLUS_SECTOR_ID).pos, { x: -4034, z: -2017 });
 });
 

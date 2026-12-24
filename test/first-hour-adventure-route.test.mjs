@@ -20,6 +20,8 @@ import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 import { MODULES } from '../src/data/modules.js';
 import { NEW_GAME, NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import { HITCH_CLAIM_STAGE } from '../src/data/claimableBodies.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { FIRST_HOUR_FACTION_IDS } from '../src/data/factionPresence.js';
 import {
   firstBoardActive, starterEpisodeOfferIdsReady,
@@ -132,13 +134,13 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   assert.deepEqual(h.seen, ['rope', 'raider', 'dock', 'ticket', 'free'], 'beats arrive in order');
   state.story.beatIndex = 1;
 
-  // Hull ticket on the table at first dock; first board = rope/ram/mine within the faction cap.
+  // Hull ticket on the table at first dock; first board = rope/run for a Hitch within the faction cap.
   const slots = h.slots();
   const ticket = slots.find((o) => o.source === 'starterJob');
   assert.ok(ticket, 'the hull ticket is posted at first dock');
   assert.equal(firstBoardActive(state), true);
   const firstBoard = slots.filter((o) => o.source === 'firstBoard');
-  assert.deepEqual(firstBoard.map((o) => o.params.firstBoardVerb), ['rope', 'ram', 'mine']);
+  assert.deepEqual(firstBoard.map((o) => o.params.firstBoardVerb), ['rope', 'run']);
   assert.ok(new Set(firstBoard.map((o) => o.factionId)).size <= 4, 'at most four factions');
   for (const o of firstBoard) assert.ok(FIRST_HOUR_FACTION_IDS.includes(o.factionId), `${o.factionId} inside the cap`);
   assert.deepEqual(starterEpisodeOfferIdsReady(state), [], 'no episode before the first ticket settles');
@@ -147,8 +149,10 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   const job = state.missions.active.find((m) => m.sourceOfferId === ticket.id);
   assert.ok(job, 'the real accept path activated the ticket');
 
-  // Settle the ticket through the ordinary mining seam; the yard raid posts behind it.
-  bus.emit('mining:yield', { commodityId: job.params.cmdtyId, qty: job.objectiveTarget, minerId: state.playerId });
+  // Settle the ticket the way the Rope does, boulder in the hopper; the yard raid posts behind it.
+  const boulder = state.entities.get(job.targetEntityIds[0]);
+  boulder.pos = sectorLocalToGlobalForSector(HITCH_CLAIM_STAGE.hopperLocal, HITCH_CLAIM_STAGE.sectorId);
+  h.latch(boulder);
   assert.equal(state.missions.active.some((m) => m.id === job.id), false, 'ticket settled');
   assert.deepEqual(starterEpisodeOfferIdsReady(state), ['episode_yard_raid']);
   assert.ok(h.slots().some((o) => o.source === 'starterEpisode'), 'board posts the yard raid');

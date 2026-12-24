@@ -1,21 +1,31 @@
 import * as THREE from 'three';
 import { motionNodeNameFor } from '../contracts/motionBank.js';
-import { cloneMaterialPreservingUserData, clonePlainUserData } from './userDataClone.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { clonePlainUserData } from './userDataClone.js';
 
 export const READY_BODY_LIMITS = Object.freeze({ templates: 32, nodes: 256, materials: 128, geometryBytes: 64 * 1024 * 1024 });
 
 // Live body clone -> the blueprint material it was cloned from. Every live body acquired from one
 // blueprint clones the same baseline materials, so this is the identity that says two bodies' private
-// materials started equal (cold hulks join one shared dead set through it, visualFactory.js).
+// materials started equal (a wreck finds the paint its ship wore through it, visualFactory.js).
 const READY_CLONE_SOURCE = new WeakMap();
 export function readyBodyMaterialSource(material) {
   return (material && READY_CLONE_SOURCE.get(material)) || null;
 }
 
+// The far-distance copies and the collision shell in a ship's file. Nothing switches a ready body to them, so a
+// copy is made without them: they were most of its nodes.
+function neverDrawn(source) {
+  if (!/^(?:COLLISION_|LOD[1-9]_)/.test(source.name)) return false;
+  let needed = false;
+  source.traverse((node) => { needed ||= (node.isMesh && node.visible) || node.name.startsWith('MOTION_'); });
+  return !needed;
+}
+
 function ownedMaterialClone(material) {
-  const clone = cloneMaterialPreservingUserData(material);
-  clone.onBeforeCompile = material.onBeforeCompile;
-  clone.customProgramCacheKey = material.customProgramCacheKey;
+  // Every hook comes along, the one that reads a ship's lit edge at draw time included: without it a
+  // wreck on the haul is near black on a dark floor until it joins a shared draw.
+  const clone = cloneMaterialPreservingShaderHooks(material);
   // These clones own disposal; authored roles, shader/look metadata and texture references stay.
   for (const key of ['spacefaceSharedAsset', 'spacefaceSharedMaterial', 'spacefaceSharedFallback', 'borrowedGeometryMaterial']) delete clone.userData[key];
   return clone;
@@ -24,9 +34,11 @@ function ownedMaterialClone(material) {
 // A blueprint is captured only AFTER the owner's normal GPU admission. It shares geometry under
 // the asset registry's leases and owns private baseline materials; live bodies clone those materials.
 // No graph retains the warm exemplar, its native entity, controllers or render-package instance.
-export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS } = {}) {
+export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS, afterPicture = null } = {}) {
   const entries = new Map(); let bytes = 0; let generation = 0; let closed = false;
   let reserved = 0, reserveHits = 0;
+  const spent = new Map(); // a template whose spare just broke -> how to prepare the next one
+  let refilling = false;
   // Geometry ownership: one geometry object is counted once however many templates borrow it, and
   // is only un-counted when its last borrower retires. Templates never dispose shared geometry;
   // the residency lease on the asset key owns its lifetime (see the generation pin below).
@@ -49,6 +61,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
   const retire = (key, reason = 'ready-body-evicted') => {
     const entry = entries.get(key); if (!entry) return false;
     entries.delete(key);
+    spent.delete(entry);
     for (const geometry of entry.geometries) {
       const row = geometryOwners.get(geometry);
       if (!row) continue;
@@ -117,7 +130,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       delete userData.renderPackageInstance;
       for (const key of ['spacefaceSharedAsset', 'borrowedGeometryMaterial', 'sharedContactShadow', 'sharedShieldGeo']) delete userData[key];
       // Authored node metadata is plain GLTF data. A live owner/callback in it is not a template.
-      const data = clonePlainUserData(userData);
+      const data = JSON.stringify(clonePlainUserData(userData));
       const index = nodes.length;
       const mats = source.isMesh ? (Array.isArray(source.material) ? source.material : [source.material]) : [];
       for (const material of mats) if (!materials.has(material)) {
@@ -158,7 +171,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         morphTargetDictionary: source.morphTargetDictionary ? { ...source.morphTargetDictionary } : undefined,
         morphTargetInfluences: source.morphTargetInfluences?.slice(),
       });
-      for (const child of source.children) walk(child, index);
+      for (const child of source.children) if (!neverDrawn(child)) walk(child, index);
     };
     try { walk(root); } catch {
       for (const material of materials.values()) material.dispose();
@@ -215,7 +228,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         });
         const object = node.mesh ? new THREE.Mesh(node.geometry, node.multiMaterial ? mats : mats[0])
           : node.group ? new THREE.Group() : new THREE.Object3D();
-        object.name = node.name; object.userData = clonePlainUserData(node.data);
+        object.name = node.name; object.userData = JSON.parse(node.data);
         object.position.copy(node.position); object.quaternion.copy(node.quaternion); object.scale.copy(node.scale);
         object.matrix.copy(node.matrix); object.matrixAutoUpdate = node.matrixAutoUpdate;
         object.visible = node.visible; object.layers.mask = node.layers; object.renderOrder = node.renderOrder;
@@ -235,12 +248,31 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
   }
   // The template's lease covers idle copies. A checked-out copy gets a
   // separate lease and private materials: its owner can retire the original
-  // template mid-explosion. Refill only at an admission boundary.
+  // template mid-explosion. An admission fills two; a kind that is breaking keeps four, made one a picture
+  // after the picture is shown, so a throw that breaks a pack does not build its wrecks in that instant.
+  function addSpare(entry, prepare) {
+    entry.reserve.push(instantiate(entry, prepare));
+    reserved++;
+  }
   function fillReserve(entry, prepare) {
-    while (entry.reserve.length < 2) {
-      entry.reserve.push(instantiate(entry, prepare));
-      reserved++;
-    }
+    while (entry.reserve.length < 2) addSpare(entry, prepare);
+  }
+  async function refillSpent() {
+    refilling = true;
+    try {
+      while (spent.size && !closed) {
+        await afterPicture(() => {
+          const [next] = spent;
+          if (!next || closed) return;
+          const [entry, prepare] = next;
+          if (entry.reserve.length < 4) addSpare(entry, prepare);
+          if (entry.reserve.length >= 4) spent.delete(entry);
+        });
+      }
+    } catch (error) {
+      spent.clear();
+      console.warn('[readyPackagedBodies] spare wrecks stopped', error);
+    } finally { refilling = false; }
   }
   const acquire = (key, { fitRadius, patchMaterial, prepareBreak = null, warming = false } = {}) => {
     const entry = entries.get(key);
@@ -261,6 +293,10 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       else copy = entry.reserve.pop();
       if (copy) { reserved--; reserveHits++; }
       else copy = instantiate(entry, prepareBreak);
+      if (afterPicture && prepareBreak && !warming) {
+        spent.set(entry, prepareBreak);
+        if (!refilling) refillSpent();
+      }
       if (patchMaterial) for (const material of copy.materials) patchMaterial(material);
       const { root } = copy, factor = fitRadius / entry.fitRadius;
       root.position.multiplyScalar(factor); root.scale.multiplyScalar(factor); root.updateMatrix();

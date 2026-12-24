@@ -2131,12 +2131,9 @@ export class ChartMarks {
     } catch (_) { groundColours = new Map(); groundNodeById = new Map(); }
 
     g.save();
-    g.beginPath();
-    g.rect(field.x - fieldPad, field.y - fieldPad, field.width + fieldPad * 2, field.height + fieldPad * 2);
-    g.clip();
-
-    // Lanes. A charted lane is a band of light with body under a crisp edge; a lane into unknown
-    // space is only a stub of light leaving what you know, fading into rumour.
+    // Lanes run on under the plates: the map has no edge of its own. A charted lane is a band of light
+    // with body under a crisp edge; a lane into unknown space is only a stub of light leaving what you
+    // know, fading into rumour.
     for (const e of model.edges) {
       const ax = sx(e.ax), ay = sy(e.ay), bx = sx(e.bx), by = sy(e.by);
       if (e.charted) {
@@ -2347,7 +2344,7 @@ export class ChartMarks {
     // ONE label solver as candidates, which seats or drops them in priority order (tracked/YOU >
     // place name > jobs > price > trade tag) — the tag first to go, the tracked plate kept while
     // anything at all can be seated. Desktop keeps the fixed plates exactly as they were.
-    const narrowChart = this._read.resolveGalaxyMapLayout(w, h).mode === 'narrow';
+    const narrowChart = h < 400 || this._read.resolveGalaxyMapLayout(w, h).mode === 'narrow';
     const crestRects = [];
     const deferredBadges = [];
     const opTag = mapOperatorLabel(state);
@@ -2560,7 +2557,7 @@ export class ChartMarks {
         const marketData = this._read.bestKnownSectorMarket(state, record, this._host._selectedCommodity);
         if (marketData) {
           const tint = memoryTint(marketData.ageS);
-          const text = `Sells ${marketData.sell} cr`;
+          const text = `${commodityDisplayName(this._host._selectedCommodity)} ${marketData.sell} cr`;
           const hasJobs = !!(this._host._layers.mission && galaxyJobs && galaxyJobs.get(n.id) && galaxyJobs.get(n.id).count > 0)
             || galaxyTrackedSector === n.id;
           const py = y + drawnR + (hasJobs ? 46 : 26);
@@ -2730,27 +2727,6 @@ export class ChartMarks {
     // gardens, lit paths, the trophy wall and where a colossus fell.
     this._drawWorldReceipts(g, model, sx, sy, tokenR);
 
-    // The map fades out over the field's last 48 px rather than stopping at a straight cut.
-    {
-      const F = 48;
-      const x0 = field.x - fieldPad, y0 = field.y - fieldPad;
-      const x1 = field.x + field.width + fieldPad, y1 = field.y + field.height + fieldPad;
-      g.save();
-      g.globalCompositeOperation = 'destination-out';
-      const fade = (gx0, gy0, gx1, gy1, rx, ry, rw, rh) => {
-        const grad = g.createLinearGradient ? g.createLinearGradient(gx0, gy0, gx1, gy1) : null;
-        if (!grad) return;
-        grad.addColorStop(0, 'rgba(0,0,0,1)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grad;
-        g.fillRect(rx, ry, rw, rh);
-      };
-      fade(x0, 0, x0 + F, 0, x0, y0, F, y1 - y0);
-      fade(x1, 0, x1 - F, 0, x1 - F, y0, F, y1 - y0);
-      fade(0, y0, 0, y0 + F, x0, y0, x1 - x0, F);
-      fade(0, y1, 0, y1 - F, x0, y1 - F, x1 - x0, F);
-      g.restore();
-    }
     g.restore();
 
     // Resolve every sector block against the others before any of them paints. The goal plate is
@@ -3444,7 +3420,7 @@ export class ChartMarks {
         const marketData = this._read.getMarketMemoryForStation(state, p.stationId || p.id, this._host._selectedCommodity);
         if (marketData) {
           marketTint = memoryTint(marketData.ageS).color;
-          pointLines.push(`MARKET ${marketData.buy}/${marketData.sell}`);
+          pointLines.push(`${commodityDisplayName(this._host._selectedCommodity)} ${marketData.sell} cr`);
         }
       }
       // Lane furniture and minor points name themselves when reached for (hover, selection, a laid
@@ -3918,7 +3894,6 @@ export class ChartMarks {
 
     const shipX = sx(px), shipY = sz(pz);
     const ringBase = Math.min(field.width, field.height) * 0.46;
-    const localOwner = (state.world && state.world.sectors && state.world.sectors[model.sectorId] && state.world.sectors[model.sectorId].owner) || (SECTOR_BY_ID.get(model.sectorId) || {}).factionId || null;
     g.save();
     g.beginPath();
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);

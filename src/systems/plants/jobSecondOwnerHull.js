@@ -5,6 +5,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 
 export const J13_OWNER_SETTLED = 'jobs13:secondOwner:settled';
 
@@ -14,6 +15,7 @@ export const J13_OWNER_TUNING = Object.freeze({
   activationRadiusWu: 580,
   gateExit: Object.freeze(sectorLocalToGlobalForSector({ x: 1020, z: 1220 }, 'sector_sker_haven')),
   snatchWu: 280,
+  callRadiusWu: 180,
   buyCostCr: 900,
   boughtPayCr: 1400,
   snatchedPayCr: 1600,
@@ -48,7 +50,9 @@ export const jobSecondOwnerHull = {
     const state = this.state;
     if (!state || this._done || !this._spawned) return;
     const T = J13_OWNER_TUNING;
+    if (shortOfCredits(this, state, T.buyCostCr)) return;
     this._done = true;
+    holdPlantOffer(this, 'secondOwner', false);
     state.world.skerPilotOwesYou = true;
     if (this.bus) {
       this.bus.emit('economy:chargeCredits', { amount: T.buyCostCr, reason: 'jobs13_zell_parts', label: "ZELL'S PARTS" });
@@ -93,6 +97,11 @@ export const jobSecondOwnerHull = {
     if (!hull || hull.alive === false || !hull.pos) return;
     if (!hull.vel) hull.vel = { x: 0, z: 0 };
 
+    holdPlantOffer(this, 'secondOwner', dist(player.pos, hull.pos) <= T.callRadiusWu, {
+      sender: 'TINKER ZELL', headline: 'HALF A SHIP', detail: 'Its pilot wants the parts back.',
+      choices: [{ id: 'buyParts', label: `BUY THE PARTS · ${T.buyCostCr} CR` }, { id: 'leave', label: 'LEAVE THEM', cancel: true }],
+    });
+
     const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
       && Object.values(state.combat.attachments.byId).some((att) => att
         && String(att.targetId) === String(hull.id) && String(att.ownerId) === String(state.playerId));
@@ -112,6 +121,7 @@ export const jobSecondOwnerHull = {
     // Snatched off the Line and towed out past the Door.
     if (dist(hull.pos, T.anchor) >= T.snatchWu) {
       this._done = true;
+      holdPlantOffer(this, 'secondOwner', false);
       state.world.owesVaneFavor = true;
       if (this.bus) {
         this.bus.emit('jobs13:secondOwner:vaneNoticed', { t: now });

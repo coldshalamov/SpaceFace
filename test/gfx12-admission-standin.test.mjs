@@ -199,24 +199,26 @@ test('a resident record substitutes the ship\'s own lod2 silhouette for the octa
 
   const meshes = [];
   standIn.traverse((object) => { if (object.isMesh) meshes.push(object); });
-  assert.equal(meshes.length, 2, 'one merged draw per flat stand-in material (hull, glow)');
+  assert.equal(meshes.length, 1, 'painted parts are one draw, hull and glow together');
   // New rule (render frame cost, 2026-11-23): a ship stand-in no longer draws the record's leaves
-  // one by one; its leaves are merged once per record and material, and every stand-in of that
-  // record shares the merged buffer, so a crowd of pending wasps costs ~6 draws each, not ~20.
+  // one by one; its leaves are merged once per record, and every stand-in of that record shares
+  // the merged buffer (standInBatch.js draws them together).
   assert.equal(meshes[0].geometry.userData.standInMerged, true, 'merged per record and material');
   assert.equal(meshes[0].geometry.userData.spacefaceSharedAsset, true, 'shared: teardown never disposes it');
   for (const mesh of meshes) {
     assert.equal(mesh.material.isMeshStandardMaterial, true, 'plain warm Standard family');
     assert.equal(mesh.material.transparent, false, 'opaque — no blending variant');
     assert.equal(mesh.material.map, null, 'no maps — same program key as the marker family');
-    assert.equal(mesh.material.vertexColors, false);
+    assert.equal(mesh.material.vertexColors, true, 'each part keeps its own paint');
     assert.equal(mesh.userData.authoredResolvingMarker, true);
     assert.equal(mesh.userData.spacefaceSharedAsset, true);
     assert.equal(mesh.material.userData.spacefaceSharedAsset, true);
   }
-  // The glow-finished primitive keys its stand-in material on its emissive colour.
-  const glowMesh = meshes[1];
-  assert.equal(glowMesh.material.emissive.getHex(), 0x22aacc);
+  // The glow-finished part is painted with its light.
+  const paint = meshes[0].geometry.getAttribute('color');
+  const glow = new THREE.Color(0x22aacc);
+  assert.ok(paint.getZ(paint.count - 1) >= glow.b * 0.9 - 1e-6);
+  assert.notEqual(paint.getZ(0), paint.getZ(paint.count - 1));
 
   // Exact whole-ship normalisation: hull length 1.72 x entity scale (radius), identical to the
   // composed body's targetLength / sourceLength * hull radius scale.
@@ -227,7 +229,7 @@ test('a resident record substitutes the ship\'s own lod2 silhouette for the octa
   const meshes2 = [];
   substrateOf(boundary2).userData.resolvingMarker
     .traverse((object) => { if (object.isMesh) meshes2.push(object); });
-  assert.equal(meshes2[0].material, meshes[0].material, 'stand-in materials are cached per colour');
+  assert.equal(meshes2[0].material, meshes[0].material, 'one painted material serves every kind');
   assert.equal(meshes2[0].geometry, meshes[0].geometry, 'every stand-in of one record shares the merged buffer');
 });
 

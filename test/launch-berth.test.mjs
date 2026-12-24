@@ -5,7 +5,6 @@ import { world } from '../src/systems/world.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { runBootstrapScene } from '../src/core/newGameBoot.js';
 import { spawnPointIsClear } from '../src/systems/spawnClearance.js';
-import { onboarding } from '../src/systems/onboarding.js';
 import { sweepingLineOps, PLANTS_SWEEP_DONE_EVENT } from '../src/systems/plants/sweepingLine.js';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
@@ -14,7 +13,7 @@ import { heat } from '../src/systems/heat.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import { wantedKindText, wantedDockedHead } from '../src/ui/wantedReason.js';
 
-test('a straight departure clears the Helios ring and the first throw points away from traffic', t => {
+test('a straight departure clears the Helios ring', t => {
   const sim = createAuthoritativeRuntime({ seed: 73311, systems: [world] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -27,18 +26,6 @@ test('a straight departure clears the Helios ring and the first throw points awa
   const sideways = pos => Math.cos(pilot.rot) * (pos.z - pilot.pos.z) - Math.sin(pilot.rot) * (pos.x - pilot.pos.x);
   assert.ok(Math.abs(sideways(station.pos)) > station.data.dockRadius + pilot.radius);
   assert.equal(Math.hypot(pilot.vel.x, pilot.vel.z), 0);
-  for (const draw of [0.01, 0.49, 0.51, 0.99]) {
-    const lesson = Object.assign(Object.create(onboarding), {
-      state: { playerId: pilot.id, entities: state.entities, entityList: state.entityList, rng: () => draw },
-      helpers: { spawnEntity: spec => sim.spawn(spec) },
-    });
-    const { rock, derelict } = lesson._createRescueCast({ active: true, ids: {} });
-    for (const body of [rock, derelict]) {
-      assert.ok(sideways(body.pos) * sideways(station.pos) < 0);
-      assert.ok(Math.abs(sideways(body.pos)) > body.radius + pilot.radius);
-    }
-    assert.ok(Math.abs(Math.hypot(rock.pos.x - pilot.pos.x, rock.pos.z - pilot.pos.z) - 75) < 0.01);
-  }
 });
 
 test('traffic reserves the real pilot position during sector entry, before the first solve', async t => {

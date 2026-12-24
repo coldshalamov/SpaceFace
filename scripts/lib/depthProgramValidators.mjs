@@ -69,7 +69,7 @@ export function validateFactionKitContract({
   kits = [],
   paintProfiles = {},
   factionPalettes = null,
-  paletteClaims = [],
+  paletteClaims = null,
   allowedPaletteCollisions = [],
   minHueDistance = MIN_FACTION_HUE_DISTANCE_DEG,
   minChroma = 0.15,
@@ -141,7 +141,7 @@ export function validateFactionKitContract({
   }
 
   const claimIds = new Set();
-  for (let i = 0; i < paletteClaims.length; i++) {
+  for (let i = 0; paletteClaims && i < paletteClaims.length; i++) {
     const claim = paletteClaims[i];
     const path = `paletteClaims[${i}]`;
     if (!isObject(claim) || typeof claim.id !== 'string' || !claim.id || !isHexColor(claim.hex)) {
@@ -157,11 +157,11 @@ export function validateFactionKitContract({
       }
     }
   }
-  const validClaims = paletteClaims.filter((claim) => isObject(claim) && claim.id && isHexColor(claim.hex));
+  const validClaims = paletteClaims ? paletteClaims.filter((claim) => isObject(claim) && claim.id && isHexColor(claim.hex)) : [];
   const claimById = new Map(validClaims.map((claim) => [claim.id, claim]));
   for (const kit of byId.values()) {
     const primaryClaims = validClaims.filter((claim) => claim.factionId === kit.id && claim.role === 'primary');
-    if (primaryClaims.length !== 1) {
+    if (paletteClaims && primaryClaims.length !== 1) {
       issues.push(issue('palette.claim.coverage', kit.id, `Expected exactly one primary palette claim, found ${primaryClaims.length}.`));
     }
     if (factionPalettes !== null) {
@@ -174,7 +174,7 @@ export function validateFactionKitContract({
     }
   }
   const collisionAllowances = new Map();
-  for (let i = 0; i < allowedPaletteCollisions.length; i++) {
+  for (let i = 0; paletteClaims && i < allowedPaletteCollisions.length; i++) {
     const allowance = allowedPaletteCollisions[i];
     const path = `allowedPaletteCollisions[${i}]`;
     const pair = allowance && allowance.pair;

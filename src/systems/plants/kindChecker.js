@@ -24,6 +24,8 @@
 // - Bounded Maps capped by tuning.memoryCap; caps: one chalk prop live; TTL despawns.
 // - Nothing runs while docked (dock:range is only the seam); the player is never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { stationInfo } from '../../economy/stationMarketProfile.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -45,11 +47,6 @@ export const KIND_CHECKER_WAVE_AGAIN_LINE = 'Waved again. Keep it clean.';
 export const KIND_CHECKER_REFUSE_LINE = 'No more waves for you.';
 export const KIND_CHECKER_CHALK_LABEL = 'NEXT TIME — FIX IT';
 export const KIND_CHECKER_WAIVER_LABEL = 'CHECKER — WAIVER GOOD';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is this station profile a customs post (checker territory)? */
 export function isCustomsStation(info) {
@@ -100,35 +97,14 @@ export const kindCheckerPlant = {
     this._sweepExpired(this._now());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= KIND_CHECKER_TUNING.memoryCap) {
@@ -250,24 +226,9 @@ export const kindCheckerPlant = {
     }
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
-
-  _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
-  },
-
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _remove: encounter.removeOwned,
+  _sweepExpired: encounter.sweepExpired,
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();

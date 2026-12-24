@@ -37,6 +37,7 @@
 // DOM-free at module scope (every document/window read is inside the exported functions), so the
 // static import keeps that contract while closing the async-import window below.
 
+import { takeSeat } from './hudSeat.js';
 import { settle, reducedMotion } from './kit/motion.js';
 import { confirm } from './confirm.js';
 import { arcGauge } from './orrery/instruments.js';
@@ -45,7 +46,7 @@ import { setLocalizedTextTemplate } from '../localization/domBridge.js';
 import { counted } from './numberFormat.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
-import { getPromptDevice } from './bindings.js';
+import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 
 
 const FULL_SLOTS = 2;          // full glass frames on the ladder before collapse to chips
@@ -177,6 +178,20 @@ function firstDrawnRow(choices, page) {
 function padAcceptRow(entry, choices, page, firstUsable) {
   const row = entry.highlightIndex;
   return row != null && drawnAnswerableRows(choices, page).includes(row) ? row : firstUsable;
+}
+
+/** A choice that names its own pad verb answers to that button; the rest share A and B. */
+function padKeyFor(choice, isAcceptRow) {
+  if (choice.pad) return gamepadGlyphForAction(choice.pad);
+  return isAcceptRow ? 'A' : (choice.cancel ? 'B' : '');
+}
+
+/** The key that answers a row. On glass the row itself is the button, so it has none. */
+function rowKeyFor(choice, isAcceptRow, slot) {
+  const device = getPromptDevice();
+  if (choice.disabled || device === 'touch') return '';
+  if (device === 'gamepad') return padKeyFor(choice, isAcceptRow);
+  return choice.accept ? 'Enter' : promptAnswerKey(slot == null ? -1 : slot);
 }
 
 /** Indices of every drawn, answerable row on `page` — the only rows the pad may highlight or fire. */
@@ -312,11 +327,9 @@ export function routeDigit(entries, raisedId, key, fullSlots = FULL_SLOTS) {
   return null;
 }
 
-/** The countdown line under a headline. Producer-owned deadlines render a countdown; untimed
- *  decisions render their status flag or the standing "flight remains active" line. */
-export function deadlineText(deadlineAt, simTime, statusFlag) {
-  if (statusFlag) return statusFlag;
-  if (!Number.isFinite(deadlineAt)) return 'Choose a response. Flight remains active.';
+/** The countdown line under a headline. An untimed decision has nothing to count, so no line. */
+export function deadlineText(deadlineAt, simTime) {
+  if (!Number.isFinite(deadlineAt)) return '';
   const remaining = Math.max(0, Number(deadlineAt) - (Number(simTime) || 0));
   const seconds = Math.ceil(remaining);
   return `Choose a response · ${counted(seconds, 'second', 'seconds')}`;
@@ -385,6 +398,7 @@ export function createPromptDeck(ctx = {}) {
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Flight decisions');
   root.hidden = true;
+  if (!ctx.stage) takeSeat('--sf-rightdock-left', root); // the Stage's prompt slot sits there itself
 
   const live = doc.createElement('div');
   live.id = 'sf-prompt-deck-live';
@@ -610,7 +624,9 @@ export function createPromptDeck(ctx = {}) {
     // CONTROLLER-1: on a pad the deck answers to A (the highlighted choice) and B (the choice
     // flagged cancel). Print those glyphs instead of digits, and never a key the pad cannot press.
     // TIDY-3F: on a paged card A sits on the first drawn answerable choice of the page shown.
-    const pad = getPromptDevice() === 'gamepad';
+    const device = getPromptDevice();
+    const pad = device === 'gamepad';
+    entry.choicesEl.classList.toggle('is-touch', device === 'touch');
     const paged = cardPages(choices);
     const page = pageIndexFor(entry, choices);
     const firstUsable = firstDrawnRow(choices, page);
@@ -649,21 +665,19 @@ export function createPromptDeck(ctx = {}) {
       btn.disabled = !!choice.disabled;
       if (choice.reason || choice.title) btn.title = choice.reason || choice.title || '';
       else btn.removeAttribute('title');
-      const keyNum = choice.disabled ? ''
-        : (pad ? (i === acceptRow ? 'A' : (choice.cancel ? 'B' : ''))
-          : choice.accept ? 'Enter' : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+      const keyNum = rowKeyFor(choice, i === acceptRow, slots[i]);
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
       setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
     });
-    renderMore(entry, { paged, page, pageCount: pageCountFor(choices), pad });
+    renderMore(entry, { paged, page, pageCount: pageCountFor(choices), keyboard: device === 'kbm' });
     entry.choicesEl.hidden = choices.length === 0;
     entry.frameEl && entry.frameEl.classList.toggle('sf-prompt--bare', choices.length === 0 && !spec.content);
   }
 
   /** TIDY-3F: the printed MORE row on a paged card. It is a real button (pointer and Tab+Enter page
    *  it too), sits just above the card's cancel choice, and prints 9 only where a keyboard answers. */
-  function renderMore(entry, { paged, page, pageCount, pad }) {
+  function renderMore(entry, { paged, page, pageCount, keyboard }) {
     if (!paged) {
       if (entry.moreEl && entry.moreEl.parentNode) entry.moreEl.remove();
       return;
@@ -684,9 +698,9 @@ export function createPromptDeck(ctx = {}) {
       entry.moreKeyEl = key;
       entry.moreLabelEl = label;
     }
-    setText(entry.moreKeyEl, pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT));
+    setText(entry.moreKeyEl, keyboard ? promptAnswerKey(MORE_ANSWER_SLOT) : '');
     setText(entry.moreLabelEl, 'MORE');
-    const label = `MORE. Page ${page + 1} of ${pageCount}.${pad ? '' : ' Key 9.'}`;
+    const label = `MORE. Page ${page + 1} of ${pageCount}.${keyboard ? ' Key 9.' : ''}`;
     if (entry.choicesEl && entry.moreEl.getAttribute('aria-label') !== label) {
       more.setAttribute('aria-label', label);
       more.title = `Page ${page + 1} of ${pageCount}`;
@@ -707,14 +721,13 @@ export function createPromptDeck(ctx = {}) {
     let next = '';
     if (hasLiveChoices && Number.isFinite(spec.deadlineAt)) {
       const seconds = Math.max(0, Math.ceil(spec.deadlineAt - simNow()));
-      next = spec.detail ? `— ${seconds}s` : deadlineText(spec.deadlineAt, simNow(), null);
-    } else if (hasLiveChoices && !spec.detail) {
-      next = deadlineText(null, simNow(), null);
+      next = spec.detail ? `— ${seconds}s` : deadlineText(spec.deadlineAt, simNow());
     }
     const nextText = (spec.detail || '') + (next ? (spec.detail ? ' ' : '') + next : '');
     if (nextText !== entry.lastCountdown) {
       entry.lastCountdown = nextText;
       setText(entry.detailEl, nextText);
+      entry.detailEl.hidden = !nextText;
       setLocalizedTextTemplate(entry.detailEl, spec.detailCopy, next ? (spec.detail ? ' ' : '') + next : '');
       entry.detailEl.classList.toggle('sf-prompt__detail--urgent',
         hasLiveChoices && Number.isFinite(spec.deadlineAt) && spec.deadlineAt - simNow() <= COUNTDOWN_URGENT_S);
@@ -975,6 +988,12 @@ export function createPromptDeck(ctx = {}) {
     if (!entry) return false;
     const spec = entry.spec;
     const choices = (spec.choices || []);
+    // A card the pilot flies under leaves A and B to the ship.
+    if (choices.some((c) => c.pad)) {
+      const c = choices.find((row) => !row.disabled && actions[row.pad]?.pressed);
+      if (c) choose(spec.id, c.id, 'gamepad');
+      return !!c;
+    }
     const page = pageIndexFor(entry, choices);
     // TIDY-3F rule 3: the pad only highlights or fires a drawn, answerable row of the current
     // page — never usable[0] from another page or a row the current page paged away.
@@ -1190,6 +1209,7 @@ export function createPromptDeck(ctx = {}) {
         danger: !!(c && c.danger),
         cancel: !!(c && c.cancel),
         accept: !!(c && c.accept),
+        pad: c && c.pad || null,
         reason: c && (c.reason != null ? String(c.reason)
           : (c.title != null ? String(c.title) : undefined)),
       })).filter((c) => c.id)
@@ -1326,9 +1346,7 @@ export function createPromptDeck(ctx = {}) {
     const pageCount = pageCountFor(choices);
     const firstUsable = firstDrawnRow(choices, page);
     const acceptRow = pad ? padAcceptRow(entry, choices, page, firstUsable) : -1;
-    const rowKey = (c, i) => (c.disabled ? ''
-      : (pad ? (i === acceptRow ? 'A' : (c.cancel ? 'B' : ''))
-        : c.accept ? 'Enter' : promptAnswerKey(slots[i] == null ? -1 : slots[i])));
+    const rowKey = (c, i) => rowKeyFor(c, i === acceptRow, slots[i]);
     let choiceText;
     if (paged) {
       // TIDY-3F/TIDY-3G: read the drawn rows of the page the card is showing in screen order —
@@ -1336,7 +1354,7 @@ export function createPromptDeck(ctx = {}) {
       const shown = shownChoiceIndices(choices, page);
       const parts = [];
       let moreAdded = false;
-      const moreKey = pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT);
+      const moreKey = getPromptDevice() === 'kbm' ? promptAnswerKey(MORE_ANSWER_SLOT) : '';
       const moreText = `${moreKey ? `${moreKey} ` : ''}MORE · page ${page + 1} of ${pageCount}`;
       for (const i of shown) {
         const c = choices[i];

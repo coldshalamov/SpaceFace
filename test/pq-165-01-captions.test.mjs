@@ -55,8 +55,8 @@ test(`seed ${SEED}: cue table for well/taut/telegraph honours audioCues`, () => 
     assert.equal(off, null, `${kind} must be silent when audioCues false`);
     assert.ok(ACCESSIBILITY_AUDIO_CUE_TABLE[kind]);
   }
-  assert.equal(audioCueCaption('well', true).text, 'Gravity well');
-  assert.equal(audioCueCaption('tetherTaut', true).text, 'Line taut');
+  assert.equal(audioCueCaption('well', true).text, 'Pull deployed');
+  assert.equal(audioCueCaption('tetherTaut', true).text, 'Rope taut');
   assert.equal(audioCueCaption('telegraph', true).text, 'Incoming telegraph');
   assert.equal(audioCueCaption('well', false), null);
   assert.equal(audioCueCaption('taut', false), null);

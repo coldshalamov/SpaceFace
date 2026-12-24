@@ -7,13 +7,15 @@ import { foundationLandingChecker } from '../scripts/lib/landingDeletes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('a built or closed record lands a reference brief and never a foundation row', () => {
+test('a cut retires either kind of brief, but a built note only retires a reference brief', () => {
   const jobs = [
     { id: 'fh2-zz-never-tagged-built', built: 'src/example.js:1 already does this' },
     { id: 'fh2-zz-never-tagged-closed', closed: 'cut by decision: breaks a ruling' },
     { id: 'fh2-zz-never-tagged-open' },
     { id: 'fh2-zz-never-tagged-blank', built: '   ' },
     { id: 'ZZ-NEVER-TAGGED', domain: 'PLAY', built: 'a foundation row lands by its commit tag only' },
+    { id: 'ZZ-CUT', domain: 'PLAY', closed: 'Cut by the director' },
+    { id: 'ZZ-OPEN', domain: 'PLAY', closed: ' ' },
   ];
   const checker = foundationLandingChecker(jobs, { root });
   const state = id => checker.status(jobs.find(j => j.id === id));
@@ -24,5 +26,8 @@ test('a built or closed record lands a reference brief and never a foundation ro
   assert.equal(state('fh2-zz-never-tagged-closed').state, 'closed');
   assert.equal(state('fh2-zz-never-tagged-open').landed, false, 'a row with no record stays open');
   assert.equal(state('fh2-zz-never-tagged-blank').landed, false, 'a blank record is not a record');
-  assert.equal(state('ZZ-NEVER-TAGGED').landed, false, 'a foundation row must not be closed by a record');
+  assert.equal(state('ZZ-NEVER-TAGGED').landed, false);
+  assert.equal(state('ZZ-CUT').state, 'closed');
+  assert.equal(state('ZZ-CUT').landed, true);
+  assert.equal(state('ZZ-OPEN').landed, false);
 });

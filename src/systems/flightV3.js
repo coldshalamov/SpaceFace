@@ -37,13 +37,13 @@ import {
   scaleHelmCommandForCryoLock,
 } from '../combat/cryoLock.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
-import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
@@ -98,6 +98,17 @@ const AUTOPILOT_BACKOUT_TICKS = 45;
 // A hull that has closed this many wu since it last made progress is not stalled, whatever its
 // speed reads — the check must never fire on a slow creep that is actually arriving.
 const AUTOPILOT_STALL_PROGRESS = 12;
+// Progress stall: the resolve-side escape above only fires under AUTOPILOT_STALL_SPEED, so a hull
+// grinding along a big body at creep speed (the berth servo paces it at ~18 WU/s into the rock)
+// never trips it and pushes for seconds. Guidance therefore also watches closing progress itself:
+// no progress for this many calls while not closing and not already bending round something means
+// the straight course is being eaten by contact, so bend the course round it (steer round) instead
+// of shoving. The bend holds for AUTOPILOT_STEER_ROUND_TICKS calls, ends early on resumed progress,
+// and a re-trigger with still no progress flips to the other side.
+const AUTOPILOT_PROGRESS_STALL_TICKS = 90;
+const AUTOPILOT_STEER_ROUND_TICKS = 180;
+const AUTOPILOT_STEER_ROUND_ANGLE = Math.PI / 4;
+const AUTOPILOT_PROGRESS_CLOSING_MAX = 10;
 // The last stretch of a station run is flown as a velocity servo (stationApproachVelocity): brisk to
 // the corridor mouth, then a speed that shrinks with the distance left, reaching the berth's dock
 // gate just under its authored speed limit.
@@ -154,27 +165,24 @@ export const MASSLINE_FLIGHT_TUNING = Object.freeze({
 });
 export const FLIGHT_V3_TRAVEL_TUNING = Object.freeze({ TRAVEL_BURN_DRAIN_MULT });
 
-// BREAK ROLL (FND-PLAY-BREAK-ROLL, ruling R7: flight's base evasive verb, from minute one).
-// Double-tap a strafe key inside 0.25 s — or, on a pad/touch, flick the move stick past 0.9
-// twice the same way — and the ship snaps a full roll one hull-width sideways: over 0.45 s a
-// lateral velocity profile carries it 1.2 hull widths (never less than 14, never more than 30
-// world units) at right angles to the heading, forward speed untouched. During the middle
-// 0.25 s every homing lock on the hull breaks through countermeasures.breakHomingLocks (that
-// owner decides lock loss; flight only asks). It is a dodge, not a shield: unguided shots
-// still hit. Cooldown 1.2 s, no gauge, no cost; a refused press sputters (ship:breakDenied).
-// A roped ship may break — the impulse never touches the Rope. The gesture reads only the
-// pilot's own device travel the input owner publishes (breakStickX: strafe keys, raw move-stick
-// sideways travel, touch thumb) — never the blended turnIntent that aim-steering, assists and
+// THE ROLL (FND-PLAY-BREAK-ROLL): flight's one dodge, from minute one. One press (Space, RB), or on a
+// pad or touch the move stick flicked past 0.9 twice the same way, snaps the ship a full roll one
+// hull-width sideways: over 0.45 s a lateral velocity profile carries it 1.2 hull widths (never less
+// than 14, never more than 30 world units) at right angles to the heading, forward speed untouched.
+// Through the middle 0.25 s every homing lock on the hull breaks (countermeasures.breakHomingLocks
+// owns lock loss; flight only asks) and nothing hurts the pilot (combat.js owns that window and reads
+// the same two times below). Cooldown 1.2 s, no gauge, no cost; a press too early sputters
+// (ship:breakDenied). A roped ship may roll: the impulse never touches the Rope.
+// input.js names the side of a press and raises breakLeft or breakRight for one tick. The flick reads
+// breakStickX, the pad's or thumb's raw sideways travel, never the blended turnIntent that assists and
 // bots also write, and never hull-frame moveX, which shrinks a 45-degree flick below threshold.
-// Keyboard double-tap, pad double-flick and touch sideways swipe therefore arrive on one producer;
-// explicit breakLeft/breakRight held buttons (rebindable pad actions) trigger it directly too.
 export const BREAK_ROLL_TUNING = Object.freeze({
   doubleTapWindowS: 0.25,
   // A second press sooner than a finger can manage is key chatter or a bang-bang controller,
   // never a deliberate double-tap: it restarts the tap instead of completing it.
   minTapGapS: 0.07,
   durationS: 0.45,
-  lockWindowStartS: 0.10,   // the middle 0.25 s of the 0.45 s roll: [0.10, 0.35]
+  lockWindowStartS: 0.10,   // the middle 0.25 s of the 0.45 s roll: locks break and the pilot is safe
   lockWindowEndS: 0.35,
   cooldownS: 1.2,
   distanceHullWidths: 1.2,
@@ -184,7 +192,7 @@ export const BREAK_ROLL_TUNING = Object.freeze({
   rearmThreshold: 0.5,
   velocityGain: 0.6,
 });
-// Runtime bag on the craft (like _pursuitSlot): derived gesture/roll state, never serialized.
+// Runtime bag on the craft (like _flightFrame): derived gesture/roll state, never serialized.
 function ensureBreakRoll(entity) {
   let bag = entity._breakRoll;
   if (!bag) {
@@ -224,8 +232,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
     bag.prevBreakLeft = rawInput.breakLeft === true;
     bag.prevBreakRight = rawInput.breakRight === true;
     // The pilot's own device only: breakStickX is the sideways travel input.js publishes for
-    // the helm's owning device (the strafe keys, the move stick's raw sideways travel, or the
-    // touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
+    // the helm's owning device (the move stick's raw sideways travel or the touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
     // blended turnIntent: aim-steering, autopilots, assists and bots write that, and a
     // controller flickering across the threshold would roll the ship by accident.
     const side = clamp(finite(rawInput.breakStickX, 0), -1, 1);
@@ -234,7 +241,10 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
       bag.armed = true;
       const sign = Math.sign(side);
       const gap = now - bag.tapAt;
-      if (bag.tapSign === sign && gap >= BREAK_ROLL_TUNING.minTapGapS
+      // A button press made mid-flick is one roll: the flick under it neither rolls nor sputters.
+      if (triggerDir !== 0) {
+        bag.tapSign = 0;
+      } else if (bag.tapSign === sign && gap >= BREAK_ROLL_TUNING.minTapGapS
         && gap <= BREAK_ROLL_TUNING.doubleTapWindowS) {
         triggerDir = sign;
         bag.tapSign = 0;
@@ -256,6 +266,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
       }
     } else {
       bag.active = true;
+      bag.tapSign = 0;
       bag.t0 = now;
       bag.dir = triggerDir;
       bag.distance = breakRollDistance(entity);
@@ -828,7 +839,6 @@ export const flightV3 = {
     }
 
     let orbitSwingScale = 1;
-    let pursuitSlot = null;
     if (isPlayer) {
       this._liveSwingCommit(entity, state, rawInput, input);
       if (orbitAssist.active) {
@@ -840,21 +850,9 @@ export const flightV3 = {
         if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
         else input.throttle *= orbitSwingScale;
       }
-      // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
-      // The module returns ONE bounded additive impulse from thrust the hull already has —
-      // it never writes velocity and never clamps earned speed.
-      const pursuitSlotStep = this._stepPursuitSlot(entity, body, input, profile, dt, state, {
-        controlsBlocked: gridHeld || heroManeuverActive || !playerFlightControlsActive(state, entity),
-        tetherLive: !!(tether && tether.active === true),
-        autopilotActive: !!(autopilot && autopilot.active),
-      });
-      pursuitSlot = pursuitSlotStep;
-      if (pursuitSlot.active && pursuitSlot.impulse) {
-        queuePhysicsImpulse(entity, pursuitSlot.impulse);
-      }
     }
     // BREAK ROLL (player): double-tap/flick gesture on the pilot's own breakStickX channel; the lateral
-    // profile rides the same physics-authority impulse queue as the dash/pursuit slot, and
+    // profile rides the same physics-authority impulse queue as the dash, and
     // lock loss during the middle window belongs to countermeasures (one owner). A roped
     // ship breaks too — nothing here touches the tether. Saucer/grid rows keep their own law.
     if (isPlayer && !saucer && !gridHeld) {
@@ -1003,11 +1001,6 @@ export const flightV3 = {
         ? { active: orbitAssist.active, ...orbitAssist.telemetry, swingThrottleScale: orbitSwingScale }
         : { active: false, reason: 'unavailable' };
       frame.swingCommit = publishSwingCommit(this._swingCommit, state);
-      // FB-001: published-state telemetry for the opt-in pursuit-slot assist (instrument and
-      // tests read this; nothing consumes it to steer). Mirrors the orbitAssist row above.
-      frame.pursuitSlot = pursuitSlot
-        ? { active: pursuitSlot.active, ...(pursuitSlot.telemetry || {}) }
-        : { active: false, reason: 'unavailable' };
       // Break-roll telemetry (published state only): the roll the renderer is drawing and
       // the cooldown the gesture read is gating on, for the instrument and tests.
       const breakBag = entity._breakRoll;
@@ -1029,49 +1022,6 @@ export const flightV3 = {
       emitThrustCue(this.bus, state, entity, input, result.telemetry);
     }
     emitPropulsionEvents(this.bus, entity, result.events);
-  },
-
-  // FB-001 pursuit-slot assist. Opt-in via gameplay.pursuitSlotAssist (strict === true, default
-  // off — goldens and default-route feel are untouched). While the pilot holds a lock on a moving
-  // ship and flies by hand, the slot forms once per lock at the pilot's current bearing/range from
-  // the target and the pure module then holds that slot with bounded thrust the hull already has.
-  // Returns { active, impulse, telemetry }; the caller queues the impulse through the same
-  // physics-authority membrane as the dash. The slot lives on entity._pursuitSlot, a runtime
-  // field like _flightFrame — never serialized, recreated on the next lock.
-  _stepPursuitSlot(entity, body, input, profile, dt, state, flags) {
-    const inactive = (reason) => ({ active: false, impulse: null, telemetry: { active: false, reason } });
-    const gameplay = state && state.settings && state.settings.gameplay;
-    if (!gameplay || gameplay.pursuitSlotAssist !== true) {
-      delete entity._pursuitSlot;
-      return inactive('assist-off');
-    }
-    if (flags.controlsBlocked || flags.tetherLive || flags.autopilotActive || input.brake) {
-      return inactive('manual-override');
-    }
-    const targetId = state.player && state.player.targetId;
-    const target = targetId != null && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(targetId)
-      : null;
-    const usableTarget = target && target !== entity
-      && target.alive !== false
-      && (target.type === 'ship' || target.type === 'drone')
-      && target.vel
-      && Math.hypot(finite(target.vel.x), finite(target.vel.z)) > 0.5
-      ? target
-      : null;
-    if (!usableTarget) {
-      delete entity._pursuitSlot;
-      return inactive('target-lost');
-    }
-    let slot = entity._pursuitSlot;
-    if (!slot || slot.targetId !== usableTarget.id) {
-      slot = createPursuitSlot({ host: body, target: usableTarget, source: 'g' });
-      if (slot.active) entity._pursuitSlot = slot;
-      else delete entity._pursuitSlot;
-    }
-    const result = stepPursuitSlotAssist({ dt, host: body, target: usableTarget, slot, profile });
-    if (!result.active) delete entity._pursuitSlot;
-    return result;
   },
 
   _armLaunchEarned(state) {
@@ -2255,6 +2205,10 @@ function stopAutopilot(host, state, reason) {
   autopilot._stallTicks = 0;
   autopilot._backoutTicks = 0;
   autopilot._stallDist0 = null;
+  autopilot._progressDist0 = null;
+  autopilot._progressTicks = 0;
+  autopilot._steerRoundTicks = 0;
+  autopilot._steerRoundSide = 0;
   if (autopilot.active !== true) return;
   clearAutopilotAvoidance(autopilot, true);
   autopilot.active = false;
@@ -2332,6 +2286,30 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   let steerX = baseX;
   let steerZ = baseZ;
   let avoiding = false;
+  let nearestBlockerLateral = null;
+  let nearestBlockerProjection = Infinity;
+  // Progress-stall watch (AUTOPILOT_PROGRESS_STALL_TICKS): anchor on the closest distance seen
+  // since progress last resumed. Closing past the anchor by AUTOPILOT_STALL_PROGRESS re-anchors
+  // and clears any steer-round bend; while a bend is held the anchor stays put even if distance
+  // grows (the turn round a body starts wide), so only resumed closing ends the bend early.
+  let steerRoundSide = 0;
+  if (autopilot) {
+    if (!Number.isFinite(autopilot._progressDist0)) autopilot._progressDist0 = distance;
+    if (distance <= autopilot._progressDist0 - AUTOPILOT_STALL_PROGRESS) {
+      autopilot._progressDist0 = distance;
+      autopilot._progressTicks = 0;
+      autopilot._steerRoundTicks = 0;
+      autopilot._steerRoundSide = 0;
+    } else if (!(autopilot._steerRoundTicks > 0)
+      && distance > autopilot._progressDist0 + AUTOPILOT_STALL_PROGRESS) {
+      autopilot._progressDist0 = distance;
+      autopilot._progressTicks = 0;
+    } else {
+      autopilot._progressTicks = (autopilot._progressTicks | 0) + 1;
+    }
+    steerRoundSide = autopilot._steerRoundSide === -1 || autopilot._steerRoundSide === 1
+      ? autopilot._steerRoundSide : 0;
+  }
   // A committed terminal berth stage holds the authored lane: the manifest corridor is the
   // collision-free path, and lateral dodging inside it is what steers the hull across a spar or
   // ring primitive and gets it expelled from the dock envelope. The stage only arms when the hull
@@ -2427,10 +2405,52 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
         const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
         const projection = ox * baseX + oz * baseZ;
         if (projection <= 0 || projection > holdProjection) continue;
-        const lateral = Math.abs(ox * perpX + oz * perpZ);
+        const signedLateral = ox * perpX + oz * perpZ;
+        const lateral = Math.abs(signedLateral);
         if (lateral <= positive(player.radius, 0) + positive(obstacle.radius, 0) + 20) {
           trafficHold = trafficHold == null ? projection : Math.min(trafficHold, projection);
+          if (projection < nearestBlockerProjection) {
+            nearestBlockerProjection = projection;
+            nearestBlockerLateral = signedLateral;
+          }
         }
+      }
+    }
+  }
+  if (autopilot) {
+    // Steer round a progress stall: straight course, no closing, no progress for
+    // AUTOPILOT_PROGRESS_STALL_TICKS calls. Bend the course by the same quarter-turn bound the
+    // obstacle sidestep uses, to the side away from the nearest lane blocker (or the other side
+    // when a previous bend round the same body made no progress). The resolve-side speed stall
+    // escape stays as the backstop for a hull fully pressed to a stop.
+    const closingSpeed = finite(player.vel && player.vel.x) * baseX
+      + finite(player.vel && player.vel.z) * baseZ;
+    if (!(autopilot._steerRoundTicks > 0) && !avoiding && distance > arrivalRadius * 2
+      && (autopilot._progressTicks | 0) >= AUTOPILOT_PROGRESS_STALL_TICKS
+      && closingSpeed < AUTOPILOT_PROGRESS_CLOSING_MAX) {
+      let side = steerRoundSide ? -steerRoundSide : 0;
+      if (!side) {
+        side = nearestBlockerLateral != null && Math.abs(nearestBlockerLateral) > 1
+          ? -Math.sign(nearestBlockerLateral)
+          : deterministicAvoidanceSide(baseX, baseZ);
+      }
+      autopilot._steerRoundSide = side;
+      autopilot._steerRoundTicks = AUTOPILOT_STEER_ROUND_TICKS;
+      steerRoundSide = side;
+    }
+    if (autopilot._steerRoundTicks > 0 && steerRoundSide) {
+      const turn = steerRoundSide * AUTOPILOT_STEER_ROUND_ANGLE;
+      const cos = Math.cos(turn), sin = Math.sin(turn);
+      const bentX = steerX * cos - steerZ * sin;
+      const bentZ = steerX * sin + steerZ * cos;
+      steerX = bentX;
+      steerZ = bentZ;
+      avoiding = true;
+      autopilot._steerRoundTicks -= 1;
+      if (autopilot._steerRoundTicks <= 0) {
+        autopilot._steerRoundTicks = 0;
+        autopilot._progressDist0 = distance;
+        autopilot._progressTicks = 0;
       }
     }
   }
@@ -2447,7 +2467,13 @@ function syncAutopilotAvoidanceContext(autopilot, target) {
   const pointZ = entityId ? null : finite(target.z);
   const changed = autopilot._avoidanceTargetEntityId !== entityId ||
     (!entityId && (autopilot._avoidanceTargetX !== pointX || autopilot._avoidanceTargetZ !== pointZ));
-  if (changed) clearAutopilotAvoidance(autopilot, false);
+  if (changed) {
+    clearAutopilotAvoidance(autopilot, false);
+    autopilot._progressDist0 = null;
+    autopilot._progressTicks = 0;
+    autopilot._steerRoundTicks = 0;
+    autopilot._steerRoundSide = 0;
+  }
   autopilot._avoidanceTargetEntityId = entityId;
   autopilot._avoidanceTargetX = pointX;
   autopilot._avoidanceTargetZ = pointZ;
@@ -2642,7 +2668,8 @@ function bodySnapshotInto(entity, profile, out) {
   o.vel = entity.vel;
   o.rot = entity.rot;
   o.angVel = entity.angVel;
-  o.mass = positive(physicsBody.mass, positive(entity.mass, positive(profile.mass, 1)));
+  // A hull digging in or towing (src/combat/hullTricks.js) pushes as hard as it weighs.
+  o.mass = positive(physicsBody.mass, positive(entity.mass, positive(profile.mass, 1))) * heftOf(entity);
   o.inertia = positive(physicsBody.inertiaY, positive(entity.flightModel && entity.flightModel.inertia, positive(derived && derived.inertia, 1)));
   o.radius = positive(entity.radius, positive(physicsBody.radius, 0));
   return o;

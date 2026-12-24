@@ -137,7 +137,9 @@ function completeFirstStep(h, job) {
   } else {
     const targetId = h.mission.targetEntityIds[0];
     assert.ok(targetId, 'the real bounty mark spawned');
-    h.sim.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId, weaponId: 'mod_ram_plate' });
+    for (const id of [...h.mission.targetEntityIds]) {
+      h.sim.bus.emit('entity:killed', { id, killerId: h.state.playerId, weaponId: 'mod_ram_plate' });
+    }
   }
   assert.equal(h.mission.status, 'completed', `${job.id} step 1 completed through the mission event`);
   dockAtHelios(h);
@@ -163,7 +165,7 @@ test('all four starter hulls close their real first shift at Kessler without min
       assert.equal(receipt.sourceOfferId, `starter-${job.id}-1`);
 
       const choice = kesslerStarterWorkChoice(h.state, STATION);
-      assert.equal(choice.label, job.id === IRON_JOB ? 'About my first iron ticket.' : 'About my first ticket.');
+      assert.equal(choice.label, 'About my first ticket.');
       const before = JSON.stringify([h.state.player, h.state.missions]);
       const reply = kesslerStarterWorkReply(h.state, STATION, CHOICE);
       assert.equal(reply.firstShiftReceipt, receipt.id);
@@ -174,11 +176,9 @@ test('all four starter hulls close their real first shift at Kessler without min
       assert.equal(reply.missionOffer, step2Offer);
       assert.equal(JSON.stringify([h.state.player, h.state.missions]), before, 'Kessler is read-only');
 
-      if (job.id !== IRON_JOB) {
-        assert.ok(reply.text.includes(receipt.title));
-        assert.doesNotMatch(reply.text, MINING_WORDS);
-        assert.equal(reply.firstShiftMarket, undefined);
-      }
+      assert.ok(reply.text.includes(receipt.title));
+      assert.doesNotMatch(reply.text.split('Next up')[0], MINING_WORDS);
+      assert.equal(reply.firstShiftMarket, undefined);
       if (job.id === 'starter_pelican') {
         assert.ok(reply.text.includes('44-C buoy. Tow-in accepted.'));
       }
@@ -219,7 +219,7 @@ test('an expired non-mining first shift is read as unpaid and offers step 1 agai
     assert.equal(receipt.sourceOfferId, `starter-${job.id}-1`);
     assert.equal(paidFirstShift(h.state), false);
     const reply = kesslerStarterWorkReply(h.state, STATION, CHOICE);
-    assert.ok(reply.text.includes(`${step1.title} is expired. No ticket pay`));
+    assert.ok(reply.text.includes(`${step1.title} · expired. No pay`));
     assert.equal(reply.missionOffer?.params?.starterStep, 1);
     assert.doesNotMatch(reply.text, MINING_WORDS);
     assert.equal(reply.firstShiftMarket, undefined);

@@ -206,10 +206,7 @@ test('a still-loading door gives up after ten seconds of frames and says so', as
 test('Load is live or absent: with no save it is hidden, disabled and off every focus path; a save brings it back live', async (t) => {
   const h = await mountTitle(new Set(ALL));
   t.after(() => h.done());
-  // The title reads its saves through the save system's validated cards, the same source the game uses.
-  let cards = null;
-  h.ctx.registry = { get: (name) => (name === 'save' ? { validatedSlotCards: () => cards } : null) };
-  h.screen.onShow(h.ctx);
+  await new Promise(setImmediate); // Let the asynchronous slot read render the doors.
   const doc = h.dom.document;
   const load = h.door('load');
   assert.ok(load, 'Load stays in the DOM, so the verb order and its hooks are unchanged');
@@ -229,8 +226,11 @@ test('Load is live or absent: with no save it is hidden, disabled and off every 
   }
 
   // A save lands (Save, then Main Menu): Load is on screen and live again.
-  cards = { quick: { savedAt: '2026-12-13T10:00:00Z', playtimeS: 1 } };
+  h.screen.onHide();
+  const cards = { quick: { savedAt: '2026-12-13T10:00:00Z', playtimeS: 1 } };
+  h.ctx.registry = { get: (name) => (name === 'save' ? { listSlots: async () => cards } : null) };
   h.screen.onShow(h.ctx);
+  await new Promise(setImmediate);
   assert.equal(load.parentNode.hasAttribute('hidden'), false, 'a save puts Load on screen');
   assert.equal(load.disabled, false, 'a shown Load is live');
   assert.equal(load.getAttribute('aria-disabled'), null);

@@ -154,8 +154,8 @@ test('seed 4242 names the hull policy on an uninsured death and only the deducti
   assert.equal(german.coverageNote, '500 cr deductible');
 
   const openLine = showDeath(stateFor('ship_pelican', uninsured), open);
-  assert.equal(openLine, 'Coverage: UNINSURED · 40% HULL SHARE · hull insurance · 800 cr premium');
+  assert.equal(openLine, 'Insurance: Uninsured · 40% Hull share · hull insurance · 800 cr premium');
   const coveredLine = showDeath(stateFor('ship_pelican', insured), covered);
-  assert.equal(coveredLine, 'Coverage: 800 cr deductible');
+  assert.equal(coveredLine, 'Insurance: 800 cr deductible');
   assert.doesNotMatch(coveredLine, /purchase|hull insurance|premium/i);
 });

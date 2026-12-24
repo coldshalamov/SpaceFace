@@ -60,7 +60,7 @@ test('PIC-34: seed 4242 defeat scars resolve as marks, and a scar-free hull stay
     assert.equal(shown.controller.diagnostics().visible, true, 'the scarred hull is wearing the marks');
     const bow = markPose(shown.mesh, 0);
     const stern = markPose(shown.mesh, 1);
-    assert.ok(bow.position.z > stern.position.z, 'the bow scar sits forward of the stern scar');
+    assert.ok(bow.position.x > stern.position.x, 'the bow scar sits forward of the stern scar');
     assert.ok(bow.scale.x > stern.scale.x, 'a crushing scar reads larger than a hard scar');
     const version = shown.mesh.instanceMatrix.version;
     assert.equal(shown.controller.sync(hull, 10, { id: 7, radius: 12, bank: 0, pitch: 0 }), false);
@@ -132,7 +132,7 @@ test('PIC-34: seed 4242 a nemesis re-spawn carries the retained defeat scar set 
       assert.equal(shown.mesh.count, carried.length, 'the returned hull resolves one mark per retained scar');
       const bow = markPose(shown.mesh, 0);
       const stern = markPose(shown.mesh, 1);
-      assert.ok(bow.position.z > stern.position.z);
+      assert.ok(bow.position.x > stern.position.x);
     } finally {
       shown.controller.dispose();
     }

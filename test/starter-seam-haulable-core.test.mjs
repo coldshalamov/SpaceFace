@@ -62,8 +62,11 @@ function starterFieldRocks(state) {
   return field.rocks.filter((rec) => rec.data && rec.data.fieldId === STARTER_FIELD);
 }
 
+// The claim also authors Nobody's Rock, a common one that is sold and not towed.
+const seamBoulders = () => (starterFieldDef()?.boulders || []).filter((row) => row.id.startsWith('helios_boulder_'));
+
 function starterFieldBoulders(state) {
-  const authoredIds = new Set((starterFieldDef()?.boulders || []).map((row) => row.id));
+  const authoredIds = new Set(seamBoulders().map((row) => row.id));
   // Rock-ladder bedrock also uses the durable authoredBoulderId field. Keep this tutorial check
   // scoped to the three explicitly authored seam bodies rather than counting those tier rungs.
   return starterFieldRocks(state).filter((rec) => authoredIds.has(rec.data?.authoredBoulderId));
@@ -101,7 +104,7 @@ test('the claim authors exactly three heavy boulders whose yields each fracture 
   const fdef = starterFieldDef();
   assert.ok(fdef, 'f_helios_starter exists');
   assert.equal(fdef.type, 'ast_common_rock', 'the scatter stays common rock — the seam is not re-priced');
-  const boulders = fdef.boulders || [];
+  const boulders = seamBoulders();
   assert.equal(boulders.length, 3, 'three authored boulders pin the tether lesson into the seam');
   const metallic = ASTEROIDS.find((row) => row.id === 'ast_metallic');
   const cracker = STARTER_FIELD_MACHINE.localPos;

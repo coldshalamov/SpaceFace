@@ -49,7 +49,7 @@ test('persist:false reconciliation leaves raw profile byte-identical; user edits
   let stored = raw;
   let writes = 0;
   const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = {
+  const playerProfile = {
     getItem(key) { return key === PROFILE_SETTINGS_KEY ? stored : null; },
     setItem(key, value) {
       if (key === PROFILE_SETTINGS_KEY) {
@@ -58,10 +58,11 @@ test('persist:false reconciliation leaves raw profile byte-identical; user edits
       }
     },
   };
+  globalThis.localStorage = playerProfile;
 
   try {
     const bus = createBus();
-    save.init({ state: createGameState(7), bus, helpers: {}, registry: { get() { return null; } } });
+    save.init({ state: createGameState(7), bus, helpers: { playerProfile }, registry: { get() { return null; } } });
     assert.equal(stored, raw, 'profile read during init must not rewrite bytes');
     assert.equal(writes, 0);
 

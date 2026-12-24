@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
-import { createRetainedRigidOpaqueBatchController } from '../src/render/rigidOpaqueBatch.js';
 
 function bank(id) {
   return { id, type: 'station', radius: Math.hypot(48, 16.9),
@@ -101,30 +100,4 @@ test('warm steel panels and end mark remain flush, with a real inset chamfer abo
   }
   assert.ok(bevelVertices > 0, 'sloped faces have geometric normals');
   assert.deepEqual([...walls].sort(), ['+x', '+z', '-x', '-z'], 'all four planar walls reach the flight plane');
-});
-
-test('retained batch admission preserves vertex colors for the shared steel surface', async () => {
-  const factory = createVisualFactory();
-  const roots = [factory.build(bank(5)), factory.build(bank(6))];
-  const scene = new THREE.Scene();
-  scene.add(...roots);
-  scene.updateMatrixWorld(true);
-  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: async () => true });
-  try {
-    assert.equal((await controller.request(roots)).status, 'active');
-    const original = meshes(roots[0])[0];
-    const source = original.geometry.getAttribute('color');
-    let retained;
-    controller.visitActiveSources((surface, batch) => {
-      if (surface !== original) return;
-      assert.equal(batch.material.vertexColors, true);
-      retained = batch.geometry.getAttribute('color');
-    });
-    assert.ok(retained);
-    for (let i = 0; i < source.count; i++) {
-      near(retained.getX(i), source.getX(i));
-      near(retained.getY(i), source.getY(i));
-      near(retained.getZ(i), source.getZ(i));
-    }
-  } finally { controller.dispose(); }
 });

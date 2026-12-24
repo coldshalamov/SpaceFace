@@ -5,7 +5,7 @@
 // player reads first. Whole-string lookups only — unlike PHRASES these are never
 // substituted inside a longer machine-translated string, so a caption cannot leak
 // into unrelated copy. Terms follow glossary/ and the reviewed store register
-// (the tether line is cabo / câble / Seil / cabo; Massline stays a proper noun).
+// (the rope is cabo / câble / Seil / cabo).
 
 const L = (es, fr, de, pt) => Object.freeze({ 'es-ES': es, 'fr-FR': fr, 'de-DE': de, 'pt-BR': pt });
 
@@ -35,8 +35,8 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   '0%': L('0%', '0%', '0%', '0%'),
 
   // Accessibility cue captions.
-  'Gravity well': L('Pozo de gravedad', 'Puits de gravité', 'Gravitationsbrunnen', 'Poço de gravidade'),
-  'Repulsion ring deployed': L('Repulsor desplegado', 'Répulseur déployé', 'Repulsor ausgebracht', 'Repulsor implantado'),
+  'Pull deployed': L('Tracción desplegada', 'Traction déployée', 'Zug ausgebracht', 'Tração implantada'),
+  'Shove deployed': L('Empujón desplegado', 'Poussée déployée', 'Stoß ausgebracht', 'Empurrão implantado'),
   'Wedge deployed': L('Cono desplegado', 'Cône déployé', 'Konus ausgebracht', 'Cone implantado'),
   'Skim sheet deployed': L(
     'Lámina de deslizamiento desplegada',
@@ -45,20 +45,20 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
     'Lâmina de deslize implantada',
   ),
   'Anchor deployed': L('Semilla desplegada', 'Graine déployée', 'Seed ausgebracht', 'Semente implantada'),
-  'Line taut': L('Cabo tenso', 'Câble tendu', 'Seil gespannt', 'Cabo tenso'),
+  'Rope taut': L('Cabo tenso', 'Câble tendu', 'Seil gespannt', 'Cabo tenso'),
   'Incoming telegraph': L('Telegrafía entrante', 'Télégraphe entrant', 'Telegraph eingehend', 'Telegrafia entrante'),
 
   // Massline instrument captions.
-  "Line's on.": L('Línea puesta.', 'Ligne prise.', 'Leine dran.', 'Linha presa.'),
+  "Rope's on.": L('Cabo puesto.', 'Câble pris.', 'Seil dran.', 'Cabo preso.'),
   "Easy — she's straining.": L('Despacio — está tirante.', 'Doucement — elle force.', 'Langsam — sie spannt.', 'Devagar — ela está forçando.'),
   'Reeling in.': L('Recogiendo.', 'On embobine.', 'Holt ein.', 'Recolhendo.'),
-  "Line's away.": L('Línea suelta.', 'Ligne partie.', 'Leine weg.', 'Linha solta.'),
-  "Line's gone.": L('Línea rota.', 'Ligne cassée.', 'Leine gerissen.', 'Linha partida.'),
-  'Two lines singing.': L('Dos líneas cantando.', 'Deux lignes qui chantent.', 'Zwei Leinen singen.', 'Duas linhas cantando.'),
-  'Massline strain.': L('Tensión de la Massline.', 'Tension de la Massline.', 'Massline unter Zug.', 'Tensão da Massline.'),
-  'Massline reel.': L('Recogida de la Massline.', 'Enroulement de la Massline.', 'Massline-Aufzug.', 'Recolhimento da Massline.'),
-  'Massline release.': L('Suelta de la Massline.', 'Relâche de la Massline.', 'Massline-Lösung.', 'Soltura da Massline.'),
-  'Massline break.': L('Rotura de la Massline.', 'Rupture de la Massline.', 'Massline-Bruch.', 'Ruptura da Massline.'),
+  "Rope's away.": L('Cabo suelto.', 'Câble parti.', 'Seil weg.', 'Cabo solto.'),
+  "Rope's gone.": L('Cabo roto.', 'Câble cassé.', 'Seil gerissen.', 'Cabo partido.'),
+  'Ropes singing.': L('Dos cabos cantando.', 'Deux câbles qui chantent.', 'Zwei Seile singen.', 'Dois cabos cantando.'),
+  'Rope strain.': L('Tensión del cabo.', 'Tension du câble.', 'Seil unter Zug.', 'Tensão do cabo.'),
+  'Rope reel.': L('Recogida del cabo.', 'Enroulement du câble.', 'Seil-Aufzug.', 'Recolhimento do cabo.'),
+  'Rope release.': L('Suelta del cabo.', 'Relâche du câble.', 'Seil-Lösung.', 'Soltura do cabo.'),
+  'Rope break.': L('Rotura del cabo.', 'Rupture du câble.', 'Seil-Bruch.', 'Ruptura do cabo.'),
   'Twin bridle chord.': L('Cuerda de brida doble.', 'Corde de bride double.', 'Doppelleinen-Akkord.', 'Corda dupla de brida.'),
 
   // Ambient fauna and machine captions (the authored recipe sentences).
@@ -85,6 +85,7 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'The debris sorter clacks.': L('El clasificador de restos traquetea.', 'La trieuse de débris claque.', 'Der Trümmersortierer klackert.', 'O classificador de detritos estala.'),
   'The sleeping jury murmurs.': L('El jurado dormido murmura.', 'Le jury endormi murmure.', 'Die schlafende Jury murmelt.', 'O júri adormecido murmura.'),
   'Dockside voices mingle.': L('Voces del muelle se mezclan.', 'Des voix du quai se mêlent.', 'Dockstimmen mischen sich.', 'Vozes do cais se misturam.'),
+  'The market desk chimes.': L('Suena el mostrador del mercado.', 'Le comptoir du marché tinte.', 'Die Markttheke klingelt.', 'O balcão do mercado toca.'),
   'The berth hums.': L('El atraque zumba.', 'Le poste bourdonne.', 'Der Liegeplatz summt.', 'O berço zune.'),
   'The shift bell rings.': L('La campana del turno suena.', 'La cloche de quart sonne.', 'Die Schichtglocke läutet.', 'O sino do turno toca.'),
 
@@ -106,12 +107,12 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'Capital destroyed.': L('Nave capital destruida.', 'Vaisseau capital détruit.', 'Großkampfschiff zerstört.', 'Nave capital destruída.'),
 
   // The line and the winch.
-  'The line lets go.': L('El cabo suelta.', 'Le câble lâche.', 'Das Seil lässt los.', 'O cabo solta.'),
-  'The line snaps.': L('El cabo se rompe.', 'Le câble casse.', 'Das Seil reißt.', 'O cabo arrebenta.'),
-  'The line is straining.': L('El cabo está en tensión.', 'Le câble est en tension.', 'Das Seil spannt sich.', 'O cabo está sob tensão.'),
+  'The rope lets go.': L('El cabo suelta.', 'Le câble lâche.', 'Das Seil lässt los.', 'O cabo solta.'),
+  'The rope snaps.': L('El cabo se rompe.', 'Le câble casse.', 'Das Seil reißt.', 'O cabo arrebenta.'),
+  'The rope is straining.': L('El cabo está en tensión.', 'Le câble est en tension.', 'Das Seil spannt sich.', 'O cabo está sob tensão.'),
   'The winch reels in.': L('El cabrestante recoge.', 'Le treuil enroule.', 'Die Winde spult ein.', 'O guincho recolhe.'),
   'The cable cracks.': L('El cable cruje.', 'Le câble craque.', 'Das Kabel knackt.', 'O cabo estala.'),
-  'The line cuts free.': L('El cabo se corta.', 'Le câble se coupe.', 'Das Seil wird durchtrennt.', 'O cabo é cortado.'),
+  'The rope cuts free.': L('El cabo se corta.', 'Le câble se coupe.', 'Das Seil wird durchtrennt.', 'O cabo é cortado.'),
   'The throw leaves the hand.': L('El lanzamiento sale de la mano.', 'Le lancer quitte la main.', 'Der Wurf verlässt die Hand.', 'O arremesso sai da mão.'),
 
   // Onboarding and flight cues.
@@ -148,18 +149,18 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'The station hums.': L('La estación zumba.', 'La station bourdonne.', 'Die Station summt.', 'A estação zune.'),
 
   // Field deploys and loops.
-  'Gravity well deploys.': L('El pozo de gravedad se despliega.', 'Le puits de gravité se déploie.', 'Der Gravitationsbrunnen fährt aus.', 'O poço de gravidade se implanta.'),
-  'Repulsion ring deploys.': L('El repulsor se despliega.', 'Le répulseur se déploie.', 'Der Repulsor fährt aus.', 'O repulsor se implanta.'),
+  'Pull deploys.': L('La tracción se despliega.', 'La traction se déploie.', 'Der Zug fährt aus.', 'A tração se implanta.'),
+  'Shove deploys.': L('El empujón se despliega.', 'La poussée se déploie.', 'Der Stoß fährt aus.', 'O empurrão se implanta.'),
   'Wedge deploys.': L('El cono se despliega.', 'Le cône se déploie.', 'Der Konus fährt aus.', 'O cone se implanta.'),
   'Incoming telegraph.': L('Telegrafía entrante.', 'Télégraphe entrant.', 'Telegraph eingehend.', 'Telegrafia entrante.'),
-  'Gravity well holding.': L('El pozo de gravedad sostiene.', 'Le puits de gravité tient.', 'Der Gravitationsbrunnen hält.', 'O poço de gravidade segura.'),
-  'Repulsion ring holding.': L('El repulsor sostiene.', 'Le répulseur tient.', 'Der Repulsor hält.', 'O repulsor segura.'),
+  'Pull holding.': L('La tracción sostiene.', 'La traction tient.', 'Der Zug hält.', 'A tração segura.'),
+  'Shove holding.': L('El empujón sostiene.', 'La poussée tient.', 'Der Stoß hält.', 'O empurrão segura.'),
   'Wedge holding.': L('El cono sostiene.', 'Le cône tient.', 'Der Konus hält.', 'O cone segura.'),
 
   // Receipts and mission state.
   'Credits received.': L('Créditos recibidos.', 'Crédits reçus.', 'Credits erhalten.', 'Créditos recebidos.'),
   'The job is yours.': L('El trabajo es tuyo.', 'Le boulot est à toi.', 'Der Job gehört dir.', 'O trabalho é teu.'),
-  'Mission complete.': L('Misión completada.', 'Mission terminée.', 'Mission erfüllt.', 'Missão concluída.'),
+  'Contract complete.': L('Contrato completado.', 'Contrat terminé.', 'Vertrag erfüllt.', 'Contrato concluído.'),
   'Cruise engaged.': L('Crucero activado.', 'Croisière enclenchée.', 'Reiseflug eingelegt.', 'Cruzeiro engatado.'),
 
   // The positional-bearing template — placeholders stay intact in every locale.

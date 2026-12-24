@@ -25,6 +25,7 @@
 //   only write this module makes to pl146's visitor prop (visitUntil += warmthBonusS).
 // - No economy mutation: "trade more" is a stamp (data.plantsPl373Warmed) and a voice beat.
 
+import * as encounter from '../../plantSupport.js';
 import {
   PL_146_CALL_EVENT,
   PL_146_SNUFFED_EVENT,
@@ -121,15 +122,8 @@ export function createPl373HearthLamp() {
       this._warmed?.clear();
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _onClaimed(payload) {
       const body = payload.body || {};

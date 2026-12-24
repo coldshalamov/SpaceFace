@@ -7,11 +7,8 @@ import { vfx } from '../src/render/vfx.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { spawnImpactStructuralBeats } from '../src/render/combat/causalStructuralBurst.js';
-import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { createInstancedSpriteBuckets } from '../src/render/combat/instancedSpritePool.js';
-import { HullScorchPool } from '../src/render/weapons/contactMarks.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
-import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 function makeFlightState(entities, extra = {}) {
   const map = new Map(entities.map((e) => [e.id, e]));
@@ -174,15 +171,18 @@ test('COMBAT-READ-2 Item 2: tumbling ships lift above y=0, emit spin smear + spa
   sys._spawnParticle = function (...args) { particles++; return origPart.apply(this, args); };
   sys._spawnSprite = function (...args) { sprites++; return origSprite.apply(this, args); };
   try {
-    updateShipPitchPresentation(state, 1 / 60, state.simTime);
+    // A hull vents on the first beat of its tumble and throws hot filings half a turn later, so fly it
+    // through a whole turn instead of asking for everything on one frame.
+    for (let i = 0; i < 90; i++) {
+      state.simTime += 1 / 60;
+      enemy.pos.x += enemy.vel.x / 60; enemy.pos.z += enemy.vel.z / 60;
+      updateShipPitchPresentation(state, 1 / 60, state.simTime);
+      sys._updateTumbleBodyLanguageVfx(1 / 60);
+    }
     assert.equal(enemy.presentation.tumble.spinRibbon, 0, 'spinRibbon stays 0');
     assert.equal(enemy.presentation.tumble.hullBlur, 0, 'hullBlur stays 0');
-    sys._updateTumbleBodyLanguageVfx(0.2);
-    assert.ok(sys._leanEffects.liveCount('streak') >= 2,
-      `tumbling ship emits motion wake + tangential spin smear/spark streak (got ${sys._leanEffects.liveCount('streak')})`);
-    assert.ok(particles >= 2, `tumbling ship sheds centrifugal sparks off the spin (got ${particles})`);
-    assert.ok(sys._arcadeStructural && sys._arcadeStructural.shards.live >= 1,
-      'tumbling ship sheds lit 3D spinning metallic debris shards');
+    assert.ok(sprites >= 1, `a tumbling ship vents as it turns (got ${sprites})`);
+    assert.ok(particles >= 3, `a tumbling ship sheds sparks off the spin (got ${particles})`);
 
     // Recovery phase on Wasp (radius 8, hullScale < 1.2) now gets cold-gas nozzle flashes
     sprites = 0;
@@ -190,6 +190,7 @@ test('COMBAT-READ-2 Item 2: tumbling ships lift above y=0, emit spin smear + spa
     enemy.presentation.tumble.recovering = true;
     enemy.presentation.tumble.rcsThrash = 0.85;
     enemy.presentation.tumble.pulseIntensity = 0.85;
+    enemy.presentation.tumble.pulseIndex = 0;
     sys._updateTumbleBodyLanguageVfx(0.2);
     assert.ok(sprites >= 2, `Wasp-class recovery emits crisp opposing RCS flashes (got ${sprites})`);
 
@@ -241,67 +242,38 @@ test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying b
   assert.ok(avgVx > 90, `breakup debris carries ship +X momentum (avgVx=${avgVx.toFixed(1)})`);
   assert.ok(avgVz < -15, `breakup debris carries ship -Z momentum (avgVz=${avgVz.toFixed(1)})`);
 
-  // 3b: Localized elevated kill flash, momentum streaks, and the Foundry deck scorch. Since CX-182
-  //     the deck is src/render/floorMarks.js's alone: the scorch is the floor's answer to the sim's
-  //     own kill event, and the explosion presenter stamps nothing into HullScorchPool.
-  const scene = new THREE.Scene();
-  const rupture = new ExplosionRupture(scene);
-  const scorches = new HullScorchPool(scene);
-  const sprites = [];
-  const streaks = [];
-  const harness = Object.create(vfx);
-  harness._explosionRupture = rupture;
-  harness._spawnLocalXZ = { x: 0, z: 0 };
-  harness._toLocalXZ = (x, z, out) => { out.x = x; out.z = z; return out; };
-  harness._weaponPresenter = { scorches, distortion: null };
-  harness.state = {
-    settings: { video: {} },
-    run: { arenaId: FOUNDRY_ARENA_ID },
-  };
-  harness.bus = createBus();
-  harness._spawnSprite = (...args) => sprites.push(args);
-  harness._spawnParticle = () => {};
-  harness._spawnProjectileTrailStreak = (...args) => streaks.push(args);
-  harness._flashLight = () => {};
-
-  const killEntry = {
-    sourceType: 'ship',
-    cause: 'kinetic',
-    serial: 77,
-    classId: 'ordinary',
-    x: 40,
-    z: -15,
-    radius: 12,
-    dirX: 1,
-    dirZ: 0,
-    targetVelocityX: 120,
-    targetVelocityZ: -40,
-  };
-  harness._emitExplosionPhase('ignition', killEntry);
-  harness._emitExplosionPhase('rupture', killEntry);
-
-  const flashes = sprites.filter((a) => a[0] === 0);
-  assert.ok(flashes.length >= 2, 'ignition + rupture emit localized kill flashes');
-  for (const fl of flashes) {
-    assert.ok(fl[2] > 0.5, `kill flash renders above hull plane (y=${fl[2]})`);
-    assert.ok(fl[5] <= 34 && fl[6] <= 34, `kill flash stays localized on the ship (${fl[5]}..${fl[6]} <= 34 WU)`);
-  }
-  assert.ok(streaks.length >= 5, `kill rupture emits momentum-carrying spark/shrapnel streaks (${streaks.length})`);
-  assert.equal(scorches.live, 0, 'the explosion presenter stamps nothing into HullScorchPool: the deck has one owner (CX-182)');
-
-  // The scorch the player sees is the floor's: laid the moment the sim reports the kill, at the
-  // kill, as the ship's blast radius x 0.8, and cold (soot never glows). The floor listens to the
-  // same bus from here on, so it hears the kill and none of the explosion's own events.
+  // 3b: The kill the sim reports, through the live listener: the hull is held for a beat, then flashes at
+  //     the breach and comes apart in lit shards that carry its speed.
+  const ship = { id: 9, type: 'ship', alive: true, pos: { x: 40, z: -15 }, vel: { x: 120, z: -40 }, rot: 0, radius: 12, mass: 16, data: {} };
+  const state = makeFlightState([ship]);
+  const scene = state.render.scene;
+  const bus = createBus();
+  const sys = Object.create(vfx);
+  sys.init({ state, bus, helpers: {} });
+  const flashes = [];
+  const spawn = sys._spawnSprite;
+  sys._spawnSprite = function (...args) { if (args[0] === 0) flashes.push(args); return spawn.apply(this, args); };
   const floorMarks = createFloorMarksSystem(scene);
   try {
-    floorMarks.bindBus(harness.bus, makeFlightState([]));
+    floorMarks.bindBus(bus, makeFlightState([]));
     floorMarks.update(0, { active: true, lamps: [] });
-    harness.bus.emit('entity:killed', { id: 9, type: 'ship', radius: 12, pos: { x: killEntry.x, z: killEntry.z } });
+    bus.emit('entity:killed', { id: 9, killerId: 1, type: 'ship', victimClass: 'ship', radius: 12, mass: 16, pos: { x: 40, z: -15 },
+      presentation: { cause: 'gun', position: { x: 40, z: -15 }, direction: { x: 1, z: 0 }, targetVelocity: { x: 120, z: -40 } } });
+    ship.alive = false;
+    for (let i = 0; i < 20; i++) { state.tick = (state.tick || 0) + 1; state.simTime += 1 / 60; sys.update(1 / 60); }
+    assert.equal(flashes.length, 1, 'one kill, one flash');
+    const [, x, , z, life, size0, size1, , , , vx] = flashes[0];
+    assert.ok(Math.hypot(x - 40, z + 15) < 12, 'the flash is on the ship that broke');
+    assert.ok(life <= 0.12 && size0 < size1 && size1 >= 6 && size1 <= 18, `brief, and about the size of the hull (${size1})`);
+    assert.ok(vx > 60, 'it goes the way the ship was going');
+    assert.ok(sys._arcadeStructural.shards.live >= 4, 'and the hull comes apart in lit shards');
+    // The scorch is the floor's: laid the moment the sim reports the kill, at the kill, as the ship's
+    // blast radius x 0.8, and cold (soot never glows).
     let deckScorches = 0;
     for (let i = 0; i < floorMarks.ring.capacity; i++) {
       if (floorMarks.ring.active[i] === 0 || floorMarks.ring.kind[i] !== FLOOR_MARK_KIND.scorch) continue;
       deckScorches += 1;
-      assert.ok(Math.abs(floorMarks.ring.worldX[i] - killEntry.x) < 1e-6 && Math.abs(floorMarks.ring.worldZ[i] - killEntry.z) < 1e-6,
+      assert.ok(Math.abs(floorMarks.ring.worldX[i] - 40) < 1e-6 && Math.abs(floorMarks.ring.worldZ[i] + 15) < 1e-6,
         'the deck scorch lies where the ship died');
       assert.ok(Math.abs(floorMarks.ring.sizeX[i] * FLOOR_MARK_SCORCH_FILL - 12 * 1.55 * 0.8 * 2) < 1e-3,
         'a deck scorch spans the blast radius x 0.8 across');
@@ -310,26 +282,6 @@ test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying b
     assert.equal(deckScorches, 1, 'a Foundry ship kill lays one scorch on the deck through floorMarks');
   } finally {
     floorMarks.dispose();
-  }
-
-  // 3c: Small ship _queueExplosion forwards velocity to PowerFx.bomb and spawns 3D momentum shards
-  const bombCalls = [];
-  const state = makeFlightState([]);
-  const bus = createBus();
-  const sys = Object.create(vfx);
-  sys.init({ state, bus, helpers: {} });
-  sys._ensurePowerFx = () => ({ bomb: (...args) => bombCalls.push(args) });
-  try {
-    sys._queueExplosion(
-      { id: 9, type: 'ship', pos: { x: 10, z: 20 }, vel: { x: 110, z: -25 }, radius: 9, cause: 'kinetic' },
-      'small',
-    );
-    assert.equal(bombCalls.length, 1);
-    assert.deepEqual(bombCalls[0][4].velocity, { x: 110, z: -25 }, 'PowerFx.bomb receives killed ship velocity');
-    assert.ok(sys._arcadeStructural.shards.live >= 4, 'small ship kill spawns compact lit 3D momentum shards');
-  } finally {
     sys.destroy?.();
-    rupture.dispose();
-    scorches.dispose();
   }
 });

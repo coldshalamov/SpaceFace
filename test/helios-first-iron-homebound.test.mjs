@@ -33,6 +33,7 @@ function prepare(state, owner, spawn, player) {
   state.playerId = player.id;
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['mod_drill_amp', 'mod_mining_laser_s'] }];
   state.player.activeShipIndex = 0; state.onboarding = { active: false, finished: true };
+  state.missions.starterJobStep = { starter_hitch: 1 };
   const job = owner.ensureBoard(STATION).slots.find(m => m.params?.starterJobId === 'starter_hitch');
   assert.ok(job); assert.equal(owner.acceptMission(job.id), true);
   const worker = spawn({ type: 'ship', team: 2, pos: { x: 100, z: -100 }, radius: 12, mass: 40,
@@ -71,6 +72,7 @@ async function mountHails(f,{radial=false}={}){
  const doc=fakeDom(),listeners=new Map(),old=globalThis.document;
  const make=tag=>{
   const e=doc._make(tag),keys=new Map();
+  e.tagName=String(tag).toUpperCase(); // real DOM tagNames are uppercase; game code compares 'BUTTON'
   e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1];if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
   e.removeChild=child=>{const i=e.children.indexOf(child);if(i>=0)e.children.splice(i,1);child.parentNode=null;};
   e.remove=()=>e.parentNode?.removeChild(e);
@@ -109,17 +111,17 @@ test('first-ticket completion and actually held free iron unlock an optional buy
     assert.deepEqual(r.firstIronCourse.pos,{x:f.station.pos.x,z:f.station.pos.z});
     assert.equal(r.firstIronCourse.autopilot,false);
     assert.match(r.lines.join(' '),/3 units of unsealed iron.*Market.*separate from your ticket pay/);
-    assert.equal(unchanged(),before); assert.equal(grants.length,1); assert.equal(grants[0].amount,420);
+    assert.equal(unchanged(),before); assert.equal(grants.length,1); assert.equal(grants[0].amount,560);
   } finally { f.close(); }
 });
 
 test('buyer advice requires the exact completion, current cargo, live single destination and an unfinished first workday', () => {
   const changes=[f=>f.state.missions.receipts=[], f=>f.state.missions.receipts[0].outcome='failed',
-    f=>f.state.missions.receipts[0].sourceOfferId='starter-starter_hitch-2',
+    f=>f.state.missions.receipts[0].sourceOfferId='starter-starter_hitch-3',
     f=>f.state.missions.receipts[0].source='ordinary', f=>f.state.missions.receipts[0].at_s=1,
     f=>f.state.missions.receipts.push({...f.state.missions.receipts[0]}),
-    f=>f.state.missions.starterJobStep.starter_hitch=2,
-    f=>f.state.missions.active.push({id:'next',status:'active',params:{starterJobId:'starter_hitch',starterStep:2}}),
+    f=>f.state.missions.starterJobStep.starter_hitch=3,
+    f=>f.state.missions.active.push({id:'next',status:'active',params:{starterJobId:'starter_hitch',starterStep:3}}),
     f=>removeCargo(f.state,IRON,3), f=>f.state.fixtureSealed=[IRON],
     f=>f.station.alive=false, f=>f.station.data.stationId='station_ceres',
     f=>f.station.homeSectorId='sector_ceres_belt', f=>f.station.occupantGeneration++,
@@ -149,7 +151,7 @@ test('partial reservations describe only free units, and replaying a sale cannot
   }finally{f.close();}
 });
 
-test('mounted pointer, keyboard and radial gamepad mark the real buyer once with autopilot off', async () => {
+test('mounted pointer, keyboard and radial focus mark the real buyer once with autopilot off', async () => {
   for(const mode of ['pointer','Digit8','radial']){
     const f=fixture();let m,prompt;try{
       complete(f);addCargo(f.state,IRON,2);m=await mountHails(f,{radial:mode==='radial'});
@@ -157,9 +159,13 @@ test('mounted pointer, keyboard and radial gamepad mark the real buyer once with
       if(mode==='radial'){
         const {createContactHailPrompt}=await import('../src/ui/contactHailPrompt.js');
         prompt=createContactHailPrompt({state:f.state,bus:f.bus});
-        m.doc.key('Alt','AltLeft'); m.gamepad.axes.leftY=1;m.ui.tick();m.gamepad.axes.leftY=0;m.ui.tick();
-        m.gamepad.axes.leftY=1;m.ui.tick();m.gamepad.axes.leftY=0;m.ui.tick();
-        assert.equal(m.doc.activeElement.dataset.choice,'route');m.gamepad.actions.accept.pressed=true;m.ui.tick();
+        // The fan no longer polls the pad: the shared input owner moves focus in its
+        // padDialog and clicks the focused wedge on accept. Drive that focus graph
+        // through the fan's keyboard path (ArrowDown moves, Enter clicks).
+        m.doc.key('Alt','AltLeft');
+        m.doc.key('ArrowDown');
+        m.doc.key('ArrowDown');
+        assert.equal(m.doc.activeElement.dataset.choice,'route');m.doc.key('Enter');
       }else{
         f.bus.emit('contactHail:availability',contactHailAvailability(f.state));m.ui.request();
         if(mode==='pointer'){
@@ -265,6 +271,7 @@ test('production cutter marks the actual world-owned Helios buyer through scanne
     state.mode = 'flight'; state.ui.screenStack = []; runtime.getSystem('ships').newGame();
     const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, team: 0, pos: { x: 0, z: 0 } }));
     state.playerId = player.id; worldOwner.enterSector(SECTOR); state.onboarding = { active: false, finished: true };
+    state.missions.starterJobStep = { starter_hitch: 1 };
     const ticket = owner.ensureBoard(STATION).slots.find(m => m.params?.starterJobId === 'starter_hitch');
     assert.equal(owner.acceptMission(ticket.id), true);
     const worker = state.entityList.find(e => e.alive && e.data?.activityActorSlotId === 'helios_seam_miner');
@@ -294,7 +301,8 @@ test('production cutter marks the actual world-owned Helios buyer through scanne
 test('native first cut, scoop, cutter directions and manual return end in one separate ordinary iron sale',
   { timeout: 120000 }, async () => {
   const {bootRealPath,writeRealPathInput}=await import('../scripts/lib/bench/realPath.mjs');
-  const h=await bootRealPath({seed:73319,systems:[missions,scanner,mining,cargo,economy,dockingCorridor,'flightV3','physics'],
+  // Production order: mining/cargo stamp pickup acceptance before missions reads it.
+  const h=await bootRealPath({seed:73319,systems:[scanner,mining,cargo,economy,missions,dockingCorridor,'flightV3','physics'],
     hulls:[{hullId:'ship_kestrel',isPlayer:true,pos:{x:0,z:0},rot:0}]});
   let mounted;
   try{
@@ -318,7 +326,15 @@ test('native first cut, scoop, cutter directions and manual return end in one se
     choose();const fix={...s.nav.waypoint.pos};
     for(let i=0;i<3600;i++){steer(fix);if(distance(h.player.pos,fix)<4&&Math.hypot(h.player.vel.x,h.player.vel.z)<2)break;}
     assert.ok(distance(h.player.pos,fix)<4);
-    for(let i=0;i<1200&&(!sellableCargoQuantity(s,IRON)||scene.mission.status==='active');i++){
+    // Cut, then scoop: the ticket counts only iron in the hold, so chase each titled
+    // chip with the same steering the return leg uses until the hold carries iron.
+    const nearestIronChip=()=>s.entityList
+      .filter(e=>e.alive&&e.type==='pickup'&&e.data?.kind==='ore'&&e.data?.commodityId===IRON)
+      .sort((a,b)=>distance(a.pos,h.player.pos)-distance(b.pos,h.player.pos))[0];
+    for(let i=0;i<3600&&(!sellableCargoQuantity(s,IRON)||scene.mission.status==='active');i++){
+      const chip=nearestIronChip();
+      if(chip){s.input.fireGroup=0;steer(chip.pos);continue;}
+      if(rock.alive===false||rock.data.oreHP<=0)break;
       writeRealPathInput(s,{brake:true});s.input.fireGroup=2;s.input.aimAngle=Math.atan2(rock.pos.z-h.player.pos.z,rock.pos.x-h.player.pos.x);h.step(1);
     }
     s.input.fireGroup=0;
@@ -344,7 +360,7 @@ test('native first cut, scoop, cutter directions and manual return end in one se
     assert.equal(s.player.credits,creditsAfterTicket+result.total);
     assert.equal(econ.execute(STATION,IRON,'sell',qty,{intentId:'homebound-native-sale'}).duplicate,true);
     assert.equal(s.player.credits,creditsAfterTicket+result.total);
-    assert.equal(grants.filter(p=>p.amount===420&&p.reason.startsWith('mission:')).length,1);
+    assert.equal(grants.filter(p=>p.amount===560&&p.reason.startsWith('mission:')).length,1);
     assert.equal(s.player.tradeLedger.filter(r=>r.commodityId===IRON&&r.side==='sell').length,1);
     console.log('FIRST_IRON_HOMEBOUND_NATIVE',JSON.stringify({cutAndScoopAt:earnedAt,homeAt:s.simTime,returnTravel:traveled,
       heldAtDeparture:held,sold:qty,saleCredits:result.total,contacts:hits.length,missionAwards:grants.length,

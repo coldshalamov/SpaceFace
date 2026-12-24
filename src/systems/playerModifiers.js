@@ -41,7 +41,7 @@ import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { registerPropulsionScaler, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { pilotHas, activePilotRecord } from '../data/pilotTree.js';
-import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, pilotRankIn } from '../data/swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, SWARM_RANK_PLATING_ID, SWARM_PLATING_HEAVY_RANK, pilotRankIn, swarmRunRank } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
@@ -172,17 +172,11 @@ export function swarmWeaponPierceRank(state, entity, defId) {
   return Math.max(rec ? rec.pierce : 0, pilotPierceRank(state));
 }
 
-// Pilot Tree pierce (progression lead 2026-11-20). gunner_gold_thread — every shot goes through
-// the first two ships it hits; evolution_orbital_saw — while the Line holds the player to
-// something, every shot goes through every ship in its path (the spec's pierce ceiling).
-export const PILOT_GOLD_THREAD_PIERCE = 2;
+// Orbital Saw grants pierce while the Line holds. Gold Thread needs a lethal
+// contact, which only the bolt's settled damage receipt can decide.
 export const PILOT_ORBITAL_SAW_PIERCE = 8;
 function pilotPierceRank(state) {
-  let rank = 0;
-  if (pilotHas(state, 'gunner_gold_thread')) rank = PILOT_GOLD_THREAD_PIERCE;
-  const tether = state.player && state.player.tether;
-  if (tether && tether.active && pilotHas(state, 'evolution_orbital_saw')) rank = PILOT_ORBITAL_SAW_PIERCE;
-  return rank;
+  return state.player?.tether?.active && pilotHas(state, 'evolution_orbital_saw') ? PILOT_ORBITAL_SAW_PIERCE : 0;
 }
 
 // ---- pure read-site scales (player only; 1 outside a live swarm run) ---------
@@ -336,7 +330,9 @@ export function maintainSwarmPlayerMods(state, helpers, dt) {
   // pick's +30 % into the same multiplier: a plain run reads mods.massMult * 1
   // bit-identically, and with the node both the hull mass and the physics body
   // (what collisions and the rope read) grow together.
-  const pilotMassMult = pilotHas(state, 'juggernaut_ballast') ? 1.3 : 1;
+  // Swarm's Plating carries the same weight from its second rank.
+  const pilotMassMult = pilotHas(state, 'juggernaut_ballast')
+    || swarmRunRank(state.run, SWARM_RANK_PLATING_ID) >= SWARM_PLATING_HEAVY_RANK ? 1.3 : 1;
   const massMult = mods.massMult * pilotMassMult;
   const massRec = marks.mass || (marks.mass = { base: player.mass, mult: 1 });
   maintainScalar(massRec,

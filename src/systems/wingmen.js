@@ -446,8 +446,8 @@ export const wingmen = {
     const hullPct = Number.isFinite(fs.hullPct) ? fs.hullPct
       : (Number.isFinite(fs.hp) ? fs.hp : 1);
     spec.hull = spec.hullMax * Math.max(0, Math.min(1, hullPct));
-    // Wingmen carry a basic weapon loadout from their ship def (makeShipEntitySpec builds it from
-    // the hull's default fittings). They don't use the player's module inventory.
+    // The guns are the owned hull's own fittings, mounted when it takes the seat (ships.js
+    // recomputeEntity): a hull parked without guns flies without guns.
     spec.data = spec.data || {};
     spec.data.isWingman = true;
     if (fs.callsign) spec.data.callsign = fs.callsign;

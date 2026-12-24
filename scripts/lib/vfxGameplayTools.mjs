@@ -49,7 +49,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   };
   const owner = Object.create(vfx);
   // Keep real tool/cable and common transient pools. Unrelated live game systems are not mounted.
-  for (const name of ['_ensureOverflowJets', '_initRibbonTrails', '_initArcPreview',
+  for (const name of ['_ensureOverflowJets', '_initRibbonTrails',
     '_initDockingCradle', '_initSeamMarkers',
     '_initCombatBeams', '_initFieldGeometry']) owner[name] = NOOP;
   owner._initWeaponPresenter = NOOP;
@@ -389,7 +389,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       tool: { active: owner._miningBeam.active, visible: owner._miningBeam.mesh.visible,
         verb: owner._miningBeam.verb, power: owner._miningBeam.shaderShared.power.value },
       massline: { visible: owner._tetherCable.mesh.visible, load: owner._tetherCable.loadSmooth,
-        fade: owner._tetherCable.fade, snapAge: owner._tetherCable.snapAge,
+        fade: owner._tetherCable.fade,
         release: { ...owner._lastMasslineReleaseVfx } },
       masslineCompanions: {
         releaseArc: {

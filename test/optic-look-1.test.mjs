@@ -125,7 +125,7 @@ test('OPTIC-LOOK-1: prism and stone materials compile in the warm set', () => {
   assert.ok(walked.has(opticCellDetailMaterial('spent')), 'dead facet in warm set');
   // One variant per prism finish: single cache keys pin the programs
   // (illustrated surface prefixes its own key via Three's append).
-  assert.match(diamond.customProgramCacheKey(), /spaceface-optic-prism-veils/);
+  assert.match(diamond.customProgramCacheKey(), /spaceface-optic-prism-cut/);
   assert.match(spent.customProgramCacheKey(), /spaceface-optic-spent-soot-v1/);
   assert.match(stoneVariants[0].customProgramCacheKey(), /spaceface-optic-stone-scorched/, 'stone scorch program');
 });

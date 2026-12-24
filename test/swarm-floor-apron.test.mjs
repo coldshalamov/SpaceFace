@@ -144,7 +144,8 @@ test('the Foundry hall: every shop stands inside the closed wall line, clear of 
       const dz = at.z + pad.z - door.pos.z;
       const across = Math.abs(dx * door.along.x + dz * door.along.z);
       const depth = dx * door.normal.x + dz * door.normal.z;
-      assert.ok(across > door.halfWidth + pad.r + 8 || depth > 110,
+      // Clear sideways, clear in front of the mouth, or on the far side of the door's wall (depth < 0: a partition face looks the other way).
+      assert.ok(across > door.halfWidth + pad.r + 8 || depth > 110 || depth < 0,
         `shop at ${pad.x},${pad.z} stands clear of ${door.id}'s mouth`);
     }
   }

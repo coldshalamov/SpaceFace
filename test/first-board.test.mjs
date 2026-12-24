@@ -1,5 +1,5 @@
 // fh2-content-first-hour-first-board-and-faction-cap: after the opening ticket, the Helios
-// board leads with three authored tickets — rope, ram, mine — from at most four factions,
+// board leads with three authored tickets — rope, ram, run — from at most four factions,
 // until three starter tickets are settled. Driven through the live producer: real Helios
 // board offers from the missions system, real accept/settlement, the landed starter-step
 // and episode gates beside it. No five-beats onboarding sequence is invented here: that
@@ -68,9 +68,9 @@ function offerByVerb(slots, verb) {
 
 test('the first board is three authored tickets, one verb each, inside the four-faction cap', () => {
   assert.equal(FIRST_BOARD_TICKETS.length, 3);
-  assert.deepEqual(FIRST_BOARD_TICKETS.map((row) => row.verb), ['rope', 'ram', 'mine']);
+  assert.deepEqual(FIRST_BOARD_TICKETS.map((row) => row.verb), ['rope', 'ram', 'run']);
   assert.deepEqual(FIRST_BOARD_TICKETS.map((row) => row.type),
-    ['tow_recovery', 'bounty_hunt', 'mining_quota']);
+    ['tow_recovery', 'bounty_hunt', 'race']);
   assert.equal(FIRST_HOUR_FACTION_CAP, 4);
   assert.equal(FIRST_HOUR_FACTION_IDS.length, 4, 'hour one names at most four factions');
   const kitIds = new Set(FACTION_KITS.map((kit) => kit.id));
@@ -87,17 +87,16 @@ test('the first board is three authored tickets, one verb each, inside the four-
   assert.equal(FIRST_BOARD_DONE_TICKETS, 3);
 });
 
-test('live Helios board: starter step pinned first, then rope/ram/mine, factions capped', () => {
-  const h = boot();
+test('live Helios board: starter step pinned first, then rope/ram/run, factions capped', () => {
+  const h = boot('starter_mule');
   try {
     const slots = h.missionsSys.ensureBoard(h.info.id).slots;
     const pinnedIndex = slots.findIndex((o) => o.source === 'starterJob');
     assert.ok(pinnedIndex >= 0, 'the landed starter step is posted');
     assert.equal(slots[pinnedIndex].params.starterStep, 1);
     const board = firstBoardOffers(slots);
-    assert.equal(board.length, 3, 'all three first-board tickets post');
-    assert.deepEqual(board.map((o) => o.params.firstBoardVerb), ['rope', 'ram', 'mine']);
-    assert.deepEqual(board.map((o) => o.type), ['tow_recovery', 'bounty_hunt', 'mining_quota']);
+    assert.deepEqual(board.map((o) => o.params.firstBoardVerb), ['rope', 'ram', 'run'], 'all three post');
+    assert.deepEqual(board.map((o) => o.type), ['tow_recovery', 'bounty_hunt', 'race']);
     assert.deepEqual(board.map((o) => o.reward_cr), [520, 500, 420],
       'pays reuse the landed chain rates per verb');
     for (const offer of board) {
@@ -124,31 +123,28 @@ test('live Helios board: starter step pinned first, then rope/ram/mine, factions
   } finally { h.sim.dispose(); }
 });
 
-test('live producer: the mine ticket accepts and settles, the ram ticket refuses the Hitch, rope accepts', () => {
+test('live producer: the run accepts and arms its gates, the Hitch is never shown the ram, rope accepts', () => {
   const h = boot('starter_hitch');
   try {
     const slots = h.missionsSys.ensureBoard(h.info.id).slots;
-    const mine = offerByVerb(slots, 'mine');
-    assert.ok(mine, 'the mine ticket is on the board');
-    assert.equal(h.missionsSys.acceptMission(mine.id), true);
-    const mineMission = h.state.missions.active
-      .find((row) => row.params && row.params.firstBoardVerb === 'mine');
-    assert.ok(mineMission && mineMission.type === 'mining_quota');
-    h.sim.bus.emit('mining:yield', {
-      commodityId: mineMission.params.cmdtyId, qty: mineMission.objectiveTarget, minerId: h.state.playerId,
-    });
-    assert.equal(h.state.missions.active.some((row) => row.id === mineMission.id), false,
-      'the mine ticket settled through the ordinary mining seam');
-    assert.ok(h.payouts.includes(420), 'the mine ticket paid its board rate');
+    // A board saved while iron was still posted here loses that row on the next look.
+    slots.push({ id: 'first-board-old', source: 'firstBoard', type: 'mining_quota', params: { firstBoardId: 'first_board_mine', firstBoardVerb: 'mine' } });
+    assert.equal(offerByVerb(h.missionsSys.ensureBoard(h.info.id).slots, 'mine'), null);
+    const run = offerByVerb(h.missionsSys.ensureBoard(h.info.id).slots, 'run');
+    assert.ok(run, 'the run is on the board');
+    assert.equal(h.missionsSys.acceptMission(run.id), true);
+    const race = h.state.missions.active.find((row) => row.params && row.params.firstBoardVerb === 'run');
+    assert.ok(race && race.type === 'race' && race.params.courseId, 'the run names a real gate course');
 
-    // The ram ticket follows the landed starter-ram convention: readable, refused at accept
-    // without the plate the Hitch does not carry.
-    const ram = offerByVerb(firstBoardOffers(h.missionsSys.ensureBoard(h.info.id).slots), 'ram');
-    assert.ok(ram, 'the ram ticket is still posted');
-    assert.equal(h.missionsSys.acceptMission(ram.id), false,
-      'the Hitch cannot take the ram ticket without the plate');
-    assert.equal(h.state.missions.active.some((row) => row.params && row.params.firstBoardVerb === 'ram'),
-      false, 'no ram mission went active');
+    // The ram ticket needs a plate: it is there while the hull wears one and gone when it does not.
+    const ram = () => offerByVerb(h.missionsSys.ensureBoard(h.info.id).slots, 'ram');
+    assert.equal(ram(), null, 'a stock Hitch is not offered a job it cannot take');
+    const ship = h.state.player.ownedShips[0];
+    const stock = ship.fittings.slice();
+    ship.fittings[stock.indexOf('mod_drill_amp')] = 'mod_ram_plate';
+    assert.ok(ram(), 'a Hitch that bought the plate is');
+    ship.fittings = stock;
+    assert.equal(ram(), null);
 
     const rope = offerByVerb(firstBoardOffers(h.missionsSys.ensureBoard(h.info.id).slots), 'rope');
     assert.ok(rope);
@@ -163,7 +159,7 @@ test('the ram ticket accepts on a hull carrying the plate (the Mule)', () => {
   const h = boot('starter_mule');
   try {
     const slots = h.missionsSys.ensureBoard(h.info.id).slots;
-    assert.equal(firstBoardOffers(slots).length, 3, 'the Mule sees the same three tickets');
+    assert.equal(firstBoardOffers(slots).length, 3, 'the Mule sees all three tickets');
     const ram = offerByVerb(slots, 'ram');
     assert.ok(ram);
     assert.equal(h.missionsSys.acceptMission(ram.id), true);
@@ -181,7 +177,7 @@ test('the first board retires at three settled starter tickets; the episode gate
     const withEpisode = h.missionsSys.ensureBoard(h.info.id).slots;
     assert.ok(withEpisode.some((o) => o.source === 'starterEpisode'),
       'the landed episode row still posts after ticket one');
-    assert.equal(firstBoardOffers(withEpisode).length, 3,
+    assert.equal(firstBoardOffers(withEpisode).length, 2,
       'the first board still leads beside the episode');
 
     h.state.missions.starterJobStep = { starter_hitch: 3 };

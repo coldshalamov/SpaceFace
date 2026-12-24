@@ -117,8 +117,9 @@ export function hazardsProbe(state) {
 }
 
 export function broodProbe(state) {
+  // The last body's acid still flies and still burns after it is dead.
   const view = state && state.swarmBrood;
-  return !!(view && view.aliveCount > 0);
+  return !!view && (view.aliveCount > 0 || view.lobCount > 0 || view.poolCount > 0 || view.segAliveCount > 0);
 }
 
 export function statusSeqProbe(state) {
@@ -171,6 +172,7 @@ export function buildVfxWakeTable(deps = {}) {
     docking: { kind: 'while', read: dockingProbe },
     hazards: { kind: 'while', read: hazardsProbe },
     brood: { kind: 'while', read: broodProbe },
+    thrown: { kind: 'while', read: (state) => state?.thrownCarryBodies?.size > 0 },
     power: { kind: 'while', read: (state) => !!(state && powerHeld(state)) },
     tumbleEpoch: { kind: 'change', read: () => pitchEpoch() },
     statusSeq: { kind: 'change', read: statusSeqProbe },
@@ -324,16 +326,6 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && (!host._dockingCradle || host._dockingCradleQuietHidden === true),
     },
     {
-      id: 'dockApproachBeacons',
-      wakeWhile: ['docking'],
-      run: (host) => {
-        const live = host._updateDockApproach() ? 1 : 0;
-        sub(host).dockApproachBeacons = live;
-        return live;
-      },
-      idle: (_host, live) => !live,
-    },
-    {
       id: 'freightLane',
       wakeOn: ['freight:warning', 'freight:clear'],
       run: (host) => {
@@ -365,12 +357,23 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && !(host._stormZones && host._stormZones.mesh.visible),
     },
     {
-      id: 'apronFlood',
+      id: 'berthLights',
       // Model fixtures also exist on station roots without a corridor row.
       wakeWhile: ['docking', 'lane:stations'],
       run: (host) => {
-        const live = host._updateApronFlood() ? 1 : 0;
-        sub(host).apronFlood = live;
+        const live = host._updateBerthLights() ? 1 : 0;
+        sub(host).berthLights = live;
+        return live;
+      },
+      idle: (_host, live) => !live,
+    },
+    {
+      id: 'haulRims',
+      wakeOn: ['haul:grew'],
+      wakeWhile: ['lane:wrecks'],
+      run: (host) => {
+        const live = host._updateHaulRims();
+        sub(host).haulRims = live;
         return live;
       },
       idle: (_host, live) => !live,
@@ -438,6 +441,13 @@ export function buildVfxWakeTable(deps = {}) {
         && !(host._tumbleVfxCd && host._tumbleVfxCd.size > 0),
     },
     {
+      id: 'thrownTails',
+      wakeWhile: ['thrown'],
+      run: (host, dt) => host._updateThrownBodyTails(dt),
+      // One more frame after the last throw stops counting: that is the frame its tail snaps off.
+      idle: (host) => !(host._thrownTails?.rows.size > 0 || host._thrownTails?.flying.size > 0),
+    },
+    {
       // Heated-matter sampling has no event or index source (heat lands on live bodies through the
       // mirror); the owner keeps its own 0.12 s sample cadence.
       id: 'environmentMaterial',
@@ -456,15 +466,6 @@ export function buildVfxWakeTable(deps = {}) {
       wakeOn: ['ai:telegraph', 'ai:doctrinePhase'],
       active: (host) => host._doctrineTellActive > 0,
       run: (host, dt) => { host._updateDoctrineTells(dt); return true; },
-      idle: () => false,
-    },
-    {
-      id: 'arcPreview',
-      wakeOn: tetherReleaseEvents,
-      wakeWhile: ['line'],
-      active: (host) => host._arcPreviewActive(),
-      inactive: (host) => { sub(host).arcPreview = 0; },
-      run: (host, dt) => { host._updateArcPreview(dt); sub(host).arcPreview = 1; return true; },
       idle: () => false,
     },
     {

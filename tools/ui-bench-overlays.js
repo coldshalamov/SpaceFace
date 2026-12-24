@@ -3,7 +3,6 @@
 // the shape its emitter sends, and held still. tools/ui-bench.js openOverlay() hands over every
 // kind named here; a shot picks one with `overlay:` in scripts/lib/uiBenchCatalog.mjs.
 
-import { swarmMultiKillWord } from '../src/data/swarmJuice.js';
 
 const KINDS = new Map();
 export const isOverlayKind = (kind) => KINDS.has(kind);
@@ -42,36 +41,37 @@ function advance(B, seconds) {
   const steps = 8;
   for (let i = 0; i < steps; i++) {
     try { B.benchHud?.frame?.(seconds / steps); } catch { /* a still; the live route owns reactions */ }
-    window.__benchRunPlate?.();
   }
 }
 
-// One real frame after a synchronous burst: the flight HUD re-reads its text obstacles at most every
-// 100 ms and after layout, so seats chosen inside the burst (a threat chip beside the run plate) can
-// still be against the plate as it was before its new row laid out. The game's next frames re-seat
-// them; the still waits for that frame instead of photographing the in-between one.
-async function settleFrame(B) {
-  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 120)));
-  // Only the flight HUD (the seats); the run plate keeps the rows the burst framed.
-  try { B.benchHud?.frame?.(1 / 60); } catch { /* a still; the live route owns reactions */ }
-}
-
 /** The Swarm announcer over the Crucible HUD, the way `?hudState=headlines` mounts it. */
-async function juice(B) {
+async function juice(B, scale = 0.4) {
   const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
   swarmJuiceHud.init({
     state: B.state, bus: B.bus,
-    helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } },
+    registry: { get: (id) => (id === 'ui' ? { hud: B.benchHud } : null) },
+    helpers: { worldToScreen: (w, o) => { o ||= {}; o.x = window.innerWidth / 2 + (w?.x || 0) * scale; o.y = window.innerHeight * 0.62 + (w?.z || 0) * scale; o.onScreen = true; return o; } },
   });
   swarmJuiceHud.update(1 / 60, B.state);
-  // FX-20: the boss bar and chain meter ride uiRoot's one Swarm run plate, which reads the boss
-  // model this hud publishes; frame it the way uiRoot does after the juice tick.
-  window.__benchRunPlate?.();
   B.release(() => swarmJuiceHud.destroy());
   return swarmJuiceHud;
 }
 
 // ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The run plate over the flight HUD, through the layer the game mounts. */
+async function runPlate(B, run) {
+  const [{ createSwarmRunHud }, { survivalHud }] = await Promise.all([
+    import('../src/ui/swarmHudLayer.js'), import('../src/ui/survivalHud.js')]);
+  Object.assign(B.state, { mode: 'flight' });
+  Object.assign(B.state.run, run);
+  const hud = createSwarmRunHud({ bus: B.bus, readView: (st) => survivalHud.swarmRunView(st) });
+  hud.update(B.state);
+  return hud;
+}
+
+/** Practice: the ship's name on its plate and the button that brings the next one. */
+KINDS.set('practice', async (B) => { await runPlate(B, { practice: true, phase: 'active', wave: 1 }); });
 
 /**
  * PLAY-ROPE-FIRST-LESSON: a Rope line the way the game raises it. The lane mounts with the projection
@@ -99,11 +99,13 @@ const teachKind = ({ body, reach, raise }) => async (B) => {
   ring.style.cssText = `position:fixed;left:${at.x - r}px;top:${at.y - r}px;width:${2 * r}px;height:${2 * r}px;`
     + 'box-sizing:border-box;border:2px dashed rgb(120 220 255 / .8);border-radius:50%;pointer-events:none;z-index:13';
   document.body.appendChild(ring);
+  const plate = await runPlate(B, { wave: 1, level: 1 });
   const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, helpers, ttlMs: 120000 });
   let t = performance.now();
   const seconds = (n) => { for (let i = 0; i < n * 20; i++) { t += 50; B.state.simTime += 0.05; pumpUiFrame(t); } };
   raise(B.bus, thing);
   seconds(3);
+  plate.update(B.state);
   await raf();
   const pin = document.getElementById(LESSON_PIN_ID);
   const up = pin && !pin.hidden;
@@ -115,23 +117,100 @@ KINDS.set('teach', teachKind({
   body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 18,
   raise(bus) { bus.emit('run:waveStarted', { wave: 1 }); },
 }));
+const threeAboard = (bus, core) => {
+  for (const count of [1, 2, 3]) bus.emit('haul:grew', { count, coreId: core.id, memberId: count, x: core.pos.x, z: core.pos.z,
+    dirX: 1, dirZ: 0, radius: 12, lumpRadius: 40, word: '', victimId: null });
+};
 KINDS.set('teach-haul', teachKind({
-  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 40,
-  raise(bus, core) {
-    for (const count of [1, 2, 3]) bus.emit('haul:grew', { count, coreId: core.id, memberId: count, x: core.pos.x, z: core.pos.z,
-      dirX: 1, dirZ: 0, radius: 12, lumpRadius: 40, word: '', victimId: null });
+  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 40, raise: threeAboard,
+}));
+// PLAY-ROPE-SECOND-TRY: his first haul is gone, and here is a dead ship; and the ship his haul bounced off.
+KINDS.set('teach-wreck', teachKind({
+  body: { type: 'wreck', radius: 12, collides: true, data: { parentType: 'ship', fracturePiece: 'remainder', killedAt: 0 } }, reach: 12,
+  raise(bus) {
+    bus.emit('run:waveStarted', { wave: 2 });
+    bus.emit('haul:dropped', { count: 1, coreId: 1 });
+  },
+}));
+KINDS.set('teach-bounce', teachKind({
+  body: { type: 'ship', team: 99, radius: 18, mass: 60, data: { lootTableId: 'reaver_pirate' } }, reach: 18,
+  raise(bus, ship) {
+    bus.emit('haul:shed', { count: 3, cause: 'ship', x: ship.pos.x, z: ship.pos.z, lumpRadius: 18 });
+    threeAboard(bus, ship);
   },
 }));
 
+KINDS.set('swarm-level', async B => {
+  const plate = await runPlate(B, { wave: 4, level: 2 });
+  B.state.run.level = 3;
+  B.bus.emit('run:levelUp', { level: 3, previousLevel: 2, banked: 1, xp: B.state.run.xp });
+  advance(B, .15);
+  plate.update(B.state);
+});
+
+KINDS.set('swarm-edges', async B => {
+  await runPlate(B, { wave: 4 });
+  const { createThreatHalo } = await import('../src/ui/threatHalo.js');
+  const { createMarkerCanvas, paintFlightMarkers } = await import('../src/ui/markerCanvas.js');
+  const { createFloatingText } = await import('../src/ui/floatingText.js');
+  const { SWARM_FLOOR_PAD_KIND, SWARM_FLOOR_REPAIR_PRICE: price } = await import('../src/data/swarmFloor.js');
+  const host = document.getElementById('hud');
+  const me = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, hull: 25, hullMax: 100, data: {} };
+  const rack = { id: 2, alive: true, pos: { x: 1000, z: 0 },
+    data: { kind: SWARM_FLOOR_PAD_KIND, swarmFloorPad: { kind: 'repair', price, stock: 1 } } };
+  const entityList = [me, rack];
+  for (let i = 0; i < 14; i++) entityList.push({
+    id: i + 3, type: 'ship', team: 1, alive: true, role: 'wasp',
+    pos: { x: i < 10 ? 930 : -950, z: (i - 5) * 8 }, vel: { x: 0, z: 0 },
+    data: { encounter: true, weapons: ['wpn_pulse'], enemyTypeId: i % 2 ? 'reaver_pirate' : 'wasp_swarmer' },
+  });
+  const state = { mode: 'flight', run: B.state.run, playerId: me.id, tick: 1400, simTime: 0, entityList,
+    entities: new Map(entityList.map(e => [e.id, e])) };
+  const worldToScreen = (w, out = {}) => Object.assign(out, { x: innerWidth / 2 + w.x,
+    y: innerHeight / 2 + w.z, onScreen: Math.abs(w.x) <= innerWidth / 2 });
+  const pads = createFloatingText({ state, helpers: { worldToScreen }, bus: B.bus });
+  const halo = createThreatHalo(host);
+  const canvas = createMarkerCanvas(host);
+  B.release(() => { pads.destroy(); halo.destroy(); canvas.destroy(); });
+  state.simTime = 24;
+  pads.update(1 / 60);
+  halo.update(me, state, worldToScreen, B.benchHud?.getFlightTextObstacles?.(), true, null, null, null, pads.floorPadDots.shop);
+  paintFlightMarkers(canvas, { threatHalo: halo.records });
+  B.el(canvas.el);
+});
+
+KINDS.set('swarm-roped-hit', async B => {
+  await runPlate(B, { wave: 4 });
+  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
+  const { HERO_BEAT_EVENT, HERO_BEAT_CAUSES } = await import('../src/systems/heroBeat.js');
+  const hud = await juice(B, 1);
+  const core = { id: 99101, alive: true, type: 'asteroid', pos: { x: -108, y: 0, z: -42 }, radius: 45, data: {} };
+  B.state.entities.set(core.id, core);
+  B.state.render.combatLine = { managed: true, tether: { targetId: core.id } };
+  swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
+  B.release(() => swarmJuice.destroy());
+  B.bus.emit('haul:grew', { count: 3, coreId: core.id, lumpRadius: 45 });
+  B.bus.emit(HERO_BEAT_EVENT, { cause: HERO_BEAT_CAUSES.PLOUGH_KILL, pos: core.pos });
+  B.state.tick++;
+  swarmJuice.update(1 / 60, B.state);
+  advance(B, .28);
+  hud.update(.28, B.state);
+  // Mark the projected load on the static backdrop, as the teaching stills do.
+  const ring = document.createElement('div');
+  ring.style.cssText = 'position:fixed;left:calc(50% - 153px);top:calc(62% - 87px);width:90px;height:90px;border:2px dashed #86e6ff;border-radius:50%;z-index:13';
+  document.body.appendChild(ring);
+  B.release(() => ring.remove());
+});
+
 KINDS.set('swarm-combo', async (B) => {
-  // fh2-feel-swarm-curve-32b: a named pair's first combination this run. Fed the way the game
-  // feeds it — runSession's `run:comboSeen { id, name }` (the row read from swarmRanks, never
+  // fh2-feel-swarm-curve-32b: a pair of cards doing its thing. Fed the way the game
+  // feeds it — swarmCardTricks' `run:comboSeen { id, name, x, z }` (the row read from swarmRanks, never
   // retyped here) into the live swarmJuice detector, which stencils it through `swarm:word`
   // onto the one kill-word surface swarmJuiceHud draws.
   const hud = await juice(B);
   const { swarmJuice } = await import('../src/systems/swarmJuice.js');
-  const { swarmComboById } = await import('../src/data/swarmRanks.js');
-  const combo = swarmComboById('firestorm');
+  const { swarmPairById } = await import('../src/data/swarmRanks.js');
+  const combo = swarmPairById('firestorm');
   swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
   B.release(() => swarmJuice.destroy());
   B.bus.emit('run:comboSeen', { id: combo.id, name: combo.name });
@@ -143,81 +222,15 @@ KINDS.set('swarm-combo', async (B) => {
   return popup ? `combo stencil up (${combo.name})` : 'combo stencil did not show';
 });
 
-KINDS.set('swarm-line-technique', async (B) => {
-  // fh2-u-line-techniques: a reeled-in flat release earns the REEL-SHOT near-miss card, and a
-  // still-latched solid whip strike earns the WHIP stamp — both fed the way the game feeds
-  // them (tether receipts into the live swarmJuice detector, drawn by swarmJuiceHud).
-  const hud = await juice(B);
-  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
-  const p = B.state.playerId;
-  swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
-  B.release(() => swarmJuice.destroy());
-  B.bus.emit('tether:attached', {
-    actorId: p, ownerId: p, targetId: 9104, targetGeneration: 1, attachmentId: 11,
-    attachmentDefId: 'massline', restLength: 200,
-  });
-  B.bus.emit('tether:latched', { sourceId: p, targetId: 9104, massRatio: 2, type: 'massline', context: 'nearby' });
-  B.bus.emit('tether:reel', { actorId: p, targetId: 9104, attachmentId: 11, before: 200, after: 150 });
-  B.bus.emit('tether:reel', { actorId: p, targetId: 9104, attachmentId: 11, before: 150, after: 100 });
-  B.bus.emit('tether:releaseRated', {
-    targetId: 9104, sourceId: p, targetGeneration: 1, deliberate: true,
-    classification: 'messy', technique: 'radial', releaseScore: 0.2, speedReadiness: 0.3,
-    radialSpeed: 60, tangentialSpeed: 10, angularSpeed: 0.1, distance: 100, restLength: 100,
-    strain: 0.2, playerSpeed: 60, maxTangentialSpeedSinceLatch: 12,
-    maxAngularSpeedSinceLatch: 0.1, releasedAtApex: false, tonnageU: 200, load: 0.2,
-  });
-  // Re-latch for the whip strike (the release above ended that latch).
-  B.bus.emit('tether:attached', {
-    actorId: p, ownerId: p, targetId: 9104, targetGeneration: 1, attachmentId: 12,
-    attachmentDefId: 'massline', restLength: 120,
-  });
-  B.bus.emit('tether:whipImpact', {
-    targetId: 9104, victimId: 9105, relSpeed: 70, massSpeed: 65, mass: 50, momentum: 3250,
-    slung: false, severity: 0.74, rating: 'solid', tick: B.state.tick, time: B.state.simTime,
-  });
-  advance(B, 0.35);
-  hud.update(0.35, B.state);
-  const card = document.querySelector('#hud .sf-sj__techcard');
-  const stamp = document.querySelector('#hud .sf-sj__stamp');
-  if (card && !card.hidden) B.el(card);
-  else if (stamp && !stamp.hidden) B.el(stamp);
-  const cardUp = !!card && !card.hidden;
-  const stampUp = !!stamp && !stamp.hidden;
-  return cardUp || stampUp
-    ? `line technique card ${cardUp ? 'up' : 'down'} (${card?.textContent || '-'}) · stamp ${stampUp ? 'up' : 'down'} (${stamp?.textContent || '-'})`
-    : 'line technique card and stamp did not show';
-});
-
-// A visible row of uiRoot's one Swarm run plate (swarmHudLayer.js), or null when it is not up.
-function runPlatePart(selector) {
-  const node = document.querySelector(`#sf-swhud:not([hidden]) ${selector}`);
-  return node && !node.hidden && !node.closest('[hidden]') ? node : null;
-}
-
-// A round's event card (the slam, the clear tally) seats one row under the run plate, which never leaves
-// its seat (DEMO-SWARM-UX-2). The shot frames the plate's top-centre lane and says whether the card is
-// actually drawn there, not merely whether the announcer column exists.
-function runPlateEvent(B, cardSelector, what) {
-  const lane = runPlatePart('.sf-swhud__centre');
-  const card = document.querySelector(`#hud ${cardSelector}`);
-  const up = !!card && !card.hidden && !card.closest('[hidden]') && card.getClientRects().length > 0;
-  if (lane) B.el(lane);
-  if (!lane) return 'run plate missing';
-  return up ? `${what} up under the run plate (${card.textContent.replace(/\s+/g, ' ').trim()})`
-    : `${what} did not show under the run plate`;
-}
-
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
-  B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
+  B.bus.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE', count: 12 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
-  await settleFrame(B);
-  // FX-20: the chain meter is a row of the one Swarm run plate, not the announcer column.
-  const chain = runPlatePart('.sf-swhud__chain');
-  if (chain) B.el(chain);
-  return chain ? `run plate chain up (${chain.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate chain row did not show';
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'chain hero up' : 'announcer column missing';
 });
 
 // A pilot on the haul complains while a kill word is up: the strip sits by the lump, off the lane.
@@ -227,7 +240,7 @@ KINDS.set('swarm-freight', async (B) => {
   const core = { id: 'bench-core', alive: true, type: 'asteroid', radius: 9, data: {},
     pos: { x: me.pos.x - 70, y: 0, z: me.pos.z - 40 } };
   B.state.entities.set(core.id, core);
-  B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
+  B.bus.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE', count: 12 });
   B.bus.emit('haul:grew', { count: 1, coreId: core.id, lumpRadius: 26 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
@@ -236,7 +249,28 @@ KINDS.set('swarm-freight', async (B) => {
   return strip && !strip.hidden ? 'freight strip up' : 'freight strip missing';
 });
 
+// What the haul is charged with: beside a lump of eight as it grows, and stamped where a throw went off the glass.
+const haulWordKind = (burst) => async (B) => {
+  const hud = await juice(B, 1.8);
+  const { haulWordFor } = await import('../src/data/haul.js');
+  const me = B.state.entities.get(B.state.playerId);
+  const core = { id: 'bench-core', alive: true, type: 'asteroid', radius: 9, data: {},
+    pos: { x: me.pos.x - 85, y: 0, z: me.pos.z - 30 } };
+  B.state.entities.set(core.id, core);
+  const word = { count: 8, coreId: core.id, word: haulWordFor(8) };
+  if (burst) B.bus.emit('haul:burst', { ...word, x: me.pos.x + 60, z: me.pos.z - 900, radius: 48, speed: 240, onBoss: false, reason: 'ship', struck: 1 });
+  else B.bus.emit('haul:grew', { ...word, x: core.pos.x, z: core.pos.z, lumpRadius: 48 });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const node = document.querySelector('#hud .sf-sj__pop[data-kind="haul"]');
+  if (node) B.el(node);
+  return node && !node.hidden ? 'haul word up' : 'haul word missing';
+};
+KINDS.set('swarm-haul-word', haulWordKind(false));
+KINDS.set('swarm-haul-burst', haulWordKind(true));
+
 const slamKind = (wave, zone = null) => async (B) => {
+  const plate = await runPlate(B, { wave });
   const hud = await juice(B);
   // A zone start carries the zone the sim puts on the payload (zone-plate-data)
   // beside the round's planned newcomer — round 11's real debut is the Warden Escort.
@@ -249,34 +283,59 @@ const slamKind = (wave, zone = null) => async (B) => {
   // it, so the shot photographs the card instead of the chain row that follows it.
   advance(B, 0.6);
   hud.update(0.4, B.state);
-  return runPlateEvent(B, '.sf-sj__slam', 'round slam');
+  plate.update(B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'round slam up' : 'announcer column missing';
 };
 for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
 KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 }));
 KINDS.set('swarm-slam', slamKind(5));
 
 KINDS.set('swarm-clear', async (B) => {
+  const plate = await runPlate(B, { wave: 4 });
   const hud = await juice(B);
   B.bus.emit('swarm:roundClear', { wave: 4, tally: [
     { label: 'Kills', value: 31 }, { label: 'Best chain', value: 24 }, { label: 'Scrap', value: 640 }, { label: 'Time', value: '58s' },
   ] });
   advance(B, 0.5);
   hud.update(0.5, B.state);
-  return runPlateEvent(B, '.sf-sj__tally', 'round clear tally');
+  plate.update(B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'round clear card up' : 'announcer column missing';
+});
+
+KINDS.set('swarm-floor', async (B) => {
+  // The cards are taken and the cleared floor waits: the live controller raises its own prompt.
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { createPilotBreathController } = await import('../src/ui/pilotCards.js');
+  const run = B.state.run;
+  Object.assign(run, { phase: 'draft', pilot: { ...run.pilot, offer: null } });
+  run.telemetry = { ...run.telemetry, kilnOffer: { id: 'clean', forWave: run.wave + 1 } };
+  createPromptDeck(B);
+  createPilotBreathController(B).tick();
+  const deck = document.querySelector('#sf-prompt-deck');
+  if (deck) B.el(deck);
+  return deck?.querySelector('[data-choice-id]') ? 'next-round prompt up' : 'next-round prompt missing';
 });
 
 KINDS.set('swarm-boss', async (B) => {
+  const run = await runPlate(B, { phase: 'active', wave: 5 });
   const hud = await juice(B);
-  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 5 });
-  advance(B, 0.6);
-  hud.update(0.6, B.state);
-  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
-  advance(B, 0.1);
-  hud.update(0.1, B.state);
-  // FX-20: the boss bar is the run plate's boss row.
-  const boss = runPlatePart('.sf-swhud__boss');
-  if (boss) B.el(boss);
-  return boss ? `run plate boss bar up (${boss.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate boss bar did not show';
+  const boss = { id: 99102, type: 'ship', alive: true, hull: 72, hullMax: 100,
+    data: { boss: { kind: 'swarm', wave: 5, name: 'Iron Maw' } } };
+  B.state.entities.set(boss.id, boss);
+  B.state.capitalBossEncounters = { fights: { bench: { bossId: boss.id, encounterId: 'capital_boss_hulk', plates: [] } } };
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats. You cater.', bossId: 'iron_maw', wave: 5 });
+  B.bus.emit('run:waveStarted', { wave: 5 });
+  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: boss.hull / boss.hullMax, alive: 1, total: 1 });
+  advance(B, 0.7);
+  hud.update(0.7, B.state);
+  run.update(B.state);
+  const col = document.querySelector('#hud .sf-sj');
+  if (col) B.el(col);
+  return col ? 'boss card up' : 'announcer column missing';
 });
 
 KINDS.set('swarm-champion', async (B) => {
@@ -300,7 +359,7 @@ KINDS.set('swarm-champion', async (B) => {
   if (!B.state.entityList.some((entity) => entity && entity.id === champion.id)) {
     B.state.entityList.push(champion);
   }
-  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 6 });
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats. You cater.', wave: 6 });
   advance(B, 0.6);
   hud.update(0.6, B.state);
   B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
@@ -517,29 +576,30 @@ KINDS.set('prompt-recovery', async (B) => {
   return card ? 'wreck recovery prompt up' : 'wreck recovery prompt did not open';
 });
 
-KINDS.set('prompt-rig-bench', async (B) => {
+for (const field of [false, true]) KINDS.set(field ? 'prompt-rig-field' : 'prompt-rig-bench', async (B) => {
   const { createPromptDeck } = await import('../src/ui/promptDeck.js');
   const { createRigWorkshopPresentation } = await import('../src/features/rigWorkshop/presentation.js');
   const deck = createPromptDeck(B.ctx);
   const presentation = createRigWorkshopPresentation({ state: B.state, bus: B.bus, getDeck: () => deck });
   B.release(() => { presentation.destroy(); deck.destroy(); });
-  // The live Ratchet bench's eight choices, in the shape rigWorkshop/runtime.js emits.
-  B.bus.emit('rigWorkshop:prompt', {
-    id: 'bench', revision: 1,
-    title: 'Little Mule · 6 real parts',
-    detail: 'Mass unladen · 8 reclaimed parts on the bench · Cradle catches odd cargo; reach costs cornering.',
-    options: [
-      { id: 'edit', label: 'Build · six parts' },
-      { id: 'couple', label: 'Couple ship' },
-      { id: 'release', label: 'Release tow' },
-      { id: 'power', label: 'Enable movers' },
-      { id: 'care', label: 'Repair · undo · name' },
-      { id: 'rigs', label: 'Choose machine' },
-      { id: 'jobs', label: 'Outside jobs' },
-      { id: 'close', label: 'Take a test pull', cancel: true },
-    ],
-  });
+  const { createRigWorkshopSystem } = await import('../src/features/rigWorkshop/runtime.js');
+  const system = createRigWorkshopSystem();
+  const partIds = [1, 2, 3, 4, 5, 6];
+  const pos = { x: 0, z: 0 };
+  const entities = new Map(partIds.map(id => [id, { pos, mass: 12, hull: 100, hullMax: 100 }]));
+  entities.set(0, { pos });
+  system.bus = B.bus;
+  system._sequence = 0;
+  system.state = { mode: 'flight', world: { currentSectorId: 'yard' }, playerId: 0, entities,
+    rigWorkshop: { bench: { pos: field ? { x: 900, z: 0 } : pos, sectorId: 'yard' }, stock: 8, jobs: {},
+      rigs: [{ id: 'loan', name: 'Tin Hand', partIds, connections: [] }] } };
+  if (field) system._showField(); else system._showBench();
   await raf();
+  if (field) {
+    const face = document.querySelector('#sf-prompt-deck .sf-prompt');
+    if (face) B.el(face);
+    return face ? 'rig field card up' : 'rig field card did not open';
+  }
   // Page 2 through the real keyboard route a player uses (MORE on 9), so the still photographs
   // what pressing 9 shows, not a hand-set UI field.
   document.dispatchEvent(new KeyboardEvent('keydown', { key: '9', code: 'Digit9', bubbles: true, cancelable: true }));

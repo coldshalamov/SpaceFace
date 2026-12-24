@@ -30,9 +30,12 @@ import {
   pickSwarmArchetype,
   swarmConcurrent,
   swarmCourseQuota,
+  swarmOpeningGroupCount,
   swarmQuota,
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
+import { SWARM_EVENT_BY_ID } from '../src/data/swarmEvents.js';
 
 const SEED = 31337;
 const ARENA = 'helios_core';
@@ -55,8 +58,13 @@ test('a mass-gap wave opens with light pursuers only — the ammunition arrives 
   const plan = swarmPlan(36);
   assert.ok(!plan.error);
   assert.ok(plan.swarm.massGap, 'mass-gap block missing');
-  const opening = plan.packages.filter((pkg) => !pkg.champion && !pkg.debut && !pkg.wall);
-  assert.ok(opening.length > 0);
+  // Past round 30 the round's named twist seats its own bodies in the same burst, after the groups.
+  const twists = plan.swarm.endlessTwists.flatMap(({ id }) => SURVIVAL_ENDLESS_TWISTS.find((row) => row.id === id).opening);
+  const burst = plan.packages.filter((pkg) => !pkg.champion && !pkg.debut && !pkg.wall);
+  const opening = burst.slice(0, swarmOpeningGroupCount(36));
+  assert.equal(opening.length, swarmOpeningGroupCount(36));
+  assert.deepEqual(burst.slice(opening.length).map((pkg) => pkg.enemyId), twists.map((row) => row.enemyId),
+    'nothing but the twist rides beside the ammunition');
   for (const pkg of opening) {
     assert.ok(SWARM_FODDER_ROLES.includes(pkg.role),
       `opening package ${pkg.enemyId}/${pkg.role} is not a light pursuer`);
@@ -109,10 +117,11 @@ test('quota, concurrency and hull are untouched — the shape changes, not the n
     assert.ok(!plan.error);
     assert.equal(plan.swarm.level, 1);
     assert.equal(plan.swarm.concurrent, swarmConcurrent(w), `wave ${w} concurrency must stay authored`);
-    // 52a2ee3c4483: round 24's own twist doubles the bodies it sells — the authored
-    // course number, not mass-gap inflation. The course number is the approved round
-    // budget (swarmCourseCast.js, director 2026-11-20).
-    const authored = w === 24 ? swarmCourseQuota(w) * 2 : swarmCourseQuota(w);
+    // The course number is the approved round budget (swarmCourseCast.js, director 2026-11-20).
+    // 4ce167bac5: a chaff surge round (18, 24) feeds until its clock runs out, so it owes no count.
+    const surge = SWARM_EVENT_BY_ID.chaff_surge.rounds.includes(w);
+    assert.equal(plan.completionRules.kind, surge ? 'duration' : 'cohort', `wave ${w} ends the way it says`);
+    const authored = surge ? 0 : swarmCourseQuota(w);
     assert.equal(plan.swarm.killTarget, authored, `wave ${w} quota must stay authored`
       + ' — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
   }
@@ -150,12 +159,16 @@ test('the mass-gap stream stays ammunition-rich without dropping a role', () => 
   const stream = plan.swarm.roster;
   const legal = swarmRosterFor(36);
   assert.equal(stream.length, legal.length, 'every unlocked role keeps its seat');
+  // Past round 30 the round's named twist multiplies its own ships first, wall or no wall.
+  const twists = plan.swarm.endlessTwists.map(({ id }) => SURVIVAL_ENDLESS_TWISTS.find((row) => row.id === id));
+  assert.ok(twists.length > 0);
   for (const entry of stream) {
     const base = legal.find((e) => e.enemyId === entry.enemyId);
+    const named = twists.reduce((weight, twist) => weight * (twist.bias[entry.enemyId] ?? 1), base.weight);
     if (SWARM_FODDER_ROLES.includes(entry.role)) {
-      assert.ok(entry.weight > base.weight, `${entry.enemyId} fodder share should bend up`);
+      assert.ok(entry.weight > named, `${entry.enemyId} fodder share should bend up`);
     } else {
-      assert.equal(entry.weight, base.weight, `${entry.enemyId} share should be untouched`);
+      assert.equal(entry.weight, named, `${entry.enemyId} bends only as the named twist says`);
     }
   }
   // And the biased stream actually picks fodder more often than the unbent roster would.

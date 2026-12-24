@@ -16,6 +16,6 @@ test('authored stand-in color prevents bright textured surfaces from becoming wh
   const substrate = boundary.children.find(child => child.userData?.authoredAdmissionSubstrate);
   const meshes = []; substrate.userData.resolvingMarker.traverse(o => { if (o.isMesh) meshes.push(o); });
   assert.equal(meshes.length, 1);
-  assert.ok(Math.abs(meshes[0].material.color.r - .096) < .002);
+  assert.ok(Math.abs(meshes[0].geometry.getAttribute('color').getX(0) - .096) < .002);
   assert.equal(meshes[0].material.map, null, 'stand-in keeps its warmed map-free shader');
 });

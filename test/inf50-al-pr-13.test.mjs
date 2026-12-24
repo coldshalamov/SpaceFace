@@ -32,7 +32,6 @@ const FIRST_HOUR_RECIPE_IDS = Object.freeze([
   'sfx_wanted_clear',
   'sfx.shieldBreak',
   'sfx_shield_blowout_discharge',
-  'sfx_reactor_overload',
   'sfx.killSmall',
   'sfx.killConfirmed',
   'sfx.tetherLatch',

@@ -375,7 +375,7 @@ export const EAST_ANCHORS = Object.freeze({
       // external → Io Reach (5,5)
       Object.freeze({
         to: 'sector_io_reach',
-        pos: Object.freeze({ x: -3447, z: 1724 }),
+        pos: Object.freeze({ x: -1890, z: 1010 }),
         external: true,
       }),
       // external → Tethys Junction (3,2)
@@ -387,7 +387,7 @@ export const EAST_ANCHORS = Object.freeze({
       // internal → Proteus Well (11,6)
       Object.freeze({
         to: 'sector_proteus_well',
-        pos: Object.freeze({ x: 2138, z: 3207 }),
+        pos: Object.freeze({ x: 1200, z: 2020 }),
       }),
     ]),
     fields: Object.freeze([
@@ -449,12 +449,12 @@ export const EAST_ANCHORS = Object.freeze({
       // internal → Nereid Shoal (9,3)
       Object.freeze({
         to: 'sector_nereid_shoal',
-        pos: Object.freeze({ x: -2274, z: -3411 }),
+        pos: Object.freeze({ x: -1980, z: -2680 }),
       }),
       // internal → Triton Wake (12,10)
       Object.freeze({
         to: 'sector_triton_wake',
-        pos: Object.freeze({ x: 994, z: 3978 }),
+        pos: Object.freeze({ x: -160, z: 1510 }),
       }),
       // external → Veil Nebula (7,9)
       Object.freeze({

@@ -95,7 +95,6 @@ test('the opening cook seats the live banks and gate pack, and a retry restores 
       assert.equal(install.arenaId, definition.arenaId);
       assert.deepEqual(hall.start, pos);
       assert.deepEqual(install.roomSpec.at, hall.at);
-      assert.equal(hall.gateDoor.id, course.cast.pressApproaches.ne.doorId);
       const opening = state.entityList.filter(e => e.alive && e.data?.runCohort === 'survival' && e.type === 'ship');
       assert.equal(opening.length, 3);
       for (const ship of opening) assert.ok(foundryGatehouseBay(hall, ship.pos.x, ship.pos.z, ship.radius));
@@ -162,7 +161,7 @@ test('the first screen puts loose ammunition beside five pallets around the gate
   const hall = planFoundryHall({ at: { x: 720, z: -980 } });
   const pallets = hall.solids.filter(piece => piece.bay === 'start' && piece.obstacle === 'ingots');
   assert.deepEqual(pallets.map(piece => piece.local), [
-    { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 240, z: 360 }, { x: 130, z: 370 }, { x: -110, z: 150 },
+    { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 290, z: 450 }, { x: 240, z: 360 }, { x: -110, z: 150 },
   ]);
   // R13-2: round one's six rocks stand between the pilot and the gatehouse door (five west of the
   // start, flanking the door lane) with one left on the far side among the pallets.

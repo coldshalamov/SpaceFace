@@ -13,6 +13,7 @@
 //   does NOT turn (this plant never claims it), and the worse-one spawns as its own hull.
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { isPlayerWanted } from '../heat.js';
 import { isMistakenPatrol } from './mistaken.js';
@@ -31,11 +32,6 @@ export const PERSPECTIVE_TUNING = Object.freeze({
   smallHeatMax: 0.45,         // "wanted for something small": heat above the wanted bar, below this
   memoryCap: 16,              // bounded patrol rows + worse-one row
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): is the player wanted for something small? The only live wanted state

@@ -89,33 +89,33 @@ export const FRONTIER_CORE_NEIGHBOR_PATCHES = Object.freeze({
 
 export const FRONTIER_CORE_GATE_PATCHES = Object.freeze({
   sector_ceres_belt: Object.freeze([
-    Object.freeze({ to: 'sector_hyperion_cut', pos: Object.freeze({ x: -3080, z: -1540 }) }),
+    Object.freeze({ to: 'sector_hyperion_cut', pos: Object.freeze({ x: -1610, z: -840 }) }),
   ]),
   sector_pallas_drift: Object.freeze([
-    Object.freeze({ to: 'sector_nyx_march', pos: Object.freeze({ x: -3580, z: -895 }) }),
+    Object.freeze({ to: 'sector_nyx_march', pos: Object.freeze({ x: -1800, z: -130 }) }),
   ]),
   sector_sker_haven: Object.freeze([
-    Object.freeze({ to: 'sector_kepler_scar', pos: Object.freeze({ x: -3978, z: -994 }) }),
-    Object.freeze({ to: 'sector_rhea_cinder', pos: Object.freeze({ x: 994, z: 3978 }) }),
+    Object.freeze({ to: 'sector_kepler_scar', pos: Object.freeze({ x: -2010, z: 490 }) }),
+    Object.freeze({ to: 'sector_rhea_cinder', pos: Object.freeze({ x: 60, z: 2410 }) }),
   ]),
   sector_ashfall_reach: Object.freeze([
     Object.freeze({ to: 'sector_eris_margin', pos: Object.freeze({ x: -3189, z: 3189 }) }),
-    Object.freeze({ to: 'sector_sedna_dark', pos: Object.freeze({ x: 1094, z: 4375 }) }),
+    Object.freeze({ to: 'sector_sedna_dark', pos: Object.freeze({ x: 1830, z: 2350 }) }),
     Object.freeze({ to: BOLUS_SECTOR_ID, pos: Object.freeze({ x: BOLUS_ASHFALL_GATE_POS.x, z: BOLUS_ASHFALL_GATE_POS.z }) }),
   ]),
   sector_charon_expanse: Object.freeze([
     Object.freeze({ to: BOLUS_SECTOR_ID, pos: Object.freeze({ x: BOLUS_CHARON_GATE_POS.x, z: BOLUS_CHARON_GATE_POS.z }) }),
   ]),
   sector_io_reach: Object.freeze([
-    Object.freeze({ to: 'sector_nereid_shoal', pos: Object.freeze({ x: 3374, z: -1687 }) }),
+    Object.freeze({ to: 'sector_nereid_shoal', pos: Object.freeze({ x: 2530, z: -1400 }) }),
   ]),
   sector_tethys_junction: Object.freeze([
-    Object.freeze({ to: 'sector_nereid_shoal', pos: Object.freeze({ x: 3235, z: 539 }) }),
-    Object.freeze({ to: 'sector_dione_lane', pos: Object.freeze({ x: 2813, z: -1688 }) }),
+    Object.freeze({ to: 'sector_nereid_shoal', pos: Object.freeze({ x: 2230, z: 530 }) }),
+    Object.freeze({ to: 'sector_dione_lane', pos: Object.freeze({ x: 1820, z: -940 }) }),
   ]),
   sector_veil_nebula: Object.freeze([
-    Object.freeze({ to: 'sector_proteus_well', pos: Object.freeze({ x: 3411, z: -2558 }) }),
-    Object.freeze({ to: 'sector_triton_wake', pos: Object.freeze({ x: 4181, z: 836 }) }),
+    Object.freeze({ to: 'sector_proteus_well', pos: Object.freeze({ x: 2510, z: -1820 }) }),
+    Object.freeze({ to: 'sector_triton_wake', pos: Object.freeze({ x: 3040, z: 610 }) }),
   ]),
 });
 

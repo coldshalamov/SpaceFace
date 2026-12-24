@@ -111,20 +111,12 @@ test('rank pips read the cap from the card, and the composes line names the held
   const bounce = pilotCardFace(held, 'gunner_bounce');
   assert.deepEqual(bounce.rank, { held: 0, max: 3 }, 'Bounce ladder is three (dir.card-set.md Part A)');
   assert.match(bounce.text, /bounce once/, 'Bounce delta is rank 1');
-  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', name: '+1 Shot', line: 'Every bolt in the spread bounces.' });
+  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', pair: 'RICOCHET', name: '+1 Shot', line: 'A shot that bounces comes off as two.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
-  assert.equal(shot2.composes.line, 'Every bolt in the spread bounces.', 'the pair reads the same from the other card');
-  const pierce = pilotCardFace(held, 'gunner_pierce');
-  assert.equal(pierce.composes.line, 'Every bolt in the spread pierces.');
+  assert.equal(shot2.composes.line, 'A shot that bounces comes off as two.', 'the pair reads the same from the other card');
+  assert.equal(pilotCardFace(held, 'gunner_pierce').composes, null, 'two cards that only add up name no pair');
 
-  // Strong Mind / ranked Wide Mind (curve-06: the ranked card carries its own id) reads the same way.
-  const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind_rank');
-  assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'More boxes, each thrown harder.' });
-
-  // The stylesheet sizes deeper pip rows instead of clipping them.
-  assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/4"\] \.pc__pip \{ width:14px; \}/);
-  assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/5"\] \.pc__pip \{ width:12px; \}/);
-  assert.match(PILOT_CARDS_CSS, /\.pc__card\[data-frame="legendary"\]/, 'the rare frame is styled');
+  assert.ok(PILOT_CARDS_CSS.includes('[data-frame="legendary"]'));
   assert.match(PILOT_CARDS_CSS, /\.pc__composes \{/, 'the composes line is styled');
 });
 
@@ -138,7 +130,7 @@ test('a legendary resolves by offer id or bare id into the rare frame, once per 
     assert.equal(face.name, 'Domino');
     assert.equal(face.tag, 'Legendary');
     assert.equal(face.rank, null, 'a legendary has no rank ladder');
-    assert.match(face.text, /shoves nearby bodies outward/);
+    assert.match(face.text, /shove nearby ships apart/);
   }
   assert.equal(pilotCardFace(runState(), 'legendary_no_such_room'), null, 'an unknown id deals no face');
 });
@@ -160,29 +152,17 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);
-  assert.deepEqual(composesOf(shotCard), ['Combines with Bounce — Every bolt in the spread bounces.']);
-  assert.deepEqual(composesOf(bounceCard), ['Combines with +1 Shot — Every bolt in the spread bounces.']);
+  assert.deepEqual(composesOf(shotCard), ['RICOCHET with Bounce: A shot that bounces comes off as two.']);
+  assert.deepEqual(composesOf(bounceCard), ['RICOCHET with +1 Shot: A shot that bounces comes off as two.']);
   assert.deepEqual(composesOf(dominoCard), [], 'a legendary has no partner line');
-  assert.match(bounceCard.getAttribute('aria-label'), /Combines with \+1 Shot: Every bolt in the spread bounces\./);
+  assert.match(bounceCard.getAttribute('aria-label'), /RICOCHET with \+1 Shot: A shot that bounces comes off as two\./);
 
   const branchOf = (card) => card.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
-  assert.deepEqual(branchOf(dominoCard), ['Legendary · lasts this run'], 'no branch points trail the legendary');
+  assert.deepEqual(branchOf(dominoCard), ['Legendary'], 'no branch points trail the legendary');
   assert.deepEqual(card_texts(dominoCard), ['Domino']);
-  // AST-X3 row 9: the legendary's painted emblem fills the icon slot at 1x and 2x.
-  const emblem = dominoCard.all((n) => n.className === 'pc__emblem')[0];
-  assert.ok(emblem, 'the legendary card shows its painted emblem');
-  assert.match(emblem.src, /assets\/ui\/generated\/legendary-x3\/48\/domino\.webp$/);
-  assert.match(emblem.srcset, /legendary-x3\/96\/domino\.webp 2x$/);
-  assert.equal(shotCard.all((n) => n.className === 'pc__emblem').length, 0, 'ordinary cards keep their icon');
+  const print = dominoCard.all(n => n.className === 'pc__poster')[0];
+  assert.match(print.src, /card-posters\/legendary_domino\.webp$/);
   view.destroy();
-});
-
-test('a legendary with no painted emblem keeps the spark icon', () => {
-  const face = pilotCardFace(runState(), 'legendary_second_sun');
-  assert.equal(face.emblem, null);
-  for (const id of ['domino', 'graviton_heart', 'volatile_hulls', 'bumper_walls', 'chain_feeder', 'echo']) {
-    assert.match(pilotCardFace(runState(), 'legendary_' + id).emblem.src2x, new RegExp('/96/' + id + '\\.webp$'), id);
-  }
 });
 
 function card_texts(card) {

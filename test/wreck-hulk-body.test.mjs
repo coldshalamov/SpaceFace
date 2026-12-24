@@ -13,6 +13,7 @@ import {
   fitPackagedGroup,
   hulkEmberIntensityAt,
   hulkExemplarSpecsForShips,
+  paintDeadHulk,
   updateHulkEmber,
   HULK_EMBER_COLOR,
   HULK_EMBER_FLOOR,
@@ -20,6 +21,7 @@ import {
   HULK_EMBER_REDUCED_FLASH,
   HULK_EMBER_SECONDS,
 } from '../src/render/visualFactory.js';
+import { paletteFor, wearLivePaint } from '../src/render/partsLibrary.js';
 
 const factory = createVisualFactory();
 
@@ -245,16 +247,17 @@ test('reducedFlash holds the ember steady through the window, then goes cold wit
   assert.equal(mat.emissiveIntensity, 0, 'the steady ember still settles cold at six seconds');
 });
 
-test('fresh wreck heat follows authored hardware while hull panels retain their dark material', () => {
+test('a fresh wreck burns only along its seams, and its glass and lamps take no heat', () => {
   const group = new THREE.Group();
   for (const name of ['Material_Hull', 'Material_Emissive_DriveCore', 'Material_Glass_Canopy']) {
     group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name })));
   }
   const mats = deadenPackagedHulk(group);
   updateHulkEmber({ mats, killedAt: 0 }, 0);
-  assert.ok(mats[0].emissiveIntensity < mats[1].emissiveIntensity * 0.05,
-    'the hull stays visibly charred beside the hot drive');
-  assert.equal(mats[1].emissiveIntensity, HULK_EMBER_PEAK);
+  for (const mat of mats.slice(0, 2)) {
+    assert.equal(mat.emissiveIntensity, HULK_EMBER_PEAK);
+    assert.equal(mat.userData.spacefaceWreckBurntPlate, true, 'the seam mask keeps the plate itself dark');
+  }
   assert.equal(mats[2].emissiveIntensity, 0, 'dead glass does not become an orange light panel');
   updateHulkEmber({ mats, killedAt: 0 }, HULK_EMBER_SECONDS);
   assert.ok(mats.every(mat => Math.abs(
@@ -279,4 +282,26 @@ test('hulk clone materials are ordinary materials — the root teardown disposes
     clone.dispose();
     assert.equal(disposed, true);
   }
+});
+
+test('a wreck wears the paint its ship wore, darkened, whichever wreck of the kind came first', () => {
+  const live = new THREE.MeshStandardMaterial({ name: 'Hull_Paint', color: 0xb0b4b8 });
+  const wreckOf = (visual) => {
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), live));
+    const mats = deadenPackagedHulk(group);
+    const plain = mats[0].color.clone();
+    paintDeadHulk(mats, { type: 'wreck', radius: 8, data: { hulkVisual: { defId: 'ship_wasp', ...visual } } });
+    return { plain, worn: mats[0].color, material: mats[0] };
+  };
+  const hostile = wreckOf({ team: 1 });
+  const friend = wreckOf({ team: 0 });
+  assert.notEqual(hostile.worn.getHexString(), hostile.plain.getHexString(), 'not the yard paint');
+  assert.notEqual(hostile.worn.getHexString(), friend.worn.getHexString(), 'each side keeps its own colours');
+  const drawn = new THREE.MeshStandardMaterial();
+  wearLivePaint(drawn, live, paletteFor({ type: 'ship', team: 1, radius: 8, data: { defId: 'ship_wasp' } }));
+  assert.ok(hostile.worn.r < drawn.color.r && hostile.worn.r > drawn.color.r * 0.7, 'the live colour under soot');
+  // A save from before wrecks remembered their side: yard paint, never the last ship's.
+  paintDeadHulk([hostile.material], { type: 'wreck', radius: 8, data: { hulkVisual: { defId: 'ship_wasp' } } });
+  assert.equal(hostile.material.color.getHexString(), hostile.plain.getHexString());
 });

@@ -253,6 +253,13 @@ export function buildModuleMap() {
   lines.push('> clearest entry point the scanner can derive from the folder note or source comment. Treat it');
   lines.push('> as the first file to read, not as permission to bypass the root single-writer contract.');
   lines.push('');
+  lines.push("## Trace a frame");
+  lines.push("");
+  lines.push("- [Schedule](../src/sim/schedule.js) declares order, lane, clock and mode. Edit the declaration, then run `node scripts/generate-system-bindings.mjs` for a changed binding. The [registry](SYSTEM_REGISTRY.md) lists owners.");
+  lines.push("- For a missed shot, trace `inp.fire` and `fireGroup` in [input](../src/systems/input.js), then `state.input.fire` and `combat:fire` in [weapons](../src/systems/weapons.js). If the shot fired, follow the [event subscribers](EVENT_ROUTING.md) for missing feedback.");
+  lines.push("- For slow frames, separate [simulation steps](../scripts/bench-sim-fight.mjs) from [rendering a fixed scene](../scripts/engine/world-stills.mjs). Run either through `node scripts/fleet/game-lock.mjs run -- node <script> ...`. Use the same scene and settings for both revisions.");
+  lines.push("- For slow loading, start with [scene selection](../src/render/openingScenePlan.js), [publication and retries](../src/render/openingPlanCapture.js), then [GPU preparation](../src/render/flightCook.js).");
+  lines.push("");
   lines.push('## Source folders');
   lines.push('');
   lines.push('| Folder | Owner / entry module | One-line purpose | Derivation source |');

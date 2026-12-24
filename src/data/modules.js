@@ -489,6 +489,8 @@ const SHIPPED_MODULES = [
     // cooldown; missiles and slugs that would have hit simply die at the ring. Consumed by
     // systems/countermeasures.js from the fittings record (same pattern as the cloak trio).
     id: 'mod_pds_servo_s', name: 'Point-Defense Servo S', slotType: 'utility', size: 'S', tier: 3, mass: 3, price: 34000, requiresTech: 'tech_fire_control',
+    shopOffers: { station_helios: { price: 23000 } },
+    visuals: { part: 'greebles/greeble_antennas.glb' },
     energyDraw: 4, mods: { pointDefense: { radius: 240, cooldownS: 2.4, interceptPct: 1.0 } },
   },
   {
@@ -605,6 +607,7 @@ const SHIPPED_MODULES = [
   },
   {
     id: 'mod_winch_hd', name: 'Heavy-Duty Winch', slotType: 'utility', size: 'S', tier: 1, mass: 3, price: 12000,
+    shopOffers: { station_helios: { price: 14000 } },
     energyDraw: 2, mods: { tetherReelRateMult: 1.80, tetherSpoolMult: 1.5 },
   },
   {
@@ -647,6 +650,8 @@ const SHIPPED_MODULES = [
   },
   {
     id: 'mod_pinball_rush', name: 'Pinball Rush', slotType: 'utility', size: 'S', tier: 1, mass: 3, price: 12000,
+    shopOffers: { station_helios: { price: 18000 } },
+    visuals: { part: 'greebles/greeble_armor_plates.glb' },
     energyDraw: 0, mods: { heroManeuver: 'pinball_rush' },
     sentence: 'Hold Boost while aiming at an enemy down a clear lane, then release for one charged dash that rams whatever is in the way.',
   },

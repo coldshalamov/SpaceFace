@@ -18,7 +18,7 @@ function mountPause(t, run) {
     state, bus: { emit() {}, on: () => () => {} }, registry: { get: () => null },
     screenManager: { pushScreen() {}, popScreen() {} }, helpers: {},
   });
-  return [...root.querySelector('.sf-pause-words').querySelectorAll('button')];
+  return [...root.querySelector('.sf-pause-words').querySelectorAll('button')].filter(b => !b.hidden);
 }
 
 for (const [mode, run] of [
@@ -28,7 +28,7 @@ for (const [mode, run] of [
   test(mode + ' D-pad walks the whole pause list in both directions, without a category stop', (t) => {
     const buttons = mountPause(t, run);
     assert.equal(buttons[0].textContent, 'Resume flight');
-    assert.equal(buttons[1].textContent, 'Settings');
+    assert.equal(buttons[1].textContent, run ? 'Settings' : 'Chart');
     assert.equal(buttons.at(-1).textContent, run ? 'End run' : 'Main Menu');
     for (let i = 1; i < buttons.length; i++) {
       assert.equal(padFocusTarget(buttons, buttons[i - 1], 'down'), buttons[i], 'down to ' + buttons[i].textContent);

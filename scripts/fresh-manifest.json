@@ -1,0 +1,97 @@
+{
+ "schema": "spaceface.fresh-manifest.v1",
+ "rows": {
+  "barks": {
+   "inputs": "2db20c6dc6552be1bcb0f648d2854c758b31ca1890873f581579192b49114088",
+   "outputs": "2db20c6dc6552be1bcb0f648d2854c758b31ca1890873f581579192b49114088"
+  },
+  "pickup-shapes": {
+   "inputs": "ff46632e5a5e82ce5b4c61c01bf3e73fc9bce45e243d1ba98aced0cae2e2daac",
+   "outputs": "565d4e8b9f8c39665466f98e34d817041dee189333dda97ed56c66d8a6eff313"
+  },
+  "system-bindings": {
+   "inputs": "9ff8c9e4fab89ea90c9a4df969fbbefa943837551a4163d776269f64dc3c41a6",
+   "outputs": "8ffb1791d21c90b7c2bf91b55aec5ca95e10b5e6b66a4e75165c54af779ebd31"
+  },
+  "world-site-bindings": {
+   "inputs": "a29bbfa82f351b23633d0f5fda45378341400b3a010f03637adb478a107bf0fb",
+   "outputs": "02261f5c599fee8c788eed30db8383d75bafcd13754dc52233166d136ccd0de2"
+  },
+  "asset-index": {
+   "inputs": "6ba67ed90b142429c203f804b3a7d0b1631d142d4164f25102554d5070a58fc4",
+   "outputs": "8665f151b0ae4f00ffd108e7c7fe251cfb2f5111de4aa340c8172fb4f9786c26"
+  },
+  "archetypes": {
+   "inputs": "1e03aa35a4067bfb86d01a24e089b71783c51e7151a2982290001573ccd2858b6f8e585f412c0f46c2b9adf65d122ed7da7ff9fe2add154b8ecde388b35293fd",
+   "outputs": "dc42c6568d2d00ce56898bdd21fbd658c715f2702c434ed70efa5adeb74eb3b0"
+  },
+  "encounters": {
+   "inputs": "2f5bd6bfadbcc9b54c53433f8976edded5c7c1e369ac480560341d7e800e747e",
+   "outputs": "ce7f2fbb73b35eafb49df783c96c748b55635ce47187ff790e226edebc6254eb"
+  },
+  "flavor": {
+   "inputs": "411a5502bbc30c9777f194c1db065288e6606f113ea062e53b0556e6db20232c",
+   "outputs": "396dc4d0d35569d89ad76e0ddca61e2bd36a5fbac2e4c462f4713679b3ace4a6"
+  },
+  "cas-headers": {
+   "inputs": "e56e459915ab97791578c01cd06f6bfb7338f41d38f2353f539c0466f4a0ec94",
+   "outputs": "dc690aa810c3313a331b9d0b05c9a387591d3055039c2aee60d6ad4b2cb6c1cb"
+  },
+  "audio-worklet": {
+   "inputs": "1a3bab648318999c107e57d7b14df4770db730ef282a3a8d2559509c0d566698",
+   "outputs": "85a3627ff5b7e21d2c7f933b98102f90e9e71877a27c053634172153f0cdfd30"
+  },
+  "economy": {
+   "inputs": "21432ddb4db576f9b213deaf9c415016cab102d59b28c22c69b6fbb60d5c963d",
+   "outputs": "73c226b13736fa5c678c20808057824c29ec3a85e035d86872ad3c6bef255c6e"
+  },
+  "ui-css": {
+   "inputs": "f533f2db2efd4826d127ca5b688e27e35e253f214fafe04392737e76679ca569",
+   "outputs": "7e61368e8e991c3ae5ad5fb8bca0660ccc364be071bd5fbc3cb0f23b78128eaa"
+  },
+  "save-schema": {
+   "inputs": "96fd7c23f80e3f2f733f55036b2793215441cf04e24627ec965b46d8106e0df9",
+   "outputs": "8c4b0004318e15662d35ea2186a9bae40f2a05b434ddc4993569792158638992"
+  },
+  "landing-profile": {
+   "inputs": "af557d971461e0caf8203c5b9a63b1fea906afa3f61c0368b29c3d3d93194f10",
+   "outputs": "8d32b7da2e17f991f9ad539c54ddc74ab730e94f9784086b6a1cd343e0dea852"
+  },
+  "event-surface": {
+   "inputs": "7bd95328fe2560b4c60b11353af0cec80bc8ee90937a46fc66a0253a4bd19421",
+   "outputs": "590bf65bb07d822ecb9a7877908f525f82dc7c8bb6d06f8b41630adbea17d946"
+  },
+  "game-graph": {
+   "inputs": "b33d376a9a7042b836a200c93388d5770a1af14fdc2bb56b868c34d80e672965",
+   "outputs": "0dd6882b223693b7d9a9f8c0467341b384cf2900fa812a113c1f6deda03f0341"
+  },
+  "modulepreload": {
+   "inputs": "749a6ab0bf86b7ee42b0361e39c3ace9e2a4678b1796aabf4f4dd6db7d54ba09",
+   "outputs": "1741757d4de3a502ef08b27c29ebe8294ba34c2a31db9a94d2a6a09ad62fe4b9"
+  },
+  "localization": {
+   "inputs": "d386206a861835df46dce902859145b0f9bd2a527c38ef58c76b23d174c4a807",
+   "outputs": "23e5a461aeef34786c7e50fb1c12c760d896c995d7c023af273e01dc2ca1016e"
+  },
+  "module-map": {
+   "inputs": "b372c20354cb654b1c7e54670acf2b4d09119314bb7ff34f136166d9653c3c17",
+   "outputs": "142cde9be35844da81023a3106b51a504346fbc65646e3a278580471a9b3a6f6"
+  },
+  "code-index": {
+   "inputs": "e5ebca8eb75814f4c48ae3c5d223603c06f473d2e74a343c5671e9ed01aed91a",
+   "outputs": "e89cdd21cce40c52387c202fad4b3fe441cf3f988840c2d1a6bf5c82bfb182f6"
+  },
+  "foundry-light-bake": {
+   "inputs": "e345b8b42f1cf4f7b8a990152c1139b5dff4ad6ddddc4654c51a379e37a30a42",
+   "outputs": "f23df151ea025cba4273b83924c9865ff039c6b80244ca9074077d013f2075cd"
+  },
+  "space-ibl": {
+   "inputs": "67133367c4daf2af081848ad378bbce96d7e5c8846902fe84b28e29f4871dce2",
+   "outputs": "e0bb9f3fab753dd90eb1e412c9d1bf145948e99816b9ae115f01bfa7136fb8b2"
+  },
+  "foundry-ibl": {
+   "inputs": "2677314554db19e5c169bf3b96509f06d74808c552126ebd2d1f32bec7f22bac",
+   "outputs": "d313dcf4ed68fb1c837328c4a579d58fbe9a038f7089bb15574739337aa36be4"
+  }
+ }
+}

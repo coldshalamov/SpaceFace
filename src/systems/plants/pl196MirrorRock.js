@@ -15,6 +15,7 @@
 // - Session state on `this`; destroy() unsubscribes, removes the rock, clears state.
 // - One beat per approach: exit the mirror range to earn another look (hysteresis-gated).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -89,13 +90,7 @@ export function createPl196MirrorRock() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       if (this._rockId != null) this.helpers?.removeEntity?.(this._rockId);
@@ -107,10 +102,7 @@ export function createPl196MirrorRock() {
       this._lastBeatAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     update(dt, state) {
       const s = state || this.state;

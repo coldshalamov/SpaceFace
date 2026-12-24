@@ -312,7 +312,6 @@ function audioHarness() {
   harness.rt = {
     ctx: { currentTime: 0, state: 'running' },
     musicState: 'calm',
-    stemGains: { A: null, B: null, C: null, D: null },
     _docked: false,
     _paused: false,
     _lastDamageT: -1e9,

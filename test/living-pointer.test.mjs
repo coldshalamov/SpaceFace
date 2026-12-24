@@ -1,0 +1,137 @@
+// The living pointer's own rules (src/render/livingPointer.js): one draw, a fixed crew of grains, and what
+// they turn into. The live route from the game to it is covered in target-reticle.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLivingPointer, createPointerFrame, GRAINS, LIVING_POINTER, POINTER_ROLE as ROLE } from '../src/render/livingPointer.js';
+
+const STEP = 1 / 60;
+function rig() {
+  const p = createLivingPointer(), F = createPointerFrame();
+  Object.assign(F.core, { on: true, x: 80, z: 0, nx: 0.4, ny: 0, wpp: 0.5 });
+  Object.assign(F.ship, { on: true, x: 0, z: 0, gx: 0, gz: 0, r: 9 });
+  const run = (seconds, each) => {
+    for (let t = 0; t < seconds - 1e-6; t += STEP) { F.dt = STEP; F.t += STEP; each?.(); p.draw(F); }
+  };
+  const away = () => { let n = 0; for (let i = 0; i < GRAINS; i++) if (p.grain(i).role !== ROLE.LOOSE) n++; return n; };
+  return { p, F, run, away };
+}
+
+test('a run opens with it leaving the hull and settling on the cursor in about a second', () => {
+  const { p, F, run } = rig();
+  run(0.1);
+  p.open(F);
+  run(STEP);
+  let atShip = 0;
+  for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (Math.hypot(g.x, g.z) < 25) atShip++; }
+  assert.ok(atShip > GRAINS * 0.9, `${atShip} start at the ship`);
+  run(LIVING_POINTER.openS);
+  for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); assert.ok(Math.hypot(g.x - 80, g.z) < 40, `grain ${i} is with the hand`); }
+  p.dispose();
+});
+
+test('everything it does at once is the same crew: the hand always keeps some, and nothing is drawn twice', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
+  F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 60; F.hands.r[i] = 7; }
+  run(1);
+  assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.looseMin);
+  assert.equal(p.count(ROLE.MARK), 72, 'the mark is served first');
+  assert.ok(p.geometry.instanceCount <= GRAINS + 3);
+  F.mark.on = F.grip.on = false; F.hands.n = 0;
+  run(1);
+  assert.equal(p.count(ROLE.LOOSE), GRAINS, 'and they all come home');
+  p.dispose();
+});
+
+test('the claw sits on the Rope, never over the ball', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
+  // Held at x -60, with the pilot to its right and everything aboard to its left.
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
+  const held = () => { const at = []; for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP) at.push(g); } return at; };
+  run(0.6);
+  const bare = held().length;
+  assert.ok(bare <= 10, `${bare} is a claw, not a cage`);
+  for (const load of [0, 1]) {
+    F.grip.load = load;
+    run(0.6);
+    for (const g of held()) assert.ok(g.x > -68 && g.x < -12 && Math.abs(g.z) < 9, `a grain at ${g.x.toFixed(1)}, ${g.z.toFixed(1)}`);
+  }
+  F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 120; F.hands.r[i] = 7; }
+  run(1);
+  assert.equal(held().length, bare, 'busy hands never cost it a finger');
+  assert.ok(p.count(ROLE.HAND) >= 6, 'and nothing lifted is without a hand');
+  p.dispose();
+});
+
+test('waking never takes the grip or the mark away', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 2, x: -60, z: 0, r: 9, radius: 14, klass: 'cargo', letter: true });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 0.5 });
+  run(0.5);
+  const mark = p.count(ROLE.MARK), grip = p.count(ROLE.GRIP);
+  p.wake(-60, 0); run(0.5);
+  assert.equal(p.count(ROLE.MARK), mark); assert.equal(p.count(ROLE.GRIP), grip);
+  assert.ok(p.count(ROLE.POUR) > 60);
+  p.dispose();
+});
+
+test('five run after what was let go, once round it, and come home', () => {
+  const { p, F, run, away } = rig();
+  Object.assign(F.chase, { on: true, x: 0, z: 40, vx: 200, vz: 0, r: 10 });
+  p.chase();
+  run(0.4, () => { F.chase.x += 200 * STEP; });
+  assert.equal(p.count(ROLE.CHASER), 5);
+  for (let i = 0; i < GRAINS; i++) if (p.grain(i).role === ROLE.CHASER) assert.ok(p.grain(i).x < F.chase.x, 'behind it, never in its way');
+  run(4, () => { F.chase.vx *= 0.97; F.chase.x += F.chase.vx * STEP; });
+  assert.equal(away(), 0);
+  p.dispose();
+});
+
+test('left alone, a few pass round your own hull; in a crowd or at rest settings they stay', () => {
+  const { p, F, run } = rig();
+  let seen = 0;
+  run(LIVING_POINTER.visitEveryS + 2.5, () => { seen = Math.max(seen, p.count(ROLE.VISIT)); });
+  assert.equal(seen, LIVING_POINTER.visitors);
+  for (const calm of ['crowd', 'reduced']) {
+    const q = rig(); q.F[calm] = true; let any = 0;
+    q.run(LIVING_POINTER.visitEveryS + 2.5, () => { any = Math.max(any, q.p.count(ROLE.VISIT)); });
+    assert.equal(any, 0, calm);
+    q.p.dispose();
+  }
+  p.dispose();
+});
+
+test('in a crowd it draws in and dims', () => {
+  const size = (crowd, reduced = false) => {
+    const { p, F, run } = rig(); F.crowd = crowd; F.reduced = reduced; run(2);
+    const { aTint, aAt } = p.geometry.attributes; let far = 0, light = 0, n = 0;
+    for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); far += Math.hypot(g.x - 80, g.z); }
+    for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 0) { light += aTint.getW(i); n++; }
+    p.dispose();
+    return { far: far / GRAINS, light: light / n };
+  };
+  const open = size(false), packed = size(true);
+  assert.ok(packed.far < open.far * 0.75, `${packed.far} against ${open.far}`);
+  assert.ok(packed.light < open.light * 0.85, `${packed.light} against ${open.light}`);
+  assert.ok(size(true, true).far < size(false, true).far * 0.75, 'with motion reduced too');
+});
+
+test('asleep it is a dot and a coil with something going round in it; found, it comes up out of the dot', () => {
+  const { p, F, run, away } = rig();
+  F.asleep = true; Object.assign(F.nest, { on: true, x: -100, z: 20, r: 9 });
+  run(1);
+  const at = [];
+  for (let i = 0; i < GRAINS; i++) if (p.grain(i).drawn) at.push(p.grain(i));
+  assert.ok(at.length >= 30 && at.every((g) => Math.hypot(g.x + 100, g.z - 20) < 20), 'only the coil has any');
+  assert.equal(p.geometry.instanceCount, at.length + 1, 'and the dot');
+  F.asleep = false; F.nest.on = false;
+  p.wake(-100, 20);
+  run(LIVING_POINTER.pourS + 0.3);
+  assert.equal(p.geometry.instanceCount, 1, 'for a moment there is only the plain dot');
+  run(2);
+  assert.equal(p.waking, false); assert.equal(away(), 0);
+  assert.ok(p.geometry.instanceCount > GRAINS * 0.8);
+  p.dispose();
+});

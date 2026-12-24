@@ -13,6 +13,7 @@
 // - The inhale's squeeze is a real queued impulse (queuePhysicsImpulse), small and
 //   sideways — the growth makes room the hard way.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
@@ -154,16 +155,7 @@ export const theArchPlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._cleanup();
-     this.state = null;
-    this.bus = null;
-  },
+  destroy: encounter.destroyAfterCleanup,
 
   // ---- internals ----
 

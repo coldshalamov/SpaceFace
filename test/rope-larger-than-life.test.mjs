@@ -31,6 +31,7 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
 import { heroBeat } from '../src/systems/heroBeat.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { onboarding } from '../src/systems/onboarding.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
@@ -120,18 +121,16 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   fx._updateTetherCable(0);
   assert.equal(plays.filter(p => p.id === 'sfx.tetherLatch').length, 1);
   assert.ok(f.state.render.scene.children.filter(o => o.name.startsWith('sf-tether')).length === 1, 'the whole Rope is one draw');
-  assert.equal(u.uRopeNick.value, 0, 'the light starts at the ship');
+  assert.equal(u.uRopeNick.value[0], -1, 'no light until the line takes weight');
   const pixels = () => masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
   assert.ok(Math.abs(pixels() - 2.5) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
-  let last = 0;
-  for (let n = 0; n < 30; n++) {
-    fx._updateTetherCable(SIM_DT);
-    assert.ok(u.uRopeNick.value >= last || u.uRopeNick.value === -1);
-    last = u.uRopeNick.value;
-  }
-  assert.ok(last > 0.99, `and it has reached the hook in half a second (${last})`);
   f.key('KeyW', true);
-  for (let n = 0; n < 80; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+  const run = [];
+  for (let n = 0; n < 80; n++) {
+    f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT);
+    if (u.uRopeNick.value[0] >= 0) run.push(u.uRopeNick.value[0]);
+  }
+  assert.ok(run[0] < 0.1 && Math.max(...run) > 0.99, `the load sends one from the ship to the hook (${run[0]} to ${Math.max(...run)})`);
   assert.equal(f.state.player.tether.phase, 'loaded');
   const at = cable.centerline, end = at.segments;
   for (let i = 0; i <= end; i++) {
@@ -140,7 +139,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
     assert.ok(Math.abs(off) < 0.6, `the working line is straight, no wave on it (${off.toFixed(2)} WU at ${i}/${end})`);
   }
   assert.equal(cable.redMix, 0);
-  assert.ok(u.uColor.value.b > u.uColor.value.r, 'the working line stays blue');
+  assert.ok(u.uRopeColor.value[0].b > u.uRopeColor.value[0].r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
   for (let n = 0; n < 4; n++) f.sim.step(SIM_DT);
@@ -159,8 +158,8 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   f.sim.step(SIM_DT);
   fx._updateTetherCable(SIM_DT);
   assert.ok(cable.redMix > 0.99, `at its limit (redMix ${cable.redMix})`);
-  assert.equal(u.uColor.value.getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
-  const heart = u.uRopeCore.value;
+  assert.equal(u.uRopeColor.value[0].getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
+  const heart = u.uRopeCore.value[0];
   assert.ok(heart.r > heart.g * 1.3 && heart.r > heart.b * 1.3, 'to its heart, not only at the edge');
   assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so red is not the only sign');
   assert.ok(pixels() < 3, `owner, 12-14: at full load it is still thin (${pixels().toFixed(2)} px)`);
@@ -176,7 +175,7 @@ test('the Rope leaves from under the keel, so a target behind the ship never dra
   assert.ok(cable.mesh.visible);
   assert.ok(cable.centerline.ay < -5 && cable.core.positions[1] < -5,
     `the first point is below the keel (y ${cable.core.positions[1].toFixed(1)})`);
-  assert.equal(cable.mesh.material.uniforms.uColor.value.getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
+  assert.equal(cable.mesh.material.uniforms.uRopeColor.value[0].getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
 });
 
 test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {
@@ -215,7 +214,7 @@ test('a fast payload leaving a slack line is still a throw: no launch, no drop, 
   const ratings = [], feedback = [], validations = [];
   sim.bus.on('tether:releaseRated', p => ratings.push(p));
   sim.bus.on('massline:releaseValidated', p => validations.push(p));
-  for (const event of ['massline:throw', 'hero:beat', 'swarm:masteryStamp', 'swarm:lineTechniqueNear']) {
+  for (const event of ['massline:throw', 'hero:beat', 'swarm:masteryStamp']) {
     sim.bus.on(event, () => feedback.push(event));
   }
   sim.step(SIM_DT);
@@ -246,13 +245,13 @@ test('F launch reads the queued kick and exit velocity, while letting go at rest
     f.pressF();
     assert.equal(cuts.length, 1);
     const [cut] = cuts;
-    const launch = streaks.filter(s => s.life === 0.30);
+    const launch = streaks.filter(s => s.life === (cut.razor ? 0.45 : 0.30));
     if (speed) {
       assert.ok(cut.launchDv > 0);
       assert.equal(f.state.masslineReleaseVerdict?.targetId, f.anchor.id);
       assert.equal(launch.length, 1);
       assert.equal(launch[0].axis, Math.atan2(cut.velocity.z, cut.velocity.x));
-      assert.equal(plays.filter(p => p.id === 'sfx_rope_launch').length, 1);
+      assert.equal(plays.filter(p => p.id === (cut.razor ? 'sfx_rope_launch_razor' : 'sfx_rope_launch')).length, 1);
       assert.ok(!plays.some(p => p.id === 'sfx_rope_drop'));
     } else {
       assert.equal(cut.slackDrop, true);
@@ -409,6 +408,77 @@ test('F detaches at once mid-reel, in slow time, and after a pause', async (t) =
   assert.equal(paused.state.player.tether.active, false, 'F detaches at once after the pause');
 });
 
+
+// PLAY-ROPE-NO-SILENT-NO-WORDS: every Rope refusal says what to do next, through the live
+// onboarding latch-denial streak. Presentation (_showHint) is stubbed; the streak counting and
+// the line choice are the real handler's.
+test('each latch denial reason gives its exact hint line; Swarm says wreck, Adventure rock', async t => {
+  const fixture = (runKind) => {
+    const sim = createSimulation({ seed: 47, systems: [onboarding], updateOrder: [] });
+    const { state } = sim;
+    const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+      team: 0, isPlayer: true, player: state.player, pos: { x: 0, z: 0 }, rot: 0,
+    }));
+    state.playerId = player.id;
+    state.run = { kind: runKind };
+    const shown = [];
+    sim.registry.get('onboarding')._showHint = (key, text) => { shown.push([key, text]); };
+    t.after(() => sim.dispose());
+    const deny = (reason) => {
+      for (let i = 0; i < 3; i++) sim.bus.emit('tether:latchDenied', { reason });
+      assert.equal(shown.length, 1, `${reason} speaks once`);
+      const [key, text] = shown.pop();
+      assert.equal(key, 'masslineLatchDenied');
+      sim.bus.emit('tether:latched', {});
+      return text;
+    };
+    return deny;
+  };
+  const adventure = fixture('adventure');
+  assert.equal(adventure('no-target'), 'Aim at a rock.');
+  assert.equal(adventure('no_target'), 'Aim at a rock.');
+  assert.equal(adventure('out-of-range'), 'Fly closer, then rope.');
+  assert.equal(adventure('out_of_range'), 'Fly closer, then rope.');
+  assert.equal(adventure('some_unlisted_cause'), 'Fly closer, then rope.');
+  assert.equal(adventure('spool_out'), 'Spool repairing. Hold on.');
+  assert.equal(adventure('target_socket_unavailable'), 'Rope a rock instead.');
+
+  const swarm = fixture('survival');
+  assert.equal(swarm('no-target'), 'Aim at a wreck.');
+  assert.equal(swarm('target_socket_unavailable'), 'Rope a wreck instead.');
+});
+
+test('reeling during a drill approach says the drill has the rock, once however long held', async t => {
+  const f = await flightFixture(t, { speed: 0 });
+  const { sim, state, player } = f;
+  const rock = sim.spawn({
+    type: 'asteroid', pos: { x: 240, z: 0 }, radius: 40, mass: 6000, collides: true, data: {},
+    physicsBody: {
+      schemaVersion: 1, radius: 40, mass: 6000, inertiaY: 400000, dynamic: true, ccd: false,
+      material: 'payload', revision: 0,
+    },
+  });
+  // The rock spawns after the fixture's backend prep, so its body joins on a second prep.
+  assert.equal(await sim.registry.get('physics').prepareBackend(state, {}), true);
+  const created = sim.registry.get('actions').kernel.attachments.create({
+    defId: 'tether_standard', ownerId: player.id, targetId: rock.id,
+    sourceWorld: { ...player.pos, y: 0 }, targetWorld: { x: 200, z: 0 },
+  });
+  assert.equal(created.ok, true, `the line is on the rock (${created.reason})`);
+  const { attachment } = created;
+  const denials = [], toasts = [];
+  sim.bus.on('tether:lineControlDenied', p => denials.push(p));
+  sim.bus.on('toast', p => toasts.push(p));
+  sim.bus.emit('drill:approachRequested', { asteroidId: rock.id, attachmentId: attachment.id });
+  sim.step(SIM_DT);
+  sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
+  for (let n = 0; n < 30; n++) sim.step(SIM_DT);
+  const drill = denials.filter(p => p.reason === 'drill_approach');
+  assert.equal(drill.length, 1,
+    `one drill denial however long held (${denials.map(p => p.reason).join(',')})`);
+  assert.ok(toasts.some(p => p.text === 'Line reel-in blocked: the drill has the rock'),
+    `the words reach the pilot (${toasts.map(p => p.text).join(' | ')})`);
+});
 
 // FX-SHIP-RELEASES: a hull's trick has its own voice, words and mark on the frame it really happens.
 for (const [hull, voice, words] of [

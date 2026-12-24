@@ -15,6 +15,7 @@
 // - One minute per shift boundary; boundaries come from the fixed half-day sim clock.
 // - The second tap is scheduled in sim time (update), never with wall-clock timers.
 
+import * as encounter from '../plantSupport.js';
 export const PL_153_MINUTE_EVENT = 'plants:pl153:minute';
 
 export const THE_MINUTE_TUNING = Object.freeze({
@@ -73,13 +74,7 @@ export function createPl153TheMinute() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._session = null;
@@ -89,10 +84,7 @@ export function createPl153TheMinute() {
       this._tap2At = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     update(dt, state) {
       const s = state || this.state;

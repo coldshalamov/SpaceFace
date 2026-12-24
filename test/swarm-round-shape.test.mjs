@@ -217,10 +217,10 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
       assert.ok(opening.every((p) => p.gateGroup === opening[0].gateGroup),
         'the owed seven follow the opening three through the same door');
     } else {
-      assert.ok(gates.size >= 3, `wave ${wave} spreads its groups over the gates (${[...gates]})`);
+      // Round two is two packs of five, front and rear; round three spreads over three doors.
+      assert.equal(gates.size, wave === 2 ? 2 : 3, `wave ${wave} spreads its groups over the gates (${[...gates]})`);
     }
-    // SWARM-ONE-ROUND-AUTHORITY-1 — round 2 now opens in three groups (the Lancers join),
-    // and the owner's ~80-tick group stagger puts the third past the old 90-tick window;
+    // The owner's ~80-tick group stagger puts round three's last group well past a second;
     // the law pinned here is distinct bearings, so the window follows the real pacing.
     tick(h, 300);
     const byGate = new Map();
@@ -245,6 +245,10 @@ test('the last three commit to pack_pursuit and are named once for edge pointers
   // opening beat, so the round fields its full pack only after that beat closes. One kill ends
   // the beat and the owed seven follow through the same gate.
   tick(h, 30);
+  for (const e of liveHostiles(h)) { e.pos.x = h.player.pos.x + 400; e.pos.z = h.player.pos.z; }
+  tick(h, 2);
+  assert.ok(liveHostiles(h).every(e => e.data.ai.swarmLastStand), 'three far off with seven to come still close in');
+  assert.equal(h.events.filter((e) => e.event === 'swarm:lastThree').length, 0, 'but nobody calls them the last');
   kill(h, liveHostiles(h)[0]);
   tick(h, 90);
   const hostiles = liveHostiles(h);

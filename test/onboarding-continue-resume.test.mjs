@@ -12,10 +12,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveDockRange } from '../src/core/dockRange.js';
 import { makeEntity } from '../src/core/entity.js';
-import {
-  RESCUE_PROOF_SEED,
-  freshRescueState,
-} from '../src/onboarding/rescueOpening.js';
+import { RESCUE_PROOF_SEED } from '../src/onboarding/rescueOpening.js';
 import { BEATS, onboarding } from '../src/systems/onboarding.js';
 
 function stubElement() {
@@ -149,9 +146,7 @@ function saveMidRail(mutator) {
     tetherBreaks: 0,
     beatAction: '',
     startedAt: 0,
-    rescue: null,
     raid: null,
-    claimed: null,
     pace: null,
     powerSit: null,
   };
@@ -168,12 +163,9 @@ function continueFrom(record) {
   return b;
 }
 
-function rescueWithSwingDone() {
-  const rescue = freshRescueState();
-  rescue.beats.swing.state = 'done';
-  rescue.beats.swing.doneAt = 45;
-  rescue.ids = { rock: 21, derelict: 22, scout: 23, asteroid: 24, pod: 25, beacon: 26 };
-  return rescue;
+// The record the retired rescue rail wrote: old saves still carry it.
+function oldRescueRecord(current) {
+  return { completed: false, current, beats: { [current]: { state: 'current' } }, ids: {} };
 }
 
 test('Continue restores the original version-1 first tether and restages its derelict', () => {
@@ -223,13 +215,12 @@ test('Continue away from first-pull home preserves the lesson until the player r
   assert.equal(h.state.onboarding.tetherReeled, false, 'the fresh body requires a fresh reel');
 });
 
-test('Continue mid-raid restages the raid cast AND the still-open rescue cast, then finishes the beat', () => {
+test('Continue mid-raid restages the raid cast, then finishes the beat', () => {
   const raidBeat = BEATS.findIndex((b) => b.key === 'raider');
   const record = saveMidRail((ob) => {
     ob.currentBeat = raidBeat;
     ob.beatDoneAt = { rope: 50 };
     ob.beatAction = 'Rope the raider. Swing him into the rock.';
-    ob.rescue = rescueWithSwingDone();
     ob.raid = {
       active: true,
       enteredAt: 60,
@@ -242,7 +233,6 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   });
   // The saved record must carry empty actor slots — ids are session-local.
   assert.equal(record.raid.ids.raider, null);
-  assert.equal(record.rescue.ids.derelict, null);
 
   const h = continueFrom(record);
   const ob = h.state.onboarding;
@@ -258,11 +248,6 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   assert.ok(alive(h, ob.raid.ids.raider), 'a live raider is restaged');
   assert.ok(alive(h, ob.raid.ids.throwRock), 'the authored whip rock is restaged');
   assert.ok(alive(h, ob.raid.ids.hauler), 'the raid hauler is restaged');
-
-  // The side rail that overlaps the beat restages beside it — the old
-  // early-return left rescue actors missing for the whole beat.
-  assert.ok(alive(h, ob.rescue.ids.derelict), 'the pending rescue verbs keep their wreck');
-  assert.ok(alive(h, ob.rescue.ids.asteroid), 'the pending shove keeps its wall');
 
   // An uncredited kill restages the raider and keeps the beat alive.
   const firstRaider = ob.raid.ids.raider;
@@ -282,50 +267,23 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   assert.ok(ob.beatDoneAt.raider != null, 'the resumed raid lesson can still complete');
 });
 
-test('Continue mid-swing rewinds latch state, restages the cast, re-speaks the verb — and it still completes', () => {
-  const record = saveMidRail((ob) => {
-    ob.currentBeat = 0;
-    ob.beatDoneAt = { rope: 50 };
-    ob.rescue = rescueWithSwingDone();
-    // A save taken mid-attempt: latched and reeled, about to release.
-    ob.rescue.current = 'swing';
-    ob.rescue.beats.swing = { state: 'current' };
-    ob.rescue.rockLatched = true;
-    ob.rescue.rockReeled = true;
-    ob.rescue.rockReleasedAfterReel = false;
-  });
-
-  const h = continueFrom(record);
-  const ob = h.state.onboarding;
-  const rescue = ob.rescue;
-  assert.equal(rescue.current, 'swing');
-  assert.equal(rescue.beats.swing.state, 'current');
-  // The tether never survives a restore: a saved latch is dead state, so the
-  // beat's latch/reel progress rewinds with the restaged cast.
-  assert.equal(rescue.rockLatched, false, 'a saved latch rewinds — the new rock is not latched');
-  assert.equal(rescue.rockReeled, false);
-  assert.equal(rescue.rockReleasedAfterReel, false);
-  assert.ok(alive(h, rescue.ids.rock) && alive(h, rescue.ids.derelict), 'the swing pair is restaged');
-  assert.ok(alive(h, rescue.ids.asteroid) && alive(h, rescue.ids.pod) && alive(h, rescue.ids.beacon),
-    'the standing pieces for the pending verbs come back too');
-  assert.ok(tutorialLines(h).some((line) => /^Rope the loose rock/.test(line)),
-    'the interrupted swing explains how to latch the new rock');
-  assert.equal(h.sys._panel, null, 'the worker rail builds no page panel or second card');
-  assert.equal(ob.beatAction, tutorialLines(h).at(-1), 'first-use guidance resumes in the saved lesson');
-
-  // The lesson is finishable on the restaged bodies.
-  const rock = entityOf(h, rescue.ids.rock);
-  const derelict = entityOf(h, rescue.ids.derelict);
-  h.bus.emit('tether:latched', { targetId: rock.id });
-  h.bus.emit('tether:reel', { targetId: rock.id, after: 40 });
-  h.bus.emit('tether:released', { targetId: rock.id });
-  assert.equal(rescue.rockReleasedAfterReel, true, 'the resumed beat tracks the re-throw');
-  rock.pos.x = derelict.pos.x + 20;
-  rock.pos.z = derelict.pos.z;
-  rock.vel.x = -30;
-  rock.vel.z = 0;
-  tick(h);
-  assert.equal(rescue.beats.swing.state, 'done', 'the resumed swing lesson completes');
+test('an old save parked on a retired rescue verb resumes at the beat it folded into, reopened', () => {
+  const landings = { swing: 'rope', shove: 'raider', grab: 'dock' };
+  for (const [verb, key] of Object.entries(landings)) {
+    const record = saveMidRail((ob) => {
+      ob.currentBeat = 0;
+      ob.beatDoneAt = { rope: 50 };
+      ob.tetherReeled = true;
+    });
+    record.rescue = oldRescueRecord(verb);
+    const h = continueFrom(record);
+    const ob = h.state.onboarding;
+    assert.equal(BEATS[ob.currentBeat].key, key, `${verb} resumes at ${key}`);
+    assert.equal(ob.beatDoneAt[key], undefined, `${key} is asked again`);
+    assert.equal(ob.rescue, undefined, 'the retired record is not carried forward');
+    assert.equal(ob.active, true);
+    assert.ok(ob.beatAction, `${key} has a line to follow`);
+  }
 });
 
 test('Continue mid-tether rewinds a saved reel flag — the restaged derelict is a fresh body', () => {
@@ -334,7 +292,6 @@ test('Continue mid-tether rewinds a saved reel flag — the restaged derelict is
     ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
     ob.beatDoneAt = { thrust: 10, brake: 20 };
     ob.tetherReeled = true; // saved progress on a wreck the restore cannot keep
-    ob.rescue = freshRescueState();
   });
 
   const h = continueFrom(record);
@@ -343,7 +300,8 @@ test('Continue mid-tether rewinds a saved reel flag — the restaged derelict is
   assert.ok(alive(h, h.sys._derelictId), 'the training derelict is restaged');
   assert.equal(h.sys._panel, null, 'the worker rail builds no page panel or second card');
   assert.equal(h.state.onboarding.active, true, 'the main rail resumes');
-  assert.ok(alive(h, ob.rescue.ids.derelict), 'the authored rescue tableau is alongside');
+  assert.ok(alive(h, ob.openingCast.rock) && alive(h, ob.openingCast.derelict), 'the rock and its target are alongside');
+  assert.equal(h.sys._derelictId, ob.openingCast.rock, 'the lesson points at the restaged rock');
 });
 
 test('an active power situation saved mid-setup re-queues instead of holding a phantom lesson', () => {
@@ -383,33 +341,13 @@ test('an active power situation saved mid-setup re-queues instead of holding a p
     'the staged props belong to the resumed pull lesson');
 });
 
-test('a lost standing piece restages the authored tableau instead of fail-looping on a ghost', () => {
-  const h = boot();
-  h.state.onboarding = {
-    active: true,
-    finished: false,
-    currentBeat: 0,
-    beatDoneAt: { rope: 50 },
-    firedFollowups: {},
-    tetherReeled: false,
-    tetherBreaks: 0,
-    beatAction: '',
-    rescue: rescueWithSwingDone(),
-  };
-  const rescue = h.state.onboarding.rescue;
-  rescue.current = 'swing';
-  rescue.beats.swing = { state: 'current' };
-  h.sys._spawnRescueCast();
-  const derelictId = rescue.ids.derelict;
-  assert.ok(alive(h, derelictId));
-
-  // Whatever removed the standing piece (a sweep, a venue change) — the old
-  // code respawned only the working slot and the wreck was never coming back.
-  entityOf(h, derelictId).alive = false;
+test('a lesson rock that vanishes is replaced, so the first throw is never owed to a ghost', () => {
+  const h = continueFrom(saveMidRail((ob) => { ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope'); }));
+  const lost = h.sys._derelictId;
+  assert.ok(alive(h, lost));
+  entityOf(h, lost).alive = false;
   tick(h);
-  assert.ok(rescue.ids.derelict && rescue.ids.derelict !== derelictId,
-    'the whole tableau is restaged — not just the rock');
-  assert.ok(alive(h, rescue.ids.derelict));
-  assert.ok(alive(h, rescue.ids.rock), 'the restage keeps a live working slot');
-  assert.equal(rescue.current, 'swing', 'the verb stays current — retry, never a wall');
+  assert.notEqual(h.sys._derelictId, lost);
+  assert.ok(alive(h, h.sys._derelictId), 'a live rock takes its place');
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'rope', 'the beat stays current');
 });

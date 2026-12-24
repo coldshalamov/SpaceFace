@@ -431,7 +431,7 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
   const why = lines.find((l) => l.id === 'survival:w3:why');
   assert.ok(why, 'swarm wave names its problem');
   const authored = swarmCourseFor(3, ARENA)?.question;
-  assert.equal(authored, 'Box a Dart and throw it back into the Wasps.');
+  assert.equal(authored, 'Shove the Darts back.');
   assert.equal(why.text, authored, 'an authored course round keeps its own question');
 
   const openPlan = planWave({ seed: SEED, arenaId: ARENA, wave: 31, ruleset: SWARM_RULESET });
@@ -444,15 +444,14 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
 });
 
 test('PQ-140: the question beat stays inside the per-wave line budget', () => {
-  // Arc boss wave is the worst authored case: opener + question + arrival + cleared + levelUp = 5.
+  // Arc boss wave is the worst authored case: opener + question + arrival + cleared = 4.
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 10 });
   const harness = bootRun();
   harness.state.run.wave = 10;
   survivalAnnounce._onWavePlanned({ wave: 10, plan });
   survivalAnnounce._onWaveStarted({ wave: 10, tick: 1 });
   survivalAnnounce._onWaveMaterialized({ wave: 10, admitted: 1, enemyId: 'mirrorjaw_foreman' });
-  survivalAnnounce._onLevelUp({ level: 2 });
   const lines = harness.emitted.filter((e) => e.event === 'voice:say' || e.event === 'alert');
-  assert.ok(lines.length <= 5, `worst wave spends ${lines.length}/5`);
+  assert.ok(lines.length <= 4, `worst wave spends ${lines.length}/4`);
   survivalAnnounce.destroy();
 });

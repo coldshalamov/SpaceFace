@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseDelete } from '../lib/landingDeletes.mjs';
+import { formatBrief } from '../../plans/first-hour/fh2-status.mjs';
+export { formatBrief };
 const ROOTS = ['src', 'scripts', 'test', 'tools', 'electron', 'vendor', 'package.json', '.github'];
 const gitGrep = (args) => {
   try { return execFileSync('git', ['grep', '-l', ...args, 'HEAD', '--', ...ROOTS], { maxBuffer: 64 << 20 }).toString().split('\n').filter(Boolean).map((l) => l.replace(/^HEAD:/, '')); } catch { return []; }
@@ -27,33 +29,6 @@ export function callersOf(del) {
   const importers = new Set(gitGrep(['-F', '-e', `/${base}.js`, '-e', `/${base}.mjs`, '-e', `/${base}.cjs`, '-e', `/${base}'`, '-e', `/${base}"`]));
   const files = gitGrep(['-w', '-F', sym]).filter((f) => f !== file && importers.has(f));
   return { del, files, sym };
-}
-
-
-export function formatBrief(pick, head) {
-  const { id, job, files, role } = pick;
-  const sections = [
-    '# FND-' + id + ' · ' + job.title,
-    'Base ' + head + ' · ' + (pick.board === 'director' ? 'Director only · for the largest creative models. The output is finished design detail and the builder jobs that follow from it' : pick.board === 'inference' ? 'INFERENCE · apply only the specified edit. Leave design choices and shared systems to their owner.' : pick.board === 'ember' ? 'Ember · bounded implementation' : job.board ? job.board + ' · specialist owner' : role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
-    'Changes: ' + files.join(', '),
-    // scripts/fleet/run.mjs refuses a packet without these two lines.
-    'Number: ' + String(job.outcome || job.player || job.title).replace(/\s+/g, ' '),
-    'Budget: ' + (job.budgetMin || 90) + ' minutes',
-    'Read AGENTS.md. Other people are editing this checkout; keep their work. The paths above are where the work is. If finishing needs another file, edit it.',
-    job.player && '## What the player should experience\n' + job.player,
-    '## Build\n' + job.design,
-    job.retire && '## Remove\n' + job.retire,
-    job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
-    ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
-    ...(job.leadNotes || []).map(n => '- ' + n),
-    job.references?.length && 'Existing design examples in fh2-jobs.json · ' + job.references.join(', '),
-    '## Check the producer and its consumer\n' + job.check,
-    job.tests?.length && 'Focused tests through own-tree, one process at a time\n' + job.tests.join(' '),
-    job.readTests?.length && 'Use these tests unchanged through own-tree\n' + job.readTests.join(' '),
-    job.movesReplays && 'This is expected to move replays. Say so in the commit message so the verifier re-records them.',
-    'Run only the focused tests for what you changed, then commit by exact path. Any game boot, replay or simulation check named above belongs to the verifier, once per batch. Do not push or change Play. Report the player result, retired code, tests and what is left.',
-  ];
-  return sections.filter(Boolean).join('\n\n') + '\n';
 }
 
 // Preserve the named preview entry point. Packet text goes straight to the director.

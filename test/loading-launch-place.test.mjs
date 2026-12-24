@@ -7,7 +7,7 @@ import {
   LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
 } from '../src/ui/loadingPresenter.js';
 import {
-  flightCardRows,
+  flightCardRows, flightCardTouchRows,
 } from '../src/ui/loadingFlightCard.js';
 import { MOVE_CARD_ACTIONS } from '../src/data/inputContexts.js';
 import { PILOT_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
@@ -31,6 +31,8 @@ test('the parse-time keys match the live defaults', () => {
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
   const keys = [...markup.matchAll(/boot-flt__verb">([^<]+)<\/span><span class="boot-flt__keys">([^<]+)/g)];
   assert.deepEqual(keys.map(([, verb, key]) => ({ verb, keys: key })), flightCardRows(STRANGER_STATE));
+  const touch = [...markup.matchAll(/boot-flt__touch">([^<]+)/g)];
+  assert.deepEqual(touch.map(([, key]) => key), flightCardTouchRows().map(row => row.keys));
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
@@ -68,7 +70,7 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('Swarm holds the bay, Continue resumes the retained film without seeking', async () => {
+test('the painted launch rooms give way to the title hangar on a fresh boot', async () => {
   class Element extends EventTarget {
     constructor(tag = 'div') {
       super(); this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = new Map();
@@ -85,42 +87,39 @@ test('Swarm holds the bay, Continue resumes the retained film without seeking', 
     querySelector() { return null; }
     querySelectorAll() { return []; }
   }
-  class Video extends Element {
-    constructor() { super('video'); this._time = 4; this.duration = 17.5; this.readyState = 4; this.paused = true; this.loads = 0; this.seeks = 0; this.frames = new Map(); this.serial = 0; }
-    play() { this.paused = false; return Promise.resolve(); }
-    pause() { this.paused = true; }
-    load() { this.loads++; }
-    set src(v) { this._src = v; } get src() { return this._src || ''; } get currentSrc() { return this._src || ''; }
-    set currentTime(v) { this.seeks++; this._time = v; } get currentTime() { return this._time || 0; }
-    requestVideoFrameCallback(fn) { this.frames.set(++this.serial, fn); return this.serial; }
-    cancelVideoFrameCallback(id) { this.frames.delete(id); }
-    present(t) { const work = [...this.frames.values()]; this.frames.clear(); for (const fn of work) fn(0, { mediaTime: t }); }
-  }
-  const overlay = new Element('div'), video = new Video(), html = new Element('html'), doc = new Element('document'), host = {};
+  const overlay = new Element('div'), html = new Element('html'), doc = new Element('document'), host = {};
   overlay.classList.add('hidden'); overlay.style.display = 'none';
   Object.assign(host, { performance: { now: () => 1000 }, setTimeout: (fn) => setTimeout(fn, 0), clearTimeout, setInterval: (fn) => setInterval(fn, 1000), clearInterval });
   Object.assign(doc, {
     defaultView: host, documentElement: html, hidden: false,
     createElement: (tag) => new Element(tag),
-    getElementById: (id) => (id === 'boot-overlay' ? overlay : id === 'boot-intro-video' ? video : null),
+    getElementById: (id) => (id === 'boot-overlay' ? overlay : null),
   });
   const bus = createBus();
   const presenter = createLoadingPresenter({ bus, document: doc, state: { mode: 'loading', settings: {} } });
   try {
     bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
     assert.equal(overlay.dataset.loadingScene, 'swarm', 'the launch slate is latched');
-    assert.equal(overlay.dataset.pitBay, '1');
-    assert.equal(video.paused, true);
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
     bus.emit('game:loadingProgress', { destination: 'Crucible', id: 'render-pipelines', progress: .5 });
-    assert.equal(overlay.dataset.pitBay, '1');
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
     bus.emit('game:load', { slot: 'quick' });
-    assert.equal(overlay.dataset.pitBay, undefined);
-    assert.equal(video.paused, false, 'the film resumes');
-    assert.notEqual(video.style.visibility, 'hidden', 'the film element is visible');
-    assert.equal(video.seeks, 0, 'a launch resumes the retained player without a seek');
-    assert.equal(video.loads, 1, 'the retained element is reused, not reloaded');
-    video.present(4.1); video.present(4.2);
-    assert.equal(overlay.dataset.bootVisualState, 'video', 'two presented frames prove the film is live');
+    assert.equal(overlay.dataset.launchRoom, 'save-hall');
+    presenter.show({ id: 'boot-systems', progress: .4 });
+    assert.equal(overlay.dataset.launchRoom, 'save-hall', 'a late boot receipt keeps the pressed destination');
+    bus.emit('game:new', { starter: 'starter_hitch', shipId: 'ship_kestrel' });
+    assert.equal(overlay.dataset.launchRoom, 'cell-door');
+    const caption = overlay.children.find(el => el.className === 'boot-dest__line');
+    assert.equal(caption.textContent, LOADING_SCENE_LINE.adventure);
+    assert.equal(caption.children.length, 0);
+    bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'scored' } });
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
+    assert.equal(caption.textContent, 'Gauntlet');
+    bus.emit('game:new', { racingSession: true });
+    assert.equal(overlay.dataset.launchRoom, 'release-yard');
+    presenter.hide();
+    presenter.show({ id: 'boot-menu', progress: .95 });
+    assert.equal(overlay.dataset.launchRoom, undefined);
   } finally {
     presenter.destroy();
   }
@@ -174,22 +173,22 @@ test('a percent held 1.5 s becomes a moving bar; the next numeral change gives t
   try {
     const stage = { id: 'authored-visuals', progress: 0.9, label: 'Building the opening scene' };
     bus.emit('game:loadingProgress', stage);
-    assert.equal(pct.textContent, '90%');
+    assert.equal(pct.textContent, '29%', 'the stages fill the first third of a launch');
     assert.equal('stalled' in row.dataset, false, 'a fresh numeral is not stalled');
 
     clock += 1500;
     bus.emit('game:loadingProgress', stage);
     assert.equal('stalled' in row.dataset, true, '1.5 s on one numeral marks the row stalled');
 
-    clock += 1700;  // 3.2 s on 90%
+    clock += 1700;  // 3.2 s on one numeral
     bus.emit('game:loadingProgress', stage);
-    assert.equal(pct.textContent, '90%');
+    assert.equal(pct.textContent, '29%');
     assert.equal('stalled' in row.dataset, true, 'the same numeral held longer keeps the row stalled');
     assert.equal(label.textContent.length > 0, true, 'the stage word stays');
 
     clock += 100;
     bus.emit('game:loadingProgress', { ...stage, progress: 0.95 });
-    assert.equal(pct.textContent, '95%');
+    assert.equal(pct.textContent, '31%');
     assert.equal('stalled' in row.dataset, false, 'the next numeral change clears the stall');
   } finally {
     presenter.destroy();

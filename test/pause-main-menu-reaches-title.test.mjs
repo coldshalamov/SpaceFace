@@ -50,7 +50,7 @@ test('Pause exit reaches the title in Adventure and retires a Swarm run, with in
     // Swarm run: the row reads End run; confirming sends the retire intent for the worker's token.
     await mount({ kind: 'survival', ruleset: 'swarm', phase: 'active', seed: 4242, retireToken: 5 });
     await page.getByRole('button', { name: /end run/i }).click();
-    await page.locator('.sf-confirm__ok').click();
+    await page.locator('.sf-confirm__ok').click({ delay: 1600 }); // a held confirm
     await page.waitForFunction(() => window.__events.some((e) => e[0] === 'run:retireRequested'), null, { timeout: 5000 });
     assert.deepEqual(await page.evaluate(() => window.__events.filter((e) => e[0] === 'run:retireRequested').map((e) => e[1])), [{ token: 5 }]);
     assert.equal(await page.locator('.sf-confirm').count(), 0);

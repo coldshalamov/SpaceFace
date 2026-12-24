@@ -10,13 +10,13 @@
 ## Init order (registration order)
 
 ```
-core → runSession → survivalWave → survivalRewards → survivalDraft → survivalResults → killReplay → chainKills → killcamRecorder → survivalAnnounce → survivalArena → swarmArena → swarmFortify → swarmSupply → swarmDrops → swarmChain → swarmJuice → swarmElites → swarmCourseTwists → survivalRun → voiceArbiter → input → autoTargetAssist → flybyFocus → telekinesis → cloak → scanner → spectrum → scanReveal → buildIdentity → lawSecurity → pirateDisguise → pirateParley → pirateDisengage → aceMemory → barkDirector → ai → dockingCorridor → physics → latchNine → aiPorts → reactiveMatter → orbitalGallery → kineticLeague → tumbleStates → collisionConsequences → stuntGrammar → aiEncounter → actions → heroManeuvers → flight → cruise → weapons → countermeasures → impulseCharges → hullBurst → mines → bombs → emergentPrimitives → environmentMaterials → massSeed → uniqueLootAbilities → fields → stormChase → gyreSnare → shieldPylons → environmentalMachinery → planetRuntime → combat → combatOutcome → aftermathWrecks → dyingHull → capitalBossEncounters → swarmBossTricks → uniqueWrecks → titles → wingMorale → tetherGameplay → heroBeat → surrenderRecovery → shipjack → custodyConsequences → mercyService → wreckCourt → masslineTelemetry → masslineThreats → masslineImpacts → masslineSnares → masslineThrow → masslineImpactDamage → lootShards → understoryGardens → fulfillmentRoutes → pitbornCull → vaelLiens → archiveRedaction → choirResonance → vergeCourt → frontierHomesteads → terrainAnchors → jettisonImpulse → volatileExposure → mining → fieldDepletion → cargo → fragileCargo → moistureLoss → economy → automation → asteroidSites → industrialDisasters → asteroidFormations → wingmen → intervention → lossLedger → provenanceLedger → chronicler → factionPresence → spawnBudget → world → heistFacilities → regionalEcology → tensionDirector → derelictExpedition → encounterDirector → convoyRaid → towjaw → kineticCatalysts → rockCore → scissorwake → nemesis → nemesisEncounter → nemesisSignals → routeFollower → travelLanes → livingPoiBehaviors → pirateRumor → ambushSignatures → bountyHunt → stationSideEventDirector → stationContacts → stationContactLoadBoundary → stationServices → stationParts → difficultyDirector → gateControlDirector → morrow → vesper → bracket → ravel → solstice → rubric → ruckus → ruud → docket → wexTicket → salvage → tallyThree → lastShift → lastShiftPrompt → redKite → redKitePrompt → sableVenn → ilexArk → ilexArkPrompt → kilnback → mothlight → mothlightPrompt → palletJack → palletJackPrompt → secondRinse → lossInvestigation → salvageActions → survivorPod → rookBooth → kesslerScale → furnaceIntake → gateThreeWeir → slateColumn → bouncer → receipt → mop → tallyho → tare → lamplighter → shepherd12 → quill → holdfast → bellhop → practiceYard → gravedigger → recoveryEncounter → factions → massSignature → faction_concord → faction_meridian → faction_helix → faction_drift → lineHeads → sectorSim → towlineTable → towlineTablePrompt → shipbreakingYard → shipbreakingYardBrowser → rigWorkshop → salvageTender → salvageTenderPrompt → cinderglassJob → cinderglassJobPrompt → counterweightCircuit → counterweightCircuitPrompt → breakwaterSpur → breakwaterSpurPrompt → borrowedSun → borrowedSunPrompt → borrowedVoice → borrowedVoicePrompt → salvageOutfits → salvageOutfitsPrompt → npcJobsRuntime → careerOrigins → careerLadders → liveCareerLadderBranches → missions → careerContracts → economyContracts → postEndingReplay → story → scenarioRuntime → presentationOrchestrator → presentationAdapters → ships → crafting → heat → traffic → varianceAdjustmentBerth → drill → claims → beacons → bandRadio → plants → v2FlavorRuntime → longBerth → crew → onboarding → masslineHud → massSeedHud → fieldHud → pylonHud → planetHud → miningHud → survivalHud → swarmJuiceHud → crucibleFocus → sectorPostcard → sectorArrivalPlate → dockDenyBanner → stationBroadcast → hazardHints → noFireAdvisory → bulkHaulTag → causeLedger → customsPrompt → impoundPayPrompt → warrantOfferPrompt → moralTrapPrompt → wreckChoicePrompt → stuckTowPrompt → deedRecord → historyWear → cargoConscience → securityReadoutSystem → priceForecastSystem → contractClausesSystem → moralTrapSystem → moralMemory → special500 → special500Spectacle → special500Question → special500Invoice → special500PortraitBuoys → special500Sommelier → special500DockLedger → special500HullLog → special500ReadEverything → special500CollectiveHours → special500Confessional → special500DeathBell → special500ForgeKaraoke → mail → worldClock → worldPressure → lineProgression → render → vfx → feel → audio → ui → save
+core → runSession → survivalWave → survivalRewards → survivalDraft → survivalResults → killReplay → chainKills → killcamRecorder → survivalAnnounce → survivalArena → swarmArena → swarmFortify → swarmSupply → swarmDrops → swarmChain → swarmJuice → swarmElites → swarmCourseTwists → survivalRun → voiceArbiter → input → autoTargetAssist → flybyFocus → telekinesis → cloak → scanner → spectrum → scanReveal → buildIdentity → lawSecurity → pirateDisguise → pirateParley → pirateDisengage → aceMemory → barkDirector → ai → dockingCorridor → physics → latchNine → aiPorts → reactiveMatter → orbitalGallery → kineticLeague → tumbleStates → collisionConsequences → stuntGrammar → aiEncounter → actions → heroManeuvers → flight → cruise → weapons → countermeasures → impulseCharges → hullBurst → mines → bombs → emergentPrimitives → environmentMaterials → massSeed → uniqueLootAbilities → fields → stormChase → gyreSnare → shieldPylons → heldShield → environmentalMachinery → planetRuntime → combat → combatOutcome → aftermathWrecks → dyingHull → capitalBossEncounters → swarmBossTricks → uniqueWrecks → titles → wingMorale → tetherGameplay → heroBeat → surrenderRecovery → shipjack → custodyConsequences → mercyService → wreckCourt → masslineTelemetry → masslineThreats → masslineImpacts → masslineSnares → masslineThrow → masslineImpactDamage → lootShards → understoryGardens → fulfillmentRoutes → pitbornCull → vaelLiens → archiveRedaction → choirResonance → vergeCourt → frontierHomesteads → terrainAnchors → jettisonImpulse → volatileExposure → mining → fieldDepletion → cargo → fragileCargo → moistureLoss → economy → automation → asteroidSites → industrialDisasters → asteroidFormations → wingmen → intervention → lossLedger → provenanceLedger → chronicler → factionPresence → spawnBudget → world → heistFacilities → regionalEcology → tensionDirector → derelictExpedition → encounterDirector → convoyRaid → towjaw → kineticCatalysts → rockCore → scissorwake → nemesis → nemesisEncounter → nemesisSignals → routeFollower → travelLanes → livingPoiBehaviors → pirateRumor → ambushSignatures → bountyHunt → stationSideEventDirector → stationContacts → stationContactLoadBoundary → stationServices → stationParts → difficultyDirector → gateControlDirector → morrow → vesper → bracket → ravel → solstice → rubric → ruckus → ruud → docket → wexTicket → salvage → tallyThree → lastShift → lastShiftPrompt → redKite → redKitePrompt → sableVenn → ilexArk → ilexArkPrompt → kilnback → mothlight → mothlightPrompt → palletJack → palletJackPrompt → secondRinse → lossInvestigation → salvageActions → survivorPod → rookBooth → kesslerScale → furnaceIntake → gateThreeWeir → slateColumn → bouncer → receipt → mop → tallyho → tare → lamplighter → shepherd12 → quill → holdfast → bellhop → practiceYard → pointerBond → strangeCargo → castNotices → gravedigger → recoveryEncounter → factions → massSignature → faction_concord → faction_meridian → faction_helix → faction_drift → lineHeads → sectorSim → towlineTable → towlineTablePrompt → shipbreakingYard → shipbreakingYardBrowser → rigWorkshop → salvageTender → salvageTenderPrompt → cinderglassJob → cinderglassJobPrompt → counterweightCircuit → counterweightCircuitPrompt → breakwaterSpur → breakwaterSpurPrompt → borrowedSun → borrowedSunPrompt → borrowedVoice → borrowedVoicePrompt → salvageOutfits → salvageOutfitsPrompt → npcJobsRuntime → careerOrigins → careerLadders → liveCareerLadderBranches → missions → careerContracts → economyContracts → postEndingReplay → story → scenarioRuntime → presentationOrchestrator → presentationAdapters → ships → crafting → heat → traffic → varianceAdjustmentBerth → drill → claims → beacons → bandRadio → plants → v2FlavorRuntime → longBerth → crew → onboarding → masslineHud → massSeedHud → fieldHud → pylonHud → planetHud → miningHud → survivalHud → swarmJuiceHud → crucibleFocus → sectorPostcard → sectorArrivalPlate → dockDenyBanner → stationBroadcast → hazardHints → noFireAdvisory → bulkHaulTag → causeLedger → customsPrompt → impoundPayPrompt → warrantOfferPrompt → moralTrapPrompt → wreckChoicePrompt → stuckTowPrompt → deedRecord → historyWear → cargoConscience → securityReadoutSystem → priceForecastSystem → contractClausesSystem → moralTrapSystem → moralMemory → special500 → special500Spectacle → special500Question → special500Invoice → special500PortraitBuoys → special500Sommelier → special500DockLedger → special500HullLog → special500ReadEverything → special500CollectiveHours → special500Confessional → special500DeathBell → special500ForgeKaraoke → mail → worldClock → worldPressure → lineProgression → render → vfx → feel → audio → ui → save → haul
 ```
 
 ## Update order (per-tick order)
 
 ```
-input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecurity → scanner → spectrum → scanReveal → buildIdentity → pirateDisguise → pirateParley → pirateDisengage → aceMemory → factionPresence → nemesis → nemesisEncounter → capitalBossEncounters → kilnback → mothlight → palletJack → secondRinse → ai → barkDirector → aiEncounter → actions → beacons → travelLanes → heroManeuvers → flight → cruise → redKite → ilexArk → aiPorts → tumbleStates → collisionConsequences → stuntGrammar → weapons → countermeasures → bombs → emergentPrimitives → environmentMaterials → impulseCharges → hullBurst → mines → massSeed → uniqueLootAbilities → dockingCorridor → environmentalMachinery → survivalArena → swarmFortify → fields → stormChase → gyreSnare → shieldPylons → planetRuntime → morrow → vesper → bracket → ravel → solstice → rubric → ruckus → ruud → docket → industrialDisasters → salvageTender → convoyRaid → towjaw → derelictExpedition → kineticCatalysts → physics → reactiveMatter → latchNine → combat → combatOutcome → aftermathWrecks → dyingHull → titles → wingMorale → tetherGameplay → surrenderRecovery → shipjack → custodyConsequences → mercyService → wreckCourt → masslineTelemetry → masslineThreats → masslineImpacts → masslineSnares → masslineThrow → masslineImpactDamage → lootShards → terrainAnchors → jettisonImpulse → lineHeads → volatileExposure → mining → fieldDepletion → cargo → fragileCargo → moistureLoss → automation → asteroidSites → asteroidFormations → wingmen → crafting → economy → intervention → world → heistFacilities → regionalEcology → tensionDirector → encounterDirector → rockCore → scissorwake → routeFollower → livingPoiBehaviors → pirateRumor → ambushSignatures → bountyHunt → stationSideEventDirector → stationServices → stationParts → difficultyDirector → gateControlDirector → salvage → tallyThree → lastShift → sableVenn → lossInvestigation → salvageActions → survivorPod → rookBooth → kesslerScale → furnaceIntake → gateThreeWeir → slateColumn → bouncer → receipt → mop → tallyho → tare → lamplighter → shepherd12 → quill → holdfast → bellhop → practiceYard → gravedigger → recoveryEncounter → factions → massSignature → faction_concord → faction_meridian → faction_helix → faction_drift → understoryGardens → fulfillmentRoutes → pitbornCull → vaelLiens → archiveRedaction → choirResonance → vergeCourt → frontierHomesteads → sectorSim → towlineTable → shipbreakingYard → rigWorkshop → counterweightCircuit → breakwaterSpur → borrowedVoice → borrowedSun → salvageOutfits → npcJobsRuntime → cinderglassJob → missions → careerOrigins → careerLadders → liveCareerLadderBranches → story → scenarioRuntime → swarmArena → survivalWave → swarmCourseTwists → survivalRun → swarmBossTricks → swarmChain → killReplay → killcamRecorder → survivalResults → swarmJuice → heroBeat → swarmElites → swarmDrops → heat → traffic → drill → claims → chronicler → longBerth → crew → bandRadio → plants → onboarding → masslineHud → massSeedHud → fieldHud → pylonHud → planetHud → miningHud → survivalHud → swarmJuiceHud → crucibleFocus → noFireAdvisory → moralTrapSystem → moralMemory → special500 → special500Spectacle → special500Question → special500Invoice → special500PortraitBuoys → special500Sommelier → special500CollectiveHours → voiceArbiter → mail → worldClock → worldPressure → lineProgression → save
+input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecurity → scanner → spectrum → scanReveal → buildIdentity → pirateDisguise → pirateParley → pirateDisengage → aceMemory → factionPresence → nemesis → nemesisEncounter → capitalBossEncounters → kilnback → mothlight → palletJack → secondRinse → ai → barkDirector → aiEncounter → actions → beacons → travelLanes → orbitalGallery → kineticLeague → heroManeuvers → flight → cruise → redKite → ilexArk → aiPorts → tumbleStates → collisionConsequences → stuntGrammar → weapons → countermeasures → bombs → emergentPrimitives → environmentMaterials → impulseCharges → hullBurst → mines → massSeed → uniqueLootAbilities → dockingCorridor → environmentalMachinery → survivalArena → swarmFortify → fields → stormChase → gyreSnare → shieldPylons → heldShield → planetRuntime → morrow → vesper → bracket → ravel → solstice → rubric → ruckus → ruud → docket → industrialDisasters → salvageTender → convoyRaid → towjaw → derelictExpedition → kineticCatalysts → physics → reactiveMatter → latchNine → combat → combatOutcome → aftermathWrecks → dyingHull → titles → wingMorale → tetherGameplay → haul → surrenderRecovery → shipjack → custodyConsequences → mercyService → wreckCourt → masslineTelemetry → masslineThreats → masslineImpacts → masslineSnares → masslineThrow → masslineImpactDamage → lootShards → terrainAnchors → jettisonImpulse → lineHeads → volatileExposure → mining → fieldDepletion → cargo → fragileCargo → moistureLoss → automation → asteroidSites → asteroidFormations → wingmen → crafting → economy → intervention → world → heistFacilities → regionalEcology → tensionDirector → encounterDirector → rockCore → scissorwake → routeFollower → livingPoiBehaviors → pirateRumor → ambushSignatures → bountyHunt → stationSideEventDirector → stationServices → stationParts → difficultyDirector → gateControlDirector → salvage → tallyThree → lastShift → sableVenn → lossInvestigation → salvageActions → survivorPod → rookBooth → kesslerScale → furnaceIntake → gateThreeWeir → slateColumn → bouncer → receipt → mop → tallyho → tare → lamplighter → shepherd12 → quill → holdfast → bellhop → practiceYard → pointerBond → strangeCargo → castNotices → gravedigger → recoveryEncounter → factions → massSignature → faction_concord → faction_meridian → faction_helix → faction_drift → understoryGardens → fulfillmentRoutes → pitbornCull → vaelLiens → archiveRedaction → choirResonance → vergeCourt → frontierHomesteads → sectorSim → towlineTable → shipbreakingYard → rigWorkshop → counterweightCircuit → breakwaterSpur → borrowedVoice → borrowedSun → salvageOutfits → npcJobsRuntime → cinderglassJob → missions → careerOrigins → careerLadders → liveCareerLadderBranches → story → scenarioRuntime → swarmArena → survivalWave → swarmCourseTwists → survivalRun → swarmBossTricks → swarmChain → killReplay → killcamRecorder → survivalResults → swarmJuice → heroBeat → swarmElites → swarmDrops → heat → traffic → drill → claims → chronicler → longBerth → crew → bandRadio → plants → onboarding → masslineHud → massSeedHud → fieldHud → pylonHud → planetHud → miningHud → survivalHud → swarmJuiceHud → crucibleFocus → noFireAdvisory → moralTrapSystem → moralMemory → special500 → special500Spectacle → special500Question → special500Invoice → special500PortraitBuoys → special500Sommelier → special500CollectiveHours → voiceArbiter → mail → worldClock → worldPressure → lineProgression → save
 ```
 
 ## Per-system detail
@@ -26,7 +26,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `input` | `systems/input.js` | 1 | 6 | `drill:beginRejected`×1 |
 | `autoTargetAssist` | `systems/autoTargetAssist.js` | 0 | 4 | — |
 | `flybyFocus` | `systems/flybyFocus.js` | 4 | 2 | `audio:cue`×1, `flybyFocus:cancel`×1, `flybyFocus:end`×1 |
-| `telekinesis` | `systems/telekinesis.js` | 13 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
+| `telekinesis` | `systems/telekinesis.js` | 15 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
 | `cloak` | `systems/cloak.js` | 7 | 11 | `audio:cue`×2, `cloak:ambush`×1, `cloak:burned`×1 |
 | `lawSecurity` | `systems/lawSecurity.js` | 0 | 34 | — |
 | `scanner` | `systems/scanner.js` | 38 | 17 | `contactHail:clear`×6, `ui:setCourse`×4, `contactHail:offer`×3 |
@@ -37,7 +37,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `pirateParley` | `systems/pirateParley.js` | 1 | 1 | `economy:chargeCredits`×1 |
 | `pirateDisengage` | `systems/pirateDisengage.js` | 0 | 0 | — |
 | `aceMemory` | `systems/aceMemory.js` | 0 | 0 | — |
-| `factionPresence` | `systems/factionPresence.js` | 25 | 18 | `presentation:caption`×5, `comms:popup`×4, `factionPresence:spawned`×3 |
+| `factionPresence` | `systems/factionPresence.js` | 25 | 19 | `presentation:caption`×5, `comms:popup`×4, `factionPresence:spawned`×3 |
 | `nemesis` | `systems/nemesis.js` | 0 | 0 | — |
 | `nemesisEncounter` | `systems/nemesisEncounter.js` | 0 | 0 | — |
 | `capitalBossEncounters` | `systems/capitalBossEncounters.js` | 13 | 0 | `capitalBoss:telegraphEnd`×4, `capitalBoss:actRetried`×1, `capitalBoss:keelbreakerStun`×1 |
@@ -51,33 +51,36 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `actions` | `systems/actions.js` | 0 | 0 | — |
 | `beacons` | `systems/beacons.js` | 5 | 3 | `audio:cue`×3, `beacon:deployed`×1, `economy:chargeCredits`×1 |
 | `travelLanes` | `systems/travelLanes.js` | 0 | 3 | — |
+| `orbitalGallery` | `gallery/orbital/system.js` | 0 | 0 | — |
+| `kineticLeague` | `sports/kineticLeague/live.js` | 0 | 0 | — |
 | `heroManeuvers` | `systems/heroManeuvers.js` | 4 | 0 | `audio:cue`×4 |
-| `flight` | `systems/flightV3.js` (+ legacy) | 11 | 12 | `nav:autopilot`×3, `flight:modeChanged`×1, `flight:sweptHull`×1 |
+| `flight` | `systems/flightV3.js` (+ legacy) | 11 | 13 | `nav:autopilot`×3, `flight:modeChanged`×1, `flight:sweptHull`×1 |
 | `cruise` | `systems/cruise.js` | 6 | 6 | `cruise:charging`×1, `cruise:dropped`×1, `cruise:engaged`×1 |
 | `redKite` | `systems/redKite.js` | 5 | 0 | `redKite:aborted`×1, `redKite:finished`×1, `redKite:offer`×1 |
 | `ilexArk` | `systems/ilexArk.js` | 6 | 0 | `ilexArk:accepted`×1, `ilexArk:finished`×1, `ilexArk:offer`×1 |
 | `aiPorts` | `systems/aiPorts.js` | 2 | 0 | `ai:encounterCommand`×1, `cloak:faded`×1 |
 | `tumbleStates` | `systems/tumbleStates.js` | 11 | 8 | `audio:cue`×2, `presentation:vfxCue`×2, `combat:routeDamage`×1 |
-| `collisionConsequences` | `systems/collisionConsequences.js` | 3 | 9 | `combat:collisionConsequence`×1, `combat:collisionDebris`×1, `combat:crushed`×1 |
+| `collisionConsequences` | `systems/collisionConsequences.js` | 3 | 13 | `combat:collisionConsequence`×1, `combat:collisionDebris`×1, `combat:crushed`×1 |
 | `stuntGrammar` | `systems/stuntGrammar.js` | 9 | 0 | `faction:repDelta`×2, `loot:drop`×1, `stunt:arenaLawBounty`×1 |
-| `weapons` | `systems/weapons.js` | 27 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `audio:cue`×2 |
+| `weapons` | `systems/weapons.js` | 30 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `audio:cue`×2 |
 | `countermeasures` | `systems/countermeasures.js` | 5 | 3 | `audio:cue`×2, `countermeasure:denied`×1, `countermeasure:deployed`×1 |
 | `bombs` | `systems/bombs.js` | 33 | 14 | `bombs:denied`×8, `economy:chargeCredits`×4, `bombs:cycle`×3 |
 | `emergentPrimitives` | `systems/emergentPrimitives.js` | 2 | 0 | `emergent:audio`×1, `emergent:contact`×1 |
 | `environmentMaterials` | `systems/environmentMaterials.js` | 2 | 1 | `asteroid:chunked`×1, `emergent:audio`×1 |
-| `impulseCharges` | `systems/impulseCharges.js` | 28 | 9 | `audio:cue`×6, `charge:detonated`×5, `chain:slam`×2 |
+| `impulseCharges` | `systems/impulseCharges.js` | 28 | 10 | `audio:cue`×6, `charge:detonated`×5, `chain:slam`×2 |
 | `hullBurst` | `systems/hullBurst.js` | 17 | 0 | `audio:cue`×5, `presentation:vfxCue`×5, `hullBurst:hit`×3 |
 | `mines` | `systems/mines.js` | 18 | 9 | `voice:say`×4, `mines:armed`×3, `mines:released`×2 |
 | `massSeed` | `systems/massSeed.js` | 26 | 7 | `massSeed:collapsed`×4, `massSeed:collapsing`×4, `presentation:vfxCue`×4 |
 | `uniqueLootAbilities` | `systems/uniqueLootAbilities.js` | 3 | 5 | `uniqueLoot:choirBellPulse`×1, `uniqueLoot:nestbreakerSplit`×1, `uniqueLoot:paleCoilBlink`×1 |
 | `dockingCorridor` | `systems/dockingCorridor.js` | 0 | 4 | — |
-| `environmentalMachinery` | `systems/environmentalMachinery.js` | 15 | 10 | `environmentalMachinery:ensureAnvil`×2, `weather:ionBlackout`×2, `audio:cue`×1 |
-| `survivalArena` | `systems/survivalArena.js` | 3 | 14 | `encounter:resolved`×1, `encounter:telegraph`×1, `mines:placeRequest`×1 |
+| `environmentalMachinery` | `systems/environmentalMachinery.js` | 17 | 10 | `environmentalMachinery:ensureAnvil`×2, `weather:ionBlackout`×2, `audio:cue`×1 |
+| `survivalArena` | `systems/survivalArena.js` | 3 | 13 | `encounter:resolved`×1, `encounter:telegraph`×1, `mines:placeRequest`×1 |
 | `swarmFortify` | `systems/swarmFortify.js` | 0 | 9 | — |
 | `fields` | `systems/fields.js` | 38 | 21 | `fields:deployed`×6, `fields:ended`×6, `fields:coneToggled`×4 |
 | `stormChase` | `features/stormChase/runtime.js` | 0 | 6 | — |
 | `gyreSnare` | `systems/gyreSnare.js` | 27 | 0 | `audio:cue`×25, `matter:refused`×2 |
 | `shieldPylons` | `systems/shieldPylons.js` | 17 | 6 | `audio:cue`×3, `economy:grantCredits`×2, `shieldPylon:placed`×2 |
+| `heldShield` | `systems/heldShield.js` | 0 | 6 | — |
 | `planetRuntime` | `systems/planetRuntime.js` | 12 | 3 | `planet:plungeStage`×2, `planet:bandFirst`×1, `planet:collector`×1 |
 | `morrow` | `systems/morrow.js` | 5 | 0 | `audio:cue`×1, `comms:log`×1, `morrow:launch`×1 |
 | `vesper` | `systems/vesper.js` | 8 | 0 | `vesper:voice`×2, `audio:cue`×1, `comms:log`×1 |
@@ -97,13 +100,14 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `physics` | `core/physics.js` | 13 | 5 | `dock:range`×3, `gate:range`×2, `physics:impact`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |
 | `latchNine` | `systems/latchNine.js` | 0 | 0 | — |
-| `combat` | `systems/combat.js` | 20 | 10 | `economy:grantCredits`×3, `game:over`×2, `player:death`×2 |
+| `combat` | `systems/combat.js` | 20 | 11 | `economy:grantCredits`×3, `game:over`×2, `player:death`×2 |
 | `combatOutcome` | `systems/combatOutcome.js` | 6 | 22 | `combat:aftermathChoices`×3, `combat:aftermathChosen`×1, `combat:outcome`×1 |
 | `aftermathWrecks` | `systems/aftermathWrecks.js` | 27 | 27 | `aftermathWreck:retired`×3, `aftermathWreck:completed`×2, `news:headline`×2 |
 | `dyingHull` | `systems/dyingHull.js` | 4 | 2 | `dyingHull:lost`×2, `dyingHull:begin`×1, `dyingHull:ruptured`×1 |
 | `titles` | `systems/titles.js` | 0 | 14 | — |
 | `wingMorale` | `systems/wingMorale.js` | 5 | 3 | `ai:flee`×1, `ai:formationBroken`×1, `wingMorale:broken`×1 |
-| `tetherGameplay` | `systems/tetherGameplay.js` | 49 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×4, `massline:bridleEnded`×3 |
+| `tetherGameplay` | `systems/tetherGameplay.js` | 47 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×4, `massline:bridleEnded`×3 |
+| `haul` | `systems/haul.js` | 12 | 0 | `comms:popup`×1, `economy:grantCredits`×1, `haul:burst`×1 |
 | `surrenderRecovery` | `systems/surrenderRecovery.js` | 0 | 16 | — |
 | `shipjack` | `systems/shipjack.js` | 15 | 0 | `audio:cue`×1, `comms:log`×1, `economy:chargeCredits`×1 |
 | `custodyConsequences` | `systems/custodyConsequences.js` | 0 | 5 | — |
@@ -126,18 +130,18 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `fragileCargo` | `systems/fragileCargo.js` | 2 | 2 | `cargo:fragileLost`×1, `cargo:radiationCooked`×1 |
 | `moistureLoss` | `systems/moistureLoss.js` | 2 | 3 | `comms:popup`×1, `moisture:loss`×1 |
 | `automation` | `systems/automation.js` | 65 | 10 | `automation:outpostsChanged`×11, `automation:fleetChanged`×8, `automation:offlineSummary`×5 |
-| `asteroidSites` | `systems/asteroidSites.js` | 53 | 21 | `economy:chargeCredits`×2, `presentation:caption`×2, `site:courierDelivered`×2 |
+| `asteroidSites` | `systems/asteroidSites.js` | 53 | 23 | `economy:chargeCredits`×2, `presentation:caption`×2, `site:courierDelivered`×2 |
 | `asteroidFormations` | `systems/asteroidFormations.js` | 1 | 5 | `formation:discovered`×1 |
 | `wingmen` | `systems/wingmen.js` | 6 | 10 | `comms:log`×3, `combat:hitAsset`×1, `wingOrder:converted`×1 |
 | `crafting` | `systems/crafting.js` | 10 | 0 | `craft:queueChanged`×4, `audio:cue`×3, `craft:complete`×2 |
-| `economy` | `systems/economy.js` | 67 | 43 | `service:completed`×8, `credits:changed`×4, `faction:repDelta`×3 |
+| `economy` | `systems/economy.js` | 59 | 40 | `service:completed`×8, `credits:changed`×4, `faction:repDelta`×3 |
 | `intervention` | `systems/intervention.js` | 4 | 2 | `intervention:available`×1, `intervention:closed`×1, `intervention:jumperRipped`×1 |
 | `world` | `systems/world.js` | 91 | 66 | `poi:discovered`×5, `discovery:plateUnlocked`×4, `jump:chargeAbort`×4 |
 | `heistFacilities` | `systems/heistFacilities.js` | 23 | 8 | `heist:counterweightSceneReceipt`×4, `heist:launchScheduleReceipt`×4, `heist:launchCue`×2 |
 | `regionalEcology` | `systems/regionalEcology.js` | 0 | 0 | — |
 | `tensionDirector` | `systems/tensionDirector.js` | 0 | 0 | — |
 | `encounterDirector` | `systems/encounterDirector.js` | 34 | 48 | `economy:applyTradePressure`×2, `encounter:resolved`×2, `nav:waypoint`×2 |
-| `rockCore` | `systems/rockCore.js` | 0 | 5 | — |
+| `rockCore` | `systems/rockCore.js` | 0 | 2 | — |
 | `scissorwake` | `systems/scissorwake.js` | 0 | 3 | — |
 | `routeFollower` | `systems/routeFollower.js` | 1 | 11 | `nav:engageRoute`×1 |
 | `livingPoiBehaviors` | `systems/livingPoiBehaviors.js` | 0 | 0 | — |
@@ -165,28 +169,31 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `receipt` | `systems/receipt.js` | 3 | 0 | `comms:popup`×3 |
 | `mop` | `systems/mop.js` | 1 | 0 | `comms:popup`×1 |
 | `tallyho` | `systems/tallyho.js` | 30 | 0 | `tallyho:betLost`×4, `comms:popup`×3, `tallyho:rivalLeft`×2 |
-| `tare` | `systems/tare.js` | 2 | 0 | `comms:popup`×1, `verge:massWeighed`×1 |
-| `lamplighter` | `systems/lamplighter.js` | 30 | 0 | `lamplighter:askLapsed`×2, `comms:log`×1, `comms:popup`×1 |
+| `tare` | `systems/tare.js` | 1 | 0 | `comms:popup`×1 |
+| `lamplighter` | `systems/lamplighter.js` | 5 | 0 | `comms:log`×1, `comms:popup`×1, `economy:grantCredits`×1 |
 | `shepherd12` | `systems/shepherd12.js` | 1 | 0 | `comms:popup`×1 |
 | `quill` | `systems/quill.js` | 21 | 0 | `economy:chargeCredits`×3, `economy:grantCredits`×3, `faction:repDelta`×2 |
 | `holdfast` | `systems/holdfast.js` | 1 | 0 | `comms:popup`×1 |
 | `bellhop` | `systems/bellhop.js` | 3 | 0 | `audio:cue`×1, `comms:popup`×1, `economy:grantCredits`×1 |
 | `practiceYard` | `systems/practiceYard.js` | 1 | 0 | `ui:setCourse`×1 |
+| `pointerBond` | `systems/pointerBond.js` | 0 | 0 | — |
+| `strangeCargo` | `systems/strangeCargo.js` | 0 | 0 | — |
+| `castNotices` | `systems/castNotices.js` | 3 | 0 | `cast:barLines`×1, `comms:popup`×1, `voice:say`×1 |
 | `gravedigger` | `systems/gravedigger.js` | 27 | 0 | `gravedigger:claimClosed`×4, `comms:popup`×1, `economy:chargeCredits`×1 |
 | `recoveryEncounter` | `systems/recoveryEncounter.js` | 0 | 0 | — |
 | `factions` | `systems/factions.js` | 14 | 21 | `faction:aggro`×3, `faction:repChanged`×3, `news:publish`×2 |
 | `massSignature` | `systems/massSignature.js` | 12 | 0 | `comms:log`×3, `sensors:quietCoast`×2, `sensors:signatureLost`×2 |
 | `faction_concord` | `systems/faction_concord.js` | 5 | 0 | `comms:log`×1, `concord:clampAttached`×1, `concord:clampReleased`×1 |
-| `faction_meridian` | `systems/faction_meridian.js` | 42 | 3 | `comms:log`×2, `meridian:blacklisted`×2, `economy:chargeCredits`×1 |
-| `faction_helix` | `systems/faction_helix.js` | 45 | 6 | `helix:noticeLapsed`×9, `comms:log`×3, `helix:appealHeard`×2 |
+| `faction_meridian` | `systems/faction_meridian.js` | 8 | 3 | `comms:log`×2, `economy:chargeCredits`×1, `economy:grantCredits`×1 |
+| `faction_helix` | `systems/faction_helix.js` | 12 | 6 | `comms:log`×3, `economy:chargeCredits`×1, `economy:grantCredits`×1 |
 | `faction_drift` | `systems/faction_drift.js` | 3 | 0 | `drift:claimContested`×1, `drift:claimLifted`×1, `drift:claimStaked`×1 |
-| `understoryGardens` | `systems/faction_understory.js` | 43 | 10 | `comms:log`×7, `understory:dropLapsed`×5, `understory:debtChanged`×3 |
+| `understoryGardens` | `systems/faction_understory.js` | 19 | 9 | `comms:log`×7, `economy:grantCredits`×2, `faction:repDelta`×2 |
 | `fulfillmentRoutes` | `systems/faction_fulfillment.js` | 17 | 0 | `comms:log`×8, `economy:grantCredits`×1, `fulfillment:boardingDocked`×1 |
-| `pitbornCull` | `systems/faction_pitborn.js` | 58 | 2 | `comms:log`×7, `pitborn:marketDelisted`×5, `economy:grantCredits`×2 |
+| `pitbornCull` | `systems/faction_pitborn.js` | 5 | 4 | `economy:grantCredits`×2, `comms:log`×1, `faction:repDelta`×1 |
 | `vaelLiens` | `systems/faction_vael.js` | 53 | 2 | `comms:log`×7, `economy:chargeCredits`×2, `faction:repDelta`×2 |
 | `archiveRedaction` | `systems/faction_archive.js` | 45 | 3 | `comms:log`×5, `faction:repDelta`×4, `archive:errandExpired`×3 |
-| `choirResonance` | `systems/faction_choir.js` | 69 | 1 | `comms:log`×23, `faction:repDelta`×10, `economy:grantCredits`×5 |
-| `vergeCourt` | `systems/faction_verge.js` | 62 | 0 | `faction:repDelta`×11, `comms:log`×8, `economy:chargeCredits`×4 |
+| `choirResonance` | `systems/faction_choir.js` | 46 | 1 | `comms:log`×24, `faction:repDelta`×11, `economy:grantCredits`×6 |
+| `vergeCourt` | `systems/faction_verge.js` | 18 | 0 | `faction:repDelta`×9, `economy:chargeCredits`×4, `comms:log`×2 |
 | `frontierHomesteads` | `systems/faction_frontier.js` | 51 | 8 | `comms:log`×10, `frontier:missionAttemptLost`×2, `frontier:raiderRepelled`×2 |
 | `sectorSim` | `systems/sectorSim.js` | 10 | 17 | `economy:applyTradePressure`×1, `economy:oreFlood`×1, `projectile:hit`×1 |
 | `towlineTable` | `systems/towlineTable.js` | 6 | 0 | `comms:log`×1, `towlineTable:assistAccepted`×1, `towlineTable:assistFulfilled`×1 |
@@ -195,30 +202,30 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `counterweightCircuit` | *(not found)* | — | — | — |
 | `breakwaterSpur` | `features/breakwaterSpur/runtime.js` | 21 | 15 | `breakwaterSpur:receipt`×13, `ui:setCourse`×3, `breakwaterSpur:offer`×2 |
 | `borrowedVoice` | `systems/borrowedVoice.js` | 3 | 0 | `borrowedVoice:dispositionAccepted`×1, `borrowedVoice:fragmentRecovered`×1, `borrowedVoice:offer`×1 |
-| `borrowedSun` | `systems/borrowedSun.js` | 37 | 0 | `borrowedSun:debtSettled`×3, `borrowedSun:contractClosed`×2, `borrowedSun:debtEscalated`×2 |
-| `salvageOutfits` | `features/salvageOutfits/index.js` | 12 | 0 | `salvageOutfits:offer`×3, `salvageOutfits:agreement`×2, `comms:log`×1 |
+| `borrowedSun` | `systems/borrowedSun.js` | 9 | 0 | `economy:chargeCredits`×2, `borrowedSun:lost`×1, `borrowedSun:offer`×1 |
+| `salvageOutfits` | `features/salvageOutfits/index.js` | 11 | 0 | `salvageOutfits:offer`×3, `salvageOutfits:agreement`×2, `comms:log`×1 |
 | `npcJobsRuntime` | `systems/npcJobsRuntime.js` | 27 | 21 | `npcJobs:towAssistLost`×3, `combat:repairSubsystem`×2, `economy:chargeCredits`×2 |
 | `cinderglassJob` | `features/cinderglassJob/runtime.js` | 10 | 0 | `cinderglassJob:fact`×2, `cinderglassJob:servicePrompt`×2, `ui:setCourse`×2 |
-| `missions` | `systems/missions.js` | 93 | 122 | `mission:updated`×37, `comms:popup`×5, `economy:grantCredits`×5 |
+| `missions` | `systems/missions.js` | 94 | 123 | `mission:updated`×37, `comms:popup`×5, `economy:grantCredits`×5 |
 | `careerOrigins` | `careers/origins/careerOrigins.js` | 0 | 0 | — |
 | `careerLadders` | `careers/ladders/careerLadders.js` | 0 | 0 | — |
 | `liveCareerLadderBranches` | `careers/ladders/liveCareerLadderBranches.js` | 0 | 0 | — |
-| `story` | `systems/story.js` | 51 | 54 | `graffiti:show`×7, `endgame:ineligible`×4, `hud:phase`×4 |
+| `story` | `systems/story.js` | 52 | 54 | `graffiti:show`×8, `endgame:ineligible`×4, `hud:phase`×4 |
 | `scenarioRuntime` | `systems/scenarioRuntime.js` | 9 | 7 | `comms:popup`×1, `scenario:actorBindings`×1, `scenario:beatEntered`×1 |
-| `swarmArena` | `systems/swarmArena.js` | 1 | 12 | `lagrange:slingshot`×1 |
+| `swarmArena` | `systems/swarmArena.js` | 3 | 12 | `audio:cue`×1, `lagrange:ride`×1, `lagrange:slingshot`×1 |
 | `survivalWave` | `systems/survivalWave.js` | 0 | 9 | — |
-| `swarmCourseTwists` | `systems/swarmCourseTwists.js` | 9 | 0 | `swarm:announce`×2, `freight:reverseRequested`×1, `freight:rushRequested`×1 |
-| `survivalRun` | `systems/survivalRun.js` | 1 | 21 | `run:transitionRequested`×1 |
+| `swarmCourseTwists` | `systems/swarmCourseTwists.js` | 11 | 0 | `swarm:announce`×2, `freight:reverseRequested`×1, `freight:rushRequested`×1 |
+| `survivalRun` | `systems/survivalRun.js` | 1 | 20 | `run:transitionRequested`×1 |
 | `swarmBossTricks` | `systems/swarmBossTricks.js` | 0 | 0 | — |
 | `swarmChain` | `systems/swarmChain.js` | 0 | 5 | — |
 | `killReplay` | `systems/killReplay.js` | 0 | 5 | — |
 | `killcamRecorder` | `sim/killcamTape.js` | 0 | 6 | — |
-| `survivalResults` | `systems/survivalResults.js` | 0 | 28 | — |
-| `swarmJuice` | `systems/swarmJuice.js` | 0 | 28 | — |
+| `survivalResults` | `systems/survivalResults.js` | 0 | 30 | — |
+| `swarmJuice` | `systems/swarmJuice.js` | 0 | 20 | — |
 | `heroBeat` | `systems/heroBeat.js` | 0 | 0 | — |
-| `swarmElites` | `systems/swarmElites.js` | 0 | 7 | — |
+| `swarmElites` | `systems/swarmElites.js` | 0 | 8 | — |
 | `swarmDrops` | `systems/swarmDrops.js` | 0 | 13 | — |
-| `heat` | `systems/heat.js` | 7 | 19 | `bounty:cooled`×1, `comms:popup`×1, `heat:changed`×1 |
+| `heat` | `systems/heat.js` | 8 | 19 | `comms:popup`×2, `band:lostWantedSearch`×1, `bounty:cooled`×1 |
 | `traffic` | `systems/traffic.js` | 5 | 60 | `barkDirector:voice`×1, `comms:popup`×1, `economy:chargeCredits`×1 |
 | `drill` | `systems/drill.js` | 43 | 0 | `drill:warn`×12, `drill:break`×4, `drill:rockDepleted`×4 |
 | `claims` | `systems/claims.js` | 51 | 15 | `audio:cue`×6, `economy:chargeCredits`×4, `news:publish`×4 |
@@ -227,15 +234,15 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `crew` | `systems/crew.js` | 39 | 10 | `comms:popup`×19, `economy:chargeCredits`×4, `crew:hireDenied`×2 |
 | `bandRadio` | `systems/bandRadio.js` | 10 | 0 | `band:bearingReceipt`×1, `band:bearingRequest`×1, `band:bed`×1 |
 | `plants` | `runtime/plantRuntime.js` | 0 | 0 | — |
-| `onboarding` | `systems/onboarding.js` | 22 | 82 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
-| `masslineHud` | `ui/masslineHud.js` | 0 | 9 | — |
+| `onboarding` | `systems/onboarding.js` | 22 | 84 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
+| `masslineHud` | `ui/masslineHud.js` | 0 | 10 | — |
 | `massSeedHud` | `ui/massSeedHud.js` | 0 | 0 | — |
 | `fieldHud` | `ui/fieldHud.js` | 0 | 0 | — |
 | `pylonHud` | `ui/pylonHud.js` | 0 | 0 | — |
 | `planetHud` | `ui/planetHud.js` | 0 | 0 | — |
 | `miningHud` | `ui/miningHud.js` | 0 | 13 | — |
 | `survivalHud` | `ui/survivalHud.js` | 3 | 16 | `audio:cue`×1, `voice:cancel`×1, `voice:clear`×1 |
-| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 23 | — |
+| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 24 | — |
 | `crucibleFocus` | `ui/crucibleFocus.js` | 0 | 0 | — |
 | `noFireAdvisory` | `data/stationBubbles.js` | 0 | 1 | — |
 | `moralTrapSystem` | *(not found)* | — | — | — |
@@ -247,11 +254,11 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `special500PortraitBuoys` | `systems/special500PortraitBuoys.js` | 4 | 1 | `special500:portraitCommission`×3, `comms:log`×1 |
 | `special500Sommelier` | `systems/special500Sommelier.js` | 7 | 2 | `comms:log`×3, `economy:chargeCredits`×2, `erisChoir:drinkReceipt`×1 |
 | `special500CollectiveHours` | `systems/special500CollectiveHours.js` | 1 | 1 | `comms:log`×1 |
-| `voiceArbiter` | `ui/voiceArbiter.js` | 6 | 7 | `voice:clear`×3, `voice:surface`×2, `barkDirector:voice`×1 |
+| `voiceArbiter` | `ui/voiceArbiter.js` | 7 | 8 | `voice:clear`×3, `voice:surface`×2, `barkDirector:voice`×1 |
 | `mail` | `systems/mail.js` | 2 | 0 | `comms:popup`×1, `mail:delivered`×1 |
 | `worldClock` | `systems/worldClock.js` | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
-| `lineProgression` | `systems/lineProgression.js` | 2 | 4 | `line:classChanged`×1, `line:recordStamped`×1 |
+| `lineProgression` | `systems/lineProgression.js` | 3 | 4 | `comms:log`×1, `line:classChanged`×1, `line:recordStamped`×1 |
 | `save` | `save/saveSystem.js` | 49 | 29 | `save:error`×25, `mode:changed`×4, `save:deleted`×2 |
 
 ## Render-phase order (every animation frame)

@@ -18,6 +18,8 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -41,11 +43,6 @@ export const PLATE_OWNERS = Object.freeze([
 export function realOwnerName(sectorId) {
   const h = hash32('plantsPl362Owner', String(sectorId ?? 's1'));
   return PLATE_OWNERS[h % PLATE_OWNERS.length];
-}
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
 }
 
 export function createPl362NameOnPlate() {
@@ -77,15 +74,7 @@ export function createPl362NameOnPlate() {
       attachTowWatch(this, 'pl362', () => this._memory);
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._memory) this._memory.clear();
@@ -99,10 +88,7 @@ export function createPl362NameOnPlate() {
       if (this._fraud) this._fraud.clear();
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _sector() {
       const s = this.state;
@@ -239,18 +225,7 @@ export function createPl362NameOnPlate() {
       }
     },
 
-    _stationById(stationId) {
-      const s = this.state;
-      const idx = s && s.entityIndex;
-      const list = (idx && Array.isArray(idx.stations)) ? idx.stations
-        : (s && Array.isArray(s.entityList) ? s.entityList : []);
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        const sid = (st.data && st.data.stationId) || st.id;
-        if (sid === stationId) return st;
-      }
-      return null;
-    },
+    _stationById: encounter.stationById,
   };
 }
 

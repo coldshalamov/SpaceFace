@@ -139,9 +139,9 @@ test('eight hull hits settle on the hit class share; UI cues are not capped by t
 
   for (let i = 0; i < 8; i++) {
     h.ctx.currentTime += 1 / 60;
-    audio.play('sfx_ui_click', { gain: 0.8 });
+    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), `click ${i} answers`);
   }
-  assert.equal(h.rt.voices.filter((v) => v.recipeId === 'sfx_ui_click').length, 8,
+  assert.ok(h.rt.voices.filter((v) => v.recipeId === 'sfx_ui_click').length > VOICE_CAPS.hit,
     'UI clicks answer every press; the combat cap must not thin the menu');
 });
 

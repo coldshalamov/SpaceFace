@@ -132,7 +132,7 @@ test('UI-REVIEW-7 utility chips: the chip height is declared on the skin root, n
   const root = VISOR_HUD_CSS.match(/(?:^|\n)body\[data-hud-skin="orrery"\]\s*\{([^}]*--sf-utility-chip-h[^}]*)\}/);
   assert.ok(root, 'the skin root declares --sf-utility-chip-h and --sf-utility-chip-pad');
   assert.match(root[1], /--sf-utility-chip-h:\s*calc\(46px \* var\(--sf-text-scale, 1\)\)/);
-  assert.match(root[1], /--sf-utility-chip-pad:\s*calc\(12px \* var\(--sf-text-scale, 1\)\)/);
+  assert.match(root[1], /--sf-utility-chip-pad:\s*calc\(14px \* var\(--sf-text-scale, 1\)\)/);
   assert.doesNotMatch(VISOR_HUD_CSS, /body\[data-hud-skin="orrery"\] #hud\s*\{[^}]*--sf-utility-chip-h/,
     'the variable is not scoped only to #hud, so stage-mounted cards inherit the same value');
   assert.match(VISOR_HUD_CSS, /top:calc\(31px \+ var\(--sf-utility-chip-h, 46px\)/,

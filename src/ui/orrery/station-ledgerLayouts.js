@@ -4,6 +4,8 @@
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
+import { KEY } from './houseParts.js';
+
 const STYLE_ID = 'sf-orrery-station-ledger';
 const T = 'html body #screens > .sx-berth.orr-station';
 // the same warm bone the station tabs' grammar is drawn with (stationTabsLayouts.js)
@@ -17,6 +19,19 @@ const EM = `html:root:not([data-sf-mobile="1"]) ${T.slice(5)} .sx-ledger .sx-led
 const RIGHT = `html:root:not([data-sf-mobile="1"]) ${T.slice(5)} .sx-ledger.sx-ledger > .sx-ledger__right`;
 
 const CSS = `
+@layer base {
+${KEY(`${T} .sx-ledger .sx-ledger-first > button`)}
+${T} .sx-ledger > .sx-ledger-first {
+  grid-column:1/-1; align-self:center; box-sizing:border-box; width:min(100%, 530px); max-height:100%; overflow:auto;
+  padding:clamp(18px,4vh,44px); background:linear-gradient(115deg,#10161ef5,#080b10db);
+  border:1px solid #faf1da36; border-left:4px solid #f7b83d; box-shadow:inset 0 2px #fff1, 0 12px 40px #0006;
+}
+${T} #sx-panel .sx-ledger-first > p { color:#f7b83d !important; margin:0; font-weight:700; }
+${T} .sx-ledger-first > h2 { margin:12px 0 22px !important; color:#f6f1e4 !important; font:400 clamp(26px,4vw,48px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
+${T} .sx-ledger .sx-ledger-first > button { min-height:48px !important; font:400 19px/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; color:#100e09 !important; cursor:pointer; }
+}
+${T} .sx-ledger-progress summary { padding:16px 0 8px; cursor:pointer; font-weight:700; }
+
 /* ui-polish-403: the ledger reading wears the promise-scale hairline card (1px bone ~18% / radius 10 /
    faint fill / padded), the factions (ui-polish-401) and contracts (ui-polish-402) grammar. The shade-pool
    ::before that stationTabsLayouts.js paints under the reading stands down; its spine ::after stays.

@@ -73,7 +73,6 @@ export const LANE_INPUT_FOLD_WRITERS = {
   'input.targetAssistDisabled': (state, v) => { if (state.input) state.input.targetAssistDisabled = !!v; },
   'input.autoAim': (state, v) => { if (state.input) state.input.autoAim = v; },
   'input.autoFire': (state, v) => { if (state.input) state.input.autoFire = v; },
-  'input.pursuitSlot': (state, v) => { if (state.input) state.input.pursuitSlot = v; },
   'input.blocked': (state, v) => { if (state.input) state.input.blocked = v; },
   'input.autopark': (state, v) => { if (state.input) state.input.autopark = v; },
   // undefined over the wire deletes the key — call sites use `delete inp.worldObjectTargetId`.

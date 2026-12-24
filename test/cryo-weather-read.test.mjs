@@ -175,7 +175,7 @@ test('a frozen hull shocks in plain heat once per visit and warm shelter clears 
   } finally { juice.destroy(); h.destroy(); }
 });
 
-test('the room\'s weather receipts reach the announcer as COLD FRONT and FRONT PASSED', () => {
+test('the room\'s weather receipts reach the announcer in plain words', () => {
   const h = boot();
   const juice = Object.create(swarmJuice);
   juice.init({ state: h.state, bus: h.bus });
@@ -185,16 +185,16 @@ test('the room\'s weather receipts reach the announcer as COLD FRONT and FRONT P
     assert.ok(prop); const home = { ...prop.pos };
     prop.pos.x += 20;
     survivalArena._syncCryoProps(h.state);
-    assert.equal(calls.at(-1).text, 'COLD FRONT');
+    assert.equal(calls.at(-1).text, 'COLD TANK LOOSE');
     assert.equal(calls.at(-1).kind, 'cryo');
     for (let i = 0; i < 480; i++) survivalArena._syncCryoProps(h.state);
-    assert.equal(calls.at(-1).text, 'FRONT PASSED');
+    assert.equal(calls.at(-1).text, 'TANK EMPTY');
     prop.pos = { ...home }; survivalArena._syncCryoProps(h.state);
-    assert.equal(calls.at(-1).text, 'RECHARGED');
+    assert.equal(calls.at(-1).text, 'TANK FULL');
     prop.alive = false; survivalArena._syncCryoProps(h.state);
-    assert.equal(calls.at(-1).text, 'TANK LOST');
+    assert.equal(calls.at(-1).text, 'TANK BROKEN');
     assert.deepEqual(calls.map(c => c.text),
-      ['COLD FRONT', 'CHARGE LOW', 'FRONT PASSED', 'RECHARGED', 'TANK LOST']);
+      ['COLD TANK LOOSE', 'TANK NEARLY OUT', 'TANK EMPTY', 'TANK FULL', 'TANK BROKEN']);
   } finally { juice.destroy(); h.destroy(); }
 });
 

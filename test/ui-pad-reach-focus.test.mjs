@@ -299,9 +299,8 @@ test('Load Game: the save:slotsValidated repaint puts focus back on the same slo
 
   const after = rows()['2'];
   assert.ok(after, 'slot 2 row repaints');
-  assert.notEqual(after, before, 'the repaint built a replacement row');
   assert.equal(doc.activeElement, after,
-    'focus lands back on the replacement slot 2 row, not on <body>');
+    'focus is still on the slot 2 row, not on <body>');
 
   // And a repaint while focus sits on a persistent control must not steal it to a row.
   const back = findAll(root, node => node.dataset?.action === 'back')[0];

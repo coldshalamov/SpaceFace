@@ -140,7 +140,6 @@ const ROUTE_BROWSER_GROUP = [
   'test/activity-runtime.test.mjs',
   'test/activity-classification.test.mjs',
   'test/rigid-opaque-batch-policy.test.mjs',
-  'test/rigid-opaque-batch.test.mjs',
   'test/authored-live-probe-contract.test.mjs',
   'test/playwright-electron-startup-waiters.test.mjs',
   'test/tactical-ai-quiet-latch.test.mjs',
@@ -177,8 +176,6 @@ const ROUTE_BROWSER_GROUP = [
   'test/player-truth-radar-pursuit.test.mjs',
   'test/player-truth-native-steering.test.mjs',
   'test/weapon-ribbon-invariants.test.mjs',
-  'test/rigid-opaque-ashline-retro-cohort.test.mjs',
-  'test/rigid-motion-batch-ownership.test.mjs',
   'test/startup-failure-diagnostics.test.mjs',
   'test/opening-final-composition-window.test.mjs',
   'test/47a-camera-diagnostic.test.mjs'

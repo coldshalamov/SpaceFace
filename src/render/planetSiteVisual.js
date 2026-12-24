@@ -14,7 +14,7 @@
 //   #2 band materials sit at/below radiance ~1 (bands are structure, not white sheets; bible:
 //      the boundary never blooms).
 //
-// Family DNA: ribbon strand (createMasslineRibbonMaterial) for streaking bands, energy strand
+// Family DNA: ribbon strand (createOrbitBandMaterial) for streaking bands, energy strand
 // (createEnergyMaterial) for the smooth reentry brightening, the ATMSHELL idiom for the limb halo.
 // Determinism: bake + storm-arc layout use the integer-hash pattern idiom (no Math.random).
 // The vfx planetSkim subsystem ticks userData.planetVisual.timeMats each frame (cosmetic scroll).
@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { PLANET_COLORS } from './planetFactory.js';
-import { createMasslineRibbonMaterial, createEnergyMaterial } from './energy/energyMaterials.js';
+import { createOrbitBandMaterial, createEnergyMaterial } from './energy/energyMaterials.js';
 import { planetDetailFor, planetDetailParams, whenPlanetDetailReady } from './planetDetailLibrary.js';
 
 // ── deterministic 2D value noise (the shader's hash/vnoise/fbm family, ported for the bake) ──────
@@ -362,16 +362,16 @@ export function buildPlanetSiteVisual(e, { detailAdmission = null } = {}) {
   const timeMats = [];
   const bandDefs = [
     { geo: makeBandGeo(R * 1.082, 42, 220, null), mat: createEnergyMaterial({ name: 'planet-reentry-band', colorA: 0xffb35c, colorB: 0xff5c5c, intensity: 1.4, opacity: 0.3, noiseScale: 0.7, flowSpeed: 0.35, core: 0.1, edgeNoise: 0.15, fresnelPower: 1.2 }) },
-    { geo: makeBandGeo(stormMid, 30, 220, arcs), mat: createMasslineRibbonMaterial({ name: 'planet-storm-band', color: 0xffb35c, intensity: 1.15, opacity: 0.3, pulseSpeed: 1.6 }) },
-    { geo: makeBandGeo(stormMid, 16, 220, arcs.filter((_, i) => i % 3 === 0)), mat: createMasslineRibbonMaterial({ name: 'planet-storm-hot', color: 0xff7040, intensity: 1.35, opacity: 0.28, pulseSpeed: 2.2 }) },
-    { geo: makeBandGeo(workMid, 44, 260, null), mat: createMasslineRibbonMaterial({ name: 'planet-working-band', color: 0xb8dff2, intensity: 1.0, opacity: 0.32, pulseSpeed: 3.4 }) },
-    { geo: makeBandGeo((site.bands.skim + 30), 16, 220, null), mat: createMasslineRibbonMaterial({ name: 'planet-outer-band', color: 0x9fd8e8, intensity: 0.7, opacity: 0.18, pulseSpeed: 2.2 }) },
+    { geo: makeBandGeo(stormMid, 30, 220, arcs), mat: createOrbitBandMaterial({ name: 'planet-storm-band', color: 0xffb35c, intensity: 1.15, opacity: 0.3, pulseSpeed: 1.6 }) },
+    { geo: makeBandGeo(stormMid, 16, 220, arcs.filter((_, i) => i % 3 === 0)), mat: createOrbitBandMaterial({ name: 'planet-storm-hot', color: 0xff7040, intensity: 1.35, opacity: 0.28, pulseSpeed: 2.2 }) },
+    { geo: makeBandGeo(workMid, 44, 260, null), mat: createOrbitBandMaterial({ name: 'planet-working-band', color: 0xb8dff2, intensity: 1.0, opacity: 0.32, pulseSpeed: 3.4 }) },
+    { geo: makeBandGeo((site.bands.skim + 30), 16, 220, null), mat: createOrbitBandMaterial({ name: 'planet-outer-band', color: 0x9fd8e8, intensity: 0.7, opacity: 0.18, pulseSpeed: 2.2 }) },
   ];
   if (slingMid) {
-    bandDefs.push({ geo: makeBandGeo(slingMid, 36, 260, null, 0.35), mat: createMasslineRibbonMaterial({ name: 'planet-sling-band', color: 0x69b7ff, intensity: 0.65, opacity: 0.18, pulseSpeed: 1.8 }) });
+    bandDefs.push({ geo: makeBandGeo(slingMid, 36, 260, null, 0.35), mat: createOrbitBandMaterial({ name: 'planet-sling-band', color: 0x69b7ff, intensity: 0.65, opacity: 0.18, pulseSpeed: 1.8 }) });
   }
   if (influenceRadius) {
-    bandDefs.push({ geo: makeBandGeo(influenceRadius, 48, 300, null, 0.2), mat: createMasslineRibbonMaterial({ name: 'planet-influence-edge', color: 0x4fa8ff, intensity: 0.5, opacity: 0.14, pulseSpeed: 1.2 }) });
+    bandDefs.push({ geo: makeBandGeo(influenceRadius, 48, 300, null, 0.2), mat: createOrbitBandMaterial({ name: 'planet-influence-edge', color: 0x4fa8ff, intensity: 0.5, opacity: 0.14, pulseSpeed: 1.2 }) });
   }
   for (const def of bandDefs) {
     const mesh = new THREE.Mesh(def.geo, def.mat);

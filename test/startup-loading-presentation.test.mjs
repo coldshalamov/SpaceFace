@@ -64,7 +64,7 @@ test('loading presenter replaces a frozen route with stage progress and keeps it
   // tells the player which piece of the phase is running instead of sitting blank.
   assert.equal(label.textContent, 'Setting the stage');
   assert.equal(detail.textContent, 'Loading only assets visible at launch');
-  assert.equal(progress.style.transform, 'scaleX(0.5)');
+  assert.equal(progress.style.transform, 'scaleX(0.165)', 'the stages fill the first third of a launch');
 
   bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
   assert.equal(label.textContent, 'Setting the stage',
@@ -204,7 +204,8 @@ test('loading bar eases into each stage and keeps creeping while a stage runs', 
     overlay.style.display = 'none';
 
     const presenter = createLoadingPresenter({ document, bus });
-    const width = () => 100 * (parseFloat(progress.style.transform?.slice(7)) || 0);
+    // The stages fill the first third of a launch; read their own 0-100.
+    const width = () => Math.round(1e4 * (parseFloat(progress.style.transform?.slice(7)) || 0) / .33) / 100;
     // Drain one queued frame per pump step, handing the loop a deterministic clock.
     let clock = 0;
     const pump = (frames, stepMs = 16.7) => {
@@ -1304,11 +1305,11 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
     advance(30_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, undefined, 'the old 20 s first-draw ceiling is gone');
-    assert.equal(f.parts['[data-loading-label]'].textContent, 'Rendering the sector');
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Almost there');
     advance(70_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
-    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Rendering the sector/);
+    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Almost there/);
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();
@@ -1371,7 +1372,7 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.lockup.style.display, 'none', 'busy logo and progress copy are removed');
     assert.equal(pane.querySelector('.sf-state__head').textContent, "That launch didn't take.");
     assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Try it again, or go back to the menu.');
-    assert.equal(pane.querySelector('.sf-launch-failed__ref').textContent, 'For a report: GPU_RESIDENCY_UNAVAILABLE');
+    assert.equal(pane.querySelector('.sf-launch-failed__ref'), null, 'the diagnostic stays on the pane as data');
     assert.equal(pane.getAttribute('data-startup-code'), 'GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-stage'), 'gpu-resources');
     assert.equal(pane.getAttribute('data-startup-diagnostic'), '<img src=x onerror=alert(1)>');
@@ -1650,7 +1651,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
     f.bus.emit('save:loaded', { slot: 1 });
     const slate = f.lockup.querySelector('[data-loading-destination]');
     assert.ok(slate);
-    assert.equal(slate.textContent, 'Continue · Pallas Drift');
+    assert.equal(slate.textContent, 'Pallas Drift');
 
     // An import / rollback / lane-sync restore emits no game:load and no envelopePrepared —
     // the slate must not keep showing the last trip's name while it works.
@@ -1662,7 +1663,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
       sectors: { sector_tethys_junction: { name: 'Tethys Junction' } },
     };
     f.bus.emit('save:loaded', { slot: 2 });
-    assert.equal(slate.textContent, 'Continue · Tethys Junction');
+    assert.equal(slate.textContent, 'Tethys Junction');
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
@@ -1698,7 +1699,7 @@ test('the worker-unavailable pane speaks plainly, keeps engine words off the gla
     f.state.mode = 'menu';
     f.bus.emit('game:startFailed', {
       code: 'SIM_WORKER_UNAVAILABLE', stage: 'sim-worker-ready', error: 'The sim worker did not answer (timeout).',
-      text: 'The simulation stopped. Retry to load this flight again.',
+      text: 'The simulation stopped. Try again.',
     });
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.ok(pane);
@@ -1779,7 +1780,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     presenter.show({ id: 'gpu-resources', progress: .85 });
     req.completeUnit('a');
     const detail = f.parts['[data-loading-detail]'];
-    assert.match(detail.textContent, /Building ships.*1 of 3/);
+    assert.equal(detail.textContent, '1 of 3', 'the stage line above the bar already says what is being built');
     req.completeUnit('a');
     req.setStage('requiredShipMeshes');
     pumpUiFrame(time);
@@ -1799,9 +1800,9 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.setStage('shader-compile');
     req.completeUnit('c');
     assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
-    assert.equal(detail.textContent, 'Compiling shaders');
+    assert.equal(detail.textContent, '');
     assert.deepEqual(steps, ['0', '1', '2', '3']);
-    assert.equal(track.getAttribute('aria-valuenow'), '100');
+    assert.equal(track.getAttribute('aria-valuenow'), '97', 'never full while the player still waits');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
     pumpUiFrame(time += 5000);
     assert.equal(row.dataset.stalled, '');
@@ -1899,32 +1900,24 @@ test('Retry carries the requirement, rejects late work and reveals only the new 
   } finally { off(); presenter.destroy(); globalThis.document = f.priorDocument; }
 });
 
-test('skipping the boot film leaves the load pending and a replacement pauses the retained movie', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { getBootVisualizer } = await import('../src/ui/bootVisualizer.js');
-  const f = fixture();
-  const video = new FakeElement('video');
-  let pauses = 0;
-  Object.assign(video, { paused: true, currentTime: 0, load() {}, play() { this.paused = false; },
-    pause() { this.paused = true; pauses++; }, removeEventListener() {} });
-  f.overlay.insertBefore = node => f.overlay.appendChild(node);
-  f.doc.getElementById = id => id === 'boot-overlay' ? f.overlay : id === 'boot-intro-video' ? video : null;
-  f.doc.defaultView = { setTimeout, clearTimeout };
-  const movie = getBootVisualizer(f.doc);
+test('an early door press replaces the hangar line once and the screen owns the lift', async () => {
+  const f = fixture('menu');
+  const line = new FakeElement('span');
+  line.setAttribute('data-loading-scene-line', '');
+  line.textContent = 'First line';
+  f.lockup.appendChild(line);
   const presenter = await makePresenter(f);
   try {
     presenter.show({ id: 'boot-menu', progress: .95 });
-    movie.skipFilm();
-    assert.equal(movie.inspect().status, 'skipped');
-    assert.equal(f.overlay.style.display, 'flex');
-    assert.equal(f.bus.events.some(e => e.name === 'ui:loadingHidden'), false);
-    f.bus.emit('game:new', {});
-    const before = pauses;
-    f.bus.emit('game:load', { slot: 'latest' });
-    assert.ok(pauses > before);
-    assert.equal(movie.inspect().wanted, true);
+    assert.equal(line.textContent, 'First line');
+    presenter.hide();
+    f.bus.emit('game:loadingProgress', { id: 'opening-screen', label: 'Opening Settings.', progress: .35, reset: true });
+    assert.equal(f.lockup.querySelectorAll('[data-loading-scene-line]').length, 1);
+    assert.equal(line.textContent, 'Opening Settings.');
+    assert.equal(f.lockup.querySelector('[data-loading-destination]').textContent, '');
+    assert.equal(f.parts['[data-loading-detail]'].textContent, '');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
-    presenter.hide({ completed: false });
-    assert.equal(movie.inspect().wanted, false);
+    f.bus.emit('ui:screenLoadingDone');
+    assert.equal(f.overlay.style.display, 'none');
   } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
 });

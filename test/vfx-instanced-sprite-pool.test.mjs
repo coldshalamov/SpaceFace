@@ -108,6 +108,21 @@ test('smoke participates in performance isolation and writes far-to-near', () =>
   assert.equal(smoke.visible, true);
 });
 
+test('dense smoke keeps equal-distance ties in spawn order across runs and camera moves', () => {
+  const { scene, system } = makeHarness();
+  const smoke = scene.children.find(object => object.userData?.spriteBucket === 'smoke');
+  const xs = Array.from({ length: 37 }, (_, i) => i % 2 ? -(37 - i) / 2 : i / 2);
+  for (const x of xs) system._spawnSprite(2, x, 0, 0, 1, 2, 4, 0.5, 0, '#39302c', 0, 0);
+  for (const eye of [0, 7]) {
+    system.state.render.camera = { position: { x: eye, y: 0, z: 0 } };
+    system._integrateSprites(1 / 60);
+    const positions = smoke.geometry.getAttribute('aSpritePosition');
+    assert.deepEqual(Array.from({ length: smoke.count }, (_, i) => positions.getX(i)),
+      xs.slice().sort((a, b) => Math.abs(b - eye) - Math.abs(a - eye)));
+  }
+  system.destroy();
+});
+
 test('allocation-free instance writes degrade safely when a dense bucket is saturated', () => {
   const scene = new THREE.Scene();
   const texture = new THREE.Texture();

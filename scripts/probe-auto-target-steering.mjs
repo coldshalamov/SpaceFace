@@ -133,7 +133,7 @@ export async function runPq007PublicActorRoute({
       && Array.isArray(mission.targetEntityIds)
       && mission.targetEntityIds.length === 1), null, { timeout: 30_000 });
   const mission = await readHunterMission(page);
-  assert.equal(mission.title, 'Yard Perimeter Writ');
+  assert.equal(mission.title, 'Rook Nine at the yard');
   assert.equal(mission.targetName, 'Rook Nine');
   assert.equal(mission.hostile, true, 'the authored Rook Nine warrant must be a useful hostile');
 

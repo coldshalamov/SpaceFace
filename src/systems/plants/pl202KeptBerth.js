@@ -20,6 +20,7 @@
 // - The tow never writes the player's course: it applies one queuePhysicsImpulse and leaves.
 // - The stare, the tow dispatch, and the shove are each cooldown-gated per visit.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 import { makeShipEntitySpec } from '../ships.js';
@@ -103,13 +104,7 @@ export function createPl202KeptBerth() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._lastHonourAt = -Infinity;
@@ -132,10 +127,7 @@ export function createPl202KeptBerth() {
       this._parkSince = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _ensureStreet(origin) {
       const spawn = this.helpers?.spawnEntity;

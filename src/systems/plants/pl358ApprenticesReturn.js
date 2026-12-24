@@ -18,6 +18,8 @@
 //   HARD reset (decency ledger, journeymen window, tow view included) on game:new /
 //   game:newGame; destroy() unsubscribes + despawns owned.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -41,11 +43,6 @@ export const APPRENTICE_TUNING = Object.freeze({
 
 export const APPRENTICE_CALLSIGN = 'APPRENTICE';
 export const PL_358_PART_STAMP = 'plantsPl358Part';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 export function createPl358ApprenticesReturn() {
   return {
@@ -82,15 +79,7 @@ export function createPl358ApprenticesReturn() {
       attachTowWatch(this, 'pl358', () => this._memory);
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       const rm = this.helpers && this.helpers.removeEntity;
@@ -116,10 +105,7 @@ export function createPl358ApprenticesReturn() {
       this._lastShoveAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _player() {
       const s = this.state;

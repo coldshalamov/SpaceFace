@@ -210,7 +210,7 @@ test('a swarm-stamped hull holds every dangerous cue at the 0.6 s floor', () => 
       activity: { kind: 'attack_run', reason: 'test', anchor: { x: 0, z: 0 }, leashRadius: 2600, preferredRange: 180, startedTick: 0 },
       roe: 'weapons_free',
     },
-    contacts: [contact()],
+    contacts: [contact(floor ? 150 : 400)], // a cohort run only starts inside the picture
     events: [],
   });
   const directive = Object.freeze({

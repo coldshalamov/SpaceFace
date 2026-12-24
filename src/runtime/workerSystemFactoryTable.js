@@ -60,6 +60,7 @@ import { uniqueLootAbilities } from '../systems/uniqueLootAbilities.js';
 import { fields } from '../systems/fields.js';
 import { gyreSnare } from '../systems/gyreSnare.js';
 import { shieldPylons } from '../systems/shieldPylons.js';
+import { heldShield } from '../systems/heldShield.js';
 import { planetRuntime } from '../systems/planetRuntime.js';
 import { combat } from '../systems/combat.js';
 import { combatOutcome } from '../systems/combatOutcome.js';
@@ -172,6 +173,7 @@ import { mail } from '../systems/mail.js';
 import { worldClock } from '../systems/worldClock.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
+import { haul } from '../systems/haul.js';
 
 const doorImports = {
   flight: () => Promise.all([
@@ -241,6 +243,8 @@ const doorImports = {
     import('../systems/holdfast.js').then(m => ['holdfast', m.holdfast]),
     import('../systems/bellhop.js').then(m => ['bellhop', m.bellhop]),
     import('../systems/practiceYard.js').then(m => ['practiceYard', m.practiceYard]),
+    import('../systems/pointerBond.js').then(m => ['pointerBond', m.pointerBond]),
+    import('../systems/strangeCargo.js').then(m => ['strangeCargo', m.strangeCargo]),
     import('../systems/gravedigger.js').then(m => ['gravedigger', m.gravedigger]),
     import('../systems/recoveryEncounter.js').then(m => ['recoveryEncounter', m.recoveryEncounter]),
     import('../systems/faction_concord.js').then(m => ['faction_concord', m.factionConcord]),
@@ -271,7 +275,6 @@ const doorImports = {
     import('../systems/swarmElites.js').then(m => ['swarmElites', m.swarmElites]),
     import('../systems/swarmCourseTwists.js').then(m => ['swarmCourseTwists', m.swarmCourseTwists]),
     import('../systems/swarmBossTricks.js').then(m => ['swarmBossTricks', m.swarmBossTricks]),
-    import('../systems/haul.js').then(m => ['haul', m.haul]),
   ]),
 };
 
@@ -345,6 +348,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['stormChase', options.stormChase()]] : []),
     ['gyreSnare', gyreSnare],
     ['shieldPylons', shieldPylons],
+    ['heldShield', heldShield],
     ...(!options.door || options.door === 'flight' ? [['environmentalMachinery', options.environmentalMachinery]] : []),
     ['planetRuntime', planetRuntime],
     ['combat', combat],
@@ -464,6 +468,8 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['holdfast', options.holdfast]] : []),
     ...(!options.door || options.door === 'flight' ? [['bellhop', options.bellhop]] : []),
     ...(!options.door || options.door === 'flight' ? [['practiceYard', options.practiceYard]] : []),
+    ...(!options.door || options.door === 'flight' ? [['pointerBond', options.pointerBond]] : []),
+    ...(!options.door || options.door === 'flight' ? [['strangeCargo', options.strangeCargo]] : []),
     ['castNotices', castNotices],
     ...(!options.door || options.door === 'flight' ? [['gravedigger', options.gravedigger]] : []),
     ...(!options.door || options.door === 'flight' ? [['recoveryEncounter', options.recoveryEncounter]] : []),
@@ -539,7 +545,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['worldPressure', options.worldPressure]] : []),
     ['lineProgression', lineProgression],
     ['save', save],
-    ...(!options.door || options.door === 'swarm' ? [['haul', options.haul]] : []),
+    ['haul', haul],
   ], [
     ['tacticalAI', 'aiSlot'],
     ['ai', 'aiSlot'],

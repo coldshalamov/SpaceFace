@@ -28,7 +28,7 @@ A target describes unfinished work. The sections retain their numbers for incomi
 ### Fight pace and frame time
 
 `paceAssistTarget` in `src/core/flightPacing.js` checks live ship-like neighbours of the
-player. At least three hostiles within 900 world units request 0.88× through the
+player. At least fourteen hostiles within 420 world units request 0.88×, until ten are left (`src/data/paceCrowd.js`), through the
 runtime:pace-assist effect. Attack and release ease over **440 ms**. Telekinesis and pause
 can override the request. Every step still represents 1/60 second of game time.
 `test/frame-clock-traces.test.mjs` exercises the clock and `test/render-table-history.test.mjs`

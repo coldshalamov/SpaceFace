@@ -2032,8 +2032,8 @@ export function createContactHailResponse(state, offer, choice, authority = {}) 
     line = aceHailIdentifyText(state, target);
   } else if (offer.kind === 'patrol' && id === 'status') {
     line = authority.weaponsAuthorized === true
-      ? 'STATUS · WEAPONS AUTHORIZED. HEAVE TO.'
-      : 'STATUS · HOLD FIRE. FLY CLEAN.';
+      ? 'WEAPONS AUTHORIZED. Cut your drive.'
+      : 'Hold fire. Keep moving.';
   } else if (offer.kind === 'patrol' && id === 'identify') {
     line = `${callsign(target, saveSeedOf(state))}${titleSegment(target)} · LAWFUL PATROL · SWEEPING THE LANE`;
   } else if (offer.kind === 'worker' && id === 'status') {
@@ -2067,18 +2067,18 @@ export function createContactHailResponse(state, offer, choice, authority = {}) 
     const hire = authority.towAssist || {};
     if (hire.granted === true) {
       line = hire.feeCr > 0
-        ? `HIRE TOW · LINE ON THE LOAD · ${hire.feeCr}CR ON THE TAB.`
-        : 'HIRE TOW · LINE ON THE LOAD.';
-    } else if (hire.reason === 'no_load') line = 'HIRE TOW · NOTHING LOOSE IN REACH.';
-    else if (hire.reason === 'claim_refused' || hire.reason === 'already_claimed') line = 'HIRE TOW · CREW ALREADY COMMITTED.';
-    else line = 'HIRE TOW · CREW UNAVAILABLE.';
+        ? `Line’s on. You owe us ${hire.feeCr} cr.`
+        : 'Line’s on the load.';
+    } else if (hire.reason === 'no_load') line = 'Nothing loose in reach.';
+    else if (hire.reason === 'claim_refused' || hire.reason === 'already_claimed') line = 'Crew’s on another tow.';
+    else line = 'No crew free.';
   } else if (offer.kind === 'worker'
     && [CONTACT_HAIL_ACTION_RECOVER, CONTACT_HAIL_ACTION_STEAL, CONTACT_HAIL_ACTION_ABANDON].includes(id)) {
     const disabled = ceresDisabledHaulerTruth(state, target);
-    if (!disabled) line = 'TOO LATE · THE RECOVERY WINDOW HAS CLOSED.';
-    else if (id === CONTACT_HAIL_ACTION_RECOVER) line = 'RECOVER · MASSLINE THE HULL TO LAWFUL COVER.';
-    else if (id === CONTACT_HAIL_ACTION_STEAL) line = 'STEAL · MANIFEST JETTISON REQUESTED.';
-    else line = 'ABANDON · DISTRESS RELAY CLOSED.';
+    if (!disabled) line = 'Too late for a tow.';
+    else if (id === CONTACT_HAIL_ACTION_RECOVER) line = 'Rope the hull back under patrol cover.';
+    else if (id === CONTACT_HAIL_ACTION_STEAL) line = 'You want us to dump the load?';
+    else line = 'Cutting the distress call.';
   } else if (offer.kind === 'trader' && id === 'status') {
     line = passengerLinerStatusText(state, target) || priorityCourierStatusText(state, target);
   } else if (offer.kind === 'trader' && id === CONTACT_HAIL_ACTION_ASSIST) {

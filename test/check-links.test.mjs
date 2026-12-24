@@ -1,0 +1,37 @@
+// scripts/fleet/check-links.mjs reads a commit, not the shared folder: another agent's unsaved half of a
+// job must neither hide a broken landing nor blame a sound one. Runs in a throwaway repository.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { brokenLinks } from '../scripts/fleet/check-links.mjs';
+
+function repo(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'spaceface links test '));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
+  const write = (path, text) => { mkdirSync(dirname(join(cwd, path)), { recursive: true }); writeFileSync(join(cwd, path), text); };
+  git('init', '--quiet');
+  return { cwd, write, commit: (msg) => { git('add', '-A'); git('commit', '--quiet', '-m', msg); return git('rev-parse', 'HEAD').trim(); } };
+}
+
+test('a landing that calls a helper it left behind is named; the unsaved helper does not hide it', async (t) => {
+  const r = repo(t);
+  r.write('src/main.js', "import * as THREE from 'three';\nimport { blow } from './hit.js';\nblow(THREE);\n");
+  r.write('src/hit.js', 'export const blow = () => {};\n');
+  const sound = r.commit('sound');
+  r.write('src/main.js', "import { blow, strength } from './hit.js';\nblow(strength);\n");
+  const half = r.commit('a helper left behind');
+  r.write('src/hit.js', 'export const blow = () => {};\nexport const strength = 1;\n');
+  assert.deepEqual(await brokenLinks({ cwd: r.cwd, rev: sound }), [], 'the older commit links, whatever the folder holds');
+  assert.match((await brokenLinks({ cwd: r.cwd, rev: half })).join('\n'), /src\/main\.js:1 .*"src\/hit\.js".*"strength"/);
+  assert.deepEqual(await brokenLinks({ cwd: r.cwd, folder: true }), [], 'the folder itself has both halves');
+
+  r.commit('the helper');
+  r.write('src/main.js', "import { blow } from './hit.js';\nimport './gone.js';\nblow();\n");
+  const fileless = r.commit('a file left behind');
+  r.write('src/gone.js', '');
+  assert.match((await brokenLinks({ cwd: r.cwd, rev: fileless })).join('\n'), /src\/main\.js:2 .*\.\/gone\.js is not there/);
+});

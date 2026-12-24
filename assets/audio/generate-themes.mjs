@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// assets/audio/generate-themes.mjs — PQ-158.03 authored stems and sector beds.
+// assets/audio/generate-themes.mjs — PQ-158.03 sector beds.
 //
-// Renders the four state themes and per-sector beds from src/audio/themeCompose.js.
+// Renders the per-sector beds from src/audio/themeCompose.js.
 // Agent-produced samples; no recorded composer. Byte-identical on every run.
 //
 //   node assets/audio/generate-themes.mjs
@@ -50,7 +50,7 @@ if (mismatches.length) {
   process.exitCode = 1;
 } else {
   const total = results.reduce((s, r) => s + r.bytes, 0);
-  console.log(`${results.length} authored themes, ${(total / 1024).toFixed(0)} KiB total${checkOnly ? ' (verified byte-identical)' : ''}`);
+  console.log(`${results.length} sector beds, ${(total / 1024).toFixed(0)} KiB total${checkOnly ? ' (verified byte-identical)' : ''}`);
   for (const r of results) {
     console.log(`  ${r.id.padEnd(22)} ${String(r.seconds).padStart(4)}s ${String(r.bytes).padStart(7)}B  ${r.file}`);
   }

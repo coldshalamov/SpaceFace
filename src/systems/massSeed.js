@@ -29,6 +29,7 @@ import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { shouldSyncPhysicsBodyEntity, isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { powerContact, powerOutcome, pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
+import { haulHolds } from '../combat/haulState.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
@@ -45,7 +46,7 @@ const PIN_V2_OMEGA = 18;        // 1/s: stiff enough that a ram is under 2 WU
 const PIN_V2_MAX_ACCEL = 12000; // wu/s²: how hard the ballast fights a displacement
 
 /** Make a staked body immovable in practice; returns what has to be restored, or null. */
-function ballastStakedBody(target) {
+export function ballastStakedBody(target) {
   const body = target && target.physicsBody;
   if (!body || !target.pos) return null;
   const keep = {
@@ -70,7 +71,7 @@ function ballastStakedBody(target) {
 }
 
 /** Give a body its own motion back when its stake ends (expiry, cut, boundary, save). */
-function unballastStakedBody(target, keep) {
+export function unballastStakedBody(target, keep) {
   if (!target || !keep) return;
   const body = target.physicsBody;
   if (body) {
@@ -180,12 +181,18 @@ export function massSeedLaunchPlan(player, state) {
 const UNSTAKEABLE_TYPES = new Set(['massSeed', 'projectile', 'charge', 'bomb', 'mine', 'pickup', 'beacon', 'fieldEmitter']);
 function stakeable(entity, state) {
   return !!(entity && entity.alive !== false && entity.id !== state.playerId && entity.pos
-    && !UNSTAKEABLE_TYPES.has(entity.type) && !(entity.flags && entity.flags.docked)
+    && !UNSTAKEABLE_TYPES.has(entity.type) && !haulHolds(state, entity.id) && !(entity.flags && entity.flags.docked)
     && shouldSyncPhysicsBodyEntity(entity) && isDynamicPhysicsBodyEntity(entity));
 }
 
 function withinStakeReach(player, body, reach) {
   return Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z) <= reach + finite(body.radius, 0);
+}
+
+/** How far from the ship a Pin can stake a body. Past it, the press plants a post. */
+export function massSeedStakeReach(player, state) {
+  return MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
+    + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
 }
 
 /** Stake a valid lock or the nearest body under the cursor. A miss plants a post. */
@@ -202,13 +209,12 @@ export function massSeedStakeTarget(player, state) {
 export function massSeedPick(player, state) {
   const aim = state && state.entities ? pinAim(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
-  const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
-    + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
+  const reach = massSeedStakeReach(player, state);
   // resolveAimPoint validates the lock, but its coordinates can lead a moving
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
   const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
   // A locked pickup or device is never a Pin subject, so it is not "immune" either: the post lands.
-  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && withinStakeReach(player, locked, reach)) {
+  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && !haulHolds(state, locked.id) && withinStakeReach(player, locked, reach)) {
     return stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
   }
   // Only stakeable bodies are candidates under the cursor; stakeable() also drops bodies with no
@@ -245,6 +251,11 @@ export function massSeedStakeTuning(mass) {
 function stakeBodyMass(e) {
   const spec = resolvePhysicsBodySpec(e);
   return Math.max(0.1, finite(spec && spec.mass, finite(e.mass, 1)));
+}
+
+export function isStaked(state, entityId) {
+  return !!state.massSeedStakes?.list?.some(rec =>
+    rec.started && rec.targetId === entityId && stakeBody(state, rec));
 }
 
 function ensureStakes(state) {

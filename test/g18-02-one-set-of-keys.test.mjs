@@ -11,6 +11,7 @@ import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBinding
 import { createSwarmCallinsDirector } from '../src/systems/swarmCallins.js';
 import {
   contextActionAllowed,
+  contextUiAllowed,
   contextHelpRows,
   inputContextFor,
 } from '../src/data/inputContexts.js';
@@ -132,10 +133,10 @@ test('G18-02: every wheel slice is a context-legal action — nothing is unreach
   // in authored order — the beacon keeps its seat because open space is its only context.
   const actions = slices.map((s) => s.action);
   assert.deepEqual(actions,
-    ['cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon', 'jettisonLot'],
+    ['cargo', 'cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon'],
     'free-flight ring: first eight non-contextual slices');
   for (const s of slices) {
-    assert.equal(contextActionAllowed(st, s.action), true, `${s.action} allowed in its context`);
+    assert.equal(s.uiEvent ? contextUiAllowed(st, s.action) : contextActionAllowed(st, s.action), true, `${s.action} allowed in its context`);
   }
   // The site beam and the scoop are contextual — hidden until their context, not dead.
   assert.ok(!actions.includes('siteBeam'));
@@ -156,10 +157,10 @@ test('G18-02: the Cloak slice shows only for a pilot who can cloak', () => {
   const bare = createGameState(7);
   assert.ok(!contextWheelSlices(bare).some((s) => s.action === 'cloak'),
     'a pilot without a cloak is not offered the Cloak slice');
-  // The freed seat is not wasted: the cap now surfaces the pylon in free flight.
+  // The freed seat is not wasted: the cap now surfaces the jettison in free flight.
   const withoutCloak = contextWheelSlices(bare).map((s) => s.action);
   assert.equal(withoutCloak.length, 8, 'the ring stays full');
-  assert.ok(withoutCloak.includes('deployShieldPylon'),
+  assert.ok(withoutCloak.includes('jettisonLot'),
     'the seat the dead slice held goes to the next legal verb');
   // A fitted shroud: the sim publishes `available` in the massline2 mirror and the slice returns.
   bare.massline2 = { cloak: { available: true } };
@@ -283,6 +284,7 @@ test('G18-02b: the Swarm wheel seats its legal slices and Call-in only while a c
   assert.deepEqual(base, [], 'R17: every Adventure slice is Swarm-illegal — an empty queue shows an empty ring');
   const charged = contextWheelSlices(st, 1).map((s) => s.action);
   assert.deepEqual(charged, ['callIn'], 'a stocked call surfaces the Call-in slice');
+  assert.equal(contextWheelSlices(st, 1, 'smart_bomb')[0].label, 'Smart Bomb', 'and wears the name of what goes off');
 });
 
 test('G18-02b: a wheel Call-in tap fires the real Swarm edge — and stays Swarm-only', () => {
@@ -303,8 +305,9 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   const m = GAMEPAD_DEFAULT_BINDINGS;
   assert.deepEqual([...m.massline], ['l2']);        // LT the Line
   assert.deepEqual([...m.fire], ['r2']);
-  assert.deepEqual([...m.boost], ['r1']);           // RB boost (held)
-  assert.deepEqual([...m.brake], ['l3']);           // click the drive stick for a full stop
+  assert.deepEqual([...m.breakRoll], ['r1']);       // RB rolls
+  assert.deepEqual([...m.boost], ['l3']);           // click the drive stick to boost
+  assert.deepEqual([...m.brake], ['dRight']);       // D-pad right is full stop
   assert.deepEqual([...m.dock], ['dUp']);           // D-pad up interact
   assert.deepEqual([...m.contextWheel], ['dDown']); // hold D-pad down: the wheel
   assert.deepEqual([...m.map], ['view']);
@@ -313,15 +316,15 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   assert.deepEqual([...m.shove], ['cancel']);
   assert.deepEqual([...m.pin], ['action']);
   assert.deepEqual([...m.bomb], ['alt']);
-  assert.deepEqual([...m.rig], ['l1']);
+  assert.deepEqual([...m.rig], ['l1+action']);
+  assert.deepEqual([...m.telekinesis], ['l1']);
   // The LB shift layer's spare combat seats.
   assert.deepEqual([...m.countermeasure], ['l1+accept']);
   assert.deepEqual([...m.scanPulse], ['l1+cancel']);
   // The beam and the lash keep real seats — a held verb needs a button's two edges.
   assert.deepEqual([...m.mine], ['dLeft']);
-  assert.deepEqual([...m.gyreSnare], ['r1+alt']);
-  // The bag gets the last free D-pad seat — tap right to open, tap again (or B) to close.
-  assert.deepEqual([...m.cargo], ['dRight']);
+  assert.deepEqual([...m.gyreSnare], ['l1+alt']);
+  assert.deepEqual([...m.cargo], []);               // the bag is a wheel slice on a pad
   // Overflow verbs hold no pad seat — they live on the wheel.
   for (const a of ['travelBurn', 'cycleBomb', 'siteBeam',
     'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot']) {
@@ -381,16 +384,36 @@ test('G18-02b: the call-in director publishes queue depth the wheel can gate on'
   const st = swarmState();
   st.mode = 'flight';
   st.input = { actions: {} };
+  st.playerId = 1;
+  st.entities = new Map([[1, { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 } }]]);
   const bus = { emit: (type, payload) => events.push({ type, payload }), on: () => () => {} };
-  const director = createSwarmCallinsDirector({ state: st, bus, helpers: {}, registry: { get: () => null } });
-  director.init();
-  assert.equal(director.callinState().queued, 0);
-  director.queueCallin('turret_drop');
-  assert.equal(director.callinState().queued, 1);
-  assert.deepEqual(events.at(-1), { type: 'swarm:callinQueued', payload: { pending: 1, callinId: 'turret_drop' } });
-  // The same actions.callIn edge the wheel's tap mints consumes the queue and re-publishes.
+  const boot = () => {
+    const made = createSwarmCallinsDirector({ state: st, bus, registry: { get: () => null },
+      helpers: { spawnEntity: (spec) => ({ ...spec, id: 2, alive: true }) } });
+    made.init();
+    return made;
+  };
+  const shown = () => events.filter((e) => e.type === 'swarm:callinQueued').at(-1).payload;
+  // Two bought charges, on the run's own ledger as the armory writes them.
+  const charge = (callinId) => ({ kind: 'swarm_callin', callinId, count: 1 });
+  st.run = { ...st.run, phase: 'active', modifiers: [charge('turret_drop'), charge('decoy')] };
+  let director = boot();
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 2, callinId: 'turret_drop' });
+  assert.equal(events.find((e) => e.type === 'swarm:teach').payload.verb, 'contextWheel', 'the pilot is told where it is');
+  // The same actions.callIn edge the wheel's tap mints spends the oldest and re-publishes.
   st.input.actions.callIn = true;
   director.update(1 / 60, st);
-  assert.equal(director.callinState().queued, 0);
-  assert.deepEqual(events.at(-1), { type: 'swarm:callinQueued', payload: { pending: 0, callinId: 'turret_drop' } });
+  assert.deepEqual(shown(), { pending: 1, callinId: 'decoy' });
+  // A run picked up again later still has what it bought.
+  st.input.actions.callIn = false;
+  director = boot();
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 1, callinId: 'decoy' });
+  // Between rounds the slice goes and a press spends nothing.
+  st.run.phase = 'draft';
+  st.input.actions.callIn = true;
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 0, callinId: null });
+  assert.equal(director.callinState().queued, 1);
 });

@@ -4,6 +4,8 @@
 // growing the shared file. Same scope key, one style block, injected once.
 import { ensureStyle } from '../kit/style.js';
 
+import { KEY, QUIET } from './houseParts.js';
+
 const STYLE_ID = 'sf-orrery-station-shipworks';
 // The shared sheet's own scope: the station berth's shipworks panel only.
 const W = 'html body #screens > .sx-berth.orr-station .sx-sw';
@@ -64,13 +66,21 @@ ${W} .sx-rig-card__body { display:flex; flex-direction:column; gap:4px; }
 ${W} .sx-rig-card .pc__name { font-size:14px; }
 ${W} .sx-rig-card .pc__pips { margin:0; }
 ${W} .sx-rig-card__rank { font-size:12px; color:#d4d7df; margin:0; }
-${W} .sx-rig-fit__empty { font-size:12px; color:rgb(${BONE} / .62); margin:0; }
 ${W} .sx-rig-fit__best { margin-top:10px; }
 ${W} .sx-rig-fit__best .sx-rig-fit__heading { margin:0 0 4px; }
 ${W} .sx-rig-fit__best .k-rows { margin:0; }
 ${W} .sx-rig-fit__best .k-row__sub { display:block; margin-top:2px; font-size:12px !important; line-height:1.25; color:rgb(${BONE} / .62) !important; }
 ${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0; line-height:1.3; }
-${W} .sx-rig-fit__open { margin-top:8px; }
+${WX}:not(.is-choosing) .sx-sw-circuit > :is(.sx-sw-circuit__identity,.sx-sw-circuit__legend,.sx-sw-circuit__flows,.sx-sw-circuit__core) { display:none !important; }
+${WX} .sx-sw-stats-fold summary { padding:12px 0; min-height:44px; font-weight:700; cursor:pointer; }
+@layer base {
+${KEY(`${WX} .sx-rig-fit__open:first-child`)}
+${WX} .sx-rig-fit__open { margin-bottom:10px !important; width:100% !important; min-height:44px !important; }
+${WX} .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
+${QUIET(`${WX} .sx-sw-preset--save`)}
+${WX} .sx-sw-preset--save::before { display:none !important; }
+${WX} .sx-sw-preset--save > span { color:inherit !important; }
+}
 ${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !important; }
 
 /* A short stage shrinks the fit dial and stands its words down (the shared sheet); the same systems then
@@ -148,6 +158,71 @@ ${WX} .sx-chooser__count { flex:none; margin-left:12px; letter-spacing:.08em !im
 ${WX} .sx-chooser__head:has(> .sx-chooser__title) { margin-bottom:10px !important; }
 ${WX} .sx-chooser__head:has(> .sx-chooser__title) .sf-rig__strip { padding-block:10px 0 !important; margin:0 !important; }
 ${WX} .sx-chooser__panel > .sx-chooser__kicker { margin-top:12px !important; }
+
+/* ---- purchase rationale & pinned savings goal (CONTENT-MID-SHELF-GOAL) ------------------------ */
+/* Each chooser row shows a concise reason to want the part without hovering; full reading stays on
+   the side plate when hovered or focused. */
+${W} .sx-modrow .sx-modrow__why { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  margin-top:2px; font-size:12px !important; line-height:1.3 !important; color:rgb(${BONE} / .8) !important; white-space:normal !important; }
+${W} .sx-modrow .sx-modrow__act { display:flex !important; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+${W} .sx-sw-side__why { margin:8px 0 6px; font-size:12.5px; line-height:1.35; color:rgb(${BONE} / .86); }
+${W} .sx-sw-side__sig { display:block; margin-top:5px; font-size:12px; line-height:1.3; color:rgb(${BONE} / .72); }
+${W} .sx-sw-side__sig b { color:var(--dp-hand, #f2b950); font-weight:650; letter-spacing:.04em; text-transform:uppercase; }
+${W} .sx-buybar { flex-wrap:wrap; align-items:center; gap:8px 14px !important; }
+
+/* Subtle pin mark on the For Sale rail when a yard hull is the active savings goal. */
+${W} .sx-sw-row.is-goal .sx-sw-row__price { color:var(--dp-hand, #f2b950) !important; }
+${W} .sx-sw-row.is-goal .sx-sw-row__price::before { content:"\\25C6\\00a0"; font-size:10px; vertical-align:1px; color:var(--dp-hand, #f2b950); }
+
+/* Toggle beside Buy: bone outline at rest, filled amber diamond rail when saving for this item. */
+${W} .sx-goal__toggle { appearance:none; display:inline-flex !important; align-items:center; gap:6px;
+  min-height:26px !important; height:auto !important; padding:3px 8px !important; margin:0 !important;
+  border:1px solid rgb(${BONE} / .28) !important; border-radius:2px !important; background:transparent !important;
+  box-shadow:none !important; font-family:var(--dp-face-label, "Archivo") !important; font-stretch:106%;
+  font-size:12px !important; font-weight:650 !important; letter-spacing:.1em !important; text-transform:uppercase !important;
+  color:rgb(${BONE} / .78) !important; cursor:pointer; white-space:nowrap; }
+${W} .sx-goal__toggle::before { content:"\\25C7"; font-size:11px; line-height:1; color:rgb(${BONE} / .6); }
+${W} .sx-goal__toggle::after { display:none !important; }
+${W} .sx-goal__toggle:is(:hover, :focus-visible) { border-color:var(--dp-hand, #f2b950) !important; color:rgb(255 250 240) !important; outline:none !important;
+  box-shadow:0 0 0 1px rgb(242 185 80 / .35) !important; }
+${W} .sx-goal__toggle.is-pinned,
+${W} .sx-goal__toggle[aria-pressed="true"] { border-color:var(--dp-hand, #f2b950) !important;
+  background:rgb(242 185 80 / .14) !important; color:var(--dp-hand-hot, #ffd98c) !important; }
+${W} .sx-goal__toggle.is-pinned::before,
+${W} .sx-goal__toggle[aria-pressed="true"]::before { content:"\\25C6"; color:var(--dp-hand, #f2b950); }
+
+/* Pinned goal gauge under the Rig title / credits and inside the side plate. Zero height when empty. */
+${W} .sx-goal-slot { flex:1 0 100%; min-width:0; }
+${W} .sx-goal-slot:empty { display:none !important; }
+${W} .sx-chooser__head .sx-goal-slot { margin-top:8px; }
+${W} .sx-sw-circuit > .sx-goal-slot { margin:0 0 12px; }
+${W} .sx-sw__side > .sx-goal-slot { margin:0 0 12px; }
+${W} .sx-goal { position:relative; display:flex; flex-direction:column; gap:5px; padding:7px 10px 8px;
+  border:1px solid rgb(242 185 80 / .38); border-left:2px solid var(--dp-hand, #f2b950); border-radius:2px;
+  background:linear-gradient(90deg, rgb(242 185 80 / .1), rgb(${BONE} / .02)); font-variant-numeric:tabular-nums; }
+${W} .sx-goal.is-reach { border-color:rgb(143 203 255 / .5); border-left-color:var(--dp-ice, #8fcbff);
+  background:linear-gradient(90deg, rgb(143 203 255 / .12), rgb(${BONE} / .02)); }
+${W} .sx-goal__row { display:flex; align-items:center; gap:8px; min-width:0; }
+${W} .sx-goal__mark { flex:none; width:6px; height:6px; transform:rotate(45deg); background:var(--dp-hand, #f2b950);
+  box-shadow:0 0 8px rgb(242 185 80 / .5); }
+${W} .sx-goal.is-reach .sx-goal__mark { background:var(--dp-ice, #8fcbff); box-shadow:0 0 8px rgb(143 203 255 / .55); }
+${W} .sx-goal__copy { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1px; }
+${W} .sx-goal__line { font-size:12.5px; font-weight:650; line-height:1.25; color:rgb(255 250 240); overflow-wrap:anywhere; }
+${W} .sx-goal.is-reach .sx-goal__line { color:var(--dp-ice, #8fcbff); }
+${W} .sx-goal__meta { font-size:12px; line-height:1.2; color:rgb(${BONE} / .68); }
+${W} .sx-goal__clear { flex:none; appearance:none; min-height:24px !important; height:auto !important; padding:2px 6px !important;
+  border:0 !important; border-radius:2px !important; background:transparent !important; box-shadow:none !important;
+  font-family:var(--dp-face-label, "Archivo") !important; font-size:12px !important; font-weight:650 !important;
+  letter-spacing:.1em !important; text-transform:uppercase !important; color:rgb(${BONE} / .62) !important; cursor:pointer; }
+${W} .sx-goal__clear::before, ${W} .sx-goal__clear::after { display:none !important; }
+${W} .sx-goal__clear:is(:hover, :focus-visible) { color:rgb(255 250 240) !important; outline:1px solid rgb(${BONE} / .45) !important; }
+${W} .sx-goal__meter { display:block; height:2px; width:100%; background:rgb(${BONE} / .16); overflow:hidden; }
+${W} .sx-goal__meter > i { display:block; height:100%; background:var(--dp-hand, #f2b950); }
+${W} .sx-goal.is-reach .sx-goal__meter > i { background:var(--dp-ice, #8fcbff); }
+
+@media (pointer:coarse) {
+  ${W} .sx-goal__toggle, ${W} .sx-goal__clear { min-height:44px !important; padding-inline:10px !important; }
+}
 `;
 
 export function injectOrreryStationShipworks(doc) {

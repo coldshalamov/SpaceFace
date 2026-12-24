@@ -20,21 +20,78 @@ test('only the engine trail program requires its history buffer', async () => {
   trail.dispose();
 });
 
-test('instanced trails and contact marks each fit the WebGL2 vertex input layout', async () => {
+test('the Rope is ready before the first latch, not compiled by it', async () => {
+  const { createMasslineRopeMaterial } = await import('../src/render/masslineRope.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const rope = createMasslineRopeMaterial();
+  const key = effectKey(rope.vertexShader, rope.fragmentShader, rope.defines);
+  assert.ok(effects.some(effect => effect.keys.includes(key)),
+    'the first Rope of a run would be invisible while its shader builds: run node scripts/engine/world-stills.mjs programs --bake');
+  rope.dispose();
+});
+
+test("the Lagrange well and Cryo shelf are ready when the room opens", async () => {
+  const { createSpaceArenaPrecompileGroup } = await import('../src/render/arenaSets/spaceArenaKit.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const group = createSpaceArenaPrecompileGroup();
+  for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks',
+    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy']) {
+    const { material } = group.getObjectByName(name);
+    const key = effectKey(material.vertexShader, material.fragmentShader, material.defines);
+    assert.ok(effects.some(effect => effect.keys.includes(key)), name + ': run node scripts/engine/world-stills.mjs programs --bake');
+  }
+});
+
+test('every shared effect fits the WebGL2 vertex input layout', async () => {
+  // One shader over the limit fails to link and no run starts (the launch totem, 23 December).
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
-  const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);
-  for (const field of ['aTrailColor', 'aSkid']) {
-    const source = sources.find(v => v?.includes(field));
-    assert.ok(source, field + ' must ship in the flight table');
-    // Count the Three.js inputs actually used by these layouts. Each matrix
-    // column consumes a location. WebGL2 guarantees 16 locations.
-    let slots = Number(/\buv\b/.test(source)) + Number(/\bposition\b/.test(source))
-      + 4 * Number(/\binstanceMatrix\b/.test(source));
-    for (const [, type] of source.matchAll(/\battribute\s+(\w+)\s+\w+/g)) {
+  const sources = new Map(effects.map(effect => [effect.name, effect.vertexShader]));
+  for (const p of collection) if (p.vertexShader) sources.set(p.name ?? p.surface ?? p.vertexShader.slice(0, 40), p.vertexShader);
+  for (const field of ['aTrailColor', 'aSkid', 'aWell', 'aRib']) {
+    assert.ok([...sources.values()].some(v => v?.includes(field)), field + ' must ship in the flight table');
+  }
+  for (const [name, source] of sources) {
+    if (!source) continue;
+    // Count the Three.js inputs these layouts use. Each matrix column consumes a location.
+    // WebGL2 guarantees 16 locations.
+    let slots = 0;
+    for (const input of ['uv', 'position', 'normal', 'instanceColor']) slots += Number(new RegExp('\\b' + input + '\\b').test(source));
+    slots += 4 * Number(/\binstanceMatrix\b/.test(source));
+    for (const [, type] of source.matchAll(/\battribute\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+\w+/g)) {
       slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
     }
-    assert.ok(slots <= 16, field + ' overflows the instanced layout');
+    assert.ok(slots <= 16, name + ' needs ' + slots + ' of 16 vertex inputs');
   }
+});
+
+test('every shared material leaves the graphics chip two pictures to spare', async () => {
+  // A graphics chip binds 16 pictures to one draw. On 23 December the Foundry's new night light made a batched ship
+  // ask for 17: its picture was wrong and every such draw wrote to the console.
+  const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
+  const { readSamplers } = await import('./helpers/glsl-samplers.mjs');
+  const read = new Set();
+  for (const id of ['desktop', 'phone']) {
+    const { renderer, gl } = createCaptureRenderer(THREE, FLIGHT_CAPABILITY_PROFILES[id], flightProgramFactory);
+    const sources = new WeakMap();
+    let stages;
+    const { shaderSource, attachShader } = gl;
+    gl.shaderSource = (shader, source) => { sources.set(shader, source); shaderSource(shader, source); };
+    gl.attachShader = (program, shader) => { stages.push(sources.get(shader)); attachShader(program, shader); };
+    flightProgramFactory.declaredPrograms(id).forEach((recipe, index) => {
+      stages = [];
+      renderer.compileFlightPrograms([recipe], index);
+      assert.equal(stages.length, 2);
+      const samplers = stages.flatMap(readSamplers);
+      for (const name of samplers) read.add(name);
+      const name = recipe.effect || recipe.surface || recipe.shaderID || 'program ' + index;
+      assert.ok(samplers.length <= 14, `${id} ${name} binds ${samplers.length} of 16 pictures: ${samplers.join(' ')}`);
+    });
+  }
+  // The count holds everything a live hall adds to a hull, not the bare material.
+  for (const name of ['foundryLayers', 'foundryEvent', 'spotShadowMap[0]', 'envMap', 'dfgLUT', 'sfOrmMap',
+    'sfStencilMap', 'sfWearMap', 'batchingTexture', 'batchingFinishTexture']) assert.ok(read.has(name), name + ' was not counted');
 });
 
 test('plasma trails share a declared array sized for the longest authored spine', async () => {
@@ -64,7 +121,7 @@ const { createVisualFactory } = await import('../src/render/visualFactory.js');
 const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentation.js');
 const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
-const { mountWarmIslandShimmer } = await import('../src/render/arenaSets/spaceArenaKit.js');
+const { createCryoSet } = await import('../src/render/arenaSets/cryoSet.js');
 const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession, createLoadRequirement } = await import('../src/core/loadSession.js');
@@ -349,12 +406,10 @@ test('physical flight programs reuse the mapped view sample while lighting base 
   }
 });
 
-test('Cryo shimmer returns from screen to HDR without a second effect program or a stale colour transform', () => {
-  const root = new THREE.Group();
-  let update;
-  mountWarmIslandShimmer({ own: value => value, root, addFrame: fn => { update = fn; } },
-    [{ x: 0, z: 0, warmRadius: 42 }]);
-  const material = root.children[0].material;
+test('Cryo ice returns from screen to HDR without a second effect program or a stale colour transform', t => {
+  const stage = createCryoSet(new THREE.Scene());
+  t.after(() => stage.dispose());
+  const material = stage.root.getObjectByName('cryo-ice').material;
   const p = { vertexShader: material.vertexShader, fragmentShader: material.fragmentShader,
     uniforms: material.uniforms, defines: material.defines, outputColorSpace: THREE.SRGBColorSpace };
   flightProgramFactory.select(p);
@@ -363,8 +418,8 @@ test('Cryo shimmer returns from screen to HDR without a second effect program or
   assert.equal(p.flightEffect.name, 'radiance');
   const output = p.uniforms.sfEffectOutput;
   assert.deepEqual(output.value, [1, 0]);
-  update(0.25);
-  assert.equal(p.uniforms.uClock.value, 0.25);
+  stage.frame(0.1, { flashReduce: true });
+  assert.ok(p.uniforms.uFrostGain.value < 1);
   flightProgramFactory.bind({ outputColorSpace: THREE.LinearSRGBColorSpace }, p.uniforms);
   assert.deepEqual(output.value, [0, 0]);
 });
@@ -418,6 +473,40 @@ test('the declared flight table issues once per context before decode and gates 
   assert.equal(restoredBatches.flat().length, expected.length, 'every declared recipe issues again');
   assert.equal(calls.slice(beforeRestore).filter(call => call === 'reflect').length, expected.length,
     'every restored program reflects once');
+});
+
+test('the title hands the driver a few programs at a time, and a loading cover more', async () => {
+  const render = {};
+  const { renderer } = precacheFixture();
+  let peak = 0;
+  const open = new Set();
+  const issue = renderer.compileFlightPrograms;
+  renderer.compileFlightPrograms = function (...args) {
+    const issued = issue.apply(this, args);
+    for (const program of issued) {
+      open.add(program);
+      program.isReady = () => !open.has(program);
+    }
+    peak = Math.max(peak, open.size);
+    return issued;
+  };
+  const threads = globalThis.navigator?.hardwareConcurrency || 8;
+  const pending = precompileFlightTable(renderer, render);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+  await settle();
+  const title = Math.max(2, Math.floor(threads / 4));
+  assert.equal(open.size, title, 'the title leaves the other threads to the picture');
+  const [first] = open;
+  open.delete(first);
+  await settle();
+  assert.equal(open.size, title, 'a finished link makes room for one more');
+  getLoadSession(render).veil.opaque = true;
+  await settle();
+  assert.equal(open.size, Math.max(2, Math.floor(threads / 2)));
+  const drain = setInterval(() => open.clear(), 1);
+  try { assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length); }
+  finally { clearInterval(drain); }
+  assert.ok(peak <= Math.max(2, Math.floor(threads / 2)));
 });
 
 test('a lost driver cannot release the flight program gate as a success', async () => {
@@ -688,15 +777,15 @@ test('the current picture is touched before pool leaves and never reads the prev
     programCompileSubjects: [{ programKey: 'basic', leafId: picture.id }],
     pooledResourceSubjects: [picture, reserve],
   });
-  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').includes('sf-body-surface-v2'));
+  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').some(part => part.startsWith('sf-body-surface-')));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
   const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
   assert.ok(wormhole?.material.uniforms.uL1, 'the exact Adventure target warms the late background lens');
   assert.equal(scene.getObjectByName(wormhole.name), undefined);
-  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id],
+  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id],
     'future crowd finishes compile on the live target without synthetic uploads or touches');
-  assert.equal(receipt.result.touched, 2);
+  assert.equal(receipt.result.touched, 1);
   assert.equal(receipt.programTable.table, 1);
 });
 
@@ -1457,7 +1546,7 @@ test('a surface family with no layout row stops the bake and names itself', asyn
 // A launch links a hull's or a rock's program from what it wears in the round. Compile the declared
 // table as the loading screen does, then the real carriers under the real hall's light: nothing may
 // be left to link when the first ship of its kind appears.
-test('every Swarm hull, starter and Foundry rock carrier is already in the declared table', async t => {
+test('every Swarm hull, its wreck, starter and Foundry rock carrier is already in the declared table', async t => {
   const { buildSwarmCast, createHeadlessContext, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
   const { createFoundrySet } = await import('../src/render/arenaSets/foundrySet.js');
   const { FOUNDRY_BODY_LIGHT_PROGRAM } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
@@ -1465,6 +1554,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
   const { bindEnvironmentToStandardMaterials } = await import('../src/render/residencyManager.js');
   const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
   const { NEW_GAME_STARTERS } = await import('../src/data/newGameDefaults.js');
+  const { buildFoundryBillet, buildFoundrySpillCrate } = await import('../src/render/visualFactory.js');
   const previousDocument = globalThis.document;
   const previousFetch = globalThis.fetch;
   globalThis.document = canvasDocument();
@@ -1514,7 +1604,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
       const before = unresolved;
       renderer.compile(scene, camera);
       if (renderer.info.programs.length !== linked || unresolved !== before) {
-        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + draw.material.name);
+        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + (draw.material?.name ?? ''));
       }
       scene.remove(draw);
     }
@@ -1525,7 +1615,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
   sky.image = { height: 2048 };
   // Before and after the renderer hangs the sky's reflection on the hull.
   for (const reflective of [false, true]) {
-    for (const ship of cast.ships) {
+    for (const ship of [...cast.ships, ...cast.wrecks]) {
       if (reflective) bindEnvironmentToStandardMaterials(ship.root, sky);
       const crowd = crowdProgramLayouts([ship.root], { foundry: hall });
       assert.ok(crowd.draws.some(tinted), ship.label + ' has no carrier wearing the hall light');
@@ -1533,6 +1623,32 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
       crowd.dispose();
     }
   }
+  // The loads round one opens with: steel, and a sprayed tag. Drawn as crowd carriers and as themselves.
+  for (const [label, load] of [['billet', buildFoundryBillet({ radius: 40 })], ['crate', buildFoundrySpillCrate({ radius: 18 })]]) {
+    const crowd = crowdProgramLayouts([load], { foundry: hall });
+    cover(label, crowd.draws);
+    crowd.dispose();
+    const release = hall.tintExemplars([load]);
+    cover(label + ' itself', [load]);
+    release();
+  }
+  // What a ship wears while its own hull is still loading: its picture, and its paint.
+  const { lodStandInFor } = await import('../src/render/visualOverrides.js');
+  const { joinStandInBatch, syncStandInBatches } = await import('../src/render/standInBatch.js');
+  const waiting = new THREE.Scene(), owner = new THREE.Group();
+  const marker = lodStandInFor({ id: 1, type: 'ship', radius: 5 }, { assetId: 'SF_TEST_WAITING', bounds: { size: [2, 1, 1] },
+    primitives: [new THREE.Texture(), null].map((map, i) => ({ name: 'P' + i, geometry: new THREE.BoxGeometry(),
+      material: new THREE.MeshStandardMaterial({ map }), matrix: new THREE.Matrix4(), tags: { lod: 'lod2' } })) });
+  waiting.add(owner.add(marker));
+  assert.ok(joinStandInBatch(waiting, owner, marker));
+  syncStandInBatches(waiting);
+  const silhouettes = waiting.children.filter(child => child.isInstancedMesh);
+  assert.equal(silhouettes.length, 2);
+  cover('waiting ship', silhouettes);
+  silhouettes.forEach(mesh => waiting.add(mesh));
+  hall.tintBodies([], null, waiting);
+  assert.ok(silhouettes.every(tinted), 'a waiting ship stands in the hall light');
+  cover('waiting ship in the hall', silhouettes);
   hall.tintBodies([], cast.rockPool);
   const rocks = cast.rockDraws();
   assert.ok(rocks.length >= 6 && rocks.every(tinted), 'the rock pool draws under the hall light');

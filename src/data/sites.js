@@ -113,7 +113,7 @@ export const SITE_MACHINES = [
     verb: 'haul',
     ladder: 2,
     unique: true,
-    desc: 'A drum and hook on the rock lip. Let go of a chunk or a wreck near the hook and it reels the load into the yard stock.',
+    desc: 'Release a haul gently by the hook to cut every wreck into Scrap Metal. Throw it fast to fight. The hook also reels in loose chunks.',
     power: -2,
     usesGeology: false,
     cost: { cmdty_regocrete: 2, cmdty_control_unit: 1, cmdty_refined_metals: 1 },
@@ -121,6 +121,8 @@ export const SITE_MACHINES = [
     winch: {
       hookOffsetWu: 30, catchWu: 140, maxCatchSpeed: 220, reelSpeed: 70, takeWu: 20,
       scanEveryTicks: 6, maxReels: 2, wreckScrapPerMass: 0.25, wreckScrapMax: 40,
+      // A whole haul let go beside the hook: how fast it comes in, one ship at a time, and when it gives up.
+      landSpeed: 120, landEveryTicks: 18, landTicks: 900,
     },
   },
   {
@@ -565,7 +567,7 @@ export const SITE_BALANCE = {
   // New claims hold construction supplies and every recipe feedstock. A fresh port must
   // not sell the inputs out from under its factory; the player can explicitly export any good.
   exportDefaultOff: [
-    'cmdty_ore_iron', 'cmdty_ore_copper', 'cmdty_ore_titanium',
+    'cmdty_ore_iron', 'cmdty_ore_copper', 'cmdty_ore_titanium', 'cmdty_scrap_metal',
     'cmdty_silicate', 'cmdty_gas_hydrogen', 'cmdty_ice_water', 'cmdty_crystal_lumin',
     'cmdty_regocrete', 'cmdty_electronics', 'cmdty_control_unit',
     'cmdty_refined_metals', 'cmdty_purified_silica',

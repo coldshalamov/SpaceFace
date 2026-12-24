@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { input } from '../src/systems/input.js';
 import { createGamepad, resolveGamepadBindings, gamepadGlyphForName } from '../src/systems/gamepad.js';
 import { gamepadGlyphForAction } from '../src/ui/bindings.js';
@@ -8,6 +9,11 @@ import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 
 test('the current device wins over a conflicting saved chord, including explicit unbinds', async t => {
   const { state, sim, save } = checkpointFlight(t);
+  // The save lane writes slot bytes through helpers.saveFileStore (see checkpoint-tow).
+  save.helpers.saveFileStore = (await campaignStore(t)).store;
+  // The device profile store is installed by the real host; give this harness the same
+  // synchronous get/set view _writeProfileSettings and restore read through.
+  save._profile = { rows: {}, getItem(key) { return this.rows[key] ?? null; }, setItem(key, raw) { this.rows[key] = raw; } };
   state.settings.controls.bindings = { tether: ['KeyJ'] };
   state.settings.controls.gamepad.bindings = { fire: ['l1+action'], massline: ['alt'] };
   assert.equal(await save.saveAsync('old'), true);

@@ -22,6 +22,7 @@ import { combat } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { fields } from '../src/systems/fields.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -407,6 +408,51 @@ test('a round-one pilot ropes the clamped billet: the jaws open at once, it neve
     assert.ok(billet.pos.x < releases[0].x - 20, 'the billet came off the rail after the pilot');
     assert.ok(player.alive !== false);
   } finally { host.dispose(); }
+});
+
+test('the rail runs over open floor: a billet roped from the start pocket anywhere along the run comes down to ship height', async t => {
+  const { x, z, stockZ, travelS } = FOUNDRY_CRANE;
+  for (const solid of planFoundryHall({ at: { x: 0, z: 0 } }).solids) {
+    const clear = Math.max(Math.abs(solid.pos.x - x) - solid.halfX,
+      Math.abs(solid.pos.z - (z + stockZ / 2)) - solid.halfZ - stockZ / 2);
+    assert.ok(clear >= FOUNDRY_BILLET.radius, `${solid.id} stands under the load's run, ${clear} from the rail`);
+  }
+  // Three points where a stack of ingots once caught it: 38 high to a collider, 8 high to the eye.
+  for (const share of [0.4, 0.55, 0.75]) {
+    await t.test(`${share} of the way down the rail`, async () => {
+      const { host, state, bus, bridge, step, billet, player } = await swarmHall(1);
+      try {
+        const hall = activeFoundryHall(state);
+        assert.deepEqual([player.pos.x, player.pos.z], [hall.start.x, hall.start.z], 'the pilot has not moved');
+        const latched = [], landings = [];
+        bus.on('tether:latched', (p) => latched.push(p.targetId));
+        bus.on('physics:floorLanding', (p) => { if (p.entityId === billet.id) landings.push(p.speed); });
+        // The mouse rests on the billet, as the browser reports it: the world point and the body under it.
+        const follow = async (n) => {
+          for (let i = 0; i < n; i++) {
+            const { x: px, z: pz } = billet.pos;
+            bridge._send({ type: 'pointermove', clientX: 640, clientY: 360, movementX: 0, movementY: 0 });
+            bridge._send({ type: 'cursorProjection', x: px, z: pz, tetherPointer: { active: true, x: px, z: pz,
+              screenX: 640, screenY: 360, pickId: billet.id, pickGeneration: billet.occupantGeneration } });
+            await step(1, { keys: new Set(), fire: false });
+          }
+        };
+        await follow(Math.round(share * travelS * 60));
+        assert.equal(billet.data.craneHeld, true, 'still riding the trolley');
+        assert.equal(state.masslineAcquisition?.selected?.targetId, billet.id, 'the Line marks the load it is pointed at');
+        bridge.pressOneShot('KeyF', 2);
+        await follow(2);
+        assert.deepEqual(latched, [billet.id]);
+        const over = () => billet.pos.y - FOUNDRY_FLOOR_LAW.floorTopY - 0.8 * billet.radius;
+        await follow(16);
+        assert.ok(over() < FOUNDRY_CRANE.clearance * 0.25, `a quarter second later it hangs ${over()} over the deck`);
+        await follow(30);
+        assert.ok(over() > 0 && over() < 5, `it rides the line just clear of the deck, at ${over()}`);
+        assert.deepEqual(landings, [], 'it never slams the deck');
+        assert.equal(state.player.tether?.targetId, billet.id, 'and is still on the line');
+      } finally { host.dispose(); }
+    });
+  }
 });
 
 // The billet's own verdicts on a hull: the pooled damage payload, kept as fields.

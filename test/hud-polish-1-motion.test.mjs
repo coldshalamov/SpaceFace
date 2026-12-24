@@ -82,9 +82,7 @@ test('HUD-POLISH-1: swarmHudLayer crossfades changed round/chain text only after
     chainDepleteQ: 0.8,
     chainAria: 'Chain ×2',
     scrapVal: 120,
-    scoreVal: 800,
     scrapText: '120',
-    scoreText: '800',
     roomMultText: '',
     roomFlashAt: -1,
     castSig: '',
@@ -103,18 +101,16 @@ test('HUD-POLISH-1: swarmHudLayer crossfades changed round/chain text only after
     assert.equal(layer.dom.roundName.textContent, 'Warm Up');
     assert.equal(layer.dom.roundName.dataset.swap, undefined, 'initial mount must not trigger text swap');
     assert.equal(layer.dom.scrapNum.textContent, '120');
-    assert.equal(layer.dom.scoreNum.textContent, '800');
 
     // Subsequent text change: flips data-swap to trigger crossfade+slide
-    layer.update(state, { ...baseView, roundName: 'Mind the Gap', chainLine: 'Off the wall!', scrapVal: 240, scrapText: '240', scoreVal: 1860, scoreText: '1,860' });
+    layer.update(state, { ...baseView, roundName: 'Mind the Gap', chainLine: 'Off the wall!', scrapVal: 240, scrapText: '240' });
     assert.equal(layer.dom.roundName.textContent, 'Mind the Gap');
     assert.equal(layer.dom.roundName.dataset.swap, 'a');
     assert.equal(layer.dom.chainLine.dataset.swap, 'a');
     assert.equal(layer.dom.scrapNum.textContent, '240');
-    assert.equal(layer.dom.scoreNum.textContent, '1,860');
 
     // Second change flips a -> b cleanly without reflow
-    layer.update(state, { ...baseView, roundName: 'Iron Maw', chainLine: 'Boom!', scrapVal: 300, scrapText: '300', scoreVal: 2100, scoreText: '2,100' });
+    layer.update(state, { ...baseView, roundName: 'Iron Maw', chainLine: 'Boom!', scrapVal: 300, scrapText: '300' });
     assert.equal(layer.dom.roundName.dataset.swap, 'b');
     assert.equal(layer.dom.chainLine.dataset.swap, 'b');
 

@@ -420,7 +420,7 @@ test('a disabled Ceres hauler hails its exact recovery need without mutating gam
     choice: 'recover',
   });
   assert.match(emitted(bus, 'contactHail:response').at(-1).lines.join(' '),
-    /MASSLINE THE HULL TO LAWFUL COVER/i);
+    /Rope the hull back under patrol cover/i);
   assert.deepEqual(authoritySnapshot(state), before);
 });
 

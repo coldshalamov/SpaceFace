@@ -87,7 +87,7 @@ test('worker cursor aim follows renderer projection, including camera motion wit
     assert.ok(Math.cos(shots.at(-1).dir) < 0, 'the next bullet follows the reprojected cursor');
     mainState.settings.controls.mouse = { sensitivity: 2, invertY: true };
     await tick();
-    assert.deepEqual(ndcs.at(-1), { x: 0.5, y: -1 }, 'worker projection preserves mouse sensitivity and inversion');
+    assert.deepEqual(ndcs.at(-1), { x: 0.25, y: 0.5 }, 'relative stick settings never move the absolute pointer');
   } finally {
     lane.close(); worker.shutdown();
     if (previousWindow === undefined) delete globalThis.window;

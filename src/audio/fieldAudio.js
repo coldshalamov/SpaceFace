@@ -69,6 +69,17 @@ export function collectFieldLoopSpecs(state, out = []) {
   const px = player ? player.x : 0;
   const pz = player ? player.z : 0;
   const gyre = state && state.gyreSnare;
+  // Stopped time hums while the telekinesis hold is open, and each box laid down loads it lower. It is
+  // the pilot's own verb, so it neither counts toward the cap nor gives its place to a field.
+  const hold = state?.player?.telekinesis;
+  const held = hold?.phase === 'aim' && player ? 1 : 0;
+  if (held) {
+    out.push({
+      key: FIELD_LOOP_PREFIX + 'telekinesis', fieldId: -3, kind: 'telekinesis',
+      recipeId: 'sfx_telekinesis_hum', gain: 0.24, trackId: state.playerId, envelope: 1,
+      pitch: Math.max(0.7, 1 - 0.06 * (hold.boxes?.length || 0)), phase: 'active', position: player,
+    });
+  }
   // One approach voice follows the nearest closing body. Primary and secondary
   // mirrors come from the same launch watch, and may name the same body.
   if (gyre && (gyre.launchedId != null || gyre.balls?.length)) {
@@ -130,7 +141,7 @@ export function collectFieldLoopSpecs(state, out = []) {
       ++same;
       if (sameFar < 0 || out[i].distance2 > out[sameFar].distance2) sameFar = i;
     }
-    const replace = same >= 2 ? sameFar : out.length >= FIELD_LOOP_CAP ? far : -1;
+    const replace = same >= 2 ? sameFar : out.length - held >= FIELD_LOOP_CAP ? far : -1;
     if (replace >= 0 && distance2 >= out[replace].distance2) continue;
     out[replace >= 0 ? replace : out.length] = {
       distance2,
@@ -157,7 +168,7 @@ export function collectFieldLoopSpecs(state, out = []) {
   // The Gyre Snare lash isn't a field record, but it owns the same sustained-voice
   // contract: a live beam gets one quiet glassy loop anchored on the maw, envelope
   // riding strain01 so the hum tightens as the clump nears the slip point.
-  if (gyre && gyre.phase && gyre.phase !== 'off' && out.length < FIELD_LOOP_CAP) {
+  if (gyre && gyre.phase && gyre.phase !== 'off' && out.length - held < FIELD_LOOP_CAP) {
     const strain = Number.isFinite(gyre.strain01) ? gyre.strain01 : 0;
     // Katamari escalation arc: the loop's envelope (which also drives its pitch — a
     // winding field spins up) rides clump mass, so the hum swells and sharpens as

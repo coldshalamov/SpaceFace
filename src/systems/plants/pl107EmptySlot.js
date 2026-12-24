@@ -19,6 +19,7 @@
 //   helpers.spawnEntity(makeShipEntitySpec(...)) passive team-2 (traffic.js pattern).
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
@@ -82,13 +83,7 @@ export function createPl107EmptySlot() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-    },
+    destroy: encounter.destroyAndReset,
 
     _reset() {
       if (this._bargeId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -98,10 +93,7 @@ export function createPl107EmptySlot() {
       this._accum = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 7, category = 'traffic') {
       if (!this.bus || typeof this.bus.emit !== 'function') return;
@@ -124,10 +116,7 @@ export function createPl107EmptySlot() {
       this.bus.emit('audio:cue', { id, gain });
     },
 
-    _get(id) {
-      return this.state && this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(id) : null;
-    },
+    _get: encounter.lookupMap,
 
     _station(state) {
       return plantStationById(state, EMPTY_SLOT_TUNING.anchorStationId, true);

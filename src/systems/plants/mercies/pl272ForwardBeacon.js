@@ -22,6 +22,7 @@
 // - One refill in flight at a time (refillDelayS); the take ledger is bounded (memoryCap).
 // - No economy mutation: stock and gifts are physical pods; no credits anywhere.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
@@ -139,15 +140,8 @@ export function createPl272ForwardBeacon() {
       this._takeAnnounced = false;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;
@@ -257,14 +251,7 @@ export function createPl272ForwardBeacon() {
       });
     },
 
-    _playerPos() {
-      const s = this.state;
-      const ent = s?.entities?.get && s.playerId != null ? s.entities.get(s.playerId) : null;
-      const px = Number((ent && ent.pos && ent.pos.x) ?? (s?.player?.pos && s.player.pos.x));
-      const pz = Number((ent && ent.pos && ent.pos.z) ?? (s?.player?.pos && s.player.pos.z));
-      if (!Number.isFinite(px) || !Number.isFinite(pz)) return null;
-      return { x: px, z: pz };
-    },
+    _playerPos: encounter.playerPosition,
 
     update() {
       const s = this.state;

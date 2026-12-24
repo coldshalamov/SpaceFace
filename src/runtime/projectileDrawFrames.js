@@ -8,6 +8,8 @@ const finite = (value) => Number.isFinite(value) ? value : 0;
 // Projectile rows carry no hull, so the HULL column carries the row's fold count: how many past-cap
 // shots the sim folded into this bolt. The presenter draws a folded bolt fatter (damage conserved).
 const FOLD_COUNT = ROW.HULL;
+// A live shot can change colour without snapping its motion or changing its weapon.
+const SNAP = 1, GOLD_THREAD = 2;
 // The remaining three hull-only columns carry the start of the last flight
 // segment. A zero duration denotes a newborn or body-driven projectile.
 const PREV_X = ROW.HULL_MAX, PREV_Z = ROW.SHIELD, SEGMENT_TICKS = ROW.SHIELD_MAX;
@@ -68,7 +70,8 @@ export function createProjectileDrawWriter() {
     rows[at + ROW.VY] = entity.vel.y;
     rows[at + ROW.VZ] = flown ? store.vz[slot] : entity.vel.z;
     rows[at + ROW.ANGULAR_VELOCITY] = finite(entity.angVel);
-    rows[at + ROW.FLAGS] = (bound ? store.flags[slot] : entity.flags)?.noInterp === true ? 1 : 0;
+    rows[at + ROW.FLAGS] = ((bound ? store.flags[slot] : entity.flags)?.noInterp === true ? SNAP : 0)
+      | (entity.data?.goldThread === true ? GOLD_THREAD : 0);
     rows[at + ROW.ATTACHMENT_START] = 0;
     rows[at + ROW.ATTACHMENT_COUNT] = 0;
     rows[at + ROW.RADIUS] = bound ? store.radius[slot] : entity.radius;
@@ -264,11 +267,12 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         const sinceBirth = Math.max(0, time - timeAtTick(birthTick));
         track.fromTick = birthTick;
         track.firstTimeS = time;
+        track.goldAt = Infinity;
         track.originX = rows[at + ROW.X] - rows[at + ROW.VX] * sinceBirth;
         track.originY = rows[at + ROW.Y] - rows[at + ROW.VY] * sinceBirth;
         track.originZ = rows[at + ROW.Z] - rows[at + ROW.VZ] * sinceBirth;
       }
-      const snap = sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick);
+      const snap = sameLife && ((rows[at + ROW.FLAGS] & SNAP) !== 0 || receivedTick >= tick);
       if (snap) track.projectedAt = NaN;
       const span = rows[at + SEGMENT_TICKS];
       // Interpolate surviving rounds across the same publications as the
@@ -299,6 +303,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       entity.ownerId = rows[at + ROW.OWNER_ID];
       entity.weaponDrawKey = key;
       entity.foldCount = rows[at + FOLD_COUNT] | 0;
+      if ((rows[at + ROW.FLAGS] & GOLD_THREAD) && track.goldAt === Infinity) track.goldAt = time;
     }
     for (const track of tracks.values()) {
       if (track.seen === applied || track.endTick >= 0) continue;
@@ -376,6 +381,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         to = -1;
       }
     }
+    entity.goldThread = timeS >= track.goldAt;
     const { pos, prevPos, latestPos, vel } = entity;
     if (entity.terminal) {
       pos.x = track.hitX;

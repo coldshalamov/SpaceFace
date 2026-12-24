@@ -483,7 +483,9 @@ async function settleAnimations(page) {
       const running = document.getAnimations()
         .filter(a => a.playState === 'running' && (!a.timeline || a.timeline === document.timeline));
       for (const animation of running) {
-        if (animation.effect?.getTiming?.().iterations === Infinity) animation.pause();
+        const timing = animation.effect?.getTiming?.() || {};
+        // A loop never ends, and a countdown bar finished early photographs as empty: hold both where they are.
+        if (timing.iterations === Infinity || timing.duration >= 10000) animation.pause();
         else { try { animation.finish(); } catch { /* unresolved effect */ } }
       }
       if (!running.length) break;

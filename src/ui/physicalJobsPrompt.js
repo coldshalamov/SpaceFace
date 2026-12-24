@@ -51,6 +51,26 @@ export function createPhysicalJobsPrompt(ctx) {
     ]);
   };
   const on = (type, fn) => { const off = bus.on(type, fn); if (typeof off === 'function') offs.push(off); };
+  // A roadside job's one spoken step. Every other choice just takes the card down.
+  const jobSteps = {
+    claimSeat: () => bus.emit('jobs13:vanesHull:claimSeat', {}),
+    useSiding: () => bus.emit('jobs13:freeLunch:useSiding', {}),
+    hireTug: () => bus.emit('jobs13:fiveMinutesLate:hireTug', {}),
+    buyParts: () => bus.emit('jobs13:secondOwner:buyParts', {}),
+    applaud: () => bus.emit('plants:pl87:applaud', {}),
+  };
+  const jobIds = new Set();
+  const closeJob = row => { jobIds.delete(row?.id); getPromptDeck()?.resolveDecision(`roadside:${row?.id}`); };
+  on('jobs13:offer', row => {
+    const deck = getPromptDeck();
+    if (!deck || !row?.id || !Array.isArray(row.choices)) return;
+    jobIds.add(row.id);
+    deck.offerDecision({ id: `roadside:${row.id}`, kind: 'info', sender: row.sender, headline: row.headline,
+      detail: row.detail || '', deadlineAt: row.deadlineAt ?? null, choices: row.choices,
+      onChoose: choice => { closeJob(row); jobSteps[choice]?.(); return true; },
+    });
+  });
+  on('jobs13:offerClosed', closeJob);
   const evidenceIds = new Set();
   const heatInteraction = 'warm-freighter-standby';
   let heatCard = null, heatPending = null, heatEpoch = 0;
@@ -102,6 +122,7 @@ export function createPhysicalJobsPrompt(ctx) {
     getPromptDeck()?.resolveDecision(`site-evidence:${row?.siteId}${suffix}`);
   });
   const clearEvidence = () => {
+    for (const jobId of jobIds) closeJob({ id: jobId });
     heatEpoch++; heatCard = null; heatPending = null;
     for (const evidenceId of evidenceIds) getPromptDeck()?.resolveDecision(evidenceId);
     evidenceIds.clear();

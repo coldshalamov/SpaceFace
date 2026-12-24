@@ -47,6 +47,9 @@
 //                                path on the beat's end (PRI-11a — round 1 only).
 //                * distance    — materialisation distance; defaults to the debut ring on
 //                                debut/staged bodies, the ordinary ring otherwise.
+//   clump    — [fewest, most], optional: reinforcements wait for a hole of `fewest` (or of all that
+//              are still owed, when that is less) and then come as one pack through one gate,
+//              instead of topping the room up ship by ship.
 //
 // Boss rounds (5/10/15/20/25/30) still field their champion through the ordinary boss
 // path — the table authors only the round's chaff, picked to serve the boss's counter
@@ -61,7 +64,6 @@
 import { SURVIVAL_ANSWER_VERBS, SURVIVAL_GATE_GROUPS } from './survivalWaves.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { swarmCharacterFor } from './swarmCharacter.js';
-import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { composeEncounter } from '../systems/encounterComposer.js';
 
 // The approved round budgets (header above) — bodies a course round owes, index 0 = round 1.
@@ -157,9 +159,9 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
     answer,
     answerVerb: lesson && typeof lesson.answerVerb === 'string' ? lesson.answerVerb : null,
     question: lesson && typeof lesson.question === 'string' ? lesson.question : null,
+    ...(lesson?.clump ? { clump: Object.freeze([...lesson.clump]) } : {}),
     // What the two early picks each do to this round: `bank` for Bounce, `grip` for Strong Mind.
     // Copy only. It describes the bodies authored above and never changes them.
-    deal: lesson && lesson.deal ? Object.freeze({ ...lesson.deal }) : null,
   });
 }
 
@@ -191,33 +193,34 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Swing the crate into them.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
-    // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
-    // The reinforcement stream is Wasps only, so the two authored Lancers are the only Lancers of the round.
+    // Five Wasps in front, five behind, and the last five as one more pack: every clump is a haul of
+    // five waiting to happen. With ten left the Corsair (SWARM_ROUND_CLOSERS) comes, too heavy for a
+    // bare crate. Lancers wait for round 7.
     groups: [
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
-      { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
     ],
-  }, 'Swing a rock on the Rope and launch it at a Lancer', {
+  }, 'Swing a Wasp into the others', {
     answerVerb: 'rope',
-    question: 'Two Lancers snipe from range. Swing a rock and launch it at them.',
+    question: 'Swing one into the rest.',
+    clump: [5, 8],
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
-    // One unopposed fuse, then a column on the same bearing to throw it down.
+    // One unopposed fuse, then a column on the same bearing to send it back into.
     groups: [
       { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { debut: true, atTick: 0 }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'same', atTick: 90, distance: 320 }, formation: 'line' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
-  }, 'Box a Dart and throw it back into the Wasps', {
-    answerVerb: 'throw',
-    question: 'Box a Dart and throw it back into the Wasps.',
+  }, 'Shove a Dart back into the Wasps', {
+    answerVerb: 'shove',
+    question: 'Shove the Darts back.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
-    // Wasps on the diagonals are the room's ammunition. The one Bruiser, its bow plated against
-    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with. The Tug
-    // brings the haul: it shoves loose rocks at you until you rope one.
+    // Wasps on the diagonals are the haul. The one Bruiser, its bow plated against guns, closes the
+    // round (SWARM_ROUND_CLOSERS). On the Rope a full haul bounces off it; eight aboard, let go,
+    // breaks it. The Tug brings the core: it shoves loose rocks at you until you rope one.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
         entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
@@ -225,13 +228,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
         entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
       { cast: [{ enemyId: 'load_tug', count: 1 }], entrance: { gate: 'front', atTick: 24 }, formation: 'solo' },
     ],
-  }, 'Throw rocks at the armored Bruiser', {
+  }, 'Let go of a big haul at the Bruiser', {
     answerVerb: 'throw',
-    question: 'Bruiser’s plated up front. Throw a rock or shoot it in the back.',
-    deal: {
-      bank: 'The Bruiser is only plated in front. Bounce a shot into its back.',
-      grip: 'The Bruiser’s plate stops guns, not rocks. Throw one at it.',
-    },
+    question: 'Eight aboard, then let go.',
   }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.
@@ -243,33 +242,24 @@ export const SWARM_COURSE_CAST = Object.freeze([
   }, 'Throw anything in.', {
     answerVerb: 'throw',
     question: 'After the broadside, throw a Dart into its jaw.',
-    deal: {
-      bank: 'The boss’s nose turns shots away. Bounce one into its side.',
-      grip: 'The boss’s jaw opens after a broadside. Throw a Dart in.',
-    },
   }),
-  recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
-    // Two lines of chargers. Leave room for a sidestep before the named Bruiser commits.
+  recipeRound(6, [W('wasp_swarmer', 6), W('bruiser_brawler', 2), W('choir_zealot', 2)], {
+    // Leave a gap in one file and a trailing target in the other.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 250 }, formation: 'river' },
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 370 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'diagonal_b', atTick: 252, distance: 250 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1, role: 'elite' }],
         entrance: { gate: 'diagonal_b', atTick: 264, distance: 370, staged: true }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }, { enemyId: 'choir_zealot', count: 1 }],
         entrance: { gate: 'se', atTick: 252 }, formation: 'escort' },
     ],
-  }, 'Slip between the two lines. Bank a shot into the trailing Bruiser, or throw the lead into it.', {
-    deal: {
-      bank: 'The lead Bruiser blocks your shots. Bounce one into the Bruiser behind.',
-      grip: 'Bruisers charge in single file. Throw the lead into the one behind.',
-    },
-  }),
+  }, 'Collect a dead Bruiser on the haul and throw it at the next one.'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
-    // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
+    // Reach + Rush: the first Lancer of the run steps out alone, its battery follows to the edges,
+    // and Wasps in the middle keep you moving.
     groups: [
-      { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { staged: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { debut: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 24 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'line' },
@@ -505,7 +495,7 @@ const CAST_GATE_SET = new Set(SURVIVAL_GATE_GROUPS);
 const ANSWER_VERB_SET = new Set(SURVIVAL_ANSWER_VERBS);
 
 const FOUNDRY_PRESS_CAST = Object.freeze({
-  ...SWARM_COURSE_CAST[3], answer: 'Throw rocks at the armored Bruiser, or throw it into the press',
+  ...SWARM_COURSE_CAST[3], answer: 'Let go of a big haul at the Bruiser, or throw it into the press',
   pressApproaches: Object.freeze({
     diagonal_a: Object.freeze({
       doorId: 'door_pw_s_main',
@@ -530,40 +520,11 @@ const FOUNDRY_PRESS_CAST = Object.freeze({
   }),
 });
 
-// Round 1's owed seven enter through the gatehouse and cross the start press throat.
-// The opening three keep their calm hold; this route is only attached after that beat ends.
-const FOUNDRY_OPENING_PRESS_CAST = Object.freeze({
-  ...SWARM_COURSE_CAST[0],
-  pressApproaches: Object.freeze({
-    ne: Object.freeze({
-      doorId: 'door_gate',
-      via: Object.freeze([Object.freeze({ x: -150, z: 280 }), Object.freeze({ x: 0, z: 350 })]),
-      offset: Object.freeze({ x: 0, z: 170 }),
-    }),
-  }),
-});
-
 /** The authored cast row for a course wave — literal rounds 1..30 only. */
 export function swarmCastFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
-  if (w === 1 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_OPENING_PRESS_CAST;
   if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_CAST;
   return w >= 1 && w <= SWARM_COURSE_CAST.length ? SWARM_COURSE_CAST[w - 1] : null;
-}
-
-/**
- * The next round, from `wave` on, that answers a banked shot and a stronger grip differently:
- * `{ round, bank, grip }`, or null once the last of them has been played.
- */
-export function swarmDealLessonFrom(wave, arenaId = null) {
-  for (let w = Number.isInteger(wave) ? Math.max(1, wave) : 1; w <= SWARM_COURSE_CAST.length; w++) {
-    const deal = swarmCastFor(w, arenaId)?.deal;
-    if (!deal) continue;
-    // The Cryo champion borrows the Iron Maw's score, but its hull has no jaw to throw into.
-    if (w === 5 && arenaBossIdentityFor(arenaId, w)?.dressing === 'manifold_warden') continue;
-    return { round: w, bank: deal.bank, grip: deal.grip };
-  }
-  return null;
 }
 
 /**
@@ -654,6 +615,10 @@ function castIssuesFor(cast) {
   }
   if (cast.answerVerb != null && !ANSWER_VERB_SET.has(cast.answerVerb)) {
     issues.push({ path: `cast[${cast.round}].answerVerb`, message: `round ${cast.round} names unknown answer verb '${cast.answerVerb}'` });
+  }
+  if (cast.clump && !(Number.isInteger(cast.clump[0]) && cast.clump[0] >= 1
+    && Number.isInteger(cast.clump[1]) && cast.clump[1] >= cast.clump[0])) {
+    issues.push({ path: `cast[${cast.round}].clump`, message: `round ${cast.round} clump needs [fewest, most]` });
   }
   if (opening > 24) {
     issues.push({ path: `cast[${cast.round}].packages`, message: `round ${cast.round} opening burst ${opening} exceeds budget 24` });

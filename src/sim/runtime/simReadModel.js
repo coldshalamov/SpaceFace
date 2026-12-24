@@ -46,6 +46,7 @@ import { projectNpcJobsById, projectLanternWard, LANTERN_WARD_VITAL_KEYS,
   lanternWardPresentationLife, lanternWardVitalValue } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
+import { haulCarriedBy, haulStrengthNow, readHaul } from '../../combat/haulState.js';
 import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
 import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
 import '../../render/tabletopPolicy.js';
@@ -314,6 +315,22 @@ function foldCountermeasureVitals(row, fields) {
   cm.effect.originZ = fields.cmEffectZ;
 }
 
+// Which leaves of each main-side root exist only because a run's mirror put them there. A run that ends
+// takes them with it: a leaf its successor never made (the deed record, a lazily opened ledger) has no
+// delete on the wire, because the successor's differ never knew it.
+const mirrorMade = new WeakMap(); // state -> Map(root -> Set(leaf))
+
+/** Call before the mirror writes `state[root][leaf]`. Leaves main already holds stay main's. */
+export function noteMirrorLeaf(state, root, leaf) {
+  const target = state[root];
+  if (target != null && typeof target === 'object' && Object.hasOwn(target, leaf)) return;
+  let byRoot = mirrorMade.get(state);
+  if (!byRoot) mirrorMade.set(state, byRoot = new Map());
+  let made = byRoot.get(root);
+  if (!made) byRoot.set(root, made = new Set());
+  made.add(leaf);
+}
+
 // One private mirror per candidate. Only the synchronous install touches
 // the page. Dotted leaf updates retain their main-owned siblings.
 // LIFE-35B: capture(state) snapshots exactly the slots install() writes so a
@@ -347,14 +364,20 @@ export function stageRunProjection() {
     install(state) {
       if (installed) return false;
       installed = true;
+      for (const [root, made] of mirrorMade.get(state) || []) {
+        if (roots.get(root) === null || state[root] == null) continue;
+        for (const leaf of made) delete state[root][leaf];
+      }
       for (const [root, leaves] of roots) {
         const value = model.domains.get(root);
         if (!leaves) state[root] = value;
         else {
           const target = state[root] ??= {};
           for (const leaf of leaves) {
-            if (Object.hasOwn(value ?? {}, leaf)) target[leaf] = value[leaf];
-            else delete target[leaf];
+            if (Object.hasOwn(value ?? {}, leaf)) {
+              noteMirrorLeaf(state, root, leaf);
+              target[leaf] = value[leaf];
+            } else delete target[leaf];
           }
         }
       }
@@ -366,7 +389,9 @@ export function stageRunProjection() {
     // Snapshot the live slots install() is about to write. Call before install.
     capture(state) {
       const saved = [];
-      for (const [root, leaves] of roots) {
+      const written = new Map(roots);
+      for (const [root, made] of mirrorMade.get(state) || []) if (!written.has(root)) written.set(root, new Set(made));
+      for (const [root, leaves] of written) {
         if (!leaves) {
           saved.push({ root, whole: true, had: Object.hasOwn(state, root), value: state[root] });
         } else {
@@ -1186,6 +1211,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // Who runs the berth you are docked at, and the fences' ledger behind the bar's fence.
   'factionPresence.desk',
   'encounterDirector.stats.fences',
+  // Which bodies are still the pilot's throw: the tail behind them and the size of their hits.
+  'thrownCarryBodies',
 ]);
 
 // Per-key canonical-serialization ship cap (report-only): any single mirrored
@@ -1396,6 +1423,8 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 2 && segs[0] === 'combat' && segs[1] === 'lastPlayerDefeat') {
     return { project: 'recoveryReport', hotPresentation: true };
   }
+  // Winding up on a launch totem he turns four times a second, and a bent arrow is over the hot size.
+  if (segs.length === 2 && segs[0] === 'player' && segs[1] === 'launchTotem') return { hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
   if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady', 'factionPresence.desk'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
@@ -1408,6 +1437,7 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && segs[0] === 'drill') return { project: 'drillPresentation', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'lineProgression') return { project: 'lineProgression', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'masslineAcquisition') return { project: 'masslineAcquisition' };
+  if (segs.length === 1 && segs[0] === 'thrownCarryBodies') return { project: 'thrownBodies', hotPresentation: true };
   if (segs.length === 1 && ['massline2', 'fields', 'gyreSnare', 'travelLanes'].includes(segs[0])) {
     return { project: segs[0], hotPresentation: true };
   }
@@ -1633,6 +1663,16 @@ function projectLastShiftLocalRecord(source) {
   return shown;
 }
 
+// The simulation keys live throws by the body itself, which cannot cross: the page gets them by id.
+export function projectThrownBodies(bodies) {
+  if (!bodies?.size) return null;
+  const out = new Map();
+  for (const [body, life] of bodies) {
+    if (body.carry && body.alive !== false) out.set(body.id, { life: life ?? null, until: body.carry.expiresTick });
+  }
+  return out.size ? out : null;
+}
+
 function projectDomainLeaf(rule, v, state) {
   // Dead bodies can be absent from the presentation roster after a rebuild.
   // Bind the report before signing it, so even a byte-identical save reload
@@ -1694,13 +1734,23 @@ function projectDomainLeaf(rule, v, state) {
     if (!out) return null;
     const tether = state?.player?.tether;
     const targetId = tether?.active ? tether.targetId ?? null : null;
+    const body = targetId == null ? null : state?.entities?.get?.(targetId) ?? null;
+    // What the page needs to say which ships letting go now would break: the haul is worker-only.
+    const load = body ? readHaul(state, body) : null;
     out.presentationHold = {
       targetId,
       attachmentId: tether?.active ? tether.attachmentId ?? null : null,
-      occupantGeneration: targetId == null ? null : state?.entities?.get?.(targetId)?.occupantGeneration ?? null,
+      occupantGeneration: body?.occupantGeneration ?? null,
+      // Let go, a haul counts more of what it carries. The Freight Train breaks anything: a finite
+      // number, so it survives the trip.
+      strength: load ? Math.min(Number.MAX_SAFE_INTEGER, haulStrengthNow(state, { ...load, held: false })) : null,
+      lumpRadius: load ? haulCarriedBy(state, body.id, body.occupantGeneration ?? null)?.shape?.reach || body.radius : null,
+      // Only a haul with ships aboard bursts at the edge of the picture.
+      aboard: load ? load.count : 0,
     };
     return out;
   }
+  if (rule?.project === 'thrownBodies') return projectThrownBodies(v);
   if (rule?.project === 'aftermathCauses') return projectAftermathCauses(v);
   if (rule?.project === 'drillPresentation') return projectDrillPresentation(v);
   if (rule?.project === 'massline2') {

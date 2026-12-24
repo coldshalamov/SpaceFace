@@ -58,7 +58,7 @@ export const FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
   // FND-PLAY-BREAK-ROLL: the break roll is a fight verb in both doors (Swarm admits it via
   // SWARM_FLIGHT_ACTIONS in swarmControls.js).
-  'breakLeft', 'breakRight',
+  'breakRoll', 'breakLeft', 'breakRight',
   'fire', 'autoFire', 'countermeasure', 'bomb', 'reelIn', 'reelOut',
   'siteBeam', 'tether', 'pull', 'shove', 'pin', 'rig', 'scanPulse', 'cruise',
   'deployShieldPylon', 'deployBeacon', 'telekinesis', 'cloak', 'gyreSnare',
@@ -96,7 +96,7 @@ export const CONTEXT_WHEEL_VERBS = Object.freeze({
 // except the low-hull flee below (X5 #10): a pilot about to die may always light the long burn.
 export const COMBAT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
-  'breakLeft', 'breakRight',
+  'breakRoll', 'breakLeft', 'breakRight',
   // Auto-Aim is a fight verb: it is on the wheel in flight, and the guns' lock it produces is
   // exactly the combat context, so a fight that hides it is the one place the pilot cannot undo
   // it. Swarm keeps its own set (swarmControls.js) and never admits autoFire.
@@ -255,7 +255,7 @@ const CARD_SPECS = Object.freeze({
     Object.freeze({ actions: Object.freeze(['fire']), verb: 'Fire' }),
     Object.freeze({ actions: Object.freeze(['tether']), verb: 'Rope: tap to latch, tap again to let go' }),
     Object.freeze({ actions: Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']), verb: 'Pull · Shove · Pin · Bomb · Plow' }),
-    Object.freeze({ actions: Object.freeze(['boost']), verb: 'Boost' }),
+    Object.freeze({ actions: Object.freeze(['boost', 'breakRoll']), verb: 'Boost · Roll' }),
     Object.freeze({ actions: Object.freeze(['contextWheel']), verb: 'Wheel — hold · aim · release' }),
     Object.freeze({ fixed: 'Tab / Backspace', verb: 'Target · clear' }),
     Object.freeze({ fixed: 'E', verb: 'Dock / interact' }),
@@ -268,7 +268,7 @@ const CARD_SPECS = Object.freeze({
     Object.freeze({ actions: Object.freeze(['fire']), verb: 'Fire' }),
     Object.freeze({ actions: Object.freeze(['tether']), verb: 'Rope: tap to latch, tap again to let go' }),
     Object.freeze({ actions: Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']), verb: 'Pull · Shove · Pin · Bomb · Plow' }),
-    Object.freeze({ actions: Object.freeze(['boost']), verb: 'Boost' }),
+    Object.freeze({ actions: Object.freeze(['boost', 'breakRoll']), verb: 'Boost · Roll' }),
     Object.freeze({ actions: Object.freeze(['contextWheel']), verb: 'Wheel — hold · aim · release' }),
     Object.freeze({ fixed: 'Tab / Backspace', verb: 'Target · clear' }),
     Object.freeze({ actions: Object.freeze(['countermeasure']), verb: 'Countermeasure' }),

@@ -21,6 +21,7 @@
 //   only while unclaimed fate allows: once sold, it respawns as the SOLD medal (chalk visible).
 // - One medal; selling is forever (flag `plantsPl270Sold`); luck stops at the sale.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 import { plantStations } from '../../plantEntityViews.js';
@@ -140,15 +141,8 @@ export function createPl270StashedMedal() {
       this._nextLuckAt = -Infinity;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnMedal() {
       const rm = this.helpers?.removeEntity;

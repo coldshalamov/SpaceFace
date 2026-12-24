@@ -1,7 +1,6 @@
 // src/ui/orrery/hullSchematic.js — a hull on the jig (design/frontend/ORRERY.md §6, the Crucible refit).
 //
-// The ship stands at the middle of a dial as a drawing in light (its plan render turned into bone
-// line work, tools/art/jig_glyph.py). Every hardpoint is a node on its real socket (the render's
+// The full-colour plan uses the same socket coordinates as the jig (the render's
 // projected hook empties). The labels stand in two balanced columns outside the dial, evenly
 // spaced; each hardpoint's line runs from its node out to the rim -- behind the drawing while it
 // crosses the ship -- and flat from the rim to its label. The Hand rides the rim to where the lit
@@ -269,7 +268,7 @@ export function createHullSchematic({ host, avoid = () => [], onPick = null, lab
   }
 
   function relayout() {
-    const artUrl = hullPosterUrl(hullId, 'jig') || hullPosterUrl(hullId, 'top');
+    const artUrl = hullPosterUrl(hullId, 'top');
     const info = entry();
     let W = host.clientWidth || 0;
     let H = host.clientHeight || 0;
@@ -324,11 +323,8 @@ export function createHullSchematic({ host, avoid = () => [], onPick = null, lab
     // The count sits above the actual chrome even when its foot wraps to another row.
     host.style.setProperty('--orr-hull-count-bottom', `${Math.max(0, H - region.bottom) + 8}px`);
 
-    // the dial: as large as the band allows with a label column clear of it on each side (the band
-    // also holds the drifting orbit above and the engraving below: 52 px of it each side).
-    // Never force minR past what the host can hold — on a 362px phone that would park columns
-    // at x≈-8 and clip them under overflow:hidden.
-    const bandMargin = Math.min(compact ? 28 : 52, Math.round((region.bottom - region.top) * 0.11));
+    // Reserve the rim without shrinking the hull for ornaments the dock does not show.
+    const bandMargin = compact ? 10 : 16;
     let R = Math.min(W / 2 - eg - gp - lw, (region.bottom - region.top) / 2 - bandMargin);
     if (R < minR) {
       lw = Math.max(72, Math.floor(W / 2 - eg - gp - minR));

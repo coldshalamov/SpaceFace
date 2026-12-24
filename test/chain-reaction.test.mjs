@@ -183,6 +183,11 @@ test('the chain is finite: yield decays with link depth and stops at the authore
   const first = h.system._sympatheticDetonation(a, { byId: 1, link: 1 }, h.state);
   const firstImpulse = h.impulses.length ? Math.hypot(h.impulses[0].impulse.x, h.impulses[0].impulse.z) : 0;
   assert.ok(first && firstImpulse > 0, 'fixture sanity: link 1 produces a blast');
+  assert.deepEqual(CHAIN_REACTION.cookoffBase, { damage: 12, radius: 84, impulse: 1600 },
+    'a cook-off keeps the old plate strength through cookoffBase');
+  const cook = h.events.filter((e) => e.name === 'chain:detonated').at(-1);
+  assert.ok(Math.abs(cook.payload.radius - 84 * CHAIN_REACTION.sympatheticYield.radius) < 1e-9,
+    'the cook-off blast radius comes from cookoffBase, not the grown Bomb');
 
   h.impulses.length = 0;
   h.system._sympatheticDetonation(a, { byId: 1, link: 2 }, h.state);

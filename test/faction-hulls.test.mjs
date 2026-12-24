@@ -36,7 +36,7 @@ const ENEMY_ROUTES = Object.freeze({
   // Swarm roster (51ead0a695b/945e1d8fb91): the cutter has its own authored pale-forebody Hornet.
   customs_cutter: { faction: 'faction_scn', own: { file: 'wholeships/hornet_scn_customs_cutter.glb', assetId: 'SF_HORNET_SCN_CUSTOMS_CUTTER' } },
   quiet_ghost: { faction: 'faction_quiet', body: 'wasp_quiet_ghost' },
-  choir_zealot: { faction: 'faction_choir', body: 'ashline_dart_choir' },
+  choir_zealot: { faction: 'faction_choir', own: { file: 'wholeships/ashline_choir_bell.glb', assetId: 'SF_WHOLESHIP_ASHLINE_CHOIR_BELL' } },
   // Swarm roster: the Vael warden wears the authored swarm_warden; ashline_lode_vael is no longer routed to any enemy.
   warden_escort: { faction: 'faction_vael', own: { file: 'wholeships/swarm_warden.glb', assetId: 'SF_SWARM_WARDEN' } },
 });
@@ -69,6 +69,7 @@ const BASELINE_ENEMY_BODY = Object.freeze({
 // Scissorwake was added after the pre-S6 snapshot. Keep its current authored hull contract
 // explicit here instead of inventing a historical baseline row for that newer enemy.
 const POST_BASELINE_ENEMY_BODY = Object.freeze({
+  tether_control_raider: { file: 'wholeships/ashline_rig_hook.glb', assetId: 'SF_WHOLESHIP_ASHLINE_RIG_HOOK' },
   mine_layer_jackal: { file: 'wholeships/swarm_jackal.glb', assetId: 'SF_SWARM_JACKAL' },
   field_anchor_controller: { file: 'wholeships/swarm_anchor.glb', assetId: 'SF_SWARM_ANCHOR' },
   scissorwake: { file: 'wholeships/scissorwake.glb', assetId: 'SF_SHIP_SCISSORWAKE' },
@@ -179,7 +180,7 @@ test('every new body is in the sector / roster prewarm list', () => {
   const urls = new Set(spawnableShipArchetypePrewarmUrls());
   // ashline_lode_vael is still published but no enemy routes to it since the Swarm roster gave the
   // Vael warden swarm_warden, so nothing can spawn it and it is correctly not prewarmed.
-  const UNROUTED = new Set(['ashline_lode_vael']);
+  const UNROUTED = new Set(['ashline_lode_vael', 'ashline_dart_choir']);
   for (const [id, body] of Object.entries(BODIES)) {
     if (UNROUTED.has(id)) { assert.ok(!urls.has(body.file), `${id} has no live route, so it is not prewarmed`); continue; }
     assert.ok(urls.has(body.file), `${id} is prewarmed with the other faction variants`);
@@ -220,7 +221,15 @@ test('rig hostiles wear the Quiet paint only under faction_quiet; miner barges w
   for (const faction of [undefined, ...FACTIONS]) {
     assert.equal(enemyVisual('mine_layer_jackal', faction).file, 'wholeships/swarm_jackal.glb', `mine_layer_jackal (${faction || 'unflagged'}) wears the Swarm jackal, not the Rig`);
   }
-  for (const id of ['reaver_pirate', 'tether_control_raider']) {
+  const hook = POST_BASELINE_ENEMY_BODY.tether_control_raider;
+  requirePublished(hook.file);
+  for (const faction of [undefined, ...FACTIONS]) {
+    const visual = enemyVisual('tether_control_raider', faction);
+    assert.equal(visual.file, hook.file);
+    assert.equal(visual.assetId, hook.assetId);
+  }
+  {
+    const id = 'reaver_pirate';
     assert.equal(enemyVisual(id, 'faction_quiet').file, BODIES.ashline_rig_quiet.file, `${id} fielded by the Quiet`);
     assert.equal(enemyVisual(id, 'faction_quiet').assetId, BODIES.ashline_rig_quiet.assetId);
     for (const faction of FACTIONS.filter((f) => f !== 'faction_quiet')) {

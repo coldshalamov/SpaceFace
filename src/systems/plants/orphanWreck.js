@@ -18,6 +18,7 @@
 // payoff fires only when the player has actually tethered the wreck (latched at arrival or
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
@@ -48,11 +49,6 @@ export const ORPHAN_TUNING = Object.freeze({
   towGraceS: 12,              // the tow latch must be this fresh at arrival for the owners payoff
   memoryCap: 32,              // bounded hull rows
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: an ambient civilian hull that will file around the orphan (not the player).

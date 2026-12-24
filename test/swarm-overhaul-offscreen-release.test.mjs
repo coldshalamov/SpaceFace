@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { swarmArena, SWARM_VIEW_KEEP_RADIUS } from '../src/systems/swarmArena.js';
+import { swarmArena } from '../src/systems/swarmArena.js';
+import { SWARM_VIEW_KEEP_RADIUS } from '../src/data/swarmArenaLayout.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState, validateRunState } from '../src/core/runState.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';

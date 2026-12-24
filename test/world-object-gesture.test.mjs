@@ -10,6 +10,7 @@ import { applyWorldObjectSelection, createWorldObjectInteraction } from '../src/
 import { engagedContactReadout, targetDisplayName } from '../src/ui/targetPanel.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { throwActionCue } from '../src/ui/throwCue.js';
+import { emptyCrucibleProfile, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 
 const VP = { width: 1000, height: 800 };
 
@@ -394,7 +395,7 @@ test('holding F through a cut cannot re-latch or cut a replacement rope without 
 
 test('only the held rock shows Let Go and its visible cue takes priority over the hover card', () => {
   withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hostile, hudEl }) => {
-    const cue = { style: { display: 'block' }, textContent: throwActionCue(state) };
+    const cue = { style: { display: 'block' }, dataset: {}, classList: { contains: () => false }, textContent: throwActionCue(state) };
     doc.querySelector = () => cue;
     rock.data.throwable = true;
     state.player.tether = { active: true, targetId: rock.id, phase: 'taut' };
@@ -420,6 +421,25 @@ test('only the held rock shows Let Go and its visible cue takes priority over th
     assert.match(hint.textContent, /Mine Beam/i, 'the free rock keeps its own work tool');
     assert.doesNotMatch(hint.textContent, /LET GO/i);
   });
+});
+
+test('in a fight the ball on your Rope says F · LET GO only until you have let one go', () => {
+  for (const letGo of [0, 1]) {
+    const profile = JSON.stringify({ ...emptyCrucibleProfile(), toolsSeen: { letGo } });
+    useCrucibleMetaStorage({ getItem: () => profile, setItem() {}, removeItem() {} });
+    try {
+      withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hudEl }) => {
+        state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+        state.player.tether = { active: true, targetId: rock.id, phase: 'taut' };
+        const pt = pointOn(rock);
+        win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+        canvas.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+        tick(1);
+        assert.equal(hudEl.children[0].hidden, letGo === 1);
+        assert.equal(state.render.worldObjectHover.subject, null, 'and it is never tinted');
+      });
+    } finally { useCrucibleMetaStorage(null); }
+  }
 });
 
 test('a depleted rock keeps its mining status when the rope holds a different body', () => {

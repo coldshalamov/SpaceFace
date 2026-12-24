@@ -640,6 +640,8 @@ ${RD} { gap:0 !important; padding:20px 20px 18px !important; background:var(--dp
   box-shadow:var(--dp-fin-plate) !important; }
 /* reading order: label, name, tagline, state, what it does, the facts, the key last */
 ${RD} > * { order:5; margin-top:8px !important; }
+${RD} > .con-dossier__poster {
+  order:-1; width:clamp(84px, 14vh, 144px); aspect-ratio:1; flex:none; margin:0 0 14px !important; }
 ${RD} > .con-dossier__kicker { order:0; margin-top:0 !important; }
 ${RD} > .con-dossier__name { order:1; margin-top:6px !important; font-stretch:normal !important; font-size:28px !important; line-height:1.15 !important; }
 ${RD} > .con-dossier__name + .con-sentence { order:2; }

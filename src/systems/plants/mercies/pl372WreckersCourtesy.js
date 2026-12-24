@@ -24,6 +24,7 @@
 // - Breaking the courtesy once is durable (flag `plantsPl372BrokenForever`): no recovery ship
 //   is ever offered again, and every future verdict rides the hardened delta.
 
+import * as encounter from '../../plantSupport.js';
 export const PL_372_RECOVERY_EVENT = 'plants:pl372:recovery';
 export const PL_372_COURTESY_EVENT = 'plants:pl372:courtesy';
 export const PL_372_BROKEN_EVENT = 'plants:pl372:broken';
@@ -111,15 +112,8 @@ export function createPl372WreckersCourtesy() {
       this._lastCourtesyAt = -Infinity;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _removeOwned() {
       const rm = this.helpers?.removeEntity;

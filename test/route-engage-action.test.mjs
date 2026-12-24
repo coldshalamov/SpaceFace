@@ -87,12 +87,12 @@ function makeRealExecutor(status, { legIndex = 0, hops = 2, interruptReason = nu
 
 // --- availability matrix ---------------------------------------------------------------------
 
-test('no destination: engage is visible, disabled, and SAYS WHAT TO DO NEXT', () => {
+test('without a destination there is no route control or hint', () => {
   const a = resolveRouteEngageAction({ nav: { route: null } });
-  assert.equal(a.visible, true, 'the control must not vanish — a hidden action teaches nothing');
+  assert.equal(a.visible, false);
   assert.equal(a.enabled, false);
-  assert.equal(a.event, null, 'a disabled action must carry no event, so it cannot fire');
-  assert.match(a.reason, /plot a route to a distant sector/i);
+  assert.equal(a.event, null);
+  assert.equal(a.reason, '');
 });
 
 test('a known contract destination turns the dead control into the PLOT itself', () => {

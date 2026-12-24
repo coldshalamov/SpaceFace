@@ -36,6 +36,8 @@ import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
+import { STORY_PARTS, storyPartRows } from '../data/storyParts.js';
+import { dockVoiceNow, openDockVoice } from '../missions/dockVoice.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { openingJob } from '../onboarding/openingQuiet.js';
 import { isThrowableRock } from './masslineThrow.js';
@@ -292,16 +294,20 @@ const LATCH_DENIAL_HINT_AFTER = 3;
 // except cooldown and a missing target into the range line; a second catch past the
 // line's per-owner limit now names its own fix. Unknown causes still use the range
 // line. Prefixes match the HUD strip.
-function latchDenialHintLine(reason) {
+function latchDenialHintLine(reason, swarmRun = false) {
   const raw = typeof reason === 'string' ? reason.replace(/^(snare|bridle)_/, '') : '';
+  // In a Swarm run the thing roped is a wreck; in Adventure it is a rock.
+  const body = swarmRun ? 'wreck' : 'rock';
   if (raw === 'cooldown') return 'Rope resetting. Wait a breath, then rope again.';
-  if (raw === 'no-target' || raw === 'no_target') return 'Target a rock or wreck first. Then rope it.';
+  if (raw === 'no-target' || raw === 'no_target') return `Aim at a ${body}.`;
   if (raw === 'protected') return 'That body is protected. Rope something else.';
   if (raw === 'scripted-body') return 'That body is locked in place. Rope something else.';
   if (raw === 'blocked') return 'The line of sight is blocked.';
   if (raw === 'owner_attachment_limit') return 'Let go of what you are towing, then rope the rock.';
-  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Roping needs a target in range.';
-  return 'Roping needs a target in range.';
+  if (raw === 'spool_out') return 'Spool repairing. Hold on.';
+  if (raw === 'target_socket_unavailable') return `Rope a ${body} instead.`;
+  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Fly closer, then rope.';
+  return 'Fly closer, then rope.';
 }
 const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this window after a whip
 
@@ -642,6 +648,7 @@ export const onboarding = {
 
     // Objective completion hooks (real events verified against the systems).
     this._unsubs.push(bus.on('dock:docked', (p) => {
+      openDockVoice(this.state, p?.stationId, this.registry);
       this._dockControlInRange = false;
       // A pilot who has docked knows how: the approach tip ("Dock.") is spent, and a tip held from
       // the flight before this berth belongs to that flight (see _drainHintQueue).
@@ -657,6 +664,14 @@ export const onboarding = {
       // A berth arrival after the rail still earns the rack pointer — during the rail the B5
       // line owns this same floor, so the sale/payout triggers below carry it there instead.
       if (!this._tutorialRailOwnsVoice()) this._maybeSpeakFitOffer(p && p.stationId);
+    }));
+    // The dock that buys a haul may name the first part it pays for: that is this pointer, said by someone else.
+    this._unsubs.push(bus.on('haul:sold', (p) => {
+      const player = this.state && this.state.player;
+      if (!p || !p.pointsAt || !player) return;
+      if (!player.hints) player.hints = {};
+      player.hints.fitOffer = true;
+      player.hints.fitOfferDefId = p.pointsAt;
     }));
     this._unsubs.push(bus.on('economy:tradeCompleted', (p) => {
       if (!p || p.side !== 'sell') return;
@@ -961,7 +976,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:latchDenied', (payload) => {
       this._latchDenialStreak = (this._latchDenialStreak || 0) + 1;
       if (this._latchDenialStreak < LATCH_DENIAL_HINT_AFTER) return;
-      const line = latchDenialHintLine(payload && payload.reason);
+      const line = latchDenialHintLine(payload && payload.reason, this.state?.run?.kind === 'survival');
       this._showHint('masslineLatchDenied', line, payload);
     }));
     this._unsubs.push(bus.on('tether:latched', () => {
@@ -1415,6 +1430,8 @@ export const onboarding = {
       const invId = item && typeof item === 'object' ? item.defId : item;
       if (invId) held.add(invId);
     }
+    // Kessler's first payment is on its way to this hull: never send the pilot to buy it first.
+    if (!(st.story?.beatIndex > 0)) held.add(storyPartRows(STORY_PARTS.kessler, shipDefId)[0].defId);
     const slots = buildSlotList(shipDef);
     const ships = this.registry && this.registry.get && this.registry.get('ships');
     const credits = Number.isFinite(player.credits) ? Math.max(0, player.credits) : 0;
@@ -1463,6 +1480,8 @@ export const onboarding = {
     if (st.physicsVenueSession || st.physicsVenue?.active) return '';
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return '';
     if (player.hints && player.hints.fitOffer) return '';
+    // Somebody else has the floor for the whole of this visit. The pointer keeps for the next.
+    if (['haul', 'claim'].includes(dockVoiceNow(st))) return '';
     const def = this._fitOfferCandidate(berth);
     if (!def) return '';
     if (!player.hints) player.hints = {};
@@ -1569,12 +1588,13 @@ export const onboarding = {
     // slice (47a sim, lab scenarios) keep their own cast and their golden snapshots.
     if (!payload || payload.scenario == null) {
       st.onboarding.pace = freshPaceState({ flownBefore });
+      // A Swarm pilot who can rope but has not thrown yet skips the rock, not the raider: that beat
+      // needs the same cast on the glass.
+      if (verbs.rope >= 3 && verbs.throw >= 3) this._releasePreparedCast();
+      else this._beginOpeningCast();
       if (verbs.rope >= 3) {
-        this._releasePreparedCast();
         st.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
         st.onboarding.beatDoneAt.rope = (st.simTime || 0) - SILENCE_S;
-      } else {
-        this._beginOpeningCast();
       }
       if (verbs.throw >= 3) st.onboarding.beatDoneAt.raider = (st.simTime || 0) - SILENCE_S;
       // DEMO-ADV-2 (item 1): the first instruction is on the glass before the first simulated
@@ -1873,7 +1893,9 @@ export const onboarding = {
     const castOwed = ob.castStaged === true && !ob.openingCast
       && (resumeBeatKey === 'rope'
         || (resumeBeatKey === 'raider' && ob.beatDoneAt.raider == null));
-    if (ropeOwed || castOwed) {
+    // Loaded away from the lesson's sector: nothing is staged here, it waits for the return home.
+    const ropeAway = ropeOwed && !tetherLessonIsLocal(st, this);
+    if ((ropeOwed || castOwed) && !ropeAway) {
       ob.active = true;
       if (ropeOwed) ob.tetherReeled = false;
       this._spawnOpeningCast();
@@ -2282,7 +2304,7 @@ export const onboarding = {
         // The line has already admitted this mass, even a large mineable rock
         // that would be too heavy for automatic throw practice.
         const body = this.state.entities.get(payload.targetId);
-        if (payload.flail || !rescuePlayerLatchedTo(this.state, this.state.playerId, payload.targetId)) return;
+        if (!rescuePlayerLatchedTo(this.state, this.state.playerId, payload.targetId)) return;
         if (!ob.openingCast || !loosePracticeMass(body) || !(body.type === 'asteroid' || isThrowableRock(body))) {
           // Anything else on the end of the line (a hauler, a pod, the 47-A sample) is the
           // first Rope just the same: the pilot has done it, so the lesson is over.

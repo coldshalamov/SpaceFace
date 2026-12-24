@@ -271,7 +271,9 @@ export function hazardTotemKind(kindId) {
  * Where the Foundry's coils stand, in hall-local WU (src/data/foundryHall.js frame: +x is screen
  * LEFT, +z is screen UP). One is in sight of the start pocket (0, 260): screen-left and up of the
  * pilot behind the start ingots, clear of the Crate spots, the taps, the hearth and the optic fuse
- * berth, so it is in the first frame after the gatehouse. fh2-x-billet-one-blow: it stands off the
+ * berth, so it is in the first frame after the gatehouse. It arrives in round 6 (fromRound):
+ * in rounds 1-5 its arcs melt a hauled swarm before a new pilot learns the haul.
+ * fh2-x-billet-one-blow: it stands off the
  * bridge crane's whole trolley line (x 150, from the drop at z 280 to the hoist house), more than a
  * billet's and a coil's radius clear on the side away from the start pocket, so a billet snatched off
  * the clamp never rides the coil and the crane never drops onto it. (The old spot, 180 320, sat on the
@@ -279,7 +281,7 @@ export function hazardTotemKind(kindId) {
  * at the middle partition gaps, where packs pour through from the wing doors.
  */
 export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
-  Object.freeze({ id: 'arc_start', kind: 'arc', x: 300, z: 440 }),
+  Object.freeze({ id: 'arc_start', kind: 'arc', x: 300, z: 440, fromRound: 6 }),
   Object.freeze({ id: 'arc_wing_west', kind: 'arc', x: -1525, z: -60 }),
   Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
   Object.freeze({ id: 'fire_wing_west', kind: 'fire', x: -1365, z: -60 }),

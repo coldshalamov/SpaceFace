@@ -1,33 +1,23 @@
-// PQ-158.03 — authored theme stems and the stranger listen.
+// The sector beds as PCM, and the stranger's listen.
 //
-// Pure DSP: render the four state motifs and per-sector beds to PCM, encode WAV, and recover
-// what a listener would hum / name without reading motif labels. Audio is presentation.
+// Pure DSP: render per-sector beds, encode and decode WAV, and recover the pitch a listener
+// would hum. Audio is presentation.
 // Seed 15803. No Math.random, no wall clock.
 
-import { THEME_MATRIX_SEED, THEME_STATES, MOTIF_STEPS_PER_BAR, SECTOR_BEDS, resolveSectorBed } from './themeMatrix.js';
+import { THEME_MATRIX_SEED, SECTOR_BEDS, resolveSectorBed } from './themeMatrix.js';
 import { renderComposedSectorBedPcm } from './sectorScoreBeds.js';
 
 export const THEME_SAMPLE_RATE = 32000;
-export const THEME_STEM_SECONDS = 16;
 export const THEME_BED_SECONDS = 2;
 
 const SEMITONES = Object.freeze({
   C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5,
   'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
 });
-const NOTE_FROM_PC = Object.freeze(['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']);
-
 export function noteToHz(note, octave = 4) {
   const s = SEMITONES[note];
   if (s == null) return 440;
   return 440 * Math.pow(2, (s - 9) / 12 + (octave - 4));
-}
-
-export function hzToNoteName(hz) {
-  if (!(hz > 20) || !Number.isFinite(hz)) return null;
-  const midi = 69 + 12 * Math.log2(hz / 440);
-  const rounded = Math.round(midi);
-  return NOTE_FROM_PC[(rounded % 12 + 12) % 12];
 }
 
 export function sampleOsc(phase, wave) {
@@ -49,79 +39,6 @@ function noiseAt(i, seed) {
   let x = Math.imul(i + 1, 0x6d2b79f5) ^ seed;
   x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
   return (x / 4294967296) * 2 - 1;
-}
-
-function motifSteps(motif) {
-  if (motif && Array.isArray(motif.steps) && motif.steps.length) return motif.steps;
-  const notes = (motif && motif.notes) || [];
-  const octaves = (motif && motif.octaves) || [];
-  return notes.map((note, i) => ({
-    bar: 0,
-    beat: i * 4,
-    note,
-    oct: octaves[i] == null ? 4 : octaves[i],
-    dur: i === notes.length - 1 ? 8 : 4,
-  }));
-}
-
-function sixteenthSeconds(motif) {
-  const bpm = Math.max(40, Number(motif && motif.bpm) || 80);
-  return (60 / bpm) / 4;
-}
-
-/**
- * X4 #1 — a motif row's time on the loop, in seconds. `beat` is a SIXTEENTH index inside its bar
- * (the sequencer reads `step % 16`), so `bar` advances sixteen sixteenths, not one. Reading `beat`
- * alone put the boss's bar-1 F# on top of its bar-0 A and the whole performance lost its tune.
- */
-export function motifStepSeconds(row, sixteenth) {
-  const bar = Math.max(0, Number(row && row.bar) || 0);
-  const beat = Math.max(0, Number(row && row.beat) || 0);
-  return (bar * MOTIF_STEPS_PER_BAR + beat) * sixteenth;
-}
-
-/** Write one enveloped oscillator note into `pcm` at `t0`. */
-function addTone(pcm, sr, hz, t0, dur, peak, wave) {
-  if (!(hz > 0) || !(dur > 0) || !(peak > 0)) return;
-  const i0 = Math.round(t0 * sr);
-  const len = Math.round(dur * sr);
-  const attack = Math.max(2, Math.round(0.012 * sr));
-  const release = Math.max(2, Math.round(Math.min(0.08, dur * 0.22) * sr));
-  for (let i = 0; i < len && i0 + i < pcm.length; i++) {
-    if (i0 + i < 0) continue;
-    let env = 1;
-    if (i < attack) env = i / attack;
-    const remain = len - 1 - i;
-    if (remain < release) env *= remain / release;
-    pcm[i0 + i] += peak * env * sampleOsc((i / sr) * hz, wave);
-  }
-}
-
-/** Isolated hummable lead: one oscillator per motif step, gaps between notes, no pad. */
-export function renderMotifLeadPcm(motif, options = {}) {
-  const steps = motifSteps(motif);
-  const sixteenth = sixteenthSeconds(motif);
-  const sr = options.sampleRate || THEME_SAMPLE_RATE;
-  const extra = options.tailS == null ? 0.25 : options.tailS;
-  let endS = extra;
-  for (const row of steps) {
-    const t1 = motifStepSeconds(row, sixteenth) + (Number(row.dur) || 0) * sixteenth;
-    if (t1 > endS) endS = t1;
-  }
-  endS += extra;
-  const n = Math.max(1, Math.round(endS * sr));
-  const pcm = new Float64Array(n);
-  const peak = options.peak == null ? 0.62 : options.peak;
-  const wave = options.wave || 'sine';
-  for (const row of steps) {
-    addTone(
-      pcm, sr, noteToHz(row.note, row.oct),
-      motifStepSeconds(row, sixteenth),
-      (Number(row.dur) || 0) * sixteenth * 0.82,
-      peak, wave,
-    );
-  }
-  return pcm;
 }
 
 export function renderSectorBedPcm(bed, options = {}) {
@@ -235,50 +152,6 @@ export function detectPitchHz(pcm, sampleRate, start = 0, end = pcm.length, opti
   return sampleRate / lag;
 }
 
-export function detectNoteWindows(pcm, sampleRate) {
-  const hop = Math.max(1, Math.round(sampleRate * 0.01));
-  const win = Math.max(hop, Math.round(sampleRate * 0.03));
-  const rms = [];
-  for (let i = 0; i + win <= pcm.length; i += hop) {
-    let s = 0;
-    for (let j = 0; j < win; j++) s += pcm[i + j] * pcm[i + j];
-    rms.push({ i, v: Math.sqrt(s / win) });
-  }
-  let peak = 0;
-  for (const r of rms) if (r.v > peak) peak = r.v;
-  const thr = peak * 0.22;
-  const windows = [];
-  let inNote = false;
-  let start = 0;
-  for (const r of rms) {
-    if (!inNote && r.v >= thr) {
-      inNote = true;
-      start = r.i;
-    } else if (inNote && r.v < thr * 0.55) {
-      windows.push({ start, end: r.i });
-      inNote = false;
-    }
-  }
-  if (inNote) windows.push({ start, end: pcm.length });
-  return windows.filter((w) => (w.end - w.start) / sampleRate >= 0.12);
-}
-
-/**
- * Stranger hum: recover note names from PCM. Never reads motif.hummable or motif.notes.
- */
-export function humMelodyFromPcm(pcm, sampleRate = THEME_SAMPLE_RATE) {
-  const windows = detectNoteWindows(pcm, sampleRate);
-  const notes = [];
-  for (const w of windows) {
-    const mid0 = w.start + Math.floor((w.end - w.start) * 0.2);
-    const mid1 = w.start + Math.floor((w.end - w.start) * 0.8);
-    const hz = detectPitchHz(pcm, sampleRate, mid0, mid1, { minHz: 180, maxHz: 1100 });
-    const name = hzToNoteName(hz);
-    if (name) notes.push(name);
-  }
-  return notes;
-}
-
 function goertzelMag(pcm, sampleRate, freq) {
   if (!(freq > 0)) return 0;
   const w = 2 * Math.PI * freq / sampleRate;
@@ -288,30 +161,6 @@ function goertzelMag(pcm, sampleRate, freq) {
   let s2 = 0;
   const i0 = Math.floor(pcm.length * 0.1);
   const i1 = Math.floor(pcm.length * 0.9);
-  for (let i = i0; i < i1; i++) {
-    s0 = pcm[i] + coeff * s1 - s2;
-    s2 = s1;
-    s1 = s0;
-  }
-  const real = s1 - s2 * Math.cos(w);
-  const imag = s2 * Math.sin(w);
-  return Math.hypot(real, imag) / Math.max(1, i1 - i0);
-}
-
-/**
- * Energy at one frequency inside a time window (Goertzel). The note-window tests use it to prove
- * which pitch is actually sounding at a moment, independent of the motif's label.
- */
-export function toneEnergy(pcm, sampleRate, hz, t0 = 0, t1 = null) {
-  if (!(hz > 20) || !pcm || !pcm.length) return 0;
-  const i0 = Math.max(0, Math.round(t0 * sampleRate));
-  const i1 = Math.min(pcm.length, Math.round((t1 == null ? pcm.length / sampleRate : t1) * sampleRate));
-  if (i1 - i0 < 32) return 0;
-  const w = 2 * Math.PI * hz / sampleRate;
-  const coeff = 2 * Math.cos(w);
-  let s0 = 0;
-  let s1 = 0;
-  let s2 = 0;
   for (let i = i0; i < i1; i++) {
     s0 = pcm[i] + coeff * s1 - s2;
     s2 = s1;
@@ -392,36 +241,7 @@ export function describeBedFromPcm(pcm, sampleRate = THEME_SAMPLE_RATE) {
   return { f0: m.f0, wave: m.waveGuess, noise: m.noise, character, measured: m };
 }
 
-export const AUTHORED_STEM_SAMPLES = Object.freeze({
-  travel: 'theme_travel',
-  combat: 'theme_combat',
-  station: 'theme_station',
-  wanted: 'theme_wanted',
-  boss: 'theme_boss',
-});
-
-/**
- * X4 #3 — residency on first use. The five 16 s loops are tier 2 (a reference/listening asset and
- * the runtime's authored body), ~1 MB encoded each and ~10 MB decoded for the set. Acquiring all
- * five when the audio graph is built made the menu pay for music the player may never reach;
- * the runtime calls this when a state is first heard instead.
- */
-export function acquireThemeStem(samples, state) {
-  const id = AUTHORED_STEM_SAMPLES[state];
-  if (!id || !samples || typeof samples.acquire !== 'function') return null;
-  return samples.acquire(id);
-}
-
 export const THEME_ASSETS = Object.freeze([
-  ...THEME_STATES.map((state) => Object.freeze({
-    id: AUTHORED_STEM_SAMPLES[state],
-    family: 'music',
-    tier: 2,
-    loop: true,
-    kind: 'stem',
-    state,
-    seconds: THEME_STEM_SECONDS,
-  })),
   ...Object.keys(SECTOR_BEDS).map((sectorId) => Object.freeze({
     id: SECTOR_BEDS[sectorId].id,
     family: 'music',

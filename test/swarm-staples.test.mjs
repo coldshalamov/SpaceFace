@@ -113,11 +113,11 @@ test('a round pays one or two cells and no more — the medicine is rationed', (
   assert.equal(cells(stray).length, 0);
 });
 
-test('a stocked lance answers the bomb press with a telegraph and its one-word callout', () => {
+test('a stocked lance answers the Call-in press with a telegraph and its one-word callout', () => {
   const h = boot({ modifiers: [{ kind: SWARM_CALLIN_RECORD_KIND, callinId: 'orbital_lance', count: 1 }] });
-  h.state.input.actions.swarmBombThrow = true;
+  h.state.input.actions.callIn = true;
   h.callins.update(1 / 60, h.state);
-  h.state.input.actions.swarmBombThrow = false;
+  h.state.input.actions.callIn = false;
 
   const telegraph = h.emitted.find((e) => e.event === 'swarm:callinTelegraph');
   assert.ok(telegraph, 'the paint lands before the column');
@@ -127,15 +127,15 @@ test('a stocked lance answers the bomb press with a telegraph and its one-word c
   assert.equal(call && call.payload.text, SWARM_CALLIN_CALLOUT.orbital_lance, 'LANCE! is the word');
 
   // The charge is spent: a second press shows nothing.
+  h.callins.update(1 / 60, h.state);
   const marks = h.emitted.length;
-  h.state.input.actions.swarmBombThrow = true;
+  h.state.input.actions.callIn = true;
   h.callins.update(1 / 60, h.state);
   assert.equal(h.emitted.length, marks, 'an empty rack stays quiet — nothing fires, nothing shows');
 });
 
 test('a queued called charge deploys on Q with its callout — and an empty queue stays dark', () => {
-  const h = boot();
-  h.callins.queueCallin('turret_drop');
+  const h = boot({ modifiers: [{ kind: SWARM_CALLIN_RECORD_KIND, callinId: 'turret_drop', count: 1 }] });
   h.state.input.actions.callIn = true;
   h.callins.update(1 / 60, h.state);
   h.state.input.actions.callIn = false;

@@ -10,6 +10,8 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import { FIELD_DISSIPATE_S, fields } from '../src/systems/fields.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
 import {
   collectFieldLoopSpecs,
   fieldLoopKey,
@@ -205,4 +207,46 @@ test('an NPC-tagged field (hostile snare) is collected — the thing dragging yo
   state.fields.active[0].center = { x: 300, z: 0 };
   const fallen = collectFieldLoopSpecs(state);
   assert.ok(fallen.length === 0 || fallen[0].trackId == null, 'a dead source cannot keep a tracked loop');
+});
+
+test('stopped time hums while the telekinesis hold is open, lower with each box, and six fields cannot push it out', () => {
+  const sim = createSimulation({ seed: SEED, bus: createBus(), systems: [telekinesis, fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.run = { ruleset: SWARM_RULESET };
+  const player = sim.spawn({
+    type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, collides: true, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+    hull: 200, hullMax: 200, flightModel: { inertia: 88 }, flags: {}, data: {},
+    physicsBody: { schemaVersion: 1, radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
+  });
+  state.playerId = player.id;
+  const host = fakeHost(state);
+  const hum = () => host.rt.loops.fieldLoop_telekinesis;
+  const edge = (kind, pressed, x, z) => {
+    state.input.telekinesisEdges = [{ kind, pressed, x, z }];
+    sim.step();
+    state.input.telekinesisEdges = [];
+    syncFieldAudioLoops(host);
+  };
+  edge('right', true, 10, 10);
+  assert.equal(state.player.telekinesis.phase, 'aim', 'the press opened the hold');
+  assert.equal(hum()?.recipeId, 'sfx_telekinesis_hum');
+  const open = hum()._fieldPitch;
+  edge('right', false, 120, 120);
+  assert.equal(state.player.telekinesis.boxes.length, 1);
+  assert.ok(hum()._fieldPitch < open, 'a box laid down loads the hum lower');
+
+  const live = state.fields.active;
+  state.fields.active = Array.from({ length: 6 }, (_, i) => ({
+    id: `w${i}`, kind: ['well', 'repulsor', 'cone'][i % 3], center: { x: 40 + i, z: 0 }, strength: 1e6, phase: 'active',
+  }));
+  const specs = collectFieldLoopSpecs(state);
+  assert.equal(specs.length, 7, 'six fields and the hum');
+  assert.equal(specs[0].kind, 'telekinesis');
+  state.fields.active = live;
+
+  edge('cancel', true, 0, 0);
+  assert.notEqual(state.player.telekinesis.phase, 'aim');
+  assert.equal(hum(), undefined, 'letting go ends it');
+  assert.equal(host.started.filter((v) => v.recipeId === 'sfx_telekinesis_hum').length, 1, 'one hum for the whole hold');
 });

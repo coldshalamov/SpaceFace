@@ -79,6 +79,15 @@ const CORE_SECTORS = [
     // Helios is to port. A straight first burn clears the 90 m ring by 30 m.
     // Keep the working harbour in the corner of the chase frame and the tow to starboard.
     openingSeat: { x: 1400, z: -520, heading: Math.PI / 2 },
+    // Loose freight off the yard cranes, one Rope's reach from the seat: the first things a pilot
+    // can haul, sell or throw. Ordinary cargo pods, spawned once, on a new game only. They
+    // leave the straight first burn and the swing lesson's side of the nose clear, and none starts
+    // under the ship's own instruments.
+    openingFreight: [
+      { name: 'Loose provisions box', placeId: 'place_cargo_pod_standard', commodityId: 'cmdty_food', amount: 5, unitMass: 18, radius: 9, pos: { x: 1346, z: -494 } },
+      { name: 'Loose medical pod', placeId: 'place_cargo_pod_hazmat', commodityId: 'cmdty_medical', amount: 2, unitMass: 28, radius: 9, pos: { x: 1352, z: -566 } },
+      { name: 'Loose scrap cage', placeId: 'place_scrap_cage', commodityId: 'cmdty_scrap_metal', amount: 24, unitMass: 8, radius: 10, pos: { x: 1418, z: -574 } },
+    ],
     neighbors: ['sector_ceres_belt', 'sector_tethys_junction', 'sector_vesta_forge'],
     stations: [
       { id: 'station_helios',     name: 'Helios Station',  type: 'trade_hub', factionId: 'faction_scn', size: 'L', services: ['trade','shipyard','refuel','repair','missions'],
@@ -118,6 +127,9 @@ const CORE_SECTORS = [
             pos: HITCH_TOOTH_LOCAL, radius: 17, oreHP: 700, yieldU: 27 },
           { id: 'helios_boulder_rim', type: 'ast_metallic', material: 'rock',
             pos: { x: 380, z: -160 }, radius: 15, oreHP: 600, yieldU: 25 },
+          // Nobody's Rock (works_helios_first_claim), off the tow lane. Always last: rock recipes go by position.
+          { id: 'helios_claim_rock', type: 'ast_common_rock', material: 'rock',
+            pos: { x: 700, z: 40 }, radius: 24, oreHP: 900, yieldU: 30 },
         ],
       },
       {
@@ -131,7 +143,7 @@ const CORE_SECTORS = [
     ],
     hazards: [],
     pois: [
-      { id: 'poi_tutorial', type: 'beacon', name: 'Tutorial Beacon', nocturne: poiLamp(LAMP_AMBER, 3000, 130, 9) },
+      { id: 'poi_tutorial', type: 'beacon', name: 'Drill Beacon', nocturne: poiLamp(LAMP_AMBER, 3000, 130, 9) },
       { id: 'poi_vesper_rehearsal', type: 'anomaly', name: 'Vesper’s Rehearsal',
         pos: { ...VESPER.anchor }, runtimeOwner: 'vesper', scannerSignalKind: 'anomaly',
         discoveryPlate: { title: 'SV-3 / Kinetic Choir',

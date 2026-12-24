@@ -1,5 +1,10 @@
 {
   "assignments": [
+    {"id":"SIM-HELIOS-COST","scope":"foundation","direction":"Adventure at Helios keeps pace on the laptop","parts":["SIM-FAR-JOBS-SLEEP"]},
+    {"id":"game-frozen-wreck","scope":"foundation","direction":"A frozen picture holds everything in it still, wrecks too.","parts":["FX-FROZEN-WRECK-KEEPS-ITS-TURN"]},
+    {"id":"hit-receipts-clear-the-call","scope":"foundation","direction":"A receipt and the announcer never share a place in a Swarm fight, and the test that guards it reads the layout the game uses.","parts":["PLAY-RECEIPTS-CLEAR-THE-CALL"]},
+    {"id":"freshness-repairs","scope":"foundation","direction":"Generated-file freshness repairs found by scripts/fresh.mjs","parts":["STRUCT-SAVE-SHAPE-MIGRATION"]},
+    {"id":"haul-costs-nothing","scope":"foundation","direction":"The bigger the haul, the better the moment, so a big haul must not slow the game.","parts":["DRAW-COLD-WRECKS-TOGETHER"]},
     {"id":"director-1222-evening","scope":"foundation","direction":"Each ship's signature must be felt: seen, heard and reachable on the default keys.","parts":["PLAY-LAUNCH-SHIP-LEAVES","SIM-MAW-CHARGE-SPEED","PLAY-REEL-ON-THE-WHEEL","PLAY-FLY-TO-FLIES","FX-SHIP-RELEASES","SIM-SHIV-BURN-ENDS"]},
     {"id":"hit-the-release","scope":"foundation","direction":"plans/first-hour/briefs/dir.hit-game.md","parts":["SIM-THROW-FLIES-LEVEL","SIM-PILOT-KILLS-ARE-WHOLE"]},
     {"id":"director-1222-engine","scope":"foundation","direction":"Smooth fights on an ordinary laptop. WebGPU waits until the frame trial blames the number of draw calls.","parts":["SIM-COMPILE-FLAGS","SIM-WALLS-ARE-NOT-SHIPS","SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS","LOAD-SEATS-HONEST","GATE-FRAME-WAIT-TRIAL"]},
@@ -7696,9 +7701,7 @@
     "seat": "lane",
     "files": [
       "src/core/clock.js",
-      "src/render/pacePresentation.js",
-      "src/audio/audioSystem.js",
-      "test/pace-assist-b.test.mjs"
+      "src/audio/audioSystem.js"
     ],
     "dependsOn": [
       "fh2-engine-render-pace-assist"
@@ -51588,7 +51591,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Found on 20 December 2026: src/ui/pilotCards.js:136 says 'Swing wide. Fire down the Line.' and test/pitch-teeth.test.mjs:89 pins it. Say 'Fire down the Rope.' in both."
+        "Found on 20 December 2026: src/ui/pilotCards.js:136 says 'Swing wide. Fire down the Line.' and test/pitch-teeth.test.mjs:89 pins it. Say 'Fire down the Rope.' in both.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit c2b024bb01). Same files, one sentence a rank with no units; mindPreview and dealPayoff gone, the rigger branch is Rope and the kit label Rope Rig. Exact lines later refined by CONTENT-CARDS-DO-TABLE and FX-CARD-FACE. Verified in code against this row."
       ],
       "outcome": "A card is one sentence a player could say aloud: what happens and to what. No speeds, seconds, multipliers or internal names."
     },
@@ -52958,7 +52962,8 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the split: the sim is already docked when dock:docked fires (src/ui/uiRoot.js :1707); the 900 ms veil is :1723; the camera beat is the queue row `dock` in src/render/cameraDirector.js :124 (holdS 0.9, zoomFactor 0.25) via requestDockCameraLook (uiRoot.js :511); undock is a 180 ms dip plus pushZoom(0.18, 0.7) (uiRoot.js :1784-1822); only Helios has a docking corridor manifest (src/systems/dockingCorridor.js); the cradle/beacons are additive holo quads (src/render/dockingCradle.js, dockApproachBeacons.js).",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Splitting it needs design calls only the director can make: the sim is docked the instant dock:docked fires, so a 3 s drawn approach must either override the drawn ship pose while the sim sits berthed or move the capture into the sim; the station screen is opaque, so \"composed over the running bay\" needs a screen-backdrop decision; \"three-quarter view\" needs a camera-look angle the cameraDirector dock row (:124) does not carry today; only Helios has a docking corridor. Facts are in the row's addLeadNote."
       ],
-      "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
+      "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): flying itself in takes the stick away. The berth you fly into replaces it."
     },
     {
       "id": "CONTENT-HULL-VERBS",
@@ -54726,7 +54731,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player sees changes. Adding or changing a sector is one edit in one place."
+      "outcome": "Nothing a player sees changes. Adding or changing a sector is one edit in one place.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): merge definitions when the first working sector needs it, not before."
     },
     {
       "id": "STRUCT-ONE-PAY-FIELD",
@@ -55825,7 +55831,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Hull materials break up light by authored family"
+      "outcome": "Hull materials break up light by authored family",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): silhouette and contrast at fight distance come first."
     },
     {
       "id": "FX-R-WAYFINDING-COMBAT-LOCK-NAMES-ATTACKER",
@@ -55864,7 +55871,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Combat lock on you names your attacker in words"
+      "outcome": "Combat lock on you names your attacker in words",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the edge marks now show the bearing and wind-up of the ship about to hit you; its name helps nobody."
     },
     {
       "id": "FX-R-REFVID-03-SHOT-PRESENTATION",
@@ -56651,7 +56659,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Projectile trails reveal type before impact"
+      "outcome": "Projectile trails reveal type before impact",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): hostile against friendly is what must read; a family code on top adds noise."
     },
     {
       "id": "CONTENT-R-IDENTITY-HITCH",
@@ -58362,7 +58371,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Every content moment has a sound"
+      "outcome": "Every content moment has a sound",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): sound carries force, danger and consequence; a sound on everything is noise."
     },
     {
       "id": "FX-R-GAP-MUSIC-DIRECTOR",
@@ -61151,11 +61161,14 @@
         "assets/ui/generated/card-posters",
         "tools/art/house-prints/card-sheets.json",
         "tools/art/house-prints/card-sheets-index.json",
-        "test/card-posters-hang.test.mjs"
+        "test/card-posters-hang.test.mjs",
+        "assets/ui/generated/card-posters/manifest.json",
+        "docs/BUILD_RECIPES.md",
+        "tools/art/house-prints/README.md"
       ],
       "tests": [],
       "player": "Grapeshot, Cheese Wire, Turncoat, Freight Drop and fourteen more get a poster of their own, printed like the rest: one ink, one huge joke, readable from across the room.",
-      "design": "The cards are gig posters now, and 72 are printed. These are the ones the plan adds. Paint them before their cards land, so no card is ever dealt with a stand-in. The recipe, the references and the cutter are in tools/art/house-prints (README.md there): follow it to the letter, because all sheets must look like one printer made them.\nFour sheets, six cells each, one ink a sheet. Copy one whole prompt from card-sheets.json and change two things only: the six numbered subjects, and the ink, which is named twice (\"a flood of ... as the BACKGROUND\" and \"one darker shade of the same ...\"; the words for each ink are in the README). Put the file's style line after it. Everything else in the prompt, the grid, the gutters and the four flat inks, is what slice_sheet.py and the look need.\nSheet 13, electric cyan: (1) rigger_grapeshot, a ball of crushed spaceships bursting like a shotgun shell, five wrecks flying out in a tight fan. (2) rigger_magnet_load, a heavy horseshoe magnet on a rope, wrecked fighters bending through the air and clanging onto its poles. (3) rigger_runaway, a boulder made of wrecked ships rolling down a steel ramp and flattening a row of three fighters, one already stuck to it. (4) rigger_cheese_wire, a taut thin wire drawn across the whole cell cutting two fighters cleanly in half, the halves sliding apart. (5) rigger_lasso, the hero ship whirling a rope in one big closed loop, five fighters yanked together inside the noose. (6) bruiser_bank_it, a wrecking ball made of ships bouncing off a riveted wall, its bent path a thick arrow like a trick shot in pool.\nSheet 14, violet: (1) conjurer_pull_rank, a giant bathtub drain in a steel deck with the plug pulled out on its chain, three fighters swirling in. (2) conjurer_shove_rank, three bolts bent into hairpin turns by a flat shock front and flying back at the gun that fired them. (3) conjurer_pin_rank, a fighter nailed to the deck by one huge railroad spike, forked sparks jumping from it to two neighbours. (4) conjurer_bomb_rank, a fat round bomb bursting, three smaller round bombs with lit fuses tumbling out of it. (5) conjurer_pack_it_on, an open hand made of force lines slapping a wrecked fighter onto a big ball of wrecks like packing a snowball. (6) evolution_turncoat, a fighter dragged backward on a rope with its guns blazing at its own two wingmen.\nSheet 15, warm amber: (1) gunner_gun_deck, a ball of wrecked fighters on a rope with all their guns still firing outward. (2) gunner_gold_thread, a needle-shaped bolt pulling a bright thread through five fighters in a row like stitches. (3) evolution_hedgehog, the hero ship bristling with gun barrels on every side, bolts leaving all round. (4) juggernaut_bow_load, the hero ship ramming a fighter nose first, a ball of wrecks on a rope behind it. (5) conjurer_pin_chain, a fighter on a heavy chain round one thick iron post, swinging out flat and knocking a second fighter aside. (6) conjurer_bomb_sinker, a fat round bomb reeling in three fighters on fish hooks, its fuse almost gone. These two are Powers cards (CONTENT-POWERS-WHOLE makes them), so print both in the conjurer ink with --flood gunner.\nSheet 16, hot tangerine: (1) legendary_freight_drop, a heavy crate falling from an open crane hook onto its own shadow, two fighters looking up too late. (2) legendary_static, three fighters packed hull to hull with one fat forked spark running through all three. (3) legendary_slipstream, the hero ship tearing past, its wake a thick sprayed spiral, a fighter spinning out in it. (4) legendary_mutiny, a wrecked fighter swinging its own gun round on the fighter beside it. (5) legendary_kiln_deposit, a cracked hull held shut by one blank paper receipt nailed across the crack. (6) legendary_freight_drop again.\nThree variants a sheet, every one opened. Cut with slice_sheet.py; bank_it is printed in the bruiser ink and bow_load in the juggernaut ink (--flood). The ids are the ones their jobs use: check each against CONTENT-HAUL-CARDS, CONTENT-HAUL-BRANCH-CARDS, the CONTENT-CARDSET, CONTENT-EVO and CONTENT-LEGEND rows, and against how pilotCardFace names a legendary.\nsrc/ui/pilotCardPosters.js: add the ids to PRINTS, take gunner_gold_thread out of SAME_PRINT, and add to INK evolution_turncoat #ad6ff8 and evolution_hedgehog #fa9810, because an evolution is red unless it says otherwise. Add your sheets to card-sheets.json and card-sheets-index.json. Write assets/ui/generated/card-posters/manifest.json for all of them, old and new, as step 7 of tools/art/IMAGEGEN.md says; if it exists already, add yours.\nMust not change: the 72 posters that hang.",
+      "design": "UPDATE, 23 Dec, after a second pass: a press now prints card posters in code. A subject is a dozen lines in SUBJECTS in src/ui/pilotCardPosters.js (tools/art/house-prints/README.md, first row); the page hangs the SVG it draws, in the same four inks as the painted sheets. Use it for every card named below, and paint a sheet only where code cannot draw the joke.\nLasso, Pin and Bomb landed the same evening and were pressed by the job that landed them. The rest of the named cards (Grapeshot, Turncoat, Freight Drop and the others) are not in src/data yet: each gets its subject in the job that lands it, never before. test/card-posters-hang.test.mjs reads every card from the data and fails on a dealt card without a picture of its own, and on a subject for a card no table deals yet.\nDone by the press: the three cards that hung their branch's print (Best Buyer, Steady Beam and Flush Seams), then Lasso, Pin and Bomb. Sheets cards-15 to cards-18 went to the work branches, so a painted sheet starts at cards-19. The plan as first written follows.\n\nCheese Wire, Pull and Shove hang already (sheet cards-14, 23 Dec): skip those three subjects. A card that is not in src/data/pilotLive.js yet gets its print in the job that lands it, never before: a painting nobody is dealt is weight in the build. New sheets start at cards-15.\nThe cards are gig posters now, and 72 are printed. These are the ones the plan adds. Paint them before their cards land, so no card is ever dealt with a stand-in. The recipe, the references and the cutter are in tools/art/house-prints (README.md there): follow it to the letter, because all sheets must look like one printer made them.\nFour sheets, six cells each, one ink a sheet. Copy one whole prompt from card-sheets.json and change two things only: the six numbered subjects, and the ink, which is named twice (\"a flood of ... as the BACKGROUND\" and \"one darker shade of the same ...\"; the words for each ink are in the README). Put the file's style line after it. Everything else in the prompt, the grid, the gutters and the four flat inks, is what slice_sheet.py and the look need.\nSheet 13, electric cyan: (1) rigger_grapeshot, a ball of crushed spaceships bursting like a shotgun shell, five wrecks flying out in a tight fan. (2) rigger_magnet_load, a heavy horseshoe magnet on a rope, wrecked fighters bending through the air and clanging onto its poles. (3) rigger_runaway, a boulder made of wrecked ships rolling down a steel ramp and flattening a row of three fighters, one already stuck to it. (4) rigger_cheese_wire, a taut thin wire drawn across the whole cell cutting two fighters cleanly in half, the halves sliding apart. (5) rigger_lasso, the hero ship whirling a rope in one big closed loop, five fighters yanked together inside the noose. (6) bruiser_bank_it, a wrecking ball made of ships bouncing off a riveted wall, its bent path a thick arrow like a trick shot in pool.\nSheet 14, violet: (1) conjurer_pull_rank, a giant bathtub drain in a steel deck with the plug pulled out on its chain, three fighters swirling in. (2) conjurer_shove_rank, three bolts bent into hairpin turns by a flat shock front and flying back at the gun that fired them. (3) conjurer_pin_rank, a fighter nailed to the deck by one huge railroad spike, forked sparks jumping from it to two neighbours. (4) conjurer_bomb_rank, a fat round bomb bursting, three smaller round bombs with lit fuses tumbling out of it. (5) conjurer_pack_it_on, an open hand made of force lines slapping a wrecked fighter onto a big ball of wrecks like packing a snowball. (6) evolution_turncoat, a fighter dragged backward on a rope with its guns blazing at its own two wingmen.\nSheet 15, warm amber: (1) gunner_gun_deck, a ball of wrecked fighters on a rope with all their guns still firing outward. (2) gunner_gold_thread, a needle-shaped bolt pulling a bright thread through five fighters in a row like stitches. (3) evolution_hedgehog, the hero ship bristling with gun barrels on every side, bolts leaving all round. (4) juggernaut_bow_load, the hero ship ramming a fighter nose first, a ball of wrecks on a rope behind it. (5) conjurer_pin_chain, a fighter on a heavy chain round one thick iron post, swinging out flat and knocking a second fighter aside. (6) conjurer_bomb_sinker, a fat round bomb reeling in three fighters on fish hooks, its fuse almost gone. These two are Powers cards (CONTENT-POWERS-WHOLE makes them), so print both in the conjurer ink with --flood gunner.\nSheet 16, hot tangerine: (1) legendary_freight_drop, a heavy crate falling from an open crane hook onto its own shadow, two fighters looking up too late. (2) legendary_static, three fighters packed hull to hull with one fat forked spark running through all three. (3) legendary_slipstream, the hero ship tearing past, its wake a thick sprayed spiral, a fighter spinning out in it. (4) legendary_mutiny, a wrecked fighter swinging its own gun round on the fighter beside it. (5) legendary_kiln_deposit, a cracked hull held shut by one blank paper receipt nailed across the crack. (6) legendary_freight_drop again.\nThree variants a sheet, every one opened. Cut with slice_sheet.py; bank_it is printed in the bruiser ink and bow_load in the juggernaut ink (--flood). The ids are the ones their jobs use: check each against CONTENT-HAUL-CARDS, CONTENT-HAUL-BRANCH-CARDS, the CONTENT-CARDSET, CONTENT-EVO and CONTENT-LEGEND rows, and against how pilotCardFace names a legendary.\nsrc/ui/pilotCardPosters.js: add the ids to PRINTS, take gunner_gold_thread out of SAME_PRINT, and add to INK evolution_turncoat #ad6ff8 and evolution_hedgehog #fa9810, because an evolution is red unless it says otherwise. Add your sheets to card-sheets.json and card-sheets-index.json. Write assets/ui/generated/card-posters/manifest.json for all of them, old and new, as step 7 of tools/art/IMAGEGEN.md says; if it exists already, add yours.\nMust not change: the 72 posters that hang.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/pilotCardPosters.js,test/card-posters-hang.test.mjs -- node --test test/card-posters-hang.test.mjs test/pilot-cards-pips.test.mjs. The test (export PRINTS and BRANCH_PRINT from pilotCardPosters.js for it): every id in PRINTS and every print BRANCH_PRINT names has a file of 480 by 480 under 70 KB and a row in the manifest, and no other file is there except ph_bend.webp, a spare that nothing hangs. Then put all the new ones side by side with twelve old ones in one picture at 120 px and look at it: nobody can tell which are new, and each can be told from the others with no name under it.",
       "deletes": [],
       "firmness": "direct",
@@ -62352,7 +62365,8 @@
       "brief": "plans/first-hour/briefs/dir.first-ten-minutes.md",
       "references": [
         "release-paper"
-      ]
+      ],
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the pilot finds the weight by pulling it."
     },
     {
       "id": "PLAY-ESCAPE-RADIO-BELL",
@@ -64516,7 +64530,8 @@
         "FND:CONTENT-BOSS-QUIET"
       ],
       "leadNotes": [
-        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
+        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md.",
+        "Landed 23 Dec 2026: Kiln boss lines live in KILN_BOSS_EVENT_LINES in src/data/barks.js (eight bosses, two moments each, eight words or fewer); KILN_FIGHT_LINES and Indigestion are deleted. In Swarm, boss voice commands and wing barks are silent (facts still fire); Adventure still speaks. Tests: boss-quiet 3/3, main-event-maw, rc-02 updated lines; boss-kill-moment drag case and rc-02 shared-jaw case fail identically at HEAD (pre-existing)."
       ],
       "outcome": "In a Swarm boss round the boss itself no longer barks or toasts; only Kiln speaks, with two dry lines per boss kept in one table.",
       "brief": "plans/first-hour/briefs/dir.bosses.md"
@@ -64524,7 +64539,7 @@
     {
       "id": "CONTENT-BOSS-WORDS",
       "board": "ember",
-      "title": "Every boss gets a billing line on its entrance plate, and Kiln speaks each boss's two lines once",
+      "title": "Kiln speaks each boss's two lines once",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -64553,7 +64568,7 @@
         "test/swarm-brood.test.mjs"
       ],
       "player": "Every boss's entrance plate shows its own poster line (\"He's union. Mind the hook.\"), and Kiln says each boss's two lines on the moments the pilot earns, once per fight.",
-      "design": "Brief plans/first-hour/briefs/dir.bosses.md Part A1 (Billing) and D4.\n1. src/data/barks.js: export const SWARM_BOSS_BILLING = Object.freeze({ iron_maw: 'It eats. You cater.', tidal_engine: 'The tide comes in. So do you.', manifold_warden: 'Collects heat. Doesn’t give change.', corsair_wing: 'Five aces. One brain between them.', mirrorjaw_foreman: 'Everything you send comes back.', yardmaster: 'He’s union. Mind the hook.', the_anvil: 'Two thousand four hundred tonnes of no.', forge_regent: 'Thirty rounds of practice. Now the exam.' }) and export function swarmBossBillingFor(bossId) returning the line or null.\n2. src/systems/swarmJuice.js: both swarm:bossIntro emits (find them with git grep -n \"swarm:bossIntro\" -- src/systems/swarmJuice.js; :657 and :715 before PLAY-BOSS-ENTRANCE) and the swarm:bossDown emit (:1306) carry bossId: planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null (keep the field if PLAY-BOSS-ENTRANCE already added it). Both bossIntro emits send line: swarmBossBillingFor(bossId) ?? <the line they send today>. Update the payload comment at :17-19. Pass the same bossId into _slamCues (:1181, called at :673 and :717) and add it to the bossIntro stinger cue it queues (:1187-1189: { id: SWARM_MOMENT_CUES.bossIntro, ..., bossId }), so the sound owner can play the boss's own figure.\n3. Same file, in init: subscribe swarmBoss:kiln ({ bossId, key }). Look up KILN_BOSS_EVENT_LINES[bossId]?.[key]; unknown ids or keys say nothing. Speak it once per boss round: remember spoken keys as `${bossId}:${key}` in this._bossKilnSaid (a Set, cleared where this._bossWave is set at :658 and :712 and in _reset). Speak with this.helpers.voice.say({ channel: 'chatter', text, kind: 'info', ttl: 4, id: `swarm-kiln:${bossId}:${key}` }), falling back to the bus toast { text, kind: 'info', ttl: 4, channel: 'capitalBoss' } exactly as sayMawLine does (src/systems/capitalBossEncounters.js:190-193).\n4. New test test/boss-words.test.mjs: every SWARM_BOSS_BILLING line has 8 words or fewer and none matches /\\b(waves?|lines?|arena|level)\\b/i; a round-20 bossIntro carries bossId 'yardmaster' and line 'He’s union. Mind the hook.'; a swarmBoss:kiln { bossId: 'yardmaster', key: 'hookRoped' } is spoken once and a second identical event says nothing; an unknown key says nothing.\nFirm: lines exactly as written.",
+      "design": "Landed in a251808c79: the billing lines (src/data/barks.js, swarmBossBillingFor) and bossId on every swarm:bossIntro and swarm:bossDown. What is left is Kiln, and nothing emits swarmBoss:kiln yet: land this with the first boss row that does.\n3. Same file, in init: subscribe swarmBoss:kiln ({ bossId, key }). Look up KILN_BOSS_EVENT_LINES[bossId]?.[key]; unknown ids or keys say nothing. Speak it once per boss round: remember spoken keys as `${bossId}:${key}` in this._bossKilnSaid (a Set, cleared where this._bossWave is set at :658 and :712 and in _reset). Speak with this.helpers.voice.say({ channel: 'chatter', text, kind: 'info', ttl: 4, id: `swarm-kiln:${bossId}:${key}` }), falling back to the bus toast { text, kind: 'info', ttl: 4, channel: 'capitalBoss' } exactly as sayMawLine does (src/systems/capitalBossEncounters.js:190-193).\n4. New test test/boss-words.test.mjs: every SWARM_BOSS_BILLING line has 8 words or fewer and none matches /\\b(waves?|lines?|arena|level)\\b/i; a round-20 bossIntro carries bossId 'yardmaster' and line 'He’s union. Mind the hook.'; a swarmBoss:kiln { bossId: 'yardmaster', key: 'hookRoped' } is spoken once and a second identical event says nothing; an unknown key says nothing.\nFirm: lines exactly as written.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/barks.js,src/systems/swarmJuice.js,test/boss-words.test.mjs -- node --test test/boss-words.test.mjs test/main-event-maw.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/data/barks.js,src/systems/swarmJuice.js,test/boss-words.test.mjs -- npm run -s check:sim:quick; node scripts/test-kit/own-tree.mjs --own=src/data/barks.js,src/systems/swarmJuice.js,test/boss-words.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw,boss-corsair_wing,boss-mirrorjaw_foreman,boss-yardmaster,boss-the_anvil,boss-forge_regent --dir=.devshots/lock/CONTENT-BOSS-WORDS; node scripts/test-kit/own-tree.mjs --own=src/data/barks.js,src/systems/swarmJuice.js,test/boss-words.test.mjs -- node scripts/engine/behaviour-lock.mjs check --only=boss-iron_maw,boss-corsair_wing,boss-mirrorjaw_foreman,boss-yardmaster,boss-the_anvil,boss-forge_regent --dir=.devshots/lock/CONTENT-BOSS-WORDS (these replays move on purpose: the second run must match the first; name them in the receipt and leave design/program/engine/replays alone, the lead re-records); node scripts/test-kit/own-tree.mjs --own=src/data/barks.js,src/systems/swarmJuice.js,test/boss-words.test.mjs -- node scripts/engine/behaviour-lock.mjs check (boss-iron_maw, boss-corsair_wing, boss-mirrorjaw_foreman, boss-yardmaster, boss-the_anvil, boss-forge_regent will report as moved here; every other replay must stay exact; if another moves, write down its name and hash and stop)",
       "deletes": [],
       "firmness": "direct",
@@ -64641,7 +64656,8 @@
         "FND:SIM-BOSS-SEAMS"
       ],
       "leadNotes": [
-        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
+        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md.",
+        "Closed 23 Dec 2026 sweep: landed in aad075e049 (Anvil swarmDeath pieces in src/data/encounters/capital-boss/anvil.js, fractureSwarmBoss seams in src/systems/capitalBossRuntime.js, test/boss-seams.test.mjs). Verified: boss-seams, boss-kill-moment and main-event-maw tests pass 15/15."
       ],
       "outcome": "When a boss dies its hull breaks into its real parts (the Yardmaster's cab and girder halves; the Anvil's face and base) instead of the same handful of round chunks every capital leaves, and every part can be roped.",
       "brief": "plans/first-hour/briefs/dir.bosses.md",
@@ -68278,7 +68294,8 @@
         "FND:CONTENT-HULL-RENAME-SHIV"
       ],
       "leadNotes": [
-        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
+        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). ship_wasp is named Shiv in src/data/ships.js; enemy Wasps keep their name. Verified in code against this row."
       ],
       "outcome": "The light fighter a pilot buys or starts in is called the Shiv on the shelf, the starting hulls and the death report, so it is never confused with the Wasp packs they fight.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
@@ -68492,7 +68509,8 @@
         "FND:PLAY-HULL-FLING"
       ],
       "leadNotes": [
-        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
+        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). launchMult read through hullRule in src/systems/tetherGameplay.js and the letGoBoost refund on tether:cut in src/systems/flightV3.js. Verified in code against this row."
       ],
       "outcome": "In the Hornet (the Swarm door's default hull) a pilot swings round a rock and lets go: they leave 1.8 times faster than any other hull would and with 40 boost back, so swing, let go, gone is the Hornet's whole game.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
@@ -70106,7 +70124,8 @@
       ],
       "leadNotes": [
         "Lead director (21 Dec): one source of stake words; every screen reads it.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Regenerate en-US.generated.json (node scripts/generated.mjs --write) when landing: it still carries the old Easy/Expert stake labels."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Regenerate en-US.generated.json (node scripts/generated.mjs --write) when landing: it still carries the old Easy/Expert stake labels.",
+        "Closed 23 Dec 2026: already in the game at HEAD. Every Swarm stake screen reads src/data/swarmStakes.js and no old stake name remains in src/ui; the preparation wave-size line already reads Fewer/More ships after round one / The house mix (newer committed copy of the row wording). Verified: git grep for Fewer enemies/More enemies/Standard waves prints nothing; crucible-visual-preparation, rig-no-old-screens and swarm-front-launch-focus pass. English catalog regeneration left to the lead as the row directs; ui-bench shot not taken (no-boot rule)."
       ],
       "outcome": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again."
     },
@@ -72071,7 +72090,8 @@
         "DIRECT-MOTION-LIST (2026-12-21): one motion from the motion list; read plans/first-hour/briefs/dir.motion-list.md section 0 for the words and the table row this job builds."
       ],
       "outcome": "Menu words and panels land on the screen at full strength and catch with one small overshoot. A closing screen lifts 6 px and is gone in 90 ms. Reduced motion still cuts.",
-      "brief": "plans/first-hour/briefs/dir.motion-list.md"
+      "brief": "plans/first-hour/briefs/dir.motion-list.md",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): a menu overshoot solves nothing a player feels."
     },
     {
       "id": "FX-MACHINE-CATCH",
@@ -72632,7 +72652,8 @@
         "FND:SIM-DEPTH-BANDS"
       ],
       "leadNotes": [
-        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
+        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
+        "23 Dec: the Foundry's fixed blocks have the same fault upward. An ingot stack drawn 8 high is a collider 38 high, so a crane billet roped above it hung there out of the ship's reach. The stacks were moved off the crane's rail (f4c9ed2c9a). Once an obb can carry a band, give each FOUNDRY_OBSTACLE_KINDS block its drawn top, and check that a body dropped on a stack rests on the steel you see and that a ship still meets the block's side."
       ],
       "outcome": "Deep places get roofs, ledges, crusts and screens that a ship on the lane flies over and a ship below the lane hits. Shots on the lane pass over them.",
       "brief": "plans/first-hour/briefs/dir.deep-places.md"
@@ -75016,7 +75037,8 @@
       ],
       "leadNotes": [
         "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: the archetype generator rewrites three shared generated outputs at once. This row and CONTENT-RIVAL-HULLS now both forbid running the writer; whoever lands next after these should run it once, alone, and commit all three outputs together."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: the archetype generator rewrites three shared generated outputs at once. This row and CONTENT-RIVAL-HULLS now both forbid running the writer; whoever lands next after these should run it once, alone, and commit all three outputs together.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Nothing changes on screen when this lands. It lets each kind of hull get its own front and back pieces, which the next three rows make (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES)."
     },
@@ -75066,7 +75088,8 @@
         "FND:FX-DART-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Overkill a Wasp Swarmer (the Dart the Swarm throws at you most) and it comes apart behind the cockpit into its real front and back, a white-hot cut on each, and either half can be roped and thrown."
     },
@@ -75116,7 +75139,8 @@
         "FND:FX-RIG-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "The pirates of the first Adventure fights (Reaver Pirate, the tether raiders and the reaver tugs all fly the Ashline Rig) come apart at the prow into their real front and back instead of two little copies of the whole ship."
     },
@@ -75166,7 +75190,8 @@
         "FND:FX-LODE-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Overkill a Bruiser Brawler or a Point-Defense Screen and its armoured prow shears off as a heavy, throwable slab of that ship, with the stern drifting on behind it."
     },
@@ -78811,7 +78836,8 @@
         "FND:CONTENT-HULL-VERBS-REEL"
       ],
       "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). The Hitch carries reelRateMult 1.5 and latchKickMult 2 in src/data/ships.js. Verified in code against this row."
       ],
       "outcome": "The Hitch, the free starter, reels its Rope 30 percent faster and the latch kick is a third stronger, so the first ship already feels like a tug that thinks it is a fighter."
     },
@@ -79054,7 +79080,7 @@
         "test/swarm-forge-taps.test.mjs"
       ],
       "player": "While you swing something fast enough to do harm, a faint dotted line shows where it would go if you let go now. What it would break lights up.",
-      "design": "Changed 21 December, and it wins over what follows. This job now ships with the first swing, because knowing where a throw will go is the skill. (1) The Rope half comes first: do it even if the telekinesis half has to wait. (2) This preview runs on the page. The simulation runs in a worker, and state.haul and the memory of src/combat/haulState.js never reach the page, so send what the line needs. In src/sim/runtime/simReadModel.js the lineProgression projection already sends presentationHold, the body on the Rope. Add two numbers to it: strength, what haulStrength gives for that body with released true (coreMass and livingMass from readHaul), and lumpRadius, from the core's middle to the farthest ship edge, or the body's own radius with nothing aboard. Both are null when readHaul is null and outside a Swarm run. The page reads them from state.lineProgression.presentationHold when its targetId is the body on the Rope. The path starts at that body's pos, uses its vel and lumpRadius, and stops at the first hostile or at the burst range, 300 WU to the side or 190 above or below, measured from the pilot and not from the ball (haulOffGlass in src/data/haul.js), whichever comes first. (3) It is quiet: 0.35 opacity, and drawn only while the held body moves faster than HAUL.breakSpeed, the 45 WU/s that breaks things. (4) Only something the hit would break lights up. A wall, a rock or a ship too heavy for it ends the path and does not light. (5) No ring, no words.\nRead model only, no second physics. The held-key preview already exists: src/render/vfx.js `_updatePowerPreview` (~:8401-8418) asks src/data/powerPreview.js `powerPreviewPlan(state, held)` for a plan when `powerHeld(state)` names a power, and src/render/powerPreview.js draws it with pooled path ribbons and body outlines. Telekinesis and the Rope are not powers there, so nothing draws for them today. 1. src/data/powerPreview.js: export `planHeldThrow(state)`. (a) Telekinesis: `const tk = state.player && state.player.telekinesis` (src/systems/telekinesis.js :20, :287); when `tk.phase === 'aim'` and tk.boxes is non-empty, gather bodies with the same read-only query the cast uses (queryPhysicalBodies with `contains: (b) => telekinesisBoxCatches(box, b)` per box, as `_fire` does at :443-449, plus `telekinesisEligible(b, state.playerId)`), and take the heaviest. Its launch is the cast's own maths (src/systems/telekinesis.js `_fire` :432-460): `dir = telekinesisDirection(tk.vectorFrom, aimWorld, { x: aimWorld.x - player.pos.x, z: aimWorld.z - player.pos.z })` with aimWorld = state.input.aimWorld, then `salvoImpulse(tk.level, tk.boxes, body, dir, out)` (src/data/telekinesis.js :317); exit velocity = body.vel + out / body.mass. (b) Rope: when `state.player.tether.active` and its phase is not 'slack' (the mirror tetherGameplay.js writes at :2976-2986), the body is `state.entities.get(tether.targetId)` and its exit velocity is its current velocity (a release kicks only the pilot: `_launchOffLine` :2305-2330). Then `forecastThrow(state, body, body.pos, exitVel)` (src/data/throwForecast.js :82; it reads `physicsBody.radius` or `radius` and takes no other size, so for the Rope pass a stand-in, `Object.create(body, { radius: { value: lumpRadius }, physicsBody: { value: { ...body.physicsBody, radius: lumpRadius } } })`, and as the last argument `{ skipIds }`, a Set with the id of every entity of type wreck, because a haul flies on past loose wrecks) gives `points` and `hit`. Return the plan in the shape powerPreviewPlan returns for a throw line, tint white #f4f1e8, `dotted: true`, with the path as one area { kind: 'route', role: 'route', points } and moves empty, because a move draws a ring and an arrow (src/render/powerPreview.js). Add lightId: hit.id when the throw would break that body, otherwise null. On the Rope that means a living hostile ship, no boss, with mass at or under strength; for telekinesis, any living hostile ship. Null when nothing is held. 2. src/render/vfx.js `_updatePowerPreview`: when `held` is null, use `planHeldThrow(state)` at the same VFX_POWER_PREVIEW_HZ cadence and draw it through the same `pv.update(plan, ...)`; a held power still wins. 3. src/render/powerPreview.js: draw a `dotted` path as 4 WU dashes with 4 WU gaps on the existing path ribbon at 0.35 opacity, at most its existing point budget. Nothing in this file can outline a body (its outline pool is for wedges, sheets and routes), so light the struck ship itself: in vfx.js, on every frame the plan has a lightId, call hullHitFlashBook.noteHit(lightId, worldNowFor(this.state), 0.3, occupantGeneration of that body), unless the book's level for it is already higher. vfx.js already imports that book. Reduced motion keeps the path. 4. New test/throw-aim-read.test.mjs: a telekinesis aim with two boxed rocks and a hull straight ahead returns a dotted plan that starts at the heavier rock, ends at the hull's near side and has the hull as its lightId; in a Swarm run with real Wasps stuck on, the page's copy (createDomainDiffer and applyDomainPathUpdate, as in test/worker-line-progression-view.test.mjs) carries the haul's strength and lumpRadius, a hostile ship at or under that strength is the lightId, and a heavier one is not; a taut Rope on a moving rock returns a path along its velocity; nothing held returns null.",
+      "design": "Changed 21 December, and it wins over what follows. This job now ships with the first swing, because knowing where a throw will go is the skill. (1) The Rope half comes first: do it even if the telekinesis half has to wait. (2) This preview runs on the page. The simulation runs in a worker, and state.haul and the memory of src/combat/haulState.js never reach the page, so send what the line needs. In src/sim/runtime/simReadModel.js the lineProgression projection already sends presentationHold, the body on the Rope. Add three numbers to it: aboard, how many ships ride on it; strength, what haulStrength gives for that body with released true (coreMass and livingMass from readHaul), and lumpRadius, from the core's middle to the farthest ship edge, or the body's own radius with nothing aboard. Both are null when readHaul is null and outside a Swarm run. The page reads them from state.lineProgression.presentationHold when its targetId is the body on the Rope. The path starts at that body's pos, uses its vel and lumpRadius, and stops at the first thing it would meet or at the edge of the picture, 300 WU to the side or 190 above or below, measured from the pilot and not from the ball (haulOffGlass in src/data/haul.js), whichever comes first. With ships aboard that edge flies on with the pilot, at the speed letting go gives him, because the haul bursts there; with none aboard nothing bursts, and it is the edge as it stands now. A throw flies level, so what lies lower than that on a hall floor is not in its way. When the first thing it would meet is the pilot himself there is no line. (3) It is quiet: 0.35 opacity, and drawn only while the held body moves faster than HAUL.breakSpeed, the 45 WU/s that breaks things, both over the ground and as the pilot sees it, so a load in tow shows none. (4) Only something the hit would break lights up. A wall, a rock or a ship too heavy for it ends the path and does not light. (5) No ring, no words.\nRead model only, no second physics. The held-key preview already exists: src/render/vfx.js `_updatePowerPreview` (~:8401-8418) asks src/data/powerPreview.js `powerPreviewPlan(state, held)` for a plan when `powerHeld(state)` names a power, and src/render/powerPreview.js draws it with pooled path ribbons and body outlines. Telekinesis and the Rope are not powers there, so nothing draws for them today. 1. src/data/powerPreview.js: export `planHeldThrow(state)`. (a) Telekinesis: `const tk = state.player && state.player.telekinesis` (src/systems/telekinesis.js :20, :287); when `tk.phase === 'aim'` and tk.boxes is non-empty, gather bodies with the same read-only query the cast uses (queryPhysicalBodies with `contains: (b) => telekinesisBoxCatches(box, b)` per box, as `_fire` does at :443-449, plus `telekinesisEligible(b, state.playerId)`), and take the heaviest. Its launch is the cast's own maths (src/systems/telekinesis.js `_fire` :432-460): `dir = telekinesisDirection(tk.vectorFrom, aimWorld, { x: aimWorld.x - player.pos.x, z: aimWorld.z - player.pos.z })` with aimWorld = state.input.aimWorld, then `salvoImpulse(tk.level, tk.boxes, body, dir, out)` (src/data/telekinesis.js :317); exit velocity = body.vel + out / body.mass. (b) Rope: when `state.player.tether.active`, taut or slack, because a fast body let go of on a slack Rope is thrown just the same (the mirror tetherGameplay.js writes at :2976-2986), the body is `state.entities.get(tether.targetId)` and its exit velocity is its current velocity (a release kicks only the pilot: `_launchOffLine` :2305-2330). Then `forecastThrow(state, body, body.pos, exitVel)` (src/data/throwForecast.js :82; it reads `physicsBody.radius` or `radius` and takes no other size, so for the Rope pass a stand-in, `Object.create(body, { radius: { value: lumpRadius }, physicsBody: { value: { ...body.physicsBody, radius: lumpRadius } } })`, and as the last argument `{ skipIds }`, a Set with the id of every entity of type wreck, because a haul flies on past loose wrecks) gives `points` and `hit`. Return the plan in the shape powerPreviewPlan returns for a throw line, tint white #f4f1e8, `dotted: true`, with the path as one area { kind: 'route', role: 'route', points } and moves empty, because a move draws a ring and an arrow (src/render/powerPreview.js). Add lightId: hit.id when the throw would break that body, otherwise null. On the Rope that means a living hostile ship, no boss, with mass at or under strength; for telekinesis, any living hostile ship. Null when nothing is held. 2. src/render/vfx.js `_updatePowerPreview`: when `held` is null, use `planHeldThrow(state)` at the same VFX_POWER_PREVIEW_HZ cadence and draw it through the same `pv.update(plan, ...)`; a held power still wins. 3. src/render/powerPreview.js: draw a `dotted` path as 4 WU dashes with 4 WU gaps on the existing path ribbon at 0.35 opacity, at most its existing point budget. Nothing in this file can outline a body (its outline pool is for wedges, sheets and routes), so light the struck ship itself: in vfx.js, on every frame the plan has a lightId, call hullHitFlashBook.noteHit(lightId, worldNowFor(this.state), 0.3, occupantGeneration of that body), unless the book's level for it is already higher. vfx.js already imports that book. Reduced motion keeps the path. 4. New test/throw-aim-read.test.mjs: a telekinesis aim with two boxed rocks and a hull straight ahead returns a dotted plan that starts at the heavier rock, ends at the hull's near side and has the hull as its lightId; in a Swarm run with real Wasps stuck on, the page's copy (createDomainDiffer and applyDomainPathUpdate, as in test/worker-line-progression-view.test.mjs) carries the haul's strength and lumpRadius, a hostile ship at or under that strength is the lightId, and a heavier one is not; a taut Rope on a moving rock returns a path along its velocity; nothing held returns null.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/powerPreview.js,src/render/powerPreview.js,src/render/vfx.js,src/sim/runtime/simReadModel.js,test/throw-aim-read.test.mjs -- node --test --test-concurrency=1 test/throw-aim-read.test.mjs test/worker-line-progression-view.test.mjs test/backbeat-pins.test.mjs test/bends-miss.test.mjs; node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show verb-slowtime-foundry (slow time, one box over three bodies) and open it: the dotted path leaves the heaviest boxed body and the struck body is outlined, no ring.",
       "deletes": [],
       "firmness": "direct",
@@ -79440,7 +79466,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship."
+      "outcome": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship.",
+      "supersededBy": "FX-STRAIN-TELL"
     },
     {
       "id": "FX-SPEED-READ-STREAK",
@@ -79519,7 +79546,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch."
+      "outcome": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): one more layer of streaks hides where the throw is going."
     },
     {
       "id": "FX-SECTOR-WONDER-CROWN",
@@ -84703,7 +84731,8 @@
         "FND:GATE-STRANGER-LOG"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: telemetry records stranger firsts, tool first uses, haul growth, longest dry stretch, refusals (deduped per second), failed launches and quits; src/observability/strangerLog.js prints the one-page log (never for what did not happen, machine facts last, no identity); pause gains Save session note above End run/Main Menu, downloading spaceface-session.txt and reading Saved. for two seconds with a live remount. Tests: stranger-log 4/4, session-report, session-samplers, pb-death-name, telemetry-funnels pass; ovh-04b expectations updated for the new entry but not run (no-boot rule for this batch)."
       ],
       "outcome": "A tester can save a one-page note of their session from the pause screen. Nothing is sent anywhere.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -85242,7 +85271,8 @@
         "FND:SIM-HAUL-TOOLS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: a held haul belongs to the Rope (pilot Pull/Shove via the membership skip, Plow plan and Pin stakeable/pick all leave its core; bare crate and enemy fields still move it) and Telekinesis throws a haul whole the tick after the cast (haulTouched, letGo when held, burst clock reset). Parts of this job landed inside b3be7709b5; this commit lands the rest. Tests: haul-tools 4/4, telekinesis-system, u-plate-orbit, mass-seed, field-step-accelerator, plow-capture pass; check:sim:quick unverified (game-lock queue)."
       ],
       "outcome": "Draw a Telekinesis box over the pile you are swinging and the whole lump goes where you point, while Pull, Shove, Pin and Plow leave it alone.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -85431,7 +85461,8 @@
         "FND:FX-FOUNDRY-STEEL-NOT-BLUE"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Closed 23 Dec 2026 sweep: already in the game (FX-FOUNDRY-NIGHT-SHIFT series). The sky fill is a grey steel shadeTo and every F bay carries two warm lamps; test/foundry-lit-hall.test.mjs pins blue over red to cold steel. Values refined past this row by the night-shift work. Verified in code against this row."
       ],
       "outcome": "The floor goes quiet: dark worn steel between warm pools of work-light. Ships are the brightest and the most colourful things in the room.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -85748,7 +85779,8 @@
         "FND:SIM-RAIDERS-FIGHT-ON-THE-GLASS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Closed 23 Dec 2026 sweep: already in the game (src/data/aiBehaviours.js). SWARM_PACK_ARCHETYPES spreads onTheGlass over reaver_pirate, corsair_raider, mine_layer_jackal, patrol_lawman and customs_cutter with SWARM_FIGHT_PAIRS; brain.js and combatDoctrine.js gate on pairReach. Verified in code against this row."
       ],
       "outcome": "Reavers, Raiders, Jackals, Lawmen and Cutters make their runs across the glass, not from somewhere past it.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -85921,7 +85953,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "Nothing on its own. It is how the director checks that a stranger can find the pilot, the Rope and the nearest threat in a small video.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): stills are already judged at 320 px in each look job."
     },
     {
       "id": "FX-ZEALOT-HULL",
@@ -86160,7 +86193,8 @@
         "SIM-SPILL-CRATE"
       ],
       "files": [
-        "src/render/foundryOpeningCamera.js",
+        "src/render/camera.js",
+        "src/data/foundryArenaPlan.js",
         "test/foundry-opening-camera.test.mjs",
         "docs/systems/camera.md"
       ],
@@ -86430,7 +86464,8 @@
         "FND:SIM-BOMB-WORTH-A-KEY"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: the Bomb is a pack-clearer (120 damage full out to 90 WU, then falling to 130; push 2400), cook-offs keep the old 12/84/1600 plate through cookoffBase, your own Bomb costs at most 10 hull, Bombs stick to loose wrecks and props and to ships aboard a haul (riding the core), knocks never spend a Bomb on your Rope or haul in Swarm, and a haul burst fuses a riding Bomb six ticks out. Tests: pro-powers-bomb (drawing 3 + sim 7), chain-reaction, sf-123, sticky-pose, ovh-01c2 all pass; chain-reaction-determinism well-band case fails identically at HEAD (pre-existing)."
       ],
       "outcome": "Stick the Bomb to anything, even the thing you are swinging. Press again and it takes the pack with it, or let the haul burst and it goes off on its own.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -86881,7 +86916,8 @@
         "FND:SIM-MAW-THIRDS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: in Swarm the Iron Maw breaks in three hull parts (462/204/0 at 680 hull), guns land at half strength, no screen wing is called at any act, and its halves drift apart at 140; Adventure unchanged. Tests: test/maw-three-parts.test.mjs 3/3 and the combined rc-02 screen case pass; boss-iron_maw replay moves (record refused because its promised reinforcement events are gone by design; lead re-records)."
       ],
       "outcome": "However hard you hit it, the Maw loses one part at a time. A pilot who only shoots can still win, slowly.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -95378,7 +95414,8 @@
         "FND:FX-ALIEN-SIGHT"
       ],
       "leadNotes": [],
-      "outcome": "The pin hits the instant I point. A handful of its particles skate to my mark and harden into glass on a grab."
+      "outcome": "The pin hits the instant I point. A handful of its particles skate to my mark and harden into glass on a grab.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the living pointer owns this design and has landed."
     },
     {
       "id": "SIM-ADVENTURE-HEIGHT",
@@ -96504,7 +96541,8 @@
       "leadNotes": [
         "From the reviewers of the 22 December evening wave."
       ],
-      "outcome": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads."
+      "outcome": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): launch time goes on reaching the stick sooner, not on a leaving scene."
     },
     {
       "id": "SIM-MAW-CHARGE-SPEED",
@@ -96621,7 +96659,8 @@
         "FND:PLAY-FLY-TO-FLIES"
       ],
       "leadNotes": [
-        "From the reviewers of the 22 December evening wave."
+        "From the reviewers of the 22 December evening wave.",
+        "Closed 23 Dec 2026 sweep: already in the game (src/systems/missions.js). ui:trackMission with flyOnUndock undocks first, then _flyToUndockJob sets the same ui:setCourse autopilot Fly to berth uses; manual flight takes the helm back. Verified in code against this row."
       ],
       "outcome": "The big key on your first job takes you there. Touch the stick and you have it back."
     },
@@ -96703,6 +96742,192 @@
         "From the reviewers of the 22 December evening wave."
       ],
       "outcome": "A clean pass through the pack instead of the far wall every time."
+    },
+    {
+      "id": "DRAW-COLD-WRECKS-TOGETHER",
+      "board": "engine",
+      "title": "A haul of a dozen wrecks draws as a few bodies, not a dozen",
+      "domain": "DRAW",
+      "lane": "draw",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/visualFactory.js",
+        "src/render/materials/registry.js",
+        "src/render/instanceLayer/bodyArchetypes.js"
+      ],
+      "tests": [
+        "test/cold-hulk-pool.test.mjs",
+        "test/haul-look.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/wreck-burnt-plate.test.mjs"
+      ],
+      "player": "A big haul costs no more pictures a second than a small one, and still looks like the ships you broke.",
+      "design": "What is wrong: a wreck that has gone cold (settleColdHulk in src/render/visualFactory.js) shares its material with every other cold wreck of its kind so that the crowd can draw them together, but the crowd turns the material away and each wreck draws on its own, once for each of its parts. test/cold-hulk-pool.test.mjs fails on it today: its last test expects 2 draws for three wrecks and gets 0 shared ones, because supportsSurface in src/render/materials/registry.js does not admit the burnt plate hook (installWreckBurntPlate in src/render/authoredMaterialProfiles.js).\nWrecks on the haul in Swarm go cold the moment they are aboard, so a haul of twelve is twelve times every part.\nBest fix: a cold wreck no longer needs the burnt plate shader, whose only moving part is the ember in its cracks. Give settleColdHulk the plain material of the live ship with the wreck colour (a quarter darker, some brown, rough, lamps at zero) and let the crowd carry that colour on the instance row, so a dead Wasp rides the same carrier as a live one. If that changes the look, admit the burnt plate hook as its own carrier family instead.\nAny new program must be baked with node scripts/engine/world-stills.mjs programs --bake in the same change.",
+      "check": "test/cold-hulk-pool.test.mjs passes as it is written. node scripts/engine/world-stills.mjs show haul-swing-foundry before and after: the wrecks look the same.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DRAW-COLD-WRECKS-TOGETHER"
+      ],
+      "leadNotes": [],
+      "outcome": "A big haul costs no more pictures a second than a small one, and still looks like the ships you broke."
+    },
+    {
+      "id": "STRUCT-SAVE-SHAPE-MIGRATION",
+      "board": "engine",
+      "title": "Save-shape regeneration is refused: settings.gameplay.pursuitSlotAssist was removed without a migration",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "builder",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/save/migrations.js",
+        "design/program/engine/save-shape.json",
+        "scripts/fresh-manifest.json"
+      ],
+      "tests": [
+        "test/generated-inputs.test.mjs",
+        "test/night-x13.test.mjs",
+        "test/r2-air-01.test.mjs"
+      ],
+      "player": "Nothing changes on screen; old saves keep loading. The save schema docs and shape lock can be regenerated again.",
+      "design": "Commit c95e5dd279 deleted the pursuitSlotAssist setting (old saves drop the key on load) but added no migration entry and did not regenerate SAVE_SCHEMA.md / save-shape.json. scripts/generate-save-schema.mjs --write now refuses: \"section settings lost keys settings.gameplay.pursuitSlotAssist: boolean. Add a migration in src/save/migrations.js and bump CURRENT_VERSION or the section version first.\" Add the migration (drop the key for older saves, bump the settings section version per registry rules), regenerate with node scripts/fresh.mjs --write --only=save-schema, and record the new digests (node scripts/fresh.mjs --write --only=save-schema handles the manifest row). Until this lands, fresh reports save-schema stale and test/generated-inputs.test.mjs fails at its repair step.",
+      "check": "node scripts/fresh.mjs --check --only=save-schema exits 0 in a clean tree; node scripts/test-kit/own-tree.mjs --own=src/save/migrations.js,SAVE_SCHEMA.md,design/program/engine/save-shape.json,scripts/fresh-manifest.json -- node --test --test-concurrency=1 test/generated-inputs.test.mjs passes.",
+      "deletes": [],
+      "firmness": "firm",
+      "tagAliases": [
+        "FND:STRUCT-SAVE-SHAPE-MIGRATION"
+      ],
+      "leadNotes": [],
+      "outcome": "Nothing changes on screen; old saves keep loading. The save schema docs and shape lock can be regenerated again."
+    },
+    {
+      "id": "PLAY-RECEIPTS-CLEAR-THE-CALL",
+      "board": "ui",
+      "title": "A receipt never sits on the announcer's word in a Swarm fight",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 40,
+      "seat": "astra-high",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "test/swarm-feedback-priority.test.mjs",
+        "styles/hud.css"
+      ],
+      "tests": [
+        "test/swarm-feedback-priority.test.mjs"
+      ],
+      "player": "In a Swarm fight the small receipts at the side (\"You rammed the Wasp\") never print over the big call in the middle.",
+      "design": "The browser case in test/swarm-feedback-priority.test.mjs could not start until 23 December: its page, test/recovery-encounter-prompt-fixture.html, had no import map for three. Now it runs and stops at \"world receipts clear the announcer\": the box of #toasts overlaps the box of .sf-sj__calls. Find out which is wrong, the page or the game. The page loads only styles/ui.css and styles/hud-flight.generated.css, and sets #toasts by hand at 50% / 55px / 320px; the seat the game uses in Swarm is in styles/hud.css (body.sf-swarm-hud #toasts, on the right). Adding that sheet and the sf-swarm-hud class did not clear it by itself. Compare with a bench still of the real Swarm HUD (swarm-chain) with a receipt up. If the game keeps them apart, make the page load the sheets index.html loads and put the class on, so the test reads the real layout. If the game overlaps too, move the receipts in styles/hud.css. Do not loosen the check.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=test/swarm-feedback-priority.test.mjs -- node --test test/swarm-feedback-priority.test.mjs passes. Look: node scripts/fleet/game-lock.mjs run -- node scripts/ui-bench.mjs --shot=swarm-chain and open it.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-RECEIPTS-CLEAR-THE-CALL"
+      ],
+      "leadNotes": [
+        "Found 23 December 2026 while fixing PLAY-HAUL-WORDS."
+      ],
+      "outcome": "In a Swarm fight the small receipts at the side (\"You rammed the Wasp\") never print over the big call in the middle."
+    },
+    {
+      "id": "FX-FROZEN-WRECK-KEEPS-ITS-TURN",
+      "board": "art",
+      "title": "A shot-down ship keeps the way it is turned while the world is frozen",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 40,
+      "seat": "astra-high",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/renderer.js",
+        "src/render/shipMicroMotion.js",
+        "test/haul-slam-seen.test.mjs"
+      ],
+      "tests": [
+        "test/haul-slam-seen.test.mjs",
+        "test/ship-locomotion-presentation.test.mjs",
+        "test/lamp-bus.test.mjs",
+        "test/night-l06.test.mjs"
+      ],
+      "player": "When the world holds still for a hit or a photo, a wreck that was spinning holds still too, instead of snapping to another heading and back.",
+      "design": "Found by reading, not seen: reproduce it first. A whole wreck is drawn with a spin on top of the heading the simulation gives it (spiralY in updateDeathSpiral, src/render/shipMicroMotion.js). The renderer writes the plain heading again on every picture in which the wreck moves or its hull has authored motion, also when the world clock stands still (_applyPresentationPose, src/render/renderer.js). The spin is only put back when presFrameDt is above 0, and at presFrameDt === 0 only for a broken piece (the branch after updateWreckMotion). So a whole wreck loses its spin for the length of a freeze.\n1. In that zero-time branch call updateDeathSpiral with 0 for every wreck whose data.parentType is ship.\n2. In updateDeathSpiral, when no time has passed, put the last drawn turn back on the root and return: rec.spiralY over rec.poseYaw through keepSpiralYaw and turnRoot. Advance nothing and send nothing.\nMust not change: broken pieces, which already do this, and every picture in which time passes.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/renderer.js,src/render/shipMicroMotion.js,test/haul-slam-seen.test.mjs -- node --test test/haul-slam-seen.test.mjs test/ship-locomotion-presentation.test.mjs\nA whole wreck in mid spin gets its pose written again with no time passed for 10 pictures: it turns less than 0.01 degrees in each, and spins on from there.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-FROZEN-WRECK-KEEPS-ITS-TURN"
+      ],
+      "leadNotes": [],
+      "outcome": "When the world holds still for a hit or a photo, a wreck that was spinning holds still too, instead of snapping to another heading and back."
+    },
+    {
+      "id": "SIM-FAR-JOBS-SLEEP",
+      "board": "engine",
+      "title": "Working ships far from the pilot stop costing full price",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/world/activityRuntime.js",
+        "src/world/activityClassification.js",
+        "src/systems/npcJobsRuntime.js",
+        "src/world/farActorTable.js"
+      ],
+      "tests": [
+        "test/activity-classification.test.mjs",
+        "test/far-actors.test.mjs",
+        "test/convoy-transit-critical.test.mjs",
+        "test/night-p09.test.mjs"
+      ],
+      "player": "Adventure at Helios runs as smoothly as Swarm: a hauler three kilometres away no longer takes the same time every tick as one beside you.",
+      "design": "Measured 23 Dec in a headless replay of a new game at Helios: 20 of 29 ships ran at the full tier, and about 12 of those were 850 to 4,100 units from the pilot, kept there only because bodyMissionCritical() returns true for any data.jobId (plain wr_convoy_* jobs). Each one pays for physics, flight, sensors, AI, traffic and job steering every tick. Adventure steps cost about 1.5 times a Swarm round 6 step with half the bodies. Let a routine convoy job (no player interest, no tow, no custody, no named role) lose the pin beyond the physics reach. The job clock keeps running, the hull is advanced along its route as a far row, and the job relinks by worldRecordId when it comes back. farActorTable already keeps job rows and npcJobs already relinks them. Mission jobs, live tows, escorts, authored casts and transitCritical convoys keep the pin.",
+      "check": "In a fresh Helios game with nobody touching the controls, full-tier ships beyond 900 units fall from about 12 to the authored few; a hauler watched to the edge, left for a minute and met again is further along the same job with the same cargo; save and Continue with a shelved job hull keeps one hull and one job; mean step time falls in bench-sim-fight --scene=adventure --source-baseline.",
+      "deletes": [],
+      "firmness": "advice",
+      "tagAliases": [
+        "FND:SIM-FAR-JOBS-SLEEP"
+      ],
+      "leadNotes": [],
+      "outcome": "Adventure at Helios runs as smoothly as Swarm: a hauler three kilometres away no longer takes the same time every tick as one beside you.",
+      "brief": "The hull must never be seen to jump: bring it back outside the picture. Economy receipts must still come from the job, once."
     }
   ]
 }

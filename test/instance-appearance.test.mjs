@@ -14,6 +14,8 @@ import { vfx } from '../src/render/vfx.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
 import { createSurfaceMaterial } from '../src/render/instanceLayer/instanceAppearance.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { writeSurface } from '../src/render/instanceLayer/instanceAppearance.js';
+import { createHitFlashBook, HIT_TONE_HULL } from '../src/render/vfx/bodyHitRead.js';
 
 test('DRAW11 a fully absorbed damage receipt reaches the shield without lighting the hull', t => {
   const target = { id: 731, occupantGeneration: 6, alive: true, type: 'ship', radius: 8,
@@ -153,4 +155,30 @@ test('only moving members reproject, while flash, frost and shoves reach the dra
   submitAsteroidPose(pool, pose.body, pose);
   assert.equal(sync().matrixEvaluations, 1, 'local tumble remains independently live');
   assert.notEqual(batch.instanceMatrix.array[1], 0);
+});
+
+test('a hit lights the side it landed on: the struck spot rides the wear row and leaves the wear alone', () => {
+  const source = new THREE.MeshStandardMaterial();
+  source.userData.spacefaceHullWear = { strength: 0.4 };
+  const root = new THREE.Object3D();
+  const leaf = new THREE.Object3D();
+  const row = { source, leaf, actor: { root, id: 3 }, flash: null };
+  const values = new Float32Array(20);
+  const book = createHitFlashBook(4);
+  book.noteHit(3, 1, 1, null, { x: 5, z: -2, r: 7.5, tone: HIT_TONE_HULL });
+  const spot = {};
+  const rest = book.level(3, 1.01);
+  assert.ok(book.strike(3, rest, false, spot) && spot.power > rest * 4, 'the struck plates outshine the rest');
+  row.flash = { r: rest, g: 0, b: 0, x: 105, z: 40, reach: spot.r, tone: spot.tone, power: spot.power };
+  assert.equal(writeSurface(values, 0, row), true);
+  assert.deepEqual([...values.subarray(17, 19)], [105, 40]);
+  assert.equal(values[16], Math.fround(0.4));
+  const packed = Math.floor(values[19] / 256);
+  assert.equal(Math.floor(packed / 4096), HIT_TONE_HULL);
+  assert.equal((packed % 4096) / 4, 7.5);
+  row.flash = null;
+  assert.equal(writeSurface(values, 0, row), true);
+  assert.deepEqual([...values.subarray(17)], [0, 0, 0]);
+  book.level(3, 1.01, true);
+  assert.ok(book.strike(3, 0.03, true, spot) && spot.power === 0.03, 'reduced flash adds nothing on top');
 });

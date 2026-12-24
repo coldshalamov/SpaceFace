@@ -2,8 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCircuitState, circuitChoicesFor } from '../src/systems/survivalCircuit.js';
 import { walkOrStayLines, crucibleRefitScreen } from '../src/ui/screens/crucibleDraft.js';
+import { REFIT_CSS } from '../src/ui/orrery/crucible-refitLayouts.js';
+import { screenShellDisplay } from '../src/ui/screenManager.js';
 import { benchStop } from './helpers/bench-stop.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
+
+test('the Bench keeps its width when the game opens it as a kit screen', () => {
+  assert.equal(screenShellDisplay({ classList: { contains: name => name === 'k-screen' } }), 'grid');
+  for (const root of ['sf-workshop', 'block-hand']) {
+    const rule = REFIT_CSS.split('.k-screen.' + root + ' {')[1].split('}')[0];
+    assert.match(rule, /display:(block|flex) !important/, root + ' must beat the inline grid');
+  }
+});
 
 for (const wave of [10, 20]) test('one stop after round ' + wave + ' with draft registered before run', t => {
   const { opened, state, draft, tick } = benchStop(t, wave);

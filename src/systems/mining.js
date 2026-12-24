@@ -59,7 +59,7 @@ import { describeEntity } from './interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';
-import { announceWreckSettled, ownMassOf, settleFacts } from '../combat/haulState.js';
+import { announceWreckSettled, ownBodyOf, ownMassOf, settleFacts } from '../combat/haulState.js';
 import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -86,7 +86,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, noteParts, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -1938,7 +1938,7 @@ export const mining = {
           // F can unload this tow on release even if no witness saw the latch.
           // The yard's outbound lot waits beside the berth: brushing it on the way in filled a new
           // pilot's whole hold with somebody else's freight before the first dock.
-          if (e !== releasedCargo && (pickupData.yardTugLot === true
+          if (e !== releasedCargo && (pickupData.yardTugLot === true || pickupData.ropeToTake === true
             || unclaimedCargoPodOwnerId(state, e, this.registry) != null)) continue;
           const collected = this._collectPayload(e, player);
           if (collected) this._diag.pickupsCollected++;
@@ -2147,9 +2147,10 @@ export const mining = {
       return wreck;
     }
 
-    const note = slamNote || (blow && overkillNoteForKill({ victim: victim || {
+    const big = slamNote || (blow && overkillNoteForKill({ victim: victim || {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
     }, blow, mass: ownMass }));
+    const note = noteParts(big) ? big : null;
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
@@ -2160,7 +2161,7 @@ export const mining = {
         carrySocket: !!line,
         markerId: aftermathPlan && aftermathPlan.markerId,
         // Both fragments inherit the hull's appearance. Only the spine owns the marker.
-        victimVisual: victimVisualFor(victim && victim.data),
+        victimVisual: victimVisualFor(victim && victim.data, victim?.team),
         victimRadius: victim && Number.isFinite(victim.radius) ? victim.radius : null,
         salvagePool,
         bindAftermath: aftermathPlan && aftermathOwner
@@ -2173,6 +2174,8 @@ export const mining = {
         const main = pieces[pieces.length - 1], seam = pieces.length > 1 ? pieces[0] : null;
         line?.carryWreckSocket?.(victim, main, seam);
         rackOwner?.settleBrokenRack?.(p, victim, main, seam);
+        // Goods never expire.
+        if (seam?.data.salvageLots?.length) seam.ttl = Infinity;
         announceWreckSettled(this.bus, settleFacts(this.state, p), pieces);
         return pieces;
       }
@@ -2237,7 +2240,7 @@ export const mining = {
       }, {
         count: hullClassForMass(mass) === 'heavy' ? 2 : 1,
         remainder: wreck,
-        victimVisual: victimVisualFor(victim && victim.data),
+        victimVisual: victimVisualFor(victim && victim.data, victim?.team),
       });
     }
     if (wreck) announceWreckSettled(this.bus, settleFacts(this.state, p), [wreck]);
@@ -2863,7 +2866,8 @@ export const mining = {
     const admission = reserveFracture(this.state, count, { removals: 1 });
     if (!admission) return false;
     const specs = [];
-    const mass = ast.physicsBody?.mass || ast.mass || 200;
+    const body = ownBodyOf(this.state, ast); // one on the Rope may weigh in with ships aboard
+    const mass = body?.mass || ast.mass || 200;
     const parentSeams = Array.isArray(ast.data.seams) ? ast.data.seams : [];
     const seamCount = Math.max(1, parentSeams.length - 1);
     // A large first chunk keeps enough ore for a tether haul to the refinery.
@@ -2919,7 +2923,7 @@ export const mining = {
         chunk.data.scanOreGlyph = ast.data.scanOreGlyph;
       }
     }
-    balanceFracture(ast, specs);
+    balanceFracture(ast, specs, body);
     const chunks = admission.commit(this.helpers, specs, pieces => {
       inheritFractureCredit(this.state, ast, pieces);
       this.registry?.get?.('tetherGameplay')?.carryRadialSockets(ast, pieces);

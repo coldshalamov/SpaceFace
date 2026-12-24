@@ -5,7 +5,6 @@
 
 import { AUDIO_RECIPE_BY_ID, discoveryMotifVoices, PLANET_EVENT_AUDIO, PLANET_PLUNGE_VOICE, TRADE_REFUSAL_WORD, resolveCeresWorkAudioCue, CLAIM_RAID_WARNING_GAIN, SERVICE_BERTH_CUES, SERVICE_BERTH_REGISTERS, serviceDecantCue, serviceMomentCaption, serviceCompletedCue, factionStandingCue, FACTION_STANDING_WINDOW_S, UNIQUE_LOOT_CUES, BUILD_IDENTITY_REVEAL_CUE, wantedHeatCaption, FUEL_THIN_GAIN } from '../audioSystem.js';
 import { stationIdentNotes } from '../outputMix.js';
-import { stuntScoreBpm } from '../stuntScore.js';
 import { wantedMotifRate } from '../themeMatrix.js';
 import { pickupHoldIsFull, successfulPickupAmount } from '../../core/pickupAcceptance.js';
 import { hash32 } from '../../core/rng.js';
@@ -15,6 +14,7 @@ import { slotUnitsFit, unitsPerSlotForDef } from '../../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { ceresActivityActorWorldRecordId } from '../../data/trafficPresentationReads.js';
 import { engineIdleCue } from '../../presentation/throttleAnswer.js';
+import { blowStrength } from '../../render/vfx/crushRead.js';
 import { leftoverMechanicLines } from '../../story/mechanicVoice.js';
 import { heatLevelFor } from '../../systems/heat.js';
 import { indexedWorldRecordEntity } from '../../world/livingWorldViews.js';
@@ -80,7 +80,7 @@ export function onDiscoveryUnlocked(host, p) {
     const rt = host.rt;
     const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(host.state && host.state.simTime) || 0);
     const grid = rt ? host._stuntGridTime(now) : now;
-    const sixteenth = 60 / stuntScoreBpm(rt && rt.musicState) / 4;
+    const sixteenth = host._scoreStepS();
     const recipe = AUDIO_RECIPE_BY_ID.sfx_discovery_plate_note;
     const base = recipe && recipe.baseFreq > 0 ? recipe.baseFreq : 523;
     const voices = discoveryMotifVoices((note, oct) => host._noteFreq(note, oct), grid, sixteenth, base);
@@ -267,15 +267,22 @@ export function onFoundryPress(host, p) {
     });
     if (voice) {
       voices.set(key, voice);
-      if (cue.caption && host.state?.settings?.accessibility?.captions !== false) {
+      if (cue.caption && !p.shop && host.state?.settings?.accessibility?.captions !== false) {
         host._emitPresentationCaption(cue.caption, { channel: 'cue', position });
       }
     }
     return voice;
   }
 
+/** A bank rings the plate it hit: louder and deeper with the blow. */
+export function onWallBank(host, p) {
+    if (!p?.pos) return null;
+    const s = blowStrength(p.mass, p.speed);
+    return host.play('wall_bank_ring', { position: p.pos, gain: 0.45 + 0.5 * s, rate: 1.22 - 0.42 * s });
+  }
+
 export function onMachineCrushed(host, p) {
-    if (!p) return null;
+    if (!p || p.bounceSpeed > 0) return null;
     const recipeId = machineCrushRecipe(p.toyId);
     if (!recipeId) return null;
     const entity = p.entityId != null && host.state && host.state.entities
@@ -736,6 +743,7 @@ export const worldHandlers = {
   _onFoundryGate: onFoundryGate,
   _onFoundryPress: onFoundryPress,
   _onMachineCrushed: onMachineCrushed,
+  _onWallBank: onWallBank,
   _onCraneWarning: onCraneWarning,
   _onCraneDrop: onCraneDrop,
   _onCraneLoad: onCraneLoad,

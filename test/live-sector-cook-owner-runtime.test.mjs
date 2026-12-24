@@ -1,3 +1,4 @@
+import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { departureReach } from '../src/render/runtime/residencyAdmissionQueries.js';
 import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
@@ -14,7 +15,6 @@ import * as THREE from 'three';
 import { render as rendererMethods } from '../src/render/renderer.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { createExactSubjectSubmitter, touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
-import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
@@ -58,7 +58,7 @@ const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src
 const ast = parse(source, { sourceType: 'module' });
 let onSectorEnteredNode;
 let subjectCompileFacadeNode;
-let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
+let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
@@ -97,7 +97,6 @@ function walk(node) {
   if (node.type === 'VariableDeclarator' && node.id?.name === 'captureLiveSectorCookStale') guardNode = node.init;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareLiveSectorBeforeFlight') preflightNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'cookLiveSceneGpu') gpuNode = node.right;
-  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'captureOpeningSubmissionPlanSteps') openingCaptureNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'beginOpeningLoadingAdmission') loadingNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'isRequiredOpeningEntity') requiredOpeningNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareOpeningFirstPicture') pictureNode = node.right;
@@ -133,7 +132,6 @@ const enterCode = source.slice(enterNode.start, enterNode.end);
 const preflightCode = source.slice(preflightNode.start, preflightNode.end);
 const gpuCode = source.slice(gpuNode.start, gpuNode.end);
 const guardCode = guardNode ? source.slice(guardNode.start, guardNode.end) : null;
-const openingCaptureCode = source.slice(openingCaptureNode.start, openingCaptureNode.end);
 const loadingCode = source.slice(loadingNode.start, loadingNode.end);
 const pictureCode = source.slice(pictureNode.start, pictureNode.end);
 const touchSubmitCode = source.slice(touchSubmitNode.start, touchSubmitNode.end);
@@ -152,7 +150,6 @@ function bindRendererOwnerMethods(owner) {
   owner._shadowDepthLight = rendererMethods._shadowDepthLight.bind(owner);
   owner._shadowDepthEnabled = rendererMethods._shadowDepthEnabled.bind(owner);
   owner.prepareOpeningFirstPicture = rendererMethods.prepareOpeningFirstPicture.bind(owner);
-  owner._runRigidOpaqueBatchSpecimenWarm = async () => {};
 }
 const withSubjectUploadLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries', 'retainPresentedTextureLeases',
   `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries, retainPresentedTextureLeases);
@@ -230,7 +227,6 @@ test('a failed table cannot publish a subject before a successful context restor
   const owner = { scene: {} };
   const values = {
     state: { mode: 'loading', render: {} }, cam: { obj: {} }, renderer: {},
-    isRetiredRigidOpaqueBatch: () => false,
     openingStillBlocking: () => false,
     currentResidencyContextGeneration, rendererGenerationIsActive: () => true,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
@@ -307,7 +303,7 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
     admissionPaceYield: async () => {},
     refillPresentedCompressedUploads: async () => {}, collectStartupTextures: () => [],
     rememberOpeningPreparedLeaves() {}, laneWarn: (...args) => warnings.push(args), emptyCompressedTextureIdentity: () => null,
-    retryPendingExactTouch, isRetiredRigidOpaqueBatch,
+    retryPendingExactTouch,
   };
   values.ownerInactiveTouchError = evaluate(ownerInactiveTouchCode, owner, values);
   values.isOwnerInactiveTouchError = evaluate(ownerInactiveTouchCheckCode, owner, values);
@@ -447,7 +443,7 @@ for (const failDraw of [false, true]) {
     const owner = { renderer, _selectPostRoute: () => 'straight' };
     const values = { renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, revealSubjectWithAncestors,
       stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget,
-      state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw,
+      state: { render: {} },
       POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'renderGraph' } };
     owner._touchPostRoute = evaluateRendererMethod('_touchPostRoute', owner, values);
     // flightCook now calls this renderer closure directly for each exact draw group.
@@ -613,7 +609,7 @@ test('opening plan capture uses the renderer owner when invoked through the rend
   const owner = { _meshes: new Map([[1, { name: 'player' }]]) };
   const state = { render: {} };
   const plan = { complete: true, compileSubjects: [...owner._meshes.values()] };
-  const capture = evaluate(openingCaptureCode, owner, {
+  const capture = createOpeningCapture(owner, {
     state,
     captureLiveSectorCookStale: () => () => false,
     *buildOpeningSubmissionPlanSteps() {
@@ -649,7 +645,7 @@ test('opening capture retains bounded incomplete or stale identity diagnostics',
       resourceIdentitySets: { geometryBufferIds: ['new'] },
       blockingReasons: [{ rootId: 'player', role: 'player', reason: 'no-leaves' },
         { role: 'productionBoundary', reason: 'missing-or-unverified-blocking-content-hash' }] };
-    const capture = evaluate(openingCaptureCode, owner, {
+    const capture = createOpeningCapture(owner, {
       state, captureLiveSectorCookStale: () => () => captureBecameStale,
       *buildOpeningSubmissionPlanSteps(onCandidate) {
         onCandidate(root, { role: 'opening-entity-root', entityId: 42 },
@@ -661,7 +657,7 @@ test('opening capture retains bounded incomplete or stale identity diagnostics',
         }
         return plan;
       },
-      scene, cam: { obj: { layers: new THREE.Layers() } }, isRetiredRigidOpaqueBatch: () => false,
+      scene, cam: { obj: { layers: new THREE.Layers() } },
       rendererGenerationIsActive: () => true, stampProducerReceipt: () => {},
       openingSubjectIdentity: () => null, openingCohort: { capture() {}, snapshot: () => ({}) },
     });
@@ -721,13 +717,12 @@ function openingCaptureFixture(root, { censusBeforeYield = false } = {}) {
   const owner = { state, _meshes: new Map([[42, root]]), _liveSectorCookGeneration: 7 };
   const stamped = [], cohortCaptures = [], selected = [], plans = [];
   let captureStale = false;
-  const capture = evaluate(openingCaptureCode, owner, {
+  const capture = createOpeningCapture(owner, {
     state,
     scene,
     cam: { obj: camera },
     captureLiveSectorCookStale: () => () => captureStale,
     rendererGenerationIsActive: () => true,
-    isRetiredRigidOpaqueBatch: () => false,
     stampProducerReceipt: (plan) => stamped.push(plan),
     openingSubjectIdentity: (subject) => subject.uuid,
     openingCohort: {

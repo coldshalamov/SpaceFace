@@ -6,6 +6,7 @@ import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/
 import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
+import { isRoutineConvoy } from './convoyResidency.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
 import {
   TABLE_REFERENCE_SPEED_WU,
@@ -199,6 +200,7 @@ function ensureRuntime(state) {
   let runtime = RUNTIMES.get(state);
   if (!runtime) {
     runtime = {
+      state,
       classifiedTick: -1,
       classifiedMembership: null,
       // Classifier-domain membership at the last classify — the entity-index
@@ -216,8 +218,7 @@ function ensureRuntime(state) {
       physicsDynamics: [],
       physicsStaticVersion: 0,
       physicsDynamicsVersion: 0,
-      _staticEntities: [],
-      _dynamicEntities: [],
+      _dynamicMembershipReset: false,
       // Lane membership indexes maintained by the lane add/remove writers below (and rebuilt
       // wholesale by the seed/materialize writers). Membership checks are Set probes, never
       // full-lane scans; removals are deferred to one order-preserving compaction per pass.
@@ -1082,7 +1083,7 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 // Shared local pins. Both the worker and the presentation mirror watch in-place edits.
 const NAMED_SLOT = /[a-z]/i;
 function bodyMissionCritical(entity, data, runtime) {
-  return !!(data.jobId || data.missionId || data.missionTag || data.missionPinned
+  return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag || data.missionPinned
     || entity === runtime.tallyClearanceBody
     || data.activityActorSlotId
     || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))
@@ -1411,83 +1412,87 @@ function classifyWorld(state, runtime, owner) {
   // Share the collision lookahead published for this pass, including an empty lane.
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
-  // Hoist parked-frame retain eligibility once; rocks then only pay a pose-key map hit.
-statics.length = 0;
-dynamics.length = 0;
-runtime.exactIds.length = 0;
-runtime.nearIds.length = 0;
-runtime.abstractIds.length = 0;
-runtime.dormantIds.length = 0;
+  // Only a reseed compares the previous membership. Ordinary ticks update
+  // the published arrays in place and never maintain a duplicate pair.
+  const priorStatics = runtime._staticMembershipDirty ? null : statics.slice();
+  const priorDynamics = runtime._dynamicMembershipReset ? [] : dynamics.slice();
+  runtime._dynamicMembershipReset = false;
+  statics.length = 0;
+  dynamics.length = 0;
+  runtime.exactIds.length = 0;
+  runtime.nearIds.length = 0;
+  runtime.abstractIds.length = 0;
+  runtime.dormantIds.length = 0;
   beginActivityOutputs(runtime);
   const currentEntityIds = runtime.currentEntityIds;
-currentEntityIds?.clear();
-runtime.glassIds.clear();
-runtime.runwayIds.clear();
-counts.s0 = 0;
-counts.s1 = 0;
-counts.s2 = 0;
-counts.s3 = 0;
-counts.s4 = 0;
-runtime.s3MobileCount = 0;
-counts.physics = 0;
-counts.r0 = 0;
-counts.r1 = 0;
-counts.r2 = 0;
-counts.r3 = 0;
+  currentEntityIds?.clear();
+  runtime.glassIds.clear();
+  runtime.runwayIds.clear();
+  counts.s0 = 0;
+  counts.s1 = 0;
+  counts.s2 = 0;
+  counts.s3 = 0;
+  counts.s4 = 0;
+  runtime.s3MobileCount = 0;
+  counts.physics = 0;
+  counts.r0 = 0;
+  counts.r1 = 0;
+  counts.r2 = 0;
+  counts.r3 = 0;
 
-const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
-// The seed rebuilds both lanes from scratch, so their membership indexes and any deferred
-// removals from a prior owner are rebuilt/cleared here in the same writer step.
-const seedStaticSet = staticLaneSet(runtime);
-const seedDynamicSet = dynamicLaneSet(runtime);
-seedStaticSet.clear();
-seedDynamicSet.clear();
-runtime._pendingStaticRemovals?.clear();
-runtime._pendingDynamicRemovals?.clear();
-// Presentation reads keep their local tier/pin stamps for visibility, asset
-// residency and audio, while completed worker messages own pose and records.
-const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
-for (let i = 0; i < visit.length; i++) {
-  const entity = visit[i];
-  if (!entity || entity.alive === false) continue;
-  runtime.classifyVisits++;
-  const data = entity.data || EMPTY_FACT_BAG;
-  const entityType = entity.type;
-  const isCraft = entityType === 'ship' || entityType === 'drone';
-  const eid = entity.id;
-  const ai = isCraft ? ownerAiRecord(entity) : null;
-  currentEntityIds?.add(eid);
-  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
-  const scheduledWakeDue = pass.scheduledWakeDue;
-  if (owner && isPlainBoundBullet(entity)) {
-    // Seed exclusivity: a plain bound bullet never takes an ordinary record,
-    // tier bucket or physics lane at seed. It is stamped above (readers of
-    // entity.activity keep working) and owned solely by the shotOnly lane;
-    // its seed activity record/reasons are dropped exactly as the former
-    // post-seed cleanup dropped them.
-    owner.shotOnly.add(entity);
-    runtime.activityRecordsById.delete(eid);
-    runtime.reasonsById.delete(eid);
-    continue;
-  }
-  countTier(counts, stamp.simTier);
-  countPresentation(counts, stamp.presentationTier);
-  pushActivityIds(runtime, entity, stamp);
-  const rec = ownerEnsureRec(runtime, owner, entity);
-  ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0);
-  let partition = entity._physicsPartition;
-  if (partition !== 0 && partition !== 1 && partition !== 2) {
-    partition = refreshPhysicsPartition(entity);
-  }
-  if (partition === 2) { dynamics.push(entity); seedDynamicSet.add(entity); }
-  else if (partition === 1) { statics.push(entity); seedStaticSet.add(entity); }
-  rec.published = true;
-  rec.simTier = stamp.simTier;
-  rec.presentationTier = stamp.presentationTier;
-  rec.partition = partition;
-  rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
-  rec.stamp = stamp;
-  armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
+  const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
+  // The seed rebuilds both lanes from scratch, so their membership indexes and any deferred
+  // removals from a prior owner are rebuilt/cleared here in the same writer step.
+  const seedStaticSet = staticLaneSet(runtime);
+  const seedDynamicSet = dynamicLaneSet(runtime);
+  seedStaticSet.clear();
+  seedDynamicSet.clear();
+  runtime._pendingStaticRemovals?.clear();
+  runtime._pendingDynamicRemovals?.clear();
+  // Presentation reads keep their local tier/pin stamps for visibility, asset
+  // residency and audio, while completed worker messages own pose and records.
+  const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
+  for (let i = 0; i < visit.length; i++) {
+    const entity = visit[i];
+    if (!entity || entity.alive === false) continue;
+    runtime.classifyVisits++;
+    const data = entity.data || EMPTY_FACT_BAG;
+    const entityType = entity.type;
+    const isCraft = entityType === 'ship' || entityType === 'drone';
+    const eid = entity.id;
+    const ai = isCraft ? ownerAiRecord(entity) : null;
+    currentEntityIds?.add(eid);
+    const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
+    const scheduledWakeDue = pass.scheduledWakeDue;
+    if (owner && isPlainBoundBullet(entity)) {
+      // Seed exclusivity: a plain bound bullet never takes an ordinary record,
+      // tier bucket or physics lane at seed. It is stamped above (readers of
+      // entity.activity keep working) and owned solely by the shotOnly lane;
+      // its seed activity record/reasons are dropped exactly as the former
+      // post-seed cleanup dropped them.
+      owner.shotOnly.add(entity);
+      runtime.activityRecordsById.delete(eid);
+      runtime.reasonsById.delete(eid);
+      continue;
+    }
+    countTier(counts, stamp.simTier);
+    countPresentation(counts, stamp.presentationTier);
+    pushActivityIds(runtime, entity, stamp);
+    const rec = ownerEnsureRec(runtime, owner, entity);
+    ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0);
+    let partition = entity._physicsPartition;
+    if (partition !== 0 && partition !== 1 && partition !== 2) {
+      partition = refreshPhysicsPartition(entity);
+    }
+    if (partition === 2) { dynamics.push(entity); seedDynamicSet.add(entity); }
+    else if (partition === 1) { statics.push(entity); seedStaticSet.add(entity); }
+    rec.published = true;
+    rec.simTier = stamp.simTier;
+    rec.presentationTier = stamp.presentationTier;
+    rec.partition = partition;
+    rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
+    rec.stamp = stamp;
+    armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
   }
   runtime.pruneSweeps++;
   for (const id of runtime.activityRecordsById.keys()) {
@@ -1497,35 +1502,20 @@ for (let i = 0; i < visit.length; i++) {
   }
   counts.physics = statics.length + dynamics.length;
   runtime.lastLiveCount = (state.entityList || []).length;
-  const priorStatics = runtime._staticEntities;
-  let staticMembershipChanged = runtime._staticMembershipDirty
-    || priorStatics.length !== statics.length;
-  for (let i = 0; !staticMembershipChanged && i < statics.length; i++) {
-    if (priorStatics[i] !== statics[i]) staticMembershipChanged = true;
-  }
   const staticAuthorityVersion = entityIndexPhysicsStaticVersion(state);
-  if (staticMembershipChanged || staticAuthorityVersion !== runtime._staticAuthorityVersion) {
+  if (!priorStatics || staticAuthorityVersion !== runtime._staticAuthorityVersion
+    || !sameMembers(priorStatics, statics)) {
     runtime.physicsStaticVersion++;
-    priorStatics.length = statics.length;
-    for (let i = 0; i < statics.length; i++) priorStatics[i] = statics[i];
     runtime._staticAuthorityVersion = staticAuthorityVersion;
     runtime._staticMembershipDirty = false;
   }
-  // Dynamics get the same membership-version treatment: the classify pass rebuilds the lane
-  // each run, but the layered hash's stale-member sweep only needs to fire when the member
-  // set actually changed. Identity order can shuffle without membership changing — a reorder
-  // over-bumps, which only costs a sweep, never correctness.
-  const priorDynamics = runtime._dynamicEntities;
-  let dynamicMembershipChanged = priorDynamics.length !== dynamics.length;
-  for (let i = 0; !dynamicMembershipChanged && i < dynamics.length; i++) {
-    if (priorDynamics[i] !== dynamics[i]) dynamicMembershipChanged = true;
-  }
-  if (dynamicMembershipChanged) {
-    runtime.physicsDynamicsVersion++;
-    priorDynamics.length = dynamics.length;
-    for (let i = 0; i < dynamics.length; i++) priorDynamics[i] = dynamics[i];
-  }
+  if (!sameMembers(priorDynamics, dynamics)) runtime.physicsDynamicsVersion++;
+}
 
+function sameMembers(before, after) {
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) return false;
+  return true;
 }
 
 // A pending physical passage owns its obstacle's residency, not its outcome. Derive the demand
@@ -1707,7 +1697,6 @@ function ownerLaneAdd(runtime, entity, partition) {
     if (!set.has(entity)) {
       set.add(entity);
       runtime.physicsDynamics.push(entity);
-      runtime._dynamicEntities.push(entity);
       runtime.physicsDynamicsVersion++;
     }
   } else if (partition === 1) {
@@ -1715,7 +1704,6 @@ function ownerLaneAdd(runtime, entity, partition) {
     if (!set.has(entity)) {
       set.add(entity);
       runtime.physicsStatics.push(entity);
-      runtime._staticEntities.push(entity);
       runtime.physicsStaticVersion++;
       runtime._staticMembershipDirty = true;
     }
@@ -1729,11 +1717,18 @@ function compactPendingLane(list, pending, stats) {
     const entity = list[read];
     const stale = pending.get(entity) || 0;
     if (stale > 0) {
+      if (stale === 1 && pending.size === 1) {
+        // No more holes. Move the contiguous suffix without probing each body.
+        list.copyWithin(write, read + 1);
+        list.length -= read + 1 - write;
+        return;
+      }
       if (stale === 1) pending.delete(entity);
       else pending.set(entity, stale - 1);
       continue;
     }
-    list[write++] = entity;
+    if (write !== read) list[write] = entity;
+    write++;
   }
   list.length = write;
 }
@@ -1743,58 +1738,73 @@ function flushPendingLaneRemovals(runtime) {
   const stats = runtime.owner?.stats;
   const dynamicPending = runtime._pendingDynamicRemovals;
   if (dynamicPending?.size) {
-    // Compaction consumes its count map, so snapshot the mirror's counts first.
-    const dynamicMirrorPending = new Map(dynamicPending);
     compactPendingLane(runtime.physicsDynamics, dynamicPending, stats);
-    compactPendingLane(runtime._dynamicEntities, dynamicMirrorPending, stats);
     dynamicPending.clear();
   }
   const staticPending = runtime._pendingStaticRemovals;
   if (staticPending?.size) {
-    const staticMirrorPending = new Map(staticPending);
     compactPendingLane(runtime.physicsStatics, staticPending, stats);
-    compactPendingLane(runtime._staticEntities, staticMirrorPending, stats);
     staticPending.clear();
   }
 }
 
-/** Withdraw a record's published bucket membership (tier list, sets, counts, physics lane). */
-function ownerUnpublish(runtime, rec) {
-  if (rec.published !== true) return;
-  rec.published = false;
-  const id = rec.id;
-  const counts = runtime.counts;
-  removeTierId(ownerTierList(runtime, rec.simTier), id);
-  countTier(counts, rec.simTier, -1);
-  countPresentation(counts, rec.presentationTier, -1);
-  if (rec.presentationTier === PRESENTATION_TIER.R0_GLASS) runtime.glassIds.delete(id);
-  else if (rec.presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.delete(id);
-  if (rec.s3Mobile) runtime.s3MobileCount = Math.max(0, (runtime.s3MobileCount | 0) - 1);
-  ownerLaneRemove(runtime, rec.entity, rec.partition);
+// The worker keeps ordered arrays. Presentation accumulates sets until the
+// end of its pass. Both publish exactly the same tier and visibility changes.
+function changeMembership(runtime, rec, adding, lean) {
+  const { id, entity, simTier, presentationTier, partition, s3Mobile } = rec;
+  const delta = adding ? 1 : -1;
+  countTier(runtime.counts, simTier, delta);
+  countPresentation(runtime.counts, presentationTier, delta);
+  if (presentationTier === PRESENTATION_TIER.R0_GLASS) {
+    if (adding) runtime.glassIds.add(id);
+    else runtime.glassIds.delete(id);
+    if (lean) lean.glassCount += delta;
+  } else if (presentationTier === PRESENTATION_TIER.R1_RUNWAY) {
+    if (adding) runtime.runwayIds.add(id);
+    else runtime.runwayIds.delete(id);
+    if (lean) lean.runwayCount += delta;
+  }
+  if (!lean) {
+    const list = ownerTierList(runtime, simTier);
+    if (adding) insertTierId(list, id);
+    else removeTierId(list, id);
+    if (s3Mobile) runtime.s3MobileCount = Math.max(0, (runtime.s3MobileCount | 0) + delta);
+    if (adding) ownerLaneAdd(runtime, entity, partition);
+    else ownerLaneRemove(runtime, entity, partition);
+    return;
+  }
+  const bucket = leanTierSet(lean, simTier);
+  if (adding) bucket.add(id);
+  else bucket.delete(id);
+  lean.listsDirty = true;
+  if (s3Mobile) lean.s3Mobile += delta;
+  if (partition === 1 || partition === 2) {
+    const members = partition === 1 ? lean.statics : lean.dynamics;
+    if (adding) members.add(entity);
+    else members.delete(entity);
+    if (partition === 1) lean.staticsDirty = true;
+    else lean.dynamicsDirty = true;
+  }
 }
 
-/** Publish a freshly evaluated record's membership, touching only what moved. */
-function ownerPublish(runtime, rec, entity, stamp, partition) {
-  const simTier = stamp.simTier;
-  const presentationTier = stamp.presentationTier;
+function ownerUnpublish(runtime, rec, lean = null) {
+  if (rec.published !== true) return;
+  rec.published = false;
+  changeMembership(runtime, rec, false, lean);
+}
+
+function ownerPublish(runtime, rec, entity, stamp, partition, lean = null) {
+  const { simTier, presentationTier } = stamp;
   const s3Mobile = leanS3Mobile(entity, simTier);
   if (rec.published === true && rec.simTier === simTier && rec.presentationTier === presentationTier
     && rec.partition === partition && rec.s3Mobile === s3Mobile) return;
-  ownerUnpublish(runtime, rec);
-  const id = rec.id;
-  const counts = runtime.counts;
+  ownerUnpublish(runtime, rec, lean);
   rec.simTier = simTier;
   rec.presentationTier = presentationTier;
   rec.partition = partition;
   rec.s3Mobile = s3Mobile;
   rec.published = true;
-  insertTierId(ownerTierList(runtime, simTier), id);
-  countTier(counts, simTier, 1);
-  countPresentation(counts, presentationTier, 1);
-  if (presentationTier === PRESENTATION_TIER.R0_GLASS) runtime.glassIds.add(id);
-  else if (presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.add(id);
-  if (s3Mobile) runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
-  ownerLaneAdd(runtime, entity, partition);
+  changeMembership(runtime, rec, true, lean);
 }
 
 /** Forget a record: bucket out, maps out, and (unless the id already has a new occupant) its prune-sweep entries. */
@@ -1958,7 +1968,7 @@ function settleSharedInvalidated(pass, rec, entity, simTime, wake) {
  * The simulation rebuilds active traffic membership even for retained stamps, so
  * traffic role alone never invalidates here.
  */
-function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
+function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOnly = false) {
   const stamp = entity.activity;
   if (stamp && isDue(stamp.nextEventAtT, simTime)) return true;
   if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
@@ -1973,6 +1983,9 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   const recId = data.worldRecordId;
   const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
   if (isDue(worldWake, simTime)) return true;
+  // A new shot does not alter scenery pins. Still check deadlines above and
+  // honor explicit reclassifications, AI writes and mixed producer passes.
+  if (shotsOnly && !ai && entity.type === 'asteroid') return false;
   // Local pin bits (escort/follow, tether, mission, itinerary, combat flags)
   // are not in the centrally diffed fact maps. A settled record whose bits
   // moved is dirty even when the shared retained-stamp recheck is gated off,
@@ -2209,6 +2222,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
   const pendingJournal = owner.journal;
+  let shotsOnly = journal.size === 0;
   owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
   // occupant must be accounted for (valid record under its current life, or
@@ -2224,6 +2238,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     touchedIds.add(id);
     if (body.id != null && body.id !== id) touchedIds.add(body.id);
     const byId = owner.owners.get(id);
+    if (cause !== 'spawn' || body.type !== 'projectile' || byId) shotsOnly = false;
     let rec = owner.records.get(body) || (byId && byId.entity === body ? byId : null);
     const occupant = entities ? entities.get(id) : body;
     // Current-life validation (strict: null life equals only null life). A
@@ -2468,35 +2483,23 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   };
   const cleanJournalPass = !boundary && !inputs.changed && !journalUncovered && producerPass;
   if (cleanJournalPass) {
-    // Producer examination that keeps deferral outcome-identical to the
-    // former full walk: on a clean pass the pre-journal sweep still examined
-    // every record and evaluated the HEAD-dirty subset (due clocks on any
-    // record, moved local bits on settled records — ownerRecDirty with the
-    // shared recheck gated off is exactly that predicate). Candidate every
-    // such record here, so a due wake or an unjournaled local pin write
-    // (e.g. an AI escort/follow assignment with no journal entry and no
-    // central fact diff) lands this tick exactly as the full walk landed it.
-    // Charged honestly to totalVisits; the sweep below still visits only
-    // candidates (recordVisits).
+    // Select in record order before evaluating anything. Evaluation can retire or append
+    // records. Quiet or dead records still need a visit when explicitly journaled.
+    const candidates = owner.candidates;
+    candidates.length = 0;
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
-      if (!rec.listed || wallIsQuiet(owner, rec)) continue;
-      const entity = rec.entity;
-      if (!entity || entity.alive === false || entity.id !== rec.id) continue;
-      if (entities && entities.get(rec.id) !== entity) continue;
-      if (ownerRecDirty(runtime, pass, rec, entity, simTime, false)) journalAdd(rec.id);
-    }
-  }
-  if (cleanJournalPass) {
-    // Candidates visit in record-map order — the same relative order the
-    // full walk (and the pre-journal owner) evaluates them in. Sorting by
-    // admission seq would reorder evaluations and move replays.
-    const candidates = owner.candidates;
-    candidates.length = 0;
-    for (let i = 0; i < owner.order.length; i++) {
-      const rec = owner.order[i];
-      if (rec.listed && (journal.has(rec.id) || forcePartIds.has(rec.id)) && owner.owners.get(rec.id) === rec) candidates.push(rec);
+      if (!rec.listed) continue;
+      if (!journal.has(rec.id)) {
+        // Due clocks and local pin writes (e.g. escort assignments) may have no event.
+        const entity = rec.entity;
+        if (wallIsQuiet(owner, rec) || !entity || entity.alive === false || entity.id !== rec.id
+          || (entities && entities.get(rec.id) !== entity)
+          || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
+        journalAdd(rec.id);
+      }
+      if (owner.owners.get(rec.id) === rec) candidates.push(rec);
     }
     for (let i = 0; i < candidates.length; i++) {
       const rec = candidates[i];
@@ -2767,30 +2770,20 @@ export function ensureActivityClassified(state) {
     // A collider revision can leave membership untouched. Forward that
     // invalidation once so the physics owner sees the changed shape.
     if (staticMoved && staticVersion === runtime.physicsStaticVersion) runtime.physicsStaticVersion++;
-    runtime.classifiedTick = tick;
-    runtime.classifiedMembership = membership;
-    runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
-    runtime.classifiedStaticAuthority = staticAuthority;
-    runtime.lastEntityList = list;
-    runtime.lastLiveCount = list.length;
-    runtime.ready = true;
-    runtime._swarmStrideTick = tick;
-    runtime._swarmStrideMode = state.mode;
-    publishScalars(state, runtime);
-    return runtime;
+  } else {
+    // Boot, restore, sector transition or clock reset.
+    runtime.ready = false;
+    const scanProfile = unstampedScanProfile;
+    const classifyStart = scanProfile ? nowNs() : 0;
+    seedActivityOwner(state, runtime, owner);
+    // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
+    // removals before the seed branch publishes scalars or returns the runtime.
+    flushPendingLaneRemovals(runtime);
+    if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
+    runtime.physicsInterestWithdrawals?.clear();
+    runtime.requestedReclassifyIds.clear();
+    if (runtime.forcePartitionIds) runtime.forcePartitionIds.clear();
   }
-  // Boot, restore, sector transition or clock reset.
-  runtime.ready = false;
-  const scanProfile = unstampedScanProfile;
-  const classifyStart = scanProfile ? nowNs() : 0;
-  seedActivityOwner(state, runtime, owner);
-  // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
-  // removals before the seed branch publishes scalars or returns the runtime.
-  flushPendingLaneRemovals(runtime);
-  if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
-  runtime.physicsInterestWithdrawals?.clear();
-  runtime.requestedReclassifyIds.clear();
-  if (runtime.forcePartitionIds) runtime.forcePartitionIds.clear();
   runtime.classifiedTick = tick;
   runtime.classifiedMembership = membership;
   runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
@@ -2851,21 +2844,6 @@ function leanTierSet(lean, tier) {
   return lean.dormant;
 }
 
-function bumpTierCount(counts, tier, d) {
-  if (tier === SIM_TIER.S0_EXACT) counts.s0 += d;
-  else if (tier === SIM_TIER.S1_NEAR) counts.s1 += d;
-  else if (tier === SIM_TIER.S2_ABSTRACT) counts.s2 += d;
-  else if (tier === SIM_TIER.S4_AGGREGATE) counts.s4 += d;
-  else counts.s3 += d;
-}
-
-function bumpPresentationCount(counts, tier, d) {
-  if (tier === PRESENTATION_TIER.R0_GLASS) counts.r0 += d;
-  else if (tier === PRESENTATION_TIER.R1_RUNWAY) counts.r1 += d;
-  else if (tier === PRESENTATION_TIER.R2_METADATA) counts.r2 += d;
-  else counts.r3 += d;
-}
-
 // Same rule as pushActivityIds: a dormant (or aggregate) body that can move itself.
 function leanS3Mobile(entity, tier) {
   if (tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR || tier === SIM_TIER.S2_ABSTRACT) return false;
@@ -2873,72 +2851,9 @@ function leanS3Mobile(entity, tier) {
   return type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity);
 }
 
-/** Withdraw a record's published membership (tier list, glass/runway, counts, physics lane). */
-function leanUnpublish(lean, runtime, rec) {
-  if (rec.published !== true) return;
-  rec.published = false;
-  const id = rec.id;
-  const counts = runtime.counts;
-  leanTierSet(lean, rec.simTier).delete(id);
-  bumpTierCount(counts, rec.simTier, -1);
-  bumpPresentationCount(counts, rec.presentationTier, -1);
-  if (rec.presentationTier === PRESENTATION_TIER.R0_GLASS) {
-    runtime.glassIds.delete(id);
-    lean.glassCount--;
-  } else if (rec.presentationTier === PRESENTATION_TIER.R1_RUNWAY) {
-    runtime.runwayIds.delete(id);
-    lean.runwayCount--;
-  }
-  if (rec.s3Mobile) lean.s3Mobile--;
-  if (rec.partition === 2) {
-    lean.dynamics.delete(rec.entity);
-    lean.dynamicsDirty = true;
-  } else if (rec.partition === 1) {
-    lean.statics.delete(rec.entity);
-    lean.staticsDirty = true;
-  }
-  lean.listsDirty = true;
-}
-
-/** Publish a freshly evaluated record's membership, touching only what moved. */
-function leanPublish(lean, runtime, rec, entity, stamp, partition) {
-  const simTier = stamp.simTier;
-  const presentationTier = stamp.presentationTier;
-  const s3Mobile = leanS3Mobile(entity, simTier);
-  if (rec.published === true && rec.simTier === simTier && rec.presentationTier === presentationTier
-    && rec.partition === partition && rec.s3Mobile === s3Mobile) return;
-  leanUnpublish(lean, runtime, rec);
-  const id = rec.id;
-  const counts = runtime.counts;
-  rec.simTier = simTier;
-  rec.presentationTier = presentationTier;
-  rec.partition = partition;
-  rec.s3Mobile = s3Mobile;
-  rec.published = true;
-  leanTierSet(lean, simTier).add(id);
-  bumpTierCount(counts, simTier, 1);
-  bumpPresentationCount(counts, presentationTier, 1);
-  if (presentationTier === PRESENTATION_TIER.R0_GLASS) {
-    runtime.glassIds.add(id);
-    lean.glassCount++;
-  } else if (presentationTier === PRESENTATION_TIER.R1_RUNWAY) {
-    runtime.runwayIds.add(id);
-    lean.runwayCount++;
-  }
-  if (s3Mobile) lean.s3Mobile++;
-  if (partition === 2) {
-    lean.dynamics.add(entity);
-    lean.dynamicsDirty = true;
-  } else if (partition === 1) {
-    lean.statics.add(entity);
-    lean.staticsDirty = true;
-  }
-  lean.listsDirty = true;
-}
-
 /** A row left (despawn, death, or its id went to a new occupant): forget it. */
 function leanRetire(lean, runtime, rec, idReused) {
-  leanUnpublish(lean, runtime, rec);
+  ownerUnpublish(runtime, rec, lean);
   lean.records.delete(rec.entity);
   if (lean.owners.get(rec.id) === rec) lean.owners.delete(rec.id);
   if (!idReused && !lean.owners.has(rec.id)) {
@@ -3029,13 +2944,24 @@ function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorl
   }
   let partition = entity._physicsPartition;
   if (partition !== 0 && partition !== 1 && partition !== 2) partition = refreshPhysicsPartition(entity);
-  leanPublish(lean, runtime, rec, entity, stamp, partition);
+  ownerPublish(runtime, rec, entity, stamp, partition, lean);
   rec.stamp = stamp;
   rec.data = entity.data;
   rec.flags = entity.flags;
   rec.type = entityType;
   if (isCraft || data.trafficRole || entityType === 'projectile' || ownerAiRecord(entity)) rec.settled = false;
   else armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
+}
+
+// A complete mirror publication supersedes any deferred removals.
+function publishLane(source, list, membership, pending) {
+  list.length = 0;
+  membership.clear();
+  for (const body of source) {
+    list.push(body);
+    membership.add(body);
+  }
+  pending?.clear();
 }
 
 function leanMaterializeLists(runtime, lean) {
@@ -3052,34 +2978,14 @@ function leanMaterializeLists(runtime, lean) {
   }
   if (lean.staticsDirty) {
     lean.staticsDirty = false;
-    const out = runtime.physicsStatics;
-    out.length = 0;
-    for (const e of lean.statics) out.push(e);
+    publishLane(lean.statics, runtime.physicsStatics, staticLaneSet(runtime), runtime._pendingStaticRemovals);
     runtime.physicsStaticVersion++;
-    const prior = runtime._staticEntities;
-    prior.length = out.length;
-    for (let i = 0; i < out.length; i++) prior[i] = out[i];
     runtime._staticMembershipDirty = false;
-    // This writer owns the lane wholesale: rebuild its membership index and drop any
-    // deferred main-lane removals, which this materialization supersedes.
-    const staticSet = staticLaneSet(runtime);
-    staticSet.clear();
-    for (let i = 0; i < out.length; i++) staticSet.add(out[i]);
-    runtime._pendingStaticRemovals?.clear();
   }
   if (lean.dynamicsDirty) {
     lean.dynamicsDirty = false;
-    const out = runtime.physicsDynamics;
-    out.length = 0;
-    for (const e of lean.dynamics) out.push(e);
+    publishLane(lean.dynamics, runtime.physicsDynamics, dynamicLaneSet(runtime), runtime._pendingDynamicRemovals);
     runtime.physicsDynamicsVersion++;
-    const prior = runtime._dynamicEntities;
-    prior.length = out.length;
-    for (let i = 0; i < out.length; i++) prior[i] = out[i];
-    const dynamicSet = dynamicLaneSet(runtime);
-    dynamicSet.clear();
-    for (let i = 0; i < out.length; i++) dynamicSet.add(out[i]);
-    runtime._pendingDynamicRemovals?.clear();
   }
   runtime.counts.physics = lean.statics.size + lean.dynamics.size;
   runtime.s3MobileCount = lean.s3Mobile;
@@ -3293,7 +3199,7 @@ export function resetActivityRuntimeForRestore(state) {
   // and their membership indexes from scratch.
   runtime._pendingStaticRemovals?.clear();
   runtime._pendingDynamicRemovals?.clear();
-  if (runtime._dynamicEntities) runtime._dynamicEntities.length = 0;
+  runtime._dynamicMembershipReset = true;
   // A restore can keep the index version unchanged while the id set moved — force the next
   // classify pass to run the prune sweep rather than trusting the carried membership stamp.
   return true;

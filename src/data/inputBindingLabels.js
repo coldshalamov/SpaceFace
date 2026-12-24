@@ -27,6 +27,7 @@ export const VERB_BINDINGS = {
   shove:          ['Digit2'],
   pin:            ['Digit3'],
   rig:            ['Digit5'],
+  breakRoll:      ['Space'], // edge: one press rolls the ship out of the way (flight owns the roll)
   scanPulse:      ['KeyC'], // edge: scanner pulse (8 s cd owned by scanner system) — R17: a real key
   mine:           ['KeyG'], // level: hold to run the mining beam at the cursor — R17: a real key
   scoop:          [],   // edge: the planet-band skim scoop (R17: its own wheel slice, not key 5)

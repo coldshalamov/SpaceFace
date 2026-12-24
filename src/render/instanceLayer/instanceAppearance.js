@@ -39,6 +39,13 @@ export { createSurfaceMaterial, createSurfaceMaterialLease } from '../materials/
 export const INSTANCE_FLASH_COLOR = Object.freeze([1.0, 0.82, 0.55]);
 export const INSTANCE_FLASH_INTENSITY = 0.7;
 
+// The spot rides the three free lanes of the wear row: scene x and z, then its colour, reach (quarter
+// units) and power (1/255) in one whole number the vertex shader takes apart. 0 is no spot.
+export function packStrike(tone, reach, power) {
+  const p = Math.min(255, Math.max(0, Math.round(power * 255)));
+  return p ? (tone * 4096 + Math.min(4095, Math.max(1, Math.round(reach * 4)))) * 256 + p : 0;
+}
+
 export function createAppearance() {
   return { r: 1, g: 1, b: 1, glow: 0, flash: 0, dissolve: 0, flags: 0, alpha: 1, emissiveScale: 1 };
 }
@@ -76,18 +83,18 @@ export function hasSurfaceRow(leaf) {
   return surfaceRows.has(leaf);
 }
 
-// Accent rgb per hull layout, parsed once. Rows only read r/g/b (writeSurface),
-// so one frozen tuple serves every row of every compile that binds this layout
-// instead of allocating a fresh THREE.Color per row per compile.
+// Accent colour per hull layout, parsed once and carried in one lane of the row, eight bits a channel.
+const packRgb = (r, g, b) => Math.round(r * 255) * 65536 + Math.round(g * 255) * 256 + Math.round(b * 255);
+const PLAIN_ACCENT = packRgb(1, 1, 1);
 const accentRows = new WeakMap();
 function accentRgb(source) {
   const layout = source.userData.spacefaceHullLayout;
-  if (!layout) return null;
+  if (!layout) return PLAIN_ACCENT;
   const text = layout.accent || '#ffffff';
   let hit = accentRows.get(layout);
   if (!hit || hit.text !== text) {
     const color = new THREE.Color(text);
-    hit = { text, rgb: Object.freeze({ r: color.r, g: color.g, b: color.b }) };
+    hit = { text, rgb: packRgb(color.r, color.g, color.b) };
     accentRows.set(layout, hit);
   }
   return hit.rgb;
@@ -108,16 +115,23 @@ export function writeSurface(values, slot, row) {
   const accent = accentRgb(m);
   const phase = surfacePhase(m, row.actor.id);
   const wear = m.userData.spacefaceHullWear?.strength || 0;
-  const kind = m.userData.spacefaceHullLayout?.kind || 0;
+  const seam = hit?.seam || 0;
+  const kind = (m.userData.spacefaceHullLayout?.kind || 0) + seam;
+  const seamX = seam ? hit.seamX : 0;
+  const seamZ = seam ? hit.seamZ : 0;
+  const strike = hit?.power > 0 ? packStrike(hit.tone, hit.reach, hit.power) : 0;
+  const strikeX = strike ? hit.x : 0;
+  const strikeZ = strike ? hit.z : 0;
   if (values[i] === Math.fround(color.r) && values[i + 1] === Math.fround(color.g)
       && values[i + 2] === Math.fround(color.b) && values[i + 3] === Math.fround(m.roughness)
       && values[i + 4] === Math.fround(r) && values[i + 5] === Math.fround(g)
       && values[i + 6] === Math.fround(b) && values[i + 7] === Math.fround(m.metalness)
       && values[i + 8] === Math.fround(rim) && values[i + 9] === Math.fround(frost)
       && values[i + 10] === Math.fround(m.envMapIntensity) && values[i + 11] === Math.fround(phase)
-      && values[i + 12] === Math.fround(accent?.r ?? 1) && values[i + 13] === Math.fround(accent?.g ?? 1)
-      && values[i + 14] === Math.fround(accent?.b ?? 1) && values[i + 15] === Math.fround(kind)
-      && values[i + 16] === Math.fround(wear)) return false;
+      && values[i + 12] === accent && values[i + 13] === Math.fround(seamX)
+      && values[i + 14] === Math.fround(seamZ) && values[i + 15] === kind
+      && values[i + 16] === Math.fround(wear) && values[i + 17] === Math.fround(strikeX)
+      && values[i + 18] === Math.fround(strikeZ) && values[i + 19] === strike) return false;
   values[i++] = color.r;
   values[i++] = color.g;
   values[i++] = color.b;
@@ -130,11 +144,14 @@ export function writeSurface(values, slot, row) {
   values[i++] = frost;
   values[i++] = m.envMapIntensity;
   values[i++] = phase;
-  values[i++] = accent?.r ?? 1;
-  values[i++] = accent?.g ?? 1;
-  values[i++] = accent?.b ?? 1;
+  values[i++] = accent;
+  values[i++] = seamX;
+  values[i++] = seamZ;
   values[i++] = kind;
-  values[i] = wear;
+  values[i++] = wear;
+  values[i++] = strikeX;
+  values[i++] = strikeZ;
+  values[i] = strike;
   return true;
 }
 

@@ -100,7 +100,7 @@ test('crew handoff rejects departure and rereads changed work instead of routing
   const receiver=h.state.entities.get(h.w.jobs.kiln.receiverId);h.player.pos.x=receiver.pos.x;h.player.pos.z=receiver.pos.z;
   courses.length=0;system.choose({promptId:old.id,revision:old.revision,choiceId:'bench-return'});
   assert.equal(courses.length,0);assert.match(h.w.prompt.title,/Continue the open/);assert.ok(h.w.prompt.options.some(o=>o.id==='current-order'));
-  choose(system,h,'current-order');assert.equal(h.w.prompt.title,'Where next?');
+  choose(system,h,'current-order');assert.equal(h.w.prompt.title,'Destination');
  } finally {system?.destroy();h.close();}
 });
 

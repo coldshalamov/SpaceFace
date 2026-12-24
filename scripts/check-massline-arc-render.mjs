@@ -2,8 +2,8 @@ import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
 import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // Massline render acceptance check.
 //
-// This retains the existing telemetry arc-preview proof and adds the ordinary-release handoff:
-// a captured world annulus, paired cable-end recoil, and a real-velocity structural streak. The
+// The ordinary-release handoff: paired cable-end recoil and a real-velocity structural streak. Where a
+// throw goes is the dotted path of src/data/powerPreview.js (test/throw-aim-read.test.mjs). The
 // check uses real THREE pools and the real tetherGameplay cut ordering; diagnostics are supporting
 // evidence only and never substitute for resident pool assertions.
 import assert from 'node:assert/strict';
@@ -17,18 +17,14 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 const DT = 1 / 60;
 
-assertVisibleAndAimedWhenViable();
-assertLengthScalesWithPeakSpeed();
-assertHiddenWhenNotViable();
-assertHiddenWhenNoPreviewOrNoTether();
 assertCosmeticOnly();
 assertRealOrdinaryCutOrderAndResidentPoolTruth();
 assertNoReleaseAnnulus();
 
-console.log('Massline arc-preview render checks OK');
+console.log('Massline release render checks OK');
 
 function createHarness({
-  tether, arcPreview, throwState, motionReduce = false, flashReduce = false,
+  tether, throwState, motionReduce = false, flashReduce = false,
 } = {}) {
   const scene = new THREE.Scene();
   bindNocturneScene(scene, new DynamicLightPool(scene));
@@ -97,8 +93,7 @@ function createHarness({
       masslineTelemetry: {
         active: true,
         tangentialSpeed: 60,
-        arcPreview: arcPreview !== undefined ? arcPreview
-          : { peakSpeed: 90, exitAngle: 0, exitSpeed: 60, timeToWhip: 0, viable: true },
+        arcPreview: { peakSpeed: 90, exitAngle: 0, exitSpeed: 60, timeToWhip: 0, viable: true },
       },
     },
   };
@@ -111,66 +106,7 @@ function frames(h, n) {
   for (let i = 0; i < n; i += 1) h.system.update(DT);
 }
 
-// Far tip of the last dash along +x (exitAngle 0): the ribbon's reach.
-function tipX(h) {
-  const posArr = h.system._arcPreview.mesh.geometry.attributes.position.array;
-  const last = (h.system._arcPreview.DASHES - 1) * 12;
-  return posArr[last + 6]; // x of the dash-end vertex
-}
-
-// 1. Tethered + viable: the arc mesh exists, becomes visible, aims along the exit vector, and is
-//    genuinely dashed (a gap between consecutive dashes).
-function assertVisibleAndAimedWhenViable() {
-  const h = createHarness();
-  frames(h, 10);
-  const arc = h.system._arcPreview;
-  assert.ok(arc && arc.mesh, 'arc-preview object must exist after init');
-  assert.equal(arc.mesh.visible, true, 'viable swing must show the arc preview');
-  assert.ok(arc.mesh.material.opacity > 0.05, `visible arc must have real opacity; got ${arc.mesh.material.opacity}`);
-
-  const posArr = arc.mesh.geometry.attributes.position.array;
-  // exitAngle 0 -> ribbon extends +x from just off the hull (radius 6 + 2), on the vfx plane.
-  assert.ok(Math.abs(posArr[0] - 8) < 1.5, `first dash must start off the hull; x=${posArr[0]}`);
-  assert.ok(Math.abs(posArr[2]) < 1.5, `+x ray keeps z near 0; z=${posArr[2]}`);
-  assert.ok(tipX(h) > 40, `ribbon must reach forward; tip=${tipX(h)}`);
-  // Dashed: dash 1 starts beyond dash 0's end (a real gap).
-  const dash0End = posArr[6];
-  const dash1Start = posArr[12];
-  assert.ok(dash1Start > dash0End + 0.5, `dashes must have gaps; d0end=${dash0End} d1start=${dash1Start}`);
-}
-
-// 2. Length is scaled to peakSpeed: a hotter swing draws a longer throw.
-function assertLengthScalesWithPeakSpeed() {
-  const slow = createHarness({ arcPreview: { peakSpeed: 40, exitAngle: 0, exitSpeed: 40, timeToWhip: 0, viable: true } });
-  frames(slow, 10);
-  const fast = createHarness({ arcPreview: { peakSpeed: 130, exitAngle: 0, exitSpeed: 90, timeToWhip: 0, viable: true } });
-  frames(fast, 10);
-  assert.ok(tipX(fast) > tipX(slow) + 30,
-    `arc length must scale with peakSpeed; fast=${tipX(fast)} slow=${tipX(slow)}`);
-}
-
-// 3. Same swing but not viable: ONE continuous guide, it stays (dimmer) and never blinks out.
-function assertHiddenWhenNotViable() {
-  const h = createHarness();
-  frames(h, 10);
-  assert.equal(h.system._arcPreview.mesh.visible, true, 'precondition: visible while viable');
-  h.state.player.masslineTelemetry.arcPreview.viable = false;
-  frames(h, 30);
-  assert.equal(h.system._arcPreview.mesh.visible, true, 'a held body keeps its one guide while the swing is not viable');
-}
-
-// 4. No preview data (cleared by telemetry) or no tether: hidden.
-function assertHiddenWhenNoPreviewOrNoTether() {
-  const noPreview = createHarness({ arcPreview: null });
-  frames(noPreview, 10);
-  assert.equal(noPreview.system._arcPreview.mesh.visible, false, 'null arcPreview must render nothing');
-
-  const noTether = createHarness({ tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' } });
-  frames(noTether, 10);
-  assert.equal(noTether.system._arcPreview.mesh.visible, false, 'inactive tether must render nothing');
-}
-
-// 5. Cosmetic-only: the render pass must not write the sim-owned subtrees it reads.
+// 1. Cosmetic-only: the render pass must not write the sim-owned subtrees it reads.
 function assertCosmeticOnly() {
   const h = createHarness();
   const tetherBefore = JSON.stringify(h.state.player.tether);
@@ -182,7 +118,7 @@ function assertCosmeticOnly() {
   assert.equal(JSON.stringify(h.player.vel), velBefore, 'render must not steer the player');
 }
 
-// 6. Drive the production attachment cut through the production tetherGameplay update. The
+// 2. Drive the production attachment cut through the production tetherGameplay update. The
 //    low-level `tether:broken(tether_cut)` arrives synchronously before released/rated, so the VFX
 //    consumer must ignore its violent snap grammar and admit exactly two recoil residents followed
 //    by a retained-velocity streak. A saturated streak pool must evict ambient work for that cue.
@@ -354,14 +290,8 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   failedPresentation.dispose();
 }
 
-// 7. Ratings are single-use children of one exact successful release. Orphans, mismatches, breaks,
-//    missing captured destinations, and lifecycle boundaries cannot resurrect a stale annulus.
-
-// 8. The new world annulus consumes the captured releaseTarget rather than the mutable gun target,
-//    reuses one geometry allocation, and freezes (rather than vanishing) under reduced motion.
-
 // Owner, 2026-11-23: no ring rides the Line's bodies. The release annulus is not built, so its
-// pairing/lifecycle checks are gone; the one throw guide is the dashed arc checked above.
+// pairing/lifecycle checks are gone.
 function assertNoReleaseAnnulus() {
   const h = createHarness({ throwState: capturedThrowState() });
   frames(h, 2);

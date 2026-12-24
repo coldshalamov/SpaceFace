@@ -49,7 +49,7 @@ import { yieldToBrowser } from './residencyManager.js';
 import { buildKillcamStage } from './killcamStage.js';
 import { takeKillcamTape } from '../sim/killcamTape.js';
 import { wallNowMs as stageNow } from '../core/wallNow.js';
-import { SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky } from '../data/sectorVisualProfiles.js';
+import { SECTOR_VISUAL_PROFILES, resolveBackgroundSky } from '../data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from './deepSkyPlates.js';
 
 const PART_ROOT = 'assets/ships/parts/';
@@ -197,7 +197,7 @@ const SCENES = Object.freeze({
  *   keyColor / keyScale:                                          warm key colour and intensity factor
  *   fogScale:                                                     multiplies the berth fog density
  */
-const HELIOS_HARBOUR_PLATE = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+const HELIOS_HARBOUR_PLATE = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
 const BERTH_STATION_LOOKS = Object.freeze({
   station_helios: Object.freeze({
     skyPlate: Object.freeze({
@@ -650,7 +650,7 @@ function presentStageWorld({ render, state, frameDt = 0 } = {}) {
     return false;
   }
 
-  if (!stage.hullDrawn) publishStatus(request, stage.liveFailed ? 'unavailable' : 'loading');
+  if (!stage.hullDrawn) publishStatus(request, stage.phase === 'failed' || stage.phase === 'no-hull' ? 'unavailable' : 'loading');
   // A drawn frame is not a SEEN frame. A host can hide the world canvas — the reference-frame
   // capture does exactly that, and a forced-colours or reduced-transparency host may too — and a
   // screen that faded its authored plate out for a stage nobody can see is a black screen. Report

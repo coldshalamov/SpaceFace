@@ -16,6 +16,7 @@
 // - Session state on `this`; destroy() unsubscribes, removes owned props, clears Maps.
 // - Claw sounds are real audio cues on the existing bus seam, capped per night.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { isNightAt } from './pl146FirstCaller.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -96,13 +97,7 @@ export function createPl104Inventory() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._leave(true);
@@ -119,10 +114,7 @@ export function createPl104Inventory() {
       if (hard) this._chalkedThisSession = false;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     update(dt, state) {
       const s = state || this.state;

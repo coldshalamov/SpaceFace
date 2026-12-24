@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Keeps index.html's generated <link rel="modulepreload"> source closure in sync with the static
-// import closure of the TITLE chunk: src/ui/bootEntry.js + src/ui/titleEntry.js (and the two
-// dynamic imports the boot path makes). The game graph is deliberately NOT hinted: it streams in
+// import closure of the TITLE chunk: src/ui/bootEntry.js + src/ui/titleEntry.js. The game graph is deliberately NOT hinted: it streams in
 // behind the title (src/ui/gameGraphWaves.js). Hand-maintained hints remain explicit in index.html.
 //
 // Why: on the unbundled path the transitive src graph is otherwise discovered fetch-by-fetch
-// during the post-media eval cascade. modulepreload fetches and prepares modules without executing them, so
+// during the module evaluation cascade. modulepreload fetches and prepares modules without executing them, so
 // preloading the whole closure moves every discovery fetch up to document parse and leaves
 // the cascade fetch-free — without changing the artwork-first evaluation contract.
 //
@@ -20,9 +19,8 @@ import { sourceModulePath } from './gen-game-graph-waves.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = join(root, 'index.html');
-// The title chunk's roots, and the dynamic imports the boot path makes before the game exists.
+// The title chunk's roots.
 const ROOT_FILES = ['src/ui/bootEntry.js', 'src/ui/titleEntry.js'].map((p) => join(root, p));
-const DYNAMIC_BOOT_ROOTS = ['./src/ui/loadingTerminalArt.js', './src/ui/introSignalRemixBoot.js'];
 
 const BEGIN = '<!-- modulepreload:registry:begin -->';
 const END = '<!-- modulepreload:registry:end -->';
@@ -108,7 +106,7 @@ if (importmapMatch) {
 }
 
 const existing = preloadedHrefs(htmlSansBlock);
-const mainImports = [...ROOT_FILES.flatMap((file) => staticImports(file, importmap)), ...DYNAMIC_BOOT_ROOTS];
+const mainImports = ROOT_FILES.flatMap((file) => staticImports(file, importmap));
 
 // Eager source closure: follow the title chunk only. Existing hand-maintained hints are still honored by
 // the document but are not traversal roots; expanding their lazy routes here pulled the whole

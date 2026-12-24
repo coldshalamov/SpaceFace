@@ -35,7 +35,7 @@ test('rejected final commit keeps one actionable warning until a real manual ret
   assert.deepEqual(await folder.raw('a'), prior);
   assert.deepEqual(successes, ['a']);
   assert.equal(lane.children.length, 1);
-  assert.match(lane.textContent, /Unsaved.*Free storage.*Retry Slot a/i);
+  assert.match(lane.textContent, /Unsaved.*Free storage.*Try again · Slot a/i);
   assert.ok(await save.saveAsync('b'));
   assert.equal(lane.children.length, 1, 'a different save cannot dismiss the failed slot');
   full = false;

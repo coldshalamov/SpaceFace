@@ -78,7 +78,7 @@ try {
   const build = await page.evaluate(async () => {
     const SF = window.SF, state = SF.state, THREE = SF.THREE;
     const { createPlanetFactory } = await import('/src/render/planetFactory.js');
-    const { createPlumeMaterial, createPlumeVolume, createMasslineRibbonMaterial, createEnergyMaterial } =
+    const { createPlumeMaterial, createPlumeVolume, createOrbitBandMaterial, createEnergyMaterial } =
       await import('/src/render/energy/energyMaterials.js');
 
     const scene = state.render.scene;
@@ -184,12 +184,12 @@ try {
       // reentry band: smooth ominous brightening hugging the shell — energy material, no streak pulse
       { name: 'reentry', geo: makeBandGeo(R * 1.082, 42, 220, null), mat: null },
       // storm band: broken amber arcs
-      { name: 'storm', geo: makeBandGeo(R * 1.18, 30, 220, stormArcs), mat: createMasslineRibbonMaterial({ name: 'spike-storm', color: 0xffb35c, intensity: 1.15, opacity: 0.3, pulseSpeed: 1.6 }) },
-      { name: 'stormHot', geo: makeBandGeo(R * 1.18, 16, 220, stormArcs.filter((_, i) => i % 3 === 0)), mat: createMasslineRibbonMaterial({ name: 'spike-storm-hot', color: 0xff7040, intensity: 1.35, opacity: 0.28, pulseSpeed: 2.2 }) },
+      { name: 'storm', geo: makeBandGeo(R * 1.18, 30, 220, stormArcs), mat: createOrbitBandMaterial({ name: 'spike-storm', color: 0xffb35c, intensity: 1.15, opacity: 0.3, pulseSpeed: 1.6 }) },
+      { name: 'stormHot', geo: makeBandGeo(R * 1.18, 16, 220, stormArcs.filter((_, i) => i % 3 === 0)), mat: createOrbitBandMaterial({ name: 'spike-storm-hot', color: 0xff7040, intensity: 1.35, opacity: 0.28, pulseSpeed: 2.2 }) },
       // working band: dense cool streaks (the harvest corridor)
-      { name: 'working', geo: makeBandGeo(R * 1.288, 44, 260, null), mat: createMasslineRibbonMaterial({ name: 'spike-working', color: 0xb8dff2, intensity: 1.0, opacity: 0.32, pulseSpeed: 3.4 }) },
+      { name: 'working', geo: makeBandGeo(R * 1.288, 44, 260, null), mat: createOrbitBandMaterial({ name: 'spike-working', color: 0xb8dff2, intensity: 1.0, opacity: 0.32, pulseSpeed: 3.4 }) },
       // outer band: thin, sparse, faint
-      { name: 'outer', geo: makeBandGeo(R * 1.428, 16, 220, null), mat: createMasslineRibbonMaterial({ name: 'spike-outer', color: 0x9fd8e8, intensity: 0.7, opacity: 0.18, pulseSpeed: 2.2 }) },
+      { name: 'outer', geo: makeBandGeo(R * 1.428, 16, 220, null), mat: createOrbitBandMaterial({ name: 'spike-outer', color: 0x9fd8e8, intensity: 0.7, opacity: 0.18, pulseSpeed: 2.2 }) },
     ];
     // reentry band material: energy strand, smooth (low edge noise), hot ramp toward #ff5c5c
     bands[0].mat = createEnergyMaterial({ name: 'spike-reentry', colorA: 0xffb35c, colorB: 0xff5c5c, intensity: 1.4, opacity: 0.3, noiseScale: 0.7, flowSpeed: 0.35, core: 0.1, edgeNoise: 0.15, fresnelPower: 1.2 });

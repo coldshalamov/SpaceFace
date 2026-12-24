@@ -148,11 +148,11 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     assert.deepEqual(purseTiles(), ['', '', '', ''], 'a zero-Scrap opening headlines no reward on the tiles (shown only when above 0)');
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
     toggle.click();
-    assert.match(toggle.textContent, /then the wave/);
+    assert.match(toggle.textContent, /then the pack/);
 
     zone(/Round 11/).click();
     assert.equal(thinPurse, undefined);
-    assert.match(summary.textContent, /cr to spend/);
+    assert.match(summary.textContent, /Scrap to spend/);
     assert.ok(!purseTiles().some((tile) => /2,400/.test(tile)), 'no stake funds a run: every run starts at zero');
     assert.equal(toggle.disabled, true);
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
@@ -226,7 +226,7 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     screen._resetLaunching?.();
     button('Use code').click();
     assert.equal(thinPurse, undefined, 'Thin Purse stays out of the picker');
-    assert.match(summary.textContent, /0 cr to spend/, 'every run starts at zero (04_SWARM.md §5)');
+    assert.match(summary.textContent, /0 Scrap to spend/, 'every run starts at zero (04_SWARM.md §5)');
     screen._resetLaunching?.();
     root.querySelector('.sf-swarm-enter-key').click();
     assert.equal(launches[3].survivalSetup.hullId, 'ship_hornet');

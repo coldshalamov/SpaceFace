@@ -259,6 +259,17 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
   { scaleEnvironment: false, continuous: true, dt, ...options });
 }
 
+// The Swarm's pack are not entities, so the walk below never finds them. Bombs and impulse charges
+// announce their own detonation, which already breaks the pack; every other blast lands here.
+const PACK_HEARS_THE_DETONATION = new Set(['bomb_blast', 'impulse_charge']);
+const PACK_MASS = 10;
+const PACK_MAX_SHOVE = 90;
+function strikePack({ center, radius, payload, helpers }) {
+  if (!payload || !helpers?.brood || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
+  helpers.brood.strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
+    damage: finite(payload.damage), dv: Math.min(PACK_MAX_SHOVE, finite(payload.baseImpulse) / PACK_MASS) });
+}
+
 // Snapshot the recipients at detonation, not their positions on a later tick. Delayed
 // compact bodies receive the same blast once, even after the source has disappeared.
 export function schedulePhysicalBlast(state, request) {
@@ -285,6 +296,7 @@ export function schedulePhysicalBlast(state, request) {
     job.sourceTeam = Object.prototype.hasOwnProperty.call(request.payload, 'sourceTeam')
       ? request.payload.sourceTeam : src?.team ?? null;
   }
+  strikePack(request);
   const rt = runtime(state);
   rt.blasts.push(job);
   drainBlast(state, rt, job, request.helpers);

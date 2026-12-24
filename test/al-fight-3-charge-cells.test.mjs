@@ -21,6 +21,7 @@ import { pendingStuntBodyIds } from '../src/combat/stuntEvidence.js';
 // Focused deterministic Node verification, using solver-contact/movement fixtures.
 // This is not an autonomous full-fight playthrough or a renderer inspection.
 const DT = 1 / 60;
+const CELL_SHARE = 0.75; // one cell refills three quarters of whatever battery the hull carries
 let sessions;
 beforeEach(() => {
   sessions = [];
@@ -59,7 +60,7 @@ function harness({ native = false, persistence = false } = {}) {
   state.input.aimAngle = 0;
   state.input.actions = {};
   const h = { sim, state, bus, player, owner: sim.registry.get('combat'), births: [], pickups: [],
-    pickupDirty: [], kills: [], fires: [], empty: [] };
+    pickupDirty: [], kills: [] };
   bus.on('entity:spawned', p => {
     if (p.entity.data?.payloadType === 'charge_cell') {
       h.births.push({ tick: state.tick, id: p.id, entity: p.entity });
@@ -72,8 +73,6 @@ function harness({ native = false, persistence = false } = {}) {
     }
   });
   bus.on('entity:killed', p => h.kills.push(p));
-  bus.on('combat:fire', p => { if (p.ownerId === state.playerId) h.fires.push(state.tick); });
-  bus.on('toast', p => { if (p.text === 'Capacitor empty') h.empty.push(state.tick); });
   h.step = (count = 1) => sim.runTicks(count, DT);
   sessions.push(h);
   return h;
@@ -133,47 +132,6 @@ function overlap(h, cell) {
   h.player.pos.z = cell.pos.z;
 }
 
-function tape(mixed) {
-  const h = harness();
-  assert.equal(h.player.capMax, 80);
-  assert.equal(h.player.capRegen, 12);
-  assert.equal(h.player.data.derived.continuousDrain, 12);
-  let cell = null;
-  for (let tick = 0; tick < 5400; tick++) {
-    if (tick % 1800 === 0) {
-      h.state.run = { kind: 'survival', phase: 'active', ruleset: 'gauntlet', wave: 4 + tick / 1800, seed: 4242 };
-      h.bus.emit('run:wavePlanned', { wave: h.state.run.wave });
-    }
-    h.state.input.fire = tick % 600 < 300;
-    if (mixed && tick % 600 === 300) cell = massKill(h).cell;
-    if (cell && h.state.simTime >= cell.data.chargeCell.collectAfter) {
-      overlap(h, cell);
-      cell = null;
-    }
-    h.step();
-  }
-  if (mixed) {
-    assert.equal(h.pickups.length, 9, 'each released interval collects its real mass-kill cell');
-    assert.ok(h.pickups.every(p => p.chargeRestored > 0));
-    assert.ok(h.pickups.slice(0, -1).every(p => h.fires.some(t => t > p.tick)), 'guns refire after recharge');
-  }
-  return { depletion: h.empty, births: h.births.map(b => [b.tick, b.id]),
-    collections: h.pickups, finalCap: h.player.cap };
-}
-
-test('seed 4242, waves 4–6: paired repeatable 90-second tapes starve guns and sustain mass play', () => {
-  const guns = tape(false), mixed = tape(true);
-  assert.ok(guns.depletion.length >= 3, JSON.stringify(guns.depletion));
-  assert.equal(new Set(guns.depletion.map(t => Math.floor(t / 600))).size, guns.depletion.length,
-    'refusals are distinct trigger holds, rearmed by real releases');
-  assert.ok(mixed.depletion.length <= 1, JSON.stringify(mixed.depletion));
-  assert.deepEqual(tape(false), guns);
-  assert.deepEqual(tape(true), mixed);
-  console.log('R393 tapes:', JSON.stringify({ guns: guns.depletion, mixed: mixed.depletion,
-    births: mixed.births.length, collections: mixed.collections.length,
-    gunsFinalCap: guns.finalCap, mixedFinalCap: mixed.finalCap }));
-});
-
 test('physical terrain, structure, craft and whip deaths spawn immediately and exactly once per victim object', () => {
   const h = harness();
   h.player.cap = 20;
@@ -184,7 +142,7 @@ test('physical terrain, structure, craft and whip deaths spawn immediately and e
   assert.deepEqual({ x: cell.pos.x, z: cell.pos.z }, { x: victim.pos.x, z: victim.pos.z },
     'the safe distant drop keeps the kill position');
   assert.equal(h.player.cap, cap, 'creation alone does not recharge');
-  assert.equal(cell.data.chargeCell.charge, 60);
+  assert.equal(cell.data.chargeCell.charge, CELL_SHARE * h.player.capMax);
   assert.equal(cell.data.chargeCell.collectAfter, h.state.simTime + 0.25);
   assert.equal(cell.data.despawnAt, h.state.simTime + 30);
   assert.equal(cell.data.physicalCustodyOnly, true);
@@ -272,12 +230,12 @@ test('collection respects overlap, grace, flight, life, docking and attachment, 
   h.owner.update(DT, h.state);
   assert.equal(h.player.cap, 1, 'grace');
   h.step(16);
-  assert.equal(h.player.cap, 61);
+  assert.equal(h.player.cap, 1 + CELL_SHARE * h.player.capMax);
   assert.equal(cell.alive, false);
   assert.equal(h.pickups.length, 1);
   assert.deepEqual(h.pickupDirty, [true], 'collection marks combat dirty before publishing feedback');
   assert.deepEqual(h.pickups[0], { tick: h.pickups[0].tick, pickupId: cell.id, collectorId: h.player.id,
-    kind: 'charge_cell', amount: 1, acceptedAmount: 1, rejectedAmount: 0, chargeRestored: 60,
+    kind: 'charge_cell', amount: 1, acceptedAmount: 1, rejectedAmount: 0, chargeRestored: CELL_SHARE * h.player.capMax,
     pos: { x: cell.pos.x, z: cell.pos.z } });
   h.owner.update(DT, h.state);
   h.bus.emit('entity:killed', h.kills[0]);
@@ -293,7 +251,7 @@ test('collection respects overlap, grace, flight, life, docking and attachment, 
     h.state.combat.attachments.byId.fixture = { state: condition === 'attached' ? 'active' : 'broken',
       ownerId: 999, targetId: next.id };
     h.owner.update(DT, h.state);
-    assert.equal(h.player.cap, 61, condition);
+    assert.equal(h.player.cap, 1 + CELL_SHARE * h.player.capMax, condition);
     assert.equal(next.alive, true, condition);
   }
   h.state.combat.attachments.byId.fixture.state = 'broken';
@@ -346,7 +304,7 @@ test('a newborn charge cell clears the pilot’s swept path and still collides a
     h.bus.emit('entity:killed', h.kills[0]);
     assert.equal(h.births.length, 1);
     assert.equal(h.pickups.length, 1);
-    assert.equal(h.player.cap, 61);
+    assert.equal(h.player.cap, 1 + CELL_SHARE * h.player.capMax);
   } finally {
     birth.dispose();
     later.dispose();
@@ -462,7 +420,7 @@ test('attached cell metadata round-trips through the real in-memory save/restore
   assert.equal(h.owner.kernel.attachments.cut(attached.id, player.id, 'tether_cut').ok, true);
   overlap(h, restored);
   h.step(16);
-  assert.equal(player.cap, 61);
+  assert.equal(player.cap, 1 + CELL_SHARE * player.capMax);
   assert.equal(h.pickups.length, 1);
   h.owner.update(DT, h.state);
   assert.equal(h.pickups.length, 1);

@@ -624,6 +624,7 @@ test('PL-130: stamp a stolen one and Customs holds it up to the light', () => {
 function pl178Harness() {
   const station = stationFixture('station_helios', { x: 0, z: 0 }, 'L');
   const h = harness({ sectorId: 'sector_helios_core', pos: { x: 60, z: 0 }, stations: [station] });
+  h.state.simTime = 240; // the second shift change: the first belongs to a new pilot's opening
   return { h, station };
 }
 
@@ -633,7 +634,7 @@ test('PL-178: at shift change the Slipway throws pods and the far side catches t
   advance(h.state, pl178SlingshotHour, 1.5);
   assert.equal(eventsOf(h.bus, PL_178_HOUR_EVENT).length, 1);
   assert.ok(popups(h.bus).some((p) => p.sender === 'THE SLIPWAY'));
-  const stream = streamFor(station, 0, SEED);
+  const stream = streamFor(station, 1, SEED);
   advance(h.state, pl178SlingshotHour, 7);
   const pod = ownedOf(h.helpers, 'plantsPl178Pod')[0];
   assert.ok(pod, 'pods leave the slip every few seconds');
@@ -657,7 +658,7 @@ test('PL-178: ride the stream across for free', () => {
   const { h, station } = pl178Harness();
   pl178SlingshotHour.init({ state: h.state, bus: h.bus, helpers: h.helpers });
   advance(h.state, pl178SlingshotHour, 1.5);
-  const stream = streamFor(station, 0, SEED);
+  const stream = streamFor(station, 1, SEED);
   const player = h.state.entities.get(h.state.playerId);
   player.pos.x = stream.slip.x + (stream.catch.x - stream.slip.x) * 0.5;
   player.pos.z = stream.slip.z + (stream.catch.z - stream.slip.z) * 0.5;
@@ -675,7 +676,7 @@ test('PL-178: throw something in and they catch it — it is theirs now', () => 
   const { h, station } = pl178Harness();
   pl178SlingshotHour.init({ state: h.state, bus: h.bus, helpers: h.helpers });
   advance(h.state, pl178SlingshotHour, 1.5);
-  const stream = streamFor(station, 0, SEED);
+  const stream = streamFor(station, 1, SEED);
   const pod = podFixture(700, {
     x: stream.slip.x + (stream.catch.x - stream.slip.x) * 0.25,
     z: stream.slip.z + (stream.catch.z - stream.slip.z) * 0.25,

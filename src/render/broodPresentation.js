@@ -2,11 +2,11 @@
 // batch path (SWARM_EXPANSION §4 B1, §4 B2).
 //
 // The Brood are DESIGNED bodies, never camera-facing soft squares: each body is a faceted
-// low-poly dart creature — a raised spine, a belly keel and two swept wing plates — drawn as
+// low-poly dart creature — three overlapping back plates, a belly keel and a pair of hot eye slits — drawn as
 // ONE InstancedMesh so 400 bodies cost one draw call and per-frame buffer bytes. Families
 // differ by silhouette stretch and colour (the family table's recipe). The attack language is
-// drawn as designed telegraph instruments: the spitter's ground marker ring, the acid pool it
-// leaves, the charger's committed-pass line, the acid lob itself — every one reads BEFORE the
+// drawn as designed telegraph instruments: the spitter's closing jaws, the acid pool it
+// leaves, the charger's committed lane, the acid lob itself — every one reads BEFORE the
 // hit it warns about. The sim (src/systems/swarmBrood.js) owns the flat typed arrays; this
 // module only reads them and writes instance transforms. Zero per-frame allocation: the
 // Matrix4/Color/Quaternion scratch is retained; instance buffers are allocated once at create.
@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
-  BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
+  BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
   BROOD_CASCADE_NONE, BROOD_CASCADE_PANIC, BROOD_CASCADE_AGGRESSION, BROOD_CASCADE_GRIEF,
   TENDRIL_SEG_MAX, TENDRIL_SEG_RADIUS } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, SWARM_BROOD_STRAINS } from '../data/swarmBroodLate.js';
@@ -132,58 +132,166 @@ export function resolveBroodCascadeFlush(cascade, simTime, phase01, reducedMotio
   return null;
 }
 
-/**
- * The mite body: a faceted dart. Authored as raw triangles (non-indexed for flat facet
- * normals) — a designed silhouette that reads at swarm-camera distance: an arrowhead with a
- * raised spine and a belly keel, nose forward on +X, up on +Y, in the XZ flight plane.
- */
-function buildBroodBodyGeometry(scale = 1) {
-  const L = 3.1 * scale;   // nose
-  const T = -2.0 * scale;  // tail
-  const W = 2.3 * scale;   // wing half-span
-  const HS = 1.15 * scale; // spine height
-  const HB = -0.75 * scale; // belly keel
-  const nose = [L, 0, 0];
-  const tail = [T, 0, 0];
-  const spine = [-0.4 * scale, HS, 0];
-  const keel = [-0.4 * scale, HB, 0];
-  const wingL = [T + 0.9 * scale, 0.1 * scale, W];
-  const wingR = [T + 0.9 * scale, 0.1 * scale, -W];
-
-  const tri = (a, b, c) => [a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]];
-  const positions = new Float32Array([
-    // top hull: spine ridge, split over both wings
-    ...tri(nose, spine, wingL),
-    ...tri(nose, wingL, tail),
-    ...tri(nose, wingR, spine),
-    ...tri(nose, tail, wingR),
-    // belly: keel ridge
-    ...tri(nose, wingL, keel),
-    ...tri(nose, keel, wingR),
-    ...tri(nose, keel, wingL),
-    ...tri(nose, wingR, keel),
-    // tail cap
-    ...tri(tail, wingL, spine),
-    ...tri(tail, spine, wingR),
-    ...tri(tail, keel, wingL),
-    ...tri(tail, wingR, keel),
-  ]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+// Triangles gathered with a colour (and alpha) per corner. Non-indexed, so every face keeps its own normal.
+function shapeBuilder(alpha) {
+  const positions = [], colors = [];
+  const n = alpha ? 4 : 3;
+  function tri(...corners) {
+    if (alpha) {
+      // Floor marks are seen from above only: wind every face up, so one pass draws them.
+      const [[ax, , az], [bx, , bz], [cx, , cz]] = corners;
+      if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) corners.reverse();
+    }
+    for (const c of corners) {
+      positions.push(c[0], c[1], c[2]);
+      for (let i = 0; i < n; i++) colors.push(c[3 + Math.min(i, c.length - 4)]);
+    }
+  }
+  function build() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, n));
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+  return { tri, quad: (a, b, c, d) => { tri(a, b, c); tri(a, c, d); }, build };
 }
 
-function flatMarkerMaterial(color, opacity) {
+/**
+ * The shared body: an armoured dart, nose on +X, up on +Y, in the XZ flight plane. Three plates overlap
+ * down its back, each lit along its leading ridge and dark where it slides under the next, over a dark
+ * keel, with two hot slits in the brow. A corner is [x, y, z, shade]; shade multiplies the family colour.
+ */
+function buildBroodBodyGeometry() {
+  const { tri, build } = shapeBuilder(false);
+  const plate = (front, ridge, wing) => {
+    for (const side of [-1, 1]) {
+      const tip = [wing[0], wing[1], side * wing[2], wing[3]];
+      tri(front, ridge, tip);
+      tri(ridge, [ridge[0] + 0.1, ridge[1] - 0.45, 0, 0.05], tip); // the lip, in its own shadow
+    }
+  };
+  plate([3.1, 0, 0, 1.5], [0.7, 1.15, 0, 0.5], [0.2, 0.2, 1.15, 0.3]);
+  plate([1.3, 0.55, 0, 1.3], [-0.7, 1.05, 0, 0.42], [-1.1, 0.1, 2.3, 0.75]);
+  plate([-0.2, 0.6, 0, 1.1], [-2.0, 0.3, 0, 0.35], [-1.9, 0, 1.05, 0.3]);
+  for (const side of [-1, 1]) {
+    const wing = [-1.1, 0.1, side * 2.3, 0.2];
+    tri([3.1, 0, 0, 0.3], wing, [-0.4, -0.75, 0, 0.12]);
+    tri([-2.0, 0, 0, 0.12], [-0.4, -0.75, 0, 0.12], wing);
+    tri([2.15, 0.52, side * 0.12, 4.5], [1.35, 0.92, side * 0.16, 3], [1.35, 0.62, side * 0.52, 3.6]);
+  }
+  return build();
+}
+
+// Floor marks and beams are one stock material: the shape and its light are in the vertices.
+function markMaterial(color, opacity, additive = false) {
   return new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
+    color, opacity, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
+}
+
+/** Four jaws of teeth standing on the unit circle and biting inward, over the shadow of what is coming. */
+function buildJawGeometry() {
+  const { tri, build } = shapeBuilder(true);
+  const at = (r, a, gain, alpha) => [r * Math.cos(a), 0, r * Math.sin(a), gain, gain, gain, alpha];
+  for (let i = 0; i < 24; i++) {
+    const a = i * TAU / 24;
+    tri([0, 0, 0, 0, 0, 0, 0.62], at(0.8, a, 0, 0), at(0.8, a + TAU / 24, 0, 0));
+  }
+  for (let jaw = 0; jaw < 4; jaw++) {
+    [0.12, 0.26, 0.42, 0.26, 0.12].forEach((bite, i) => {
+      const a = (jaw + 0.5) * TAU / 4 + (i - 2) * 0.17;
+      const root = [at(1, a - 0.07, 1.2, 1), at(1, a + 0.07, 0.5, 0.95)];
+      const tip = at(1 - bite, a, 0.22, 0.5);
+      const spine = at(1 - bite * 0.3, a, 1.7, 1);
+      tri(root[0], spine, tip); tri(root[1], spine, tip); tri(root[0], root[1], spine);
+    });
+  }
+  return build();
+}
+
+/** Deck eaten by acid: a black pit with a chewed lip, bubbles standing in it, wet and bright to the true edge. */
+function buildPoolGeometry() {
+  const { tri, quad, build } = shapeBuilder(true);
+  const N = 40;
+  const chew = a => Math.sin(a * 3 + 0.7) + 0.7 * Math.sin(a * 7 + 2) + 0.5 * Math.sin(a * 13);
+  const bands = [ // radius, how far the chew moves it, colour, alpha
+    [0.4, 0.05, 0.004, 0.02, 0.006, 0.94],
+    [0.74, 0.06, 0.012, 0.09, 0.02, 0.92],
+    [0.84, 0.05, 0.05, 0.3, 0.03, 0.88],
+    [0.95, 0, 0.09, 0.46, 0.05, 0.86],
+    [1, 0, 0.36, 1.15, 0.16, 0.95],
+  ];
+  const at = (band, i) => {
+    const [r, move, red, green, blue, alpha] = bands[band];
+    const a = i * TAU / N, wet = 0.62 + 0.4 * Math.sin(a * 2 + band * 0.5) + 0.13 * chew(a * 2);
+    const radius = r + move * chew(a);
+    return [radius * Math.cos(a), 0, radius * Math.sin(a), red * wet, green * wet, blue * wet, alpha];
+  };
+  for (let i = 0; i < N; i++) {
+    tri([0, 0, 0, 0.002, 0.012, 0.004, 0.94], at(0, i), at(0, i + 1));
+    for (let b = 1; b < bands.length; b++) quad(at(b - 1, i), at(b, i), at(b, i + 1), at(b - 1, i + 1));
+  }
+  for (const [x, z, r] of [[-0.3, 0.12, 0.13], [0.22, -0.34, 0.1], [0.1, 0.38, 0.15], [0.46, 0.16, 0.08],
+    [-0.12, -0.5, 0.07], [-0.52, -0.2, 0.09], [0.02, -0.06, 0.06]]) {
+    const top = [x - r * 0.3, 0.1, z - r * 0.35, 0.75, 1.5, 0.35, 1];
+    for (let i = 0; i < 8; i++) {
+      const rim = k => [x + r * Math.cos(k * TAU / 8), 0.1, z + r * Math.sin(k * TAU / 8), 0.03, 0.3, 0.04, 0.95];
+      tri(top, rim(i), rim(i + 1));
+    }
+  }
+  return build();
+}
+
+/** A unit strip along +X: hazard teeth raked forward down both edges, chevrons down the middle, dying out ahead. */
+function buildLaneGeometry() {
+  const { tri, quad, build } = shapeBuilder(true);
+  const fade = x => 1 - 0.68 * (x + 0.5);
+  const at = (x, z, gain, alpha) => [x, 0, z, gain, gain, gain, alpha * fade(x)];
+  quad(at(-0.5, -0.5, 0.12, 0.6), at(0.5, -0.5, 0.05, 0.3), at(0.5, 0.5, 0.05, 0.3), at(-0.5, 0.5, 0.12, 0.6));
+  for (let i = 0; i < 16; i++) {
+    const x = -0.5 + i / 16;
+    for (const side of [-0.5, 0.5]) {
+      tri(at(x, side, 0.5, 0.95), at(x + 0.036, side, 1.1, 1), at(x + 0.052, side * 0.66, 0.3, 0.7));
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = -0.44 + i / 8.4;
+    for (const side of [-0.24, 0.24]) {
+      quad(at(x + 0.03, 0, 1.35, 1), at(x + 0.055, 0, 0.45, 0.9), at(x + 0.025, side, 0.12, 0.6), at(x, side, 0.6, 0.8));
+    }
+  }
+  return build();
+}
+
+/** A unit strip along +X with a hot core and cooler shoulders, knotted along its length like a chain. */
+function buildBladeGeometry() {
+  const { quad, build } = shapeBuilder(true);
+  const across = [[-0.5, 0.3], [-0.16, 0.7], [0, 1.6], [0.16, 0.7], [0.5, 0.3]];
+  const at = (i, j) => {
+    const knot = i % 2 ? 1 : 0.5;
+    return [i / 24 - 0.5, 0, across[j][0], across[j][1] * knot, across[j][1] * knot, across[j][1] * knot, 1];
+  };
+  for (let i = 0; i < 24; i++) for (let j = 1; j < across.length; j++) {
+    quad(at(i, j - 1), at(i + 1, j - 1), at(i + 1, j), at(i, j));
+  }
+  return build();
+}
+
+/** A flung gob of acid: ribbed like the sac it came out of, bright on top. */
+function buildLobGeometry() {
+  const geometry = new THREE.IcosahedronGeometry(1.9, 1);
+  const p = geometry.attributes.position, colors = [];
+  for (let i = 0; i < p.count; i++) {
+    const rib = Math.abs(Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 2.5));
+    p.setXYZ(i, p.getX(i) * (0.7 + 0.5 * rib), p.getY(i), p.getZ(i) * (0.7 + 0.5 * rib));
+    const shade = 0.25 + 1.1 * (1 - rib);
+    colors.push(shade, shade, shade);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 // Footprint = damage query (packet 02). The engine's splash / pool / dash queries and these drawn
@@ -226,14 +334,14 @@ const SEG_CAP = TENDRIL_SEG_MAX;
  * `update` reads the engine's published view (schema spaceface.swarmBrood.v2).
  */
 export function createBroodPresentation(scene, capacity = 400) {
-  const geometry = buildBroodBodyGeometry(1);
+  const geometry = buildBroodBodyGeometry();
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.62,
     metalness: 0.18,
-    flatShading: true,
+    vertexColors: true,
     emissive: new THREE.Color(0.22, 0.05, 0.02),
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.25, // more glow than this hides the plates
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -247,27 +355,10 @@ export function createBroodPresentation(scene, capacity = 400) {
   mesh.renderOrder = 2;
   scene.add(mesh);
 
-  // The attack language: spitter windup markers (four inward corner ticks, not a circle —
-  // owner 2026-11-23), acid pools (dark discs), charger committed-pass lines, and acid lobs.
-  const tickVerts = [];
-  const tickIdx = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i * (Math.PI / 2) + Math.PI / 4;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const nx = -sa * 0.08, nz = ca * 0.08;
-    const b = tickVerts.length / 3;
-    tickVerts.push(
-      ca * 0.62 + nx, 0, sa * 0.62 + nz,
-      ca * 0.62 - nx, 0, sa * 0.62 - nz,
-      ca * 1.0 + nx, 0, sa * 1.0 + nz,
-      ca * 1.0 - nx, 0, sa * 1.0 - nz,
-    );
-    tickIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-  }
-  const ringGeo = new THREE.BufferGeometry();
-  ringGeo.setAttribute('position', new THREE.Float32BufferAttribute(tickVerts, 3));
-  ringGeo.setIndex(tickIdx);
-  const ringMat = flatMarkerMaterial(0x6cff9a, 0.85);
+  // The attack language: the acid's landing mark (four jaws, not a circle: owner 2026-11-23), acid
+  // pools, the charger's committed lane, and the acid in the air.
+  const ringGeo = buildJawGeometry();
+  const ringMat = markMaterial(0x6cff9a, 0.95);
   const rings = new THREE.InstancedMesh(ringGeo, ringMat, RING_CAP);
   rings.name = 'sf-swarm-brood-marks';
   rings.frustumCulled = false;
@@ -276,16 +367,8 @@ export function createBroodPresentation(scene, capacity = 400) {
   rings.visible = false;
   scene.add(rings);
 
-  const poolGeo = new THREE.CircleGeometry(1.0, 24);
-  poolGeo.rotateX(-Math.PI / 2);
-  const poolMat = new THREE.MeshBasicMaterial({
-    color: 0x1f5c2a,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
+  const poolGeo = buildPoolGeometry();
+  const poolMat = markMaterial(0xffffff, 1);
   const pools = new THREE.InstancedMesh(poolGeo, poolMat, POOL_CAP);
   pools.name = 'sf-swarm-brood-pools';
   pools.frustumCulled = false;
@@ -294,18 +377,8 @@ export function createBroodPresentation(scene, capacity = 400) {
   pools.visible = false;
   scene.add(pools);
 
-  const lineGeo = new THREE.BoxGeometry(1, 0.07, 0.14);
-  const lineMat = flatMarkerMaterial(0xff7a4a, 0.8);
-  const lines = new THREE.InstancedMesh(lineGeo, lineMat, LINE_CAP);
-  lines.name = 'sf-swarm-brood-lines';
-  lines.frustumCulled = false;
-  lines.renderOrder = 6;
-  lines.count = 0;
-  lines.visible = false;
-  scene.add(lines);
-  // The committed lane the pass will sweep (the hairline above is only its centreline): a faint
-  // strip as wide and as long as the dash's damage query, so the dodge is read off the picture.
-  const lanes = new THREE.InstancedMesh(lineGeo, flatMarkerMaterial(0xff7a4a, 0.2), LINE_CAP);
+  // The lane is as wide and as long as the dash's damage query, so the dodge is read off the floor.
+  const lanes = new THREE.InstancedMesh(buildLaneGeometry(), markMaterial(0xff7a2e, 0.9), LINE_CAP);
   lanes.name = 'sf-swarm-brood-lanes';
   lanes.frustumCulled = false;
   lanes.renderOrder = 5;
@@ -313,15 +386,14 @@ export function createBroodPresentation(scene, capacity = 400) {
   lanes.visible = false;
   scene.add(lanes);
 
-  const lobGeo = new THREE.TetrahedronGeometry(1.1);
   const lobMat = new THREE.MeshStandardMaterial({
     color: 0x8affb0,
     emissive: new THREE.Color(0.15, 0.5, 0.2),
-    emissiveIntensity: 1.2,
-    flatShading: true,
-    roughness: 0.5,
+    emissiveIntensity: 0.5,
+    vertexColors: true,
+    roughness: 0.35,
   });
-  const lobs = new THREE.InstancedMesh(lobGeo, lobMat, LOB_CAP);
+  const lobs = new THREE.InstancedMesh(buildLobGeometry(), lobMat, LOB_CAP);
   lobs.name = 'sf-swarm-brood-lobs';
   lobs.frustumCulled = false;
   lobs.renderOrder = 3;
@@ -337,9 +409,9 @@ export function createBroodPresentation(scene, capacity = 400) {
     color: 0xffffff,
     roughness: 0.55,
     metalness: 0.22,
-    flatShading: true,
+    vertexColors: true,
     emissive: new THREE.Color(0.18, 0.09, 0.03),
-    emissiveIntensity: 1.0,
+    emissiveIntensity: 0.3,
     side: THREE.DoubleSide,
   });
   const segs = new THREE.InstancedMesh(geometry, segMat, SEG_CAP);
@@ -354,9 +426,10 @@ export function createBroodPresentation(scene, capacity = 400) {
   scene.add(segs);
   const SEG_BODY_COLOR = new THREE.Color(0.42, 0.34, 0.18);  // carapace bronze
 
-  // The Machine's instruments, drawn in its own cold voice: shield links are cyan lines
-  // on the pair, beam sweeps are hot blades, magnet auras are faint violet rings.
-  const mlinks = new THREE.InstancedMesh(lineGeo, flatMarkerMaterial(0x66e0ff, 0.55), LINE_CAP);
+  // The Machine's instruments, drawn in its own cold voice: shield links are cyan chains
+  // on the pair, beam sweeps are hot blades, magnet auras are violet jaws.
+  const bladeGeo = buildBladeGeometry();
+  const mlinks = new THREE.InstancedMesh(bladeGeo, markMaterial(0x66e0ff, 0.6, true), LINE_CAP);
   mlinks.name = 'sf-swarm-machine-links';
   mlinks.frustumCulled = false;
   mlinks.renderOrder = 6;
@@ -364,7 +437,7 @@ export function createBroodPresentation(scene, capacity = 400) {
   mlinks.visible = false;
   scene.add(mlinks);
 
-  const mbeams = new THREE.InstancedMesh(lineGeo, flatMarkerMaterial(0xffd28a, 0.8), LINE_CAP);
+  const mbeams = new THREE.InstancedMesh(bladeGeo, markMaterial(0xffd28a, 0.9, true), LINE_CAP);
   mbeams.name = 'sf-swarm-machine-beams';
   mbeams.frustumCulled = false;
   mbeams.renderOrder = 6;
@@ -372,7 +445,7 @@ export function createBroodPresentation(scene, capacity = 400) {
   mbeams.visible = false;
   scene.add(mbeams);
 
-  const mauras = new THREE.InstancedMesh(ringGeo, flatMarkerMaterial(0x7a9cff, 0.34), RING_CAP);
+  const mauras = new THREE.InstancedMesh(ringGeo, markMaterial(0x7a7cff, 0.55), RING_CAP);
   mauras.name = 'sf-swarm-machine-auras';
   mauras.frustumCulled = false;
   mauras.renderOrder = 5;
@@ -407,15 +480,14 @@ export function createBroodPresentation(scene, capacity = 400) {
   const flushScratch = { weight: 0, r: 0, g: 0, b: 0 };
 
   function dispose() {
-    for (const m of [mesh, rings, pools, lines, lanes, lobs, segs, mlinks, mbeams, mauras]) {
+    for (const m of [mesh, rings, pools, lanes, lobs, segs, mlinks, mbeams, mauras]) {
       scene.remove(m);
-      // lanes/mlinks/mbeams share the line geometry; mauras shares the ring geometry.
-      if (m !== lanes && m !== mlinks && m !== mbeams && m !== mauras) m.geometry.dispose();
+      m.geometry.dispose(); // shared ones dispose twice, which is harmless
       m.material.dispose();
     }
   }
 
-  /** A flat ring scaled to a world radius, drawn at the marker's point. */
+  /** The jaws scaled to a world radius, drawn at the marker's point. */
   function writeRing(index, x, z, radius, grow) {
     quat.identity();
     pos.set(x, 0.25, z);
@@ -486,24 +558,17 @@ export function createBroodPresentation(scene, capacity = 400) {
           color.lerp(flushColor, flush.weight);
         }
         mesh.setColorAt(written, color);
-        // The committed-pass telegraph: one stretched marker per winding pass — the
-        // charger's own line, and the formation drone's peel dive, which is the same law.
+        // The committed-pass telegraph: the lane down the committed bearing for the charger, and
+        // for the formation drone's peel dive, which is the same law.
         if (phase[i] === 1 && chargersWinding < LINE_CAP && drawn && (drawn.id === 'charger' || drawn.formation)) {
           const dx = teleX[i] - px[i];
           const dz = teleZ[i] - pz[i];
           const len = Math.sqrt(dx * dx + dz * dz);
           if (len > 1) {
-            quat.setFromAxisAngle(axis, -Math.atan2(dz, dx));
-            pos.set(px[i] + dx * 0.5, 0.4, pz[i] + dz * 0.5);
-            scl.set(len, 1, 1);
-            matrix.compose(pos, quat, scl);
-            lines.setMatrixAt(chargersWinding, matrix);
-            // The footprint: the lane from the charger along the committed bearing, as wide and as
-            // long as the dash's damage query (a lane half-width of both radii touching).
             const lane = chargerLane(view, drawn.radius);
             quat.setFromAxisAngle(axis, -Math.atan2(dz, dx));
             pos.set(px[i] + (dx / len) * lane.reach * 0.5, 0.3, pz[i] + (dz / len) * lane.reach * 0.5);
-            scl.set(lane.reach, 1, (lane.halfWidth * 2) / 0.14);
+            scl.set(lane.reach, 1, lane.halfWidth * 2);
             matrix.compose(pos, quat, scl);
             lanes.setMatrixAt(chargersWinding, matrix);
             chargersWinding += 1;
@@ -521,8 +586,8 @@ export function createBroodPresentation(scene, capacity = 400) {
 
     // ---- the attack language -------------------------------------------------------
 
-    // Spitter windup markers: the ground ring grows in as the splash approaches.
-    // The Machine's weld channels ride the same marker language: a ring on the wreck
+    // Spitter marks close in as the acid comes.
+    // The Machine's weld channels ride the same marker language: jaws on the wreck
     // tightening as the channel lands — the salvager's teleX tracks the remain it eats.
     let ringN = 0;
     if (bodies) {
@@ -534,30 +599,35 @@ export function createBroodPresentation(scene, capacity = 400) {
         if (!(fam >= 0 && fam < FAMILY_N)) continue;
         const drawn = DRAW_FAMILIES[fam];
         if (drawn.id === 'spitter') {
-          // Grow from 0.2 to 1.0 across the windup so the marker tightens as it lands.
-          // The marker closes IN on the real splash radius and arrives at it exactly at impact.
-          writeRing(ringN, teleX[i], teleZ[i], spitterFootprintRadius(view), 1.0 - 0.48 * Math.max(0, Math.min(1, timer[i] / 0.8)));
+          // The jaws close in on the true splash and stand on it from the spit to the landing.
+          writeRing(ringN, teleX[i], teleZ[i], spitterFootprintRadius(view), 1 + 0.4 * clamp01(timer[i] / BROOD_SPITTER_WINDUP_S));
           ringN += 1;
         } else if (drawn.repairs || drawn.assembles) {
           const channelS = drawn.repairs ? drawn.repairS : drawn.assembleS;
-          const grow = 1.0 - 0.6 * Math.max(0, Math.min(1, timer[i] / (channelS > 0 ? channelS : 3)));
+          const grow = 1 + 0.8 * clamp01(timer[i] / (channelS > 0 ? channelS : 3));
           writeRing(ringN, teleX[i], teleZ[i], 7, grow);
           ringN += 1;
         }
       }
     }
+    // The acid is in the air: its mark stays down until it lands. A gob the pilot has turned is no threat.
+    for (let i = 0; view && view.lobCount > 0 && i < LOB_MAX_ITER && ringN < RING_CAP; i++) {
+      if (!view.lobAlive[i] || view.lobTurned[i]) continue;
+      writeRing(ringN, view.lobTX[i], view.lobTZ[i], spitterFootprintRadius(view), 1);
+      ringN += 1;
+    }
     rings.count = ringN;
     rings.visible = ringN > 0;
     if (ringN > 0) rings.instanceMatrix.needsUpdate = true;
 
-    // Acid pools: dark discs that cool out over their ttl.
+    // Acid pools: eaten deck, slowly turning as it works.
     let poolN = 0;
     if (view && view.poolCount > 0) {
       for (let i = 0; i < POOL_CAP; i++) {
         const age = view.poolAge[i];
         const ttl = view.poolTtl[i];
         if (!(ttl > 0) || age >= ttl) continue;
-        quat.identity();
+        quat.setFromAxisAngle(axis, i * 2.4 + (reduced ? 0 : age * 0.22));
         pos.set(view.poolX[i], 0.15, view.poolZ[i]);
         const r = poolFootprintRadius(view); // the acid query does not shrink as the pool cools
         scl.set(r, 1, r);
@@ -570,13 +640,10 @@ export function createBroodPresentation(scene, capacity = 400) {
     pools.visible = poolN > 0;
     if (poolN > 0) pools.instanceMatrix.needsUpdate = true;
 
-    // Charger lines.
-    lines.count = chargersWinding;
-    lines.visible = chargersWinding > 0;
+    // Charger lanes.
     lanes.count = chargersWinding;
     lanes.visible = chargersWinding > 0;
     if (chargersWinding > 0) {
-      lines.instanceMatrix.needsUpdate = true;
       lanes.instanceMatrix.needsUpdate = true;
     }
 
@@ -592,7 +659,7 @@ export function createBroodPresentation(scene, capacity = 400) {
         if (!(len > 1)) continue;
         quat.setFromAxisAngle(axis, -Math.atan2(dz, dx));
         pos.set(link.x1 + dx * 0.5, 0.5, link.z1 + dz * 0.5);
-        scl.set(len, 1, 0.8);
+        scl.set(len, 1, 1.6);
         matrix.compose(pos, quat, scl);
         mlinks.setMatrixAt(linkN, matrix);
         linkN += 1;
@@ -615,7 +682,7 @@ export function createBroodPresentation(scene, capacity = 400) {
             quat.setFromAxisAngle(axis, -beam.a0);
             pos.set(beam.x + Math.cos(beam.a0) * beam.range * 0.5, 0.35,
               beam.z + Math.sin(beam.a0) * beam.range * 0.5);
-            scl.set(beam.range, 0.5, 0.7);
+            scl.set(beam.range, 1, 1.2);
             matrix.compose(pos, quat, scl);
             mbeams.setMatrixAt(beamN, matrix);
             beamN += 1;
@@ -624,7 +691,7 @@ export function createBroodPresentation(scene, capacity = 400) {
             quat.setFromAxisAngle(axis, -beam.a1);
             pos.set(beam.x + Math.cos(beam.a1) * beam.range * 0.5, 0.35,
               beam.z + Math.sin(beam.a1) * beam.range * 0.5);
-            scl.set(beam.range, 0.5, 0.7);
+            scl.set(beam.range, 1, 1.2);
             matrix.compose(pos, quat, scl);
             mbeams.setMatrixAt(beamN, matrix);
             beamN += 1;
@@ -637,7 +704,7 @@ export function createBroodPresentation(scene, capacity = 400) {
         quat.setFromAxisAngle(axis, -a);
         pos.set(beam.x + Math.cos(a) * beam.range * 0.5, 0.45,
           beam.z + Math.sin(a) * beam.range * 0.5);
-        scl.set(beam.range, 1, Math.max(1, beam.width / 0.14));
+        scl.set(beam.range, 1, Math.max(0.14, beam.width));
         matrix.compose(pos, quat, scl);
         mbeams.setMatrixAt(beamN, matrix);
         beamN += 1;
@@ -647,7 +714,7 @@ export function createBroodPresentation(scene, capacity = 400) {
     mbeams.visible = beamN > 0;
     if (beamN > 0) mbeams.instanceMatrix.needsUpdate = true;
 
-    // Magnet auras: the faint ring your shots bend into.
+    // Magnet auras: the field your shots bend into.
     let auraN = 0;
     if (view && Array.isArray(view.auras)) {
       for (const aura of view.auras) {
@@ -717,6 +784,6 @@ export function createBroodPresentation(scene, capacity = 400) {
       || linkN > 0 || beamN > 0 || auraN > 0;
   }
 
-  return { mesh, rings, pools, lines, lanes, lobs, segs, mlinks, mbeams, mauras, update, dispose };
+  return { mesh, rings, pools, lanes, lobs, segs, mlinks, mbeams, mauras, update, dispose };
 }
 

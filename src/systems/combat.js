@@ -2,10 +2,12 @@
 // combat system: the damage pipeline (shield→armor→hull), shield/cap regen, death + loot +
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
-import { KillCause, KillSurface } from '../combat/killCausality.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
+import { isSwarmRun } from '../core/runState.js';
+import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -33,6 +35,7 @@ import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swa
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
+import { BREAK_ROLL_TUNING } from './flightV3.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
 // Massline whip damage (rung 14, flag combat.whipDamage): a solid/crushing whip-impact routes
@@ -48,14 +51,6 @@ const RECOVERY_BERTH_CLEARANCE_WU = 140;
 const BOSS_STAGING_DISTANCE_WU = 1100;
 /** Seconds of invulnerability after undock / soft respawn window extension (overnight B1). */
 export const UNDOCK_INVULN_S = 8;
-/**
- * SEED-SW-16 — the tap-dash's grace window. From the dash impulse, damage packets against the
- * player are rejected for this long: dodging through a closing gap is a skill read, not a
- * contact trade. The window rides the same flag + expiry the undock grace uses (the generic
- * `_invulnUntil` sweep clears it), never a held boost — only the dash's own press arms it.
- */
-export const DASH_IFRAME_S = 0.2;
-
 // One vocabulary: the emitter validates against the same table the downstream readers use
 // (src/combat/killCausality.js), so a new cause cannot silently degrade to GENERIC downstream.
 const KILL_PRESENTATION_CAUSES = new Set(Object.values(KillCause));
@@ -437,18 +432,15 @@ export const combat = {
     });
     ctx.bus.on('dock:undocked', () => { wakeQuiet(); this.setPlayerDocked(false); });
     ctx.bus.on('player:recoveryRequested', (payload) => { wakeQuiet(); this.recoverPendingPlayer(payload || {}); });
-    // SEED-SW-16 — the dash's grace window. Only the player hull is armed (NPC craft have no
-    // dash); the generic `_invulnUntil` sweep in update() expires it. A held boost never emits
-    // ship:dash, so the window is the tap alone.
-    ctx.bus.on('ship:dash', (p) => {
-      const state = this.state;
-      if (!state || !p || p.shipId !== state.playerId) return;
-      const player = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player) return;
-      player.flags = player.flags || {};
-      player.flags.invuln = true;
-      player._invulnUntil = (state.simTime || 0) + DASH_IFRAME_S;
+    // The roll is the only dodge that keeps the pilot safe, and only through its middle. Remember
+    // when it began; update() opens the window. A held or tapped boost gives no safety at all.
+    this._rollStart = null;
+    ctx.bus.on('ship:breakRoll', (p) => {
+      if (p && this.state && p.shipId === this.state.playerId) this._rollStart = p.at;
+    });
+    // On a launch totem and in flight off it (systems/launchTotem.js), a few ticks at a time.
+    ctx.bus.on('ship:untouchable', (p) => {
+      if (p && this.state && p.shipId === this.state.playerId) this._holdUntouchable(this.state, p.until);
     });
     const clearPendingDefeat = () => {
       wakeQuiet();
@@ -494,8 +486,7 @@ export const combat = {
     });
     onCell('physics:impact', (payload) => this._onRepairCanisterPhysicsImpact(payload));
     onCell('pickup:collected', (payload) => this._onRepairCanisterCollected(payload));
-    onCell('run:wavePlanned', (payload) => this._clearChargeCells((entity) =>
-      entity.data.runCohort === 'survival' && entity.data.runWave !== (payload?.wave ?? this.state.run?.wave)));
+    onCell('run:wavePlanned', (payload) => this._clearChargeCells(this._leftByAnotherRound(payload)));
     onCell('run:ended', () => this._clearChargeCells((entity) => entity.data.runCohort === 'survival'));
     // Victory is a terminal phase reached by transition — no run:ended follows it.
     onCell('run:transitioned', (payload) => {
@@ -512,8 +503,7 @@ export const combat = {
     // bodies — same run-boundary clears as the charge cells that share its custody rules.
     onCell('swarm:broodRemains', (payload) => this._onBroodRemains(payload));
     onCell('swarm:broodRemainsSpent', (payload) => this._onBroodRemainSpent(payload));
-    onCell('run:wavePlanned', (payload) => this._clearBroodRemains((entity) =>
-      entity.data.runCohort === 'survival' && entity.data.runWave !== (payload?.wave ?? this.state.run?.wave)));
+    onCell('run:wavePlanned', (payload) => this._clearBroodRemains(this._leftByAnotherRound(payload)));
     onCell('run:ended', () => this._clearBroodRemains((entity) => entity.data.runCohort === 'survival'));
     onCell('run:transitioned', (payload) => {
       if (payload && (payload.phase === 'victory' || payload.phase === 'ended')) {
@@ -656,6 +646,12 @@ export const combat = {
     if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(entity.id);
     else { entity.alive = false; noteActivityEntityDied(this.state, entity); } // Core's lifetime sweep owns removal from every index.
     markDirty(this.state, entity.id, DIRTY.MEMBERSHIP);
+  },
+
+  /** Is this a body of an earlier round, and not one the pilot is taking into the new one on his Rope? */
+  _leftByAnotherRound(payload) {
+    const wave = payload?.wave ?? this.state.run?.wave, kept = haulKeepIds(this.state);
+    return (entity) => entity.data.runCohort === 'survival' && entity.data.runWave !== wave && !kept.has(entity.id);
   },
 
   _clearChargeCells(predicate) {
@@ -922,7 +918,9 @@ export const combat = {
       attackerId: this.state.playerId,
       targetId: victim.id,
       packet,
-      origin: { kind: 'massline_whip', id: payload.targetId ?? null },
+      // The same ball as the collision's own damage, so a ship this small packet finishes says the same.
+      origin: { kind: 'massline_whip', id: payload.targetId ?? null,
+        ...(mass && isSwarmRun(this.state.run) ? { tag: payload.slung === true ? HAUL_THROW_TAG : HAUL_BALL_TAG } : null) },
     });
   },
 
@@ -1041,8 +1039,9 @@ export const combat = {
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
-      // Keep the death footprint when the worker retires the hull before presentation draws it.
-      mass: t.mass, radius: t.radius, capital: !!t.capital,
+      // Keep the death footprint when the worker retires the hull before presentation draws it. A ship that
+      // carried a haul dies as big as it was, not as all that hung on it.
+      mass: ownMassOf(state, t), radius: t.radius, capital: !!t.capital,
       // bountyCr is the CAMPAIGN payout figure and drives the "+N CR" kill toast. A Survival
       // body pays no campaign credits, so publishing its archetype bounty here would promise the
       // player money they never receive; the run chip is what they actually collect. A
@@ -1500,6 +1499,8 @@ export const combat = {
 
   update(dt, state) {
     ensureCombatRuntime(this);
+    // Above the quiet return below: a full-shield pilot in a calm fight must still be made safe.
+    if (this._rollStart != null) this._openRollWindow(state);
     if (this.kernel && typeof this.kernel.stepPlayerFieldRepair === 'function') {
       this.kernel.stepPlayerFieldRepair();
     }
@@ -1588,6 +1589,27 @@ export const combat = {
       publishCombatQuiet(state, false);
     }
     if (this.kernel) this.kernel.postPhysics(dt);
+  },
+
+  /** Nothing hurts the pilot through the middle of a roll. The ordinary `_invulnUntil` sweep ends it. */
+  _openRollWindow(state) {
+    const { lockWindowStartS, lockWindowEndS } = BREAK_ROLL_TUNING;
+    if (state.simTime < this._rollStart + lockWindowStartS) return;
+    const until = this._rollStart + lockWindowEndS;
+    this._rollStart = null;
+    this._holdUntouchable(state, until);
+  },
+
+  /** Nothing hurts the pilot until then. The `_invulnUntil` sweep ends it. */
+  _holdUntouchable(state, until) {
+    const player = state.entities.get(state.playerId);
+    if (!player || !player.alive || state.simTime >= until) return;
+    player.flags = player.flags || {};
+    // A longer grace, such as the one after leaving a dock, stands as it is.
+    if (player.flags.invuln && !(player._invulnUntil < until)) return;
+    player.flags.invuln = true;
+    player._invulnUntil = until;
+    this._combatQuiet = null;
   },
 
   // Continuous beam weapons (weapons.js) push a ray per firing beam into state.combat.beams each tick

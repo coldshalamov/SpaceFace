@@ -17,6 +17,7 @@
 // - Bounded Maps with tuning.memoryCap; per-station pass memory; session state RESET on
 //   sector:exit / save:loaded / game:new / game:newGame.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_UMBRELLA_EVENT = 'plants:pl265:umbrella';
@@ -33,11 +34,6 @@ export const UMBRELLA_TUNING = Object.freeze({
   shieldHoldS: 6,           // the whole way past
   memoryCap: 12,
 });
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: a civilian tender at work (tug-class hull, near a station). */
 export function isWorkingTender(e, rec = null, state = null, stations = []) {

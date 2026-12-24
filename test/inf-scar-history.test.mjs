@@ -122,7 +122,7 @@ test('a recycled renderer target id starts a fresh scar history for its new occu
 
 test('the live owner is wired: the presenter keeps hull history, mining faces stay transient', () => {
   const presenter = readFileSync(new URL('../src/render/weapons/presenter.js', import.meta.url), 'utf8');
-  assert.match(presenter, /import \{ createScarHistory, noteHullScorchStrike, resetScarHistory \} from '\.\/scarHistory\.js';/);
+  assert.match(presenter, /import \{ createScarHistory, noteHullScorchStrike, resetScarHistory, SCAR_HISTORY_AFTER_HITS \} from '\.\/scarHistory\.js';/);
   assert.match(
     presenter,
     /const history = noteHullScorchStrike\(\s*this\._scarHistory,\s*payload\.targetId,/,

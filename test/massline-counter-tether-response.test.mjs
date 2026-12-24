@@ -101,7 +101,7 @@ test('a player-relevant counter-tether warning reaches specific HUD and caption 
     h.bus.flush();
 
     assert.equal(alerts.length, 1);
-    assert.equal(alerts[0].text, 'LINE CUT');
+    assert.equal(alerts[0].text, 'ROPE CUT');
     assert.equal(alerts[0].shape, 'arc');
     assert.equal(captions.length, 1);
     assert.match(captions[0].text, /preparing to cut/i);

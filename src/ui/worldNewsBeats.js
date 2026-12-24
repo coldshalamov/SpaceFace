@@ -328,7 +328,8 @@ export function registerWorldBeats(on, state) {
     const units = payload && Number(payload.units) > 0 ? Math.round(Number(payload.units)) : 0;
     const credited = payload && Number(payload.creditedCr) > 0 ? Math.round(Number(payload.creditedCr)) : 0;
     const buyer = payload && payload.stationId ? displayNameFor('station', payload.stationId) : null;
-    const line = buyer && units
+    const good = payload && payload.goodId ? displayNameFor('commodity', payload.goodId) : null;
+    const line = good && units && credited ? `Your claim sent ${units} ${good}. ${credited} cr.` : buyer && units
       ? `${units} units delivered to ${buyer}${credited ? ` — ${credited} cr banked` : ''}.`
       : 'The courier delivered.';
     return publish(cite(line, 'courier_delivered', `site:courierDelivered:${id}`));

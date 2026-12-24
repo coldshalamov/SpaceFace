@@ -22,6 +22,7 @@
 //   unsubscribe). Bounded per-week ledgers (tuning.memoryCap).
 // - The prize is a crate on the ordinary route — no economy writes, no shop UI.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
@@ -154,13 +155,8 @@ export const pl347SmallHullDrum = {
     this._inRing = false;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _hullKey(s, ent) {
-    return String(ent?.id ?? s?.playerId ?? 'unknown');
-  },
+  _now: encounter.timeOf,
+  _hullKey: encounter.hullKey,
 
   _station(s) {
     return plantStationById(s, SMALL_HULL_DRUM_TUNING.stationId, true);
@@ -201,17 +197,8 @@ export const pl347SmallHullDrum = {
     return pos;
   },
 
-  _voice(id, text, ttl = 5) {
-    if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
-      this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
-    } else {
-      this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-  },
-
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _voice: encounter.voiceTraffic,
+  _popup: encounter.trafficPopup,
 
   _draw(s, now, week, pos) {
     const t = SMALL_HULL_DRUM_TUNING;

@@ -81,17 +81,14 @@ function createHost(ctx, { muted = false } = {}) {
     _resumePromise: null,
     _contextEverRan: !!ctx && ctx.state === 'running',
     _contextStateChangeHandler: null,
-    stems: { A: null, B: null, C: null, D: null, E: null },
+    band: null,
   };
   host._loadElementaryRenderer = async () => class {
     initialize() { return { connect() {}, disconnect() {} }; }
     render() {}
   };
   host.schedulerResumes = 0;
-  host.rt.stems.A = {
-    pauseScheduler() {},
-    resumeScheduler() { host.schedulerResumes++; },
-  };
+  host.rt.band = { rest() {}, start() { host.schedulerResumes++; }, destroy() {} };
   return host;
 }
 

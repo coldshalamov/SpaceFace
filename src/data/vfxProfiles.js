@@ -94,7 +94,8 @@ export function projectileSkipsVisualFactoryMesh(entityOrWeaponId, weaponData = 
 //   shape, motion, material, light   the drawing itself
 //   importance  base admission weight of the contact's material response (0..1)
 //   reduced     { motion: speed kept under reduced motion, flash: brightness kept under reduced flash }
-//   muzzle      { gasSpeedWUS } bore gas a solid slug pushes out, or null
+//   muzzle      { gasSpeedWUS, boreSmoke } bore gas a solid slug pushes out, or null. boreSmoke marks
+//               a heavy bore, the only kind that smokes; a small gun fires too often for it
 //   contact     confirmed hit, or null for an effect that never lands one:
 //     receiver  surface that takes the strokes ('hull'; a shield is a field and sheds no metal)
 //     strokes   ordered pooled streaks; path 'approach' | 'tangent' | 'spall'
@@ -205,11 +206,11 @@ const WEAPON_EFFECTS = new Map(Object.entries({
   'thermal-bolt': ['combustion'],
   autocannon: ['kinetic', { contact: { strokes: SLUG_STROKES } }],
   flak: ['fracture', { layers: ['kinetic'], contact: BODY }],
-  railgun: ['kinetic', { muzzle: { gasSpeedWUS: 16 }, contact: { ...BODY, graze: { speedScale: 1.25 } } }],
-  'siege-lance': ['coherent', { layers: ['kinetic'], muzzle: { gasSpeedWUS: 16 },
+  railgun: ['kinetic', { muzzle: { gasSpeedWUS: 16, boreSmoke: true }, contact: { ...BODY, graze: { speedScale: 1.25 } } }],
+  'siege-lance': ['coherent', { layers: ['kinetic'], muzzle: { gasSpeedWUS: 16, boreSmoke: true },
     contact: { ...BODY, graze: { speedScale: 1.25 } } }],
   disruptor: ['induction'],
-  'concussion-slug': ['kinetic', { contact: { ...BODY, heavy: true, graze: null } }],
+  'concussion-slug': ['kinetic', { muzzle: { gasSpeedWUS: 11, boreSmoke: true }, contact: { ...BODY, heavy: true, graze: null } }],
   missile: ['propulsion', { layers: ['combustion'], contact: BODY }],
   torpedo: ['propulsion', { layers: ['combustion'], contact: BODY }],
   'continuous-beam': ['coherent', { contact: BODY }],

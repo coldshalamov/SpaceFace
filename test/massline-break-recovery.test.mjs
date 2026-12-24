@@ -206,7 +206,7 @@ test('destroying a latched asteroid clears the HUD Massline mirror without NaN m
   assert.equal(Number.isFinite(h.p.vel.x) && Number.isFinite(h.p.vel.z), true);
 });
 
-test('a player cut does not emit MASSLINE BROKEN and clears LOCKED immediately', () => {
+test('a player cut does not emit ROPE BROKEN and clears LOCKED immediately', () => {
   const h = buildLatchHarness();
   fireLatch(h);
   assert.equal(h.state.player.tether.active, true);
@@ -216,7 +216,7 @@ test('a player cut does not emit MASSLINE BROKEN and clears LOCKED immediately',
   stepTether(h);
   h.state.input.actions.massline = null;
 
-  assert.equal(h.events.broke.length, 0, 'ordinary player cut must not toast MASSLINE BROKEN');
+  assert.equal(h.events.broke.length, 0, 'ordinary player cut must not toast ROPE BROKEN');
   assert.equal(h.state.player.tether.active, false);
 });
 

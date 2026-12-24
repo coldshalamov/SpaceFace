@@ -30,12 +30,12 @@ export const MASSLINE_INSTRUMENT_EVENTS = Object.freeze([
 ]);
 
 export const MASSLINE_CAPTIONS = Object.freeze({
-  attach: "Line's on.",
+  attach: "Rope's on.",
   strain: "Easy — she's straining.",
   reel: 'Reeling in.',
-  release: "Line's away.",
-  break: "Line's gone.",
-  bridle: 'Two lines singing.',
+  release: "Rope's away.",
+  break: "Rope's gone.",
+  bridle: 'Ropes singing.',
 });
 
 export const MASSLINE_RECIPES = Object.freeze({
@@ -49,7 +49,8 @@ export const MASSLINE_RECIPES = Object.freeze({
 
 // Existing tether-hum law (audioSystem._updateTetherHum): keep the numbers, own them here so
 // pitch/grit have one writer.
-export const MASSLINE_HUM_BASE_HZ = 90;
+// A2 slack, A3 at half load, E4 at full: the line climbs the overtones of the music's own A.
+export const MASSLINE_HUM_BASE_HZ = 110;
 export const MASSLINE_HUM_STRAIN_HZ = 220;
 export const MASSLINE_PITCH_RATE_MIN = 0.82;
 export const MASSLINE_PITCH_RATE_SPAN = 0.70;
@@ -64,7 +65,7 @@ export const MASSLINE_ATTACH_RATE_DROP = 0.3;
 export const MASSLINE_ATTACH_GAIN_LIFT = 0.2;
 export const MASSLINE_ATTACH_BARE_GAIN = 0.78;
 export const MASSLINE_ATTACH_HEAVY_HEAVINESS = 0.6;
-export const MASSLINE_ATTACH_HEAVY_CAPTION = 'Heavy line on.';
+export const MASSLINE_ATTACH_HEAVY_CAPTION = 'Heavy rope on.';
 
 // fh2-mix-reel-complete-click — a finished reel seats with the existing hitch latch click
 // (the charge-plant / hitch family, never a generic confirm) once the reel whine has
@@ -76,7 +77,7 @@ export const MASSLINE_ATTACH_HEAVY_CAPTION = 'Heavy line on.';
 export const MASSLINE_REEL_COMPLETE = Object.freeze({
   event: 'reelComplete',
   recipeId: 'sfx_hitch_latch',
-  caption: 'Line seated.',
+  caption: 'Rope seated.',
   gain: 0.66,
   rate: 1,
 });

@@ -192,7 +192,7 @@ for (const dir of screenDirs) {
 }
 if (unexpectedOwners.length) {
   console.log('FAIL menu screens - a screen grew its own stylesheet: ' + unexpectedOwners.join(', ')
-    + '. Material belongs in src/ui/deckplate/; placement belongs in deckplate/screens.js.');
+    + '. Shared material and placement belong in styles/deckplate.generated.css.');
   fail++;
 } else {
   console.log('ok   menu screens - no screen outside the ' + Object.keys(STILL_OWNS_CSS).length
@@ -519,14 +519,12 @@ if (!(gameOverSrc.includes("if (ctx.state) ctx.state.mode = 'menu';")
       },
     },
   });
-  if (!gameOverSrc.includes("['cause', 'Loss cause']")
-    || !gameOverSrc.includes("['lifespan', 'Last flight']")
-    || !gameOverSrc.includes('ctx.telemetry')
+  if (!gameOverSrc.includes('ctx.telemetry')
     || !mainSrc.includes('ctx.telemetry = telemetry')
     || deathCauseLabel({ cause: 'environmental' }) !== 'Environmental hazard'
     || deathSummary.cause !== 'Destroyed by Capital (The Vael)'
     || deathSummary.lifespan !== '2m 5s') {
-    console.log('FAIL gameOverScreen - run summary must show latest death cause and final sortie duration from telemetry');
+    console.log('FAIL gameOverScreen - run summary must name the latest death cause from telemetry');
     fail++;
   } else {
     console.log('ok   gameOverScreen - run summary shows accountable death telemetry');

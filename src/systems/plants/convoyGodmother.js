@@ -20,6 +20,8 @@
 // - Bounded Maps capped by tuning.memoryCap; cooldowns in sim time; TTL despawns.
 // - Nothing runs while docked; gates/wormholes anchor only the junction; player never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -49,11 +51,6 @@ export const CONVOY_GODMOTHER_TUNING = Object.freeze({
 export const CONVOY_GODMOTHER_CALLSIGN = 'FREIGHT CONVOY';
 export const CONVOY_WAVE_OFF_LINE = 'Wave-off. Fly safe.';
 export const CONVOY_HULL_SHARE_LINE = 'Hull numbers shared. All of them.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is the player flying with the convoy (inside the pacing range)? */
 export function isPacingWith(distWu, tuning = CONVOY_GODMOTHER_TUNING) {
@@ -154,54 +151,16 @@ export const convoyGodmotherPlant = {
     }
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
-  _nearestGate(pos) {
-    const s = this.state;
-    const list = (s.entityIndex && Array.isArray(s.entityIndex.stations)) ? s.entityIndex.stations : [];
-    let best = null;
-    let bestD = Infinity;
-    for (const st of list) {
-      const d = st && st.data;
-      if (!st || st.alive === false || st.type !== 'station' || !d || d.isGate !== true) continue;
-      const dist = this._dist(st.pos, pos);
-      if (dist < bestD) { bestD = dist; best = st; }
-    }
-    return best;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
+  _nearestGate: encounter.nearestGate,
 
   _capMemory() {
     while (this._memory.size >= CONVOY_GODMOTHER_TUNING.memoryCap) {
@@ -330,11 +289,7 @@ export const convoyGodmotherPlant = {
     this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'left', reason, t: this._now() });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     for (const [id, row] of this._owned) {
@@ -344,12 +299,7 @@ export const convoyGodmotherPlant = {
     if (enc && this._entity(enc.leadId) == null) this._memory.delete('enc');
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -364,11 +314,6 @@ export const convoyGodmotherPlant = {
     }
   },
 
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _comms: encounter.trafficComms,
+  _cue: encounter.spatialCue,
 };

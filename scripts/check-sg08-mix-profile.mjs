@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { RECIPES, MUSIC_STEMS } from '../src/data/audioRecipes.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
 import { CRITICAL_SLICE_EVENT_IDS } from '../src/presentation/cueSchema.js';
 import { PRESENTATION_RECIPES, getPresentationRecipe } from '../src/presentation/cueRecipes.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -65,7 +65,6 @@ for (const cueId of CRITICAL_SLICE_EVENT_IDS) {
 }
 
 assertOneShotEnvelopeIsFinite('sfx_ui_alert');
-assertOneShotEnvelopeIsFinite('sfx_jump_charge');
 assert.equal(
   applyEnvelope(fakeAudioParam(), 0, 0.1, AUDIO_RECIPE_BY_ID.sfx_wpn_beam_laser.gainEnvelope, true).stopAt,
   Infinity,
@@ -265,7 +264,7 @@ function sampleMix(voiceList) {
     maxActiveVoices,
     maxAt: round4(maxAt),
     headroomDb: round2(db(1 / Math.max(0.0001, maxMasterPeak))),
-    combatMusicRawPeak: round4(combatMusicRawPeak()),
+    combatMusicLevel: round4(combatMusicLevel()),
     duckWindows: duckWindows(voiceList),
   };
 }
@@ -298,7 +297,7 @@ function measureCriticalCueShare(voiceList, entry) {
 function mixAt(voiceList, t) {
   const sfxPreBus = voiceList.reduce((sum, voice) => sum + voiceAmpAt(voice, t), 0);
   const activeVoices = voiceList.reduce((count, voice) => count + (voiceAmpAt(voice, t) > 0.0002 ? 1 : 0), 0);
-  const musicPreBus = combatMusicRawPeak() * duckFactorAt(voiceList, t);
+  const musicPreBus = combatMusicLevel() * duckFactorAt(voiceList, t);
   return {
     sfxPreBus,
     musicPreBus,
@@ -350,10 +349,10 @@ function fakeAudioParam() {
   };
 }
 
-function combatMusicRawPeak() {
-  const combat = MUSIC_STEMS.find((stem) => stem.label === 'Combat') || MUSIC_STEMS[2];
-  const sum = (combat.layers || []).reduce((total, layer) => total + finite(layer.gainBase, 0), 0);
-  return Math.min(0.55, sum * 0.18);
+// The whole band's loudest 0.4 s is a level of 0.83 into its fader (sound-bench, music_lagrange_crucible).
+// In a fight the guns hold that fader at 0.8 and the threat at 0.7.
+function combatMusicLevel() {
+  return 0.83 * 0.8 * 0.7;
 }
 
 function duckFactorAt(voiceList, t) {

@@ -17,33 +17,22 @@
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { ensureStyle } from './kit/style.js';
-import { pilotBendGroupFor, pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, PILOT_EVOLUTION_BRANCH_POINTS, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
-import {
-  TELEKINESIS_MIN_AREA_WU2, TELEKINESIS_MAX_BOXES, TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK,
-  telekinesisMaxBoxes, telekinesisLevelFor, telekinesisLevelRow, telekinesisRechargeS, telekinesisDeltaV,
-} from '../data/telekinesis.js';
-import { SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
+import { getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
+import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { swarmDealLessonFrom, kilnWagerRow } from '../data/swarmCourseCast.js';
+import { kilnWagerRow } from '../data/swarmCourseCast.js';
 import { swarmFloorOpen } from '../data/swarmFloor.js';
-import { isSwarmBossWave } from '../data/swarmMode.js';
 import { getPromptDeck } from './promptDeck.js';
-import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
-import { dpIcon } from './deckplate/icons.js';
 import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
-import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
-import { injectPilotCardsHang, sendHandAway } from './pilotCardsHang.js';
+import { sendHandAway } from './pilotCardsHang.js';
 import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
-import { pickWords, verbChipKey } from './controlPrompts.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
-import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
@@ -65,63 +54,26 @@ export function kilnOfferOfRun(run) {
 }
 /** How long an intent may go unanswered before the card says it did not register. */
 const PENDING_GIVE_UP_MS = 1500;
-const PICK_CONFIRM_MS = 300;
-const PICK_PIP_FILL_MS = 180;
 
 // One colour and one icon per branch. The branch NAME always prints beside the colour, so colour
 // is never the only channel.
 export const BRANCH_LOOK = Object.freeze({
   gunner: Object.freeze({ color: '#f2b950', icon: 'weapon' }),
   bruiser: Object.freeze({ color: '#ff6f4a', icon: 'repel' }),
-  rigger: Object.freeze({ color: '#4fd3e8', icon: 'line' }),
+  rigger: Object.freeze({ color: '#4fd3e8', icon: 'power_massline' }),
   conjurer: Object.freeze({ color: '#b68cff', icon: 'well' }),
   juggernaut: Object.freeze({ color: '#86d96f', icon: 'shield' }),
-  ghost: Object.freeze({ color: '#9fb6dc', icon: 'offline' }),
+  ghost: Object.freeze({ color: '#9fb6dc', icon: 'mod_cloak_mk1' }),
   trader: Object.freeze({ color: '#e7c873', icon: 'cargo' }),
   prospector: Object.freeze({ color: '#dba466', icon: 'mining' }),
   builder: Object.freeze({ color: '#8fc7a8', icon: 'industry' }),
 });
 export const EVOLUTION_LOOK = Object.freeze({ color: '#ffd77a', icon: 'spark' });
 const BRANCH_BY_ID = new Map(PILOT_BRANCHES.map((branch) => [branch.id, branch]));
-const PIP_COUNT = 6;
-
-const TIER_TAG = Object.freeze({ 1: 'Tier 1', 2: 'Tier 2', 3: 'Tier 3', capstone: 'Capstone' });
 
 function branchRead(state, branchId) {
   const branch = BRANCH_BY_ID.get(branchId);
   return { id: branchId, name: branch ? branch.name : String(branchId), points: pilotPoints(state, branchId) };
-}
-
-// Which power a card bends, so the face can show that power's key and icon. Telekinesis cards
-// (the Powers branch's new nodes) name the right-mouse power; Rigger cards bend the Line; the
-// number-row cards (the tree's own bend groups) say which of 1-5 they reshape; the rest of the
-// Powers branch bends all of them.
-const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', bomb: 'bomb', rig: 'plow' });
-const POWER_OF_CARD = Object.freeze({
-  conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis', conjurer_wide_mind_rank: 'telekinesis',
-  conjurer_cold_grip: 'telekinesis', conjurer_shatter: 'telekinesis', conjurer_kindling: 'telekinesis',
-  conjurer_avalanche: 'plow',
-});
-
-/** `{ id, name, key, icon }` of the power a node bends, or null (Guns, Knockback, trade...). */
-export function pilotCardPower(state, card) {
-  if (!card || card.kind === 'evolution') return null;
-  const bend = pilotBendGroupFor(card.id);
-  let id = POWER_OF_CARD[card.id] || (bend && BEND_POWER_ID[bend.power]) || null;
-  if (!id && card.branch === 'rigger') id = 'line';
-  if (!id && card.branch === 'conjurer') id = 'all';
-  if (!id) return null;
-  const device = getPromptDevice();
-  if (id === 'all') {
-    if (device !== 'kbm') return { id, name: 'Every power', key: 'ALL', icon: 'well' };
-    const first = powerKeyLabel(state, 'pull');
-    const last = powerKeyLabel(state, 'plow');
-    return { id, name: 'Every power', key: first && last ? `${first}–${last}` : 'Powers', icon: 'well' };
-  }
-  const power = POWER_STRIP.find((p) => p.id === id);
-  if (!power) return null;
-  const key = device === 'kbm' ? powerKeyLabel(state, id) : verbChipKey(state, power.action);
-  return { id, name: power.name, key, icon: power.icon };
 }
 
 /**
@@ -134,72 +86,21 @@ function swarmLegendaryRowOf(id) {
   return swarmLegendaryById(id) || swarmLegendaryById(id.replace(/^legendary_/, ''));
 }
 
-// The legendaries' own painted emblems (AST-X3 row 9): alpha WebPs at 48 and 96 px, keyed by the
-// catalog id. A legendary with no painted emblem (Second Sun) keeps the spark icon.
-const LEGENDARY_EMBLEM_IDS = new Set(['domino', 'graviton_heart', 'volatile_hulls', 'bumper_walls', 'chain_feeder', 'echo']);
-const LEGENDARY_EMBLEM_ROOT = 'assets/ui/generated/legendary-x3/';
-function legendaryEmblem(row) {
-  if (!row || !LEGENDARY_EMBLEM_IDS.has(row.id)) return null;
-  return {
-    src: runtimeAssetUrl(`${LEGENDARY_EMBLEM_ROOT}48/${row.id}.webp`, import.meta.url),
-    src2x: runtimeAssetUrl(`${LEGENDARY_EMBLEM_ROOT}96/${row.id}.webp`, import.meta.url),
-  };
+// The dealer owns both point gates, live nodes and exclusions. Only announce a
+// newly eligible evolution, never one the pilot could already draw.
+function opensEvolution(pilot, card, door) {
+  const branch = card.branch;
+  const points = { ...pilot?.points, [branch]: (pilot?.points?.[branch] || 0) + 1 };
+  const after = { ...pilot, points, nodes: [...(pilot?.nodes || []), card.id] };
+  const opened = PILOT_EVOLUTIONS.find(evo => evo.requires.includes(branch)
+    && !isPilotCardEligible(evo, pilot, door) && isPilotCardEligible(evo, after, door));
+  return opened ? `Opens ${opened.name}.` : null;
 }
 
-// A held branch can turn today's offer into a named build. Show the closest
-// reachable pair after this pick. Unlocking a future card never grants its effect.
-const BUILD_PLAY = {
-  evolution_orbital_saw: 'Swing wide. Fire down the Line.',
-  evolution_wrecking_ball: 'Throw one ship through a pack.',
-  evolution_freight_train: 'Tow a wreck through their flank.',
-  evolution_meteor_shower: 'Fire your wall of rock.',
-  evolution_black_hole: 'Cloak. Leave a well behind.',
-  evolution_pile_driver: 'Ram one ship through the pack.',
-};
-function nextBuild(pilot, card) {
-  let best = null;
-  for (const evo of PILOT_EVOLUTIONS) {
-    if (!evo.requires.includes(card.branch) || pilot?.nodes?.includes(evo.id)) continue;
-    const partner = evo.requires.find(id => id !== card.branch);
-    if (!(pilot?.points?.[partner] > 0)) continue;
-    const needs = [];
-    let total = 0;
-    for (const id of evo.requires) {
-      const short = PILOT_EVOLUTION_BRANCH_POINTS - (pilot.points[id] || 0) - Number(id === card.branch);
-      if (short > 0) { total += short; needs.push(BRANCH_BY_ID.get(id).name + ' +' + short); }
-    }
-    if (!best || total < best.total) best = { evo, total, needs };
-  }
-  if (!best) return null;
-  const { evo, needs } = best;
-  const cost = needs.length ? 'still needs ' + needs.join(', ') : 'can appear next';
-  return evo.name + ' · ' + cost + '. ' + BUILD_PLAY[evo.id];
-}
-
-function mindPreview(state, id) {
-  if (id === SWARM_RANK_WIDE_ID) {
-    const before = telekinesisMaxBoxes(state);
-    return before >= TELEKINESIS_MAX_BOXES ? before + ' boxes · full capacity.'
-      : before + ' → ' + (before + 1) + ' boxes per throw. Same strength.';
-  }
-  if (id === 'conjurer_wide_bore') return 'Aim farther. Cover more ground. Same throw strength.';
-  if (id !== SWARM_RANK_MIND_ID) return null;
-  const level = telekinesisLevelFor(state);
-  const next = telekinesisLevelRow(level + 1).level;
-  const side = Math.sqrt(TELEKINESIS_MIN_AREA_WU2);
-  const box = [{ x0: 0, z0: 0, x1: side, z1: side }];
-  const speed = n => Math.round(telekinesisDeltaV(n, box, { type: 'ship', mass: 16 }));
-  const freeze = level === TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK ? ' Freezes on throw.' : '';
-  return 'Tight box, 16-mass drone · ' + speed(level) + ' → ' + speed(next) + ' wu/s. ' + telekinesisRechargeS(next) + ' s recharge.' + freeze;
-}
-
-/** What a banked shot or a stronger grip does to the next round that tells them apart, or null. */
-function dealPayoff(state, id) {
-  const path = id === SWARM_RANK_BOUNCE_ID ? 'bank' : id === SWARM_RANK_MIND_ID ? 'grip' : null;
-  const run = state?.run;
-  if (!path || run?.ruleset !== 'swarm' || !Number.isInteger(run.wave)) return null;
-  const lesson = swarmDealLessonFrom(run.wave + 1, run.arenaId);
-  return lesson ? `Round ${lesson.round} · ${lesson[path]}` : null;
+function joiningLine(face) {
+  const pair = face.composes;
+  if (pair) return `${pair.pair} with ${pair.name}: ${pair.line}`;
+  return face.prospect || '';
 }
 
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
@@ -210,7 +111,7 @@ export function pilotCardFace(state, id) {
       name: fittingName(SWARM_TUMBLER_OFFER.defId),
       text: SWARM_TUMBLER_OFFER.blurb,
       kind: 'weapon',
-      frame: 'standard',
+      frame: 'weapon',
       tag: 'Weapon',
       ...BRANCH_LOOK.gunner,
       branches: [{ id: 'gunner' }],
@@ -231,16 +132,9 @@ export function pilotCardFace(state, id) {
       rank: null,
       composes: null,
       kind: 'legendary',
-      tier: null,
       frame: 'legendary',
-      final: false,
       tag: 'Legendary',
-      bend: null,
-      power: null,
       color: EVOLUTION_LOOK.color,
-      color2: null,
-      icon: EVOLUTION_LOOK.icon,
-      emblem: legendaryEmblem(legendaryRow),
       branches: [{ id: 'legendary', name: 'Legendary', points: 0 }],
       branchLine: 'Legendary · lasts this run',
     };
@@ -253,7 +147,6 @@ export function pilotCardFace(state, id) {
       ? card.requires.map((branchId) => branchRead(state, branchId))
       : [branchRead(state, card.branch)];
   const look = evolution ? EVOLUTION_LOOK : (BRANCH_LOOK[card.branch] || BRANCH_LOOK.gunner);
-  const second = evolution ? (BRANCH_LOOK[card.requires[1]] || look) : null;
   // A ranked primitive prints the NEXT rank's one line and how far along the ladder it stands:
   // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag. The
   // max is the card's own cap (Shot stops at its smaller number), never a global 3.
@@ -267,30 +160,22 @@ export function pilotCardFace(state, id) {
   // player already holds in the record, said in the pair's own plain line. Null when none held.
   const partner = legendary ? null : partnersOf(card.id).find((row) => pilotRankIn(record, row.id) > 0);
   const composes = partner
-    ? { id: partner.id, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
+    ? { id: partner.id, pair: partner.pair, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
     : null;
   return {
     id: card.id,
     name: card.name,
-    text: mindPreview(state, card.id) || (rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text),
+    text: rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text,
     rank,
     volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
     composes,
-    payoff: dealPayoff(state, card.id),
-    prospect: !composes && !legendary && !evolution && !pilotBendGroupFor(card.id) ? nextBuild(record, card) : null,
+    prospect: !composes && !legendary && !evolution ? opensEvolution(record, card, pilotDoorForRun(state?.run)) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
-    tier: evolution || legendary ? null : card.tier,
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
-    // The god-mode moments: +1 Shot always, and any pick that buys a card's last rank.
-    final: !!rank && (card.id === 'gunner_plus_shot' || rank.held + 1 === rank.max),
-    tag: legendary ? 'Legendary' : evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
-    bend: pilotBendWarning(card.id) || null,
-    power: legendary ? null : pilotCardPower(state, card),
+    tag: legendary ? 'Legendary' : evolution ? 'Evolution' : rank ? `Rank ${rank.held + 1} of ${rank.max}` : '',
     color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
-    color2: second ? second.color : null,
-    icon: legendary ? EVOLUTION_LOOK.icon : look.icon,
     branches,
-    // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Line 5".
+    // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Rope 5".
     branchLine: legendary ? 'Legendary · lasts this run' : branches.map((b) => `${b.name} ${b.points}`).join(' · '),
   };
 }
@@ -335,11 +220,15 @@ const HELD_RANK_LABELS = Object.freeze({
   gunner_bounce: 'Bounce',
   gunner_pierce: 'Pierce',
   gunner_flame: 'Flame',
+  chain_reactor: 'Chain Reactor',
   bruiser_knockback: 'Knockback',
   gunner_rapid_fire: 'Rapid Fire',
   rigger_long_reel_rank: 'Long Reel',
   conjurer_strong_mind: 'Strong Mind',
   conjurer_wide_mind_rank: 'Wide Mind',
+  rigger_cheese_wire: 'Cheese Wire',
+  conjurer_pull_rank: 'Pull',
+  conjurer_shove_rank: 'Shove',
   juggernaut_plating: 'Plating',
   juggernaut_shield: 'Shield',
 });
@@ -394,24 +283,6 @@ export const HELD_RANKS_CSS = `
 .sf-pause-brief .sf-held-ranks__item { gap:5px; }
 .sf-pause-brief .sf-held-ranks__pip { width:7px; height:6px; }
 @media (forced-colors: active) { .sf-held-ranks__pip[data-held="1"] { background:Highlight; border-color:Highlight; } }
-/* The champion preview (fh2-feel-swarm-curve-35): one line under the strip at the break,
-   naming the next champion and its trick so the pick is planned around it. Same injection
-   as the strip it sits under — the break view is the only surface that carries the line. */
-.pc__champion-preview { flex:none; margin:0; max-width:920px; padding:0 16px; text-align:center;
-  font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
-  font-synthesis:none; font-size:14px; font-weight:700; letter-spacing:.04em; line-height:1.35;
-  color:var(--dp-lamp-hot, #ffd98c); }
-.pc__champion-preview[hidden] { display:none !important; }
-/* Direct kit-stack children shrink below content by default; on the break screen these
-   two lines keep their natural height and the hand (the one scroll region) gives way. */
-.pc > .pc__champion-preview, .pc > .sf-held-ranks { flex:none; }
-/* Kiln's one bet for the next round (FX-R-GAP-BETWEEN-ROUND-PLATE): her line, then one key to
-   take it and one to pass. A side line under the hand, never a second card row. */
-.pc__kiln { flex:none; display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
-  gap:8px 12px; max-width:920px; padding:0 16px; }
-.pc__kiln[hidden] { display:none !important; }
-.pc__kiln-line { font-size:14px; font-weight:600; letter-spacing:.02em; line-height:1.35;
-  color:var(--dp-ink-1, #f2f0ea); margin-right:4px; }
 `;
 
 export function injectHeldRanksCss(doc) {
@@ -427,14 +298,13 @@ export function injectHeldRanksCss(doc) {
  *  and the strip's `.sf-held-ranks__pips` are the same row at two sizes. */
 function buildPips(doc, { held, total, wrapClass, pipClass, keepNext = false }) {
   const wrap = make(doc, 'span', wrapClass);
-  let next = null;
   for (let i = 0; i < total; i += 1) {
     const pip = make(doc, 'span', pipClass);
     if (i < held) pip.dataset.held = '1';
-    else if (keepNext && i === held) { pip.dataset.next = '1'; next = pip; }
+    else if (keepNext && i === held) pip.dataset.next = '1';
     wrap.appendChild(pip);
   }
-  return { wrap, next };
+  return { wrap };
 }
 
 function clearChildren(el) {
@@ -482,23 +352,6 @@ export function createHeldRanksStrip(doc, run, className = '') {
   return el;
 }
 
-/**
- * One clue about the very next fight. At a boss break name the champion's trick.
- */
-export function paintChampionPreviewLine(el, run) {
-  if (!el) return false;
-  const next = run?.ruleset === 'swarm' && swarmCourseFor(run.wave + 1, run.arenaId);
-  const line = next && pickWords(isSwarmBossWave(next.round) ? swarmChampionPreviewLine(run)
-    : 'Round ' + next.round + ' · ' + next.name + ' · ' + next.twist);
-  el.hidden = !line;
-  if (!line) { el._championPreviewLine = ''; return false; }
-  if (el._championPreviewLine === line) return true;
-  el._championPreviewLine = line;
-  el.textContent = line;
-  if (typeof el.setAttribute === 'function') el.setAttribute('aria-label', line);
-  return true;
-}
-
 /** A compact fitted face uses the same art and pip row as the Swarm hand. */
 export function createFittedPilotCard(doc, state, id, rank) {
   const face = pilotCardFace(state, id);
@@ -509,7 +362,7 @@ export function createFittedPilotCard(doc, state, id, rank) {
   card.setAttribute('aria-label', `${face.name}, rank ${rank} of ${swarmRankCapFor(id)}`);
   const art = make(doc, 'span', 'pc__art');
   art.setAttribute('aria-hidden', 'true');
-  art.innerHTML = pilotCardArtSvg(face.volley ? { ...face, volley: null, rank: { held: rank } } : face);
+  hangPoster(doc, art, face);
   const body = make(doc, 'span', 'sx-rig-card__body');
   body.appendChild(make(doc, 'strong', 'pc__name', face.name));
   const pips = buildPips(doc, { held: rank, total: swarmRankCapFor(id), wrapClass: 'pc__pips', pipClass: 'pc__pip' });
@@ -519,27 +372,20 @@ export function createFittedPilotCard(doc, state, id, rank) {
   return card;
 }
 
-export function reducedMotionOn(doc) {
-  const root = doc && doc.documentElement;
-  return !!(root && root.classList && typeof root.classList.contains === 'function'
-    && root.classList.contains('sf-reduce-motion'));
-}
-
 export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
   ensureStyle(doc, PILOT_CARDS_STYLE_ID, PILOT_CARDS_CSS);
-  injectPilotCardsHang(doc);
 }
 
-/** The card's printed poster. The measured diagram stands in for a print that will not load. */
+/** A missing print leaves solid ink. The Rig hangs exactly the same poster. */
 function hangPoster(doc, art, face) {
   const src = pilotCardPosterUrl(face);
-  if (!src) { art.innerHTML = pilotCardArtSvg(face); return; }
+  if (!src) return;
   const print = make(doc, 'img', 'pc__poster');
   print.alt = '';
   print.draggable = false;
-  print.addEventListener('error', () => { art.innerHTML = pilotCardArtSvg(face); }, { once: true });
+  print.addEventListener('error', () => art.removeChild(print), { once: true });
   print.src = src;
   art.appendChild(print);
 }
@@ -585,9 +431,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   // What you already hold, one line under the hand (fh2-feel-swarm-curve-31): hidden until the
   // first ranked pick lands, repainted on every render from the run's own rank counts.
   const heldStrip = createHeldRanksStrip(doc, state.run);
-  const championPreview = make(doc, 'p', 'pc__champion-preview');
-  championPreview.dataset.championPreview = 'line';
-  paintChampionPreviewLine(championPreview, state.run);
   // Kiln's one bet for the next round, on its own line in the breath (no clock ran on it).
   const kilnStrip = make(doc, 'div', 'pc__kiln');
   kilnStrip.dataset.kilnBet = 'strip';
@@ -629,7 +472,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   root.append(head, hand);
   if (!firstSwarmBreak) {
     bar.append(reroll, purse, later);
-    root.append(heldStrip, championPreview, kilnStrip, status, bar);
+    root.append(heldStrip, kilnStrip, status, bar);
   } else root.appendChild(status);
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
 
@@ -638,7 +481,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
-  let nextPips = [];        // each card's outlined pip, if it has one
   let pending = null;       // { at, kind, index }
   let closed = false;
   let generation = 0;
@@ -659,91 +501,41 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const card = make(doc, 'button', 'pc__card');
     card.type = 'button';
     card.dataset.index = String(index);
+    if (index === 0) card.dataset.padPrimary = 'true';
     card.dataset.nodeId = face.id;
     card.dataset.frame = face.frame;
-    if (face.final) card.dataset.final = '1';
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
-    if (face.color2) card.style.setProperty('--pc2', face.color2);
     const ink = pilotCardInk(face);
     if (ink) card.style.setProperty('--pc-flood', ink);
-    const keys = cardKeys[index] = { take: make(doc, 'span', 'pc__key') };
-
+    const key = cardKeys[index] = make(doc, 'span', 'pc__key');
     const top = make(doc, 'span', 'pc__top');
-    const icon = make(doc, 'span', 'pc__icon');
-    if (face.emblem) {
-      // A legendary's painted emblem fills the icon slot; the spark stays for the rest.
-      const img = make(doc, 'img', 'pc__emblem');
-      img.src = face.emblem.src;
-      img.srcset = `${face.emblem.src} 1x, ${face.emblem.src2x} 2x`;
-      img.alt = '';
-      img.decoding = 'async';
-      img.draggable = false;
-      img.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
-      icon.appendChild(img);
-    } else {
-      icon.innerHTML = dpIcon(face.icon, 24);
+    const label = face.kind === 'node' ? face.branches[0].name : face.tag;
+    top.appendChild(make(doc, 'span', 'pc__branch', label));
+    if (face.rank) {
+      const { held, max } = face.rank;
+      const pips = buildPips(doc, { held, total: max, wrapClass: 'pc__pips', pipClass: 'pc__pip', keepNext: true });
+      pips.wrap.dataset.rank = `${held + 1}/${max}`;
+      top.appendChild(pips.wrap);
     }
-    const where = make(doc, 'span', 'pc__where');
-    const branchLine = make(doc, 'span', 'pc__branch');
-    if (face.kind !== 'node') {
-      branchLine.textContent = face.branchLine;
-    } else {
-      const b = face.branches[0];
-      branchLine.append(`${b.name}`, make(doc, 'b', '', String(b.points)));
-    }
-    where.appendChild(branchLine);
-    let pipsNode = null;
-    if (face.kind === 'node') {
-      // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
-      // The held-ranks strip builds its pip rows with the same buildPips.
-      const held = face.rank ? face.rank.held : face.branches[0].points;
-      const built = buildPips(doc, {
-        held,
-        total: face.rank ? face.rank.max : PIP_COUNT,
-        wrapClass: 'pc__pips',
-        pipClass: 'pc__pip',
-        keepNext: true,
-      });
-      if (face.rank) built.wrap.dataset.rank = `${face.rank.held + 1}/${face.rank.max}`;
-      if (built.next) nextPips[index] = built.next;
-      pipsNode = built.wrap;
-    }
-    top.append(icon, where);
-    if (pipsNode) top.appendChild(pipsNode);
-    top.appendChild(make(doc, 'span', 'pc__tag', face.tag));
 
     const art = make(doc, 'span', 'pc__art');
     art.setAttribute('aria-hidden', 'true');
     hangPoster(doc, art, face);
-
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
-    const text = make(doc, 'span', 'pc__text', face.text);
-    body.append(name, text);
-    if (face.composes) {
-      body.appendChild(make(doc, 'span', 'pc__composes', `Combines with ${face.composes.name} — ${face.composes.line}`));
-    } else if (face.prospect && !face.payoff) body.appendChild(make(doc, 'span', 'pc__composes', face.prospect));
-    if (face.payoff) body.appendChild(make(doc, 'span', 'pc__composes pc__payoff', face.payoff));
-    if (face.power) {
-      const chip = make(doc, 'span', 'pc__power');
-      chip.dataset.power = face.power.id;
-      const chipIcon = make(doc, 'span', 'pc__power-icon');
-      chipIcon.setAttribute('aria-hidden', 'true');
-      chipIcon.innerHTML = dpIcon(face.power.icon, 16);
-      keys.power = make(doc, 'kbd', 'pc__power-key');
-      chip.append(chipIcon, make(doc, 'span', 'pc__power-name', face.power.name), keys.power);
-      body.appendChild(chip);
-    }
-    if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', face.bend));
-
+    body.append(name, make(doc, 'span', 'pc__text', face.text));
+    const join = joiningLine(face);
+    if (join) body.appendChild(make(doc, 'span', 'pc__composes', join));
     const foot = make(doc, 'span', 'pc__foot');
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
-    const arrow = make(doc, 'span', 'pc__arrow', '→');
-    arrow.setAttribute('aria-hidden', 'true');
-    foot.append(keys.take, takeEl, arrow);
+    foot.append(key, takeEl);
+    const plate = make(doc, 'span', 'pc__plate');
+    plate.append(top, art, body, foot);
+    card.appendChild(plate);
+    const rank = face.rank ? ` ${face.tag}.` : '';
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${face.text} ${join}`.trim());
 
-    card.append(top, art, body, foot);
     // Touch browsers can deliver a click to the original card even after
     // dragging outside it (implicit capture). A keyboard/pad click has detail 0.
     let touchStart = null, dragged = false;
@@ -767,9 +559,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   }
 
   function clearChosenState() {
+    pending?.cancelStrike?.();
+    delete hand.dataset.struck;
     for (let i = 0; i < cards.length; i += 1) {
       delete cards[i].dataset.chosen;
-      delete cards[i].dataset.dimmed;
       if (cardTakes[i]) cardTakes[i].textContent = 'Take';
     }
   }
@@ -806,23 +599,14 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   kilnTake.addEventListener('click', () => { takeKilnBet(); });
   kilnPass.addEventListener('click', () => { takeKilnBet('pass'); });
 
-  function render(nowMs = now()) {
+  function render() {
     if (closed) return false;
-    const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
-    // A Swarm draft resumes on the owner's answer. The next hand or the
-    // in-flight rank strip shows the earned rank without holding the sim.
-    if (accepted && !(run.ruleset === 'swarm' && run.phase === 'draft')) {
-      const elapsed = nowMs - pending.at;
-      const pip = nextPips[pending.index];
-      if (elapsed >= PICK_PIP_FILL_MS && pip?.dataset.next) {
-        delete pip.dataset.next;
-        pip.dataset.held = '1';
-      }
-      // Only the last pick needs a closing beat. Let a banked hand through
-      // the instant the owner deals it, never from a speculative local redraw.
-      const nextReady = state.run.pilot.banked > 0 && state.run.pilot.offer?.cards?.length;
-      if (!nextReady && elapsed < PICK_CONFIRM_MS) return true;
-    }
+    const pilot = state.run?.pilot;
+    const accepted = pending?.kind === 'card' && pilot?.banked < current.banked;
+    // A Swarm break deals its next hand in the same answer, and may leave a spare pick banked with
+    // no hand: close at once. Elsewhere the next hand can arrive a moment after the pick.
+    if (accepted && pilot.banked > 0 && !pilot.offer?.cards?.length && now() - pending.at < 300
+      && !(run?.ruleset === 'swarm' && run.phase === 'draft')) return true;
     const next = readPilotHand(state, current);
     if (!next) {
       // The hand is finished. Kiln's bet never keeps the screen up: ignoring it is the default.
@@ -841,13 +625,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
-      const leaving = pending ? cards : [];
-      const seats = leaving.map((card) => card.getBoundingClientRect?.());
+      if (pending?.kind === 'reroll') sendHandAway(cards, doc);
+      delete hand.dataset.struck;
       hand.replaceChildren();
-      sendHandAway(root, leaving, seats, doc);
       cardTakes = [];
       cardKeys.length = 0;
-      nextPips = [];
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
       hand.dataset.count = String(cards.length);
@@ -869,18 +651,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : device === 'gamepad' ? gamepadGlyphForName(button, getGamepadGlyphSet()) : kb;
       rerollKey.textContent = cap('R', 'action');
       laterKey.textContent = cap('Esc', 'alt');
-      next.faces.forEach((face, index) => {
-        const keys = cardKeys[index];
-        keys.take.textContent = cap(String(index + 1), 'accept');
-        if (keys.power) keys.power.textContent = face.power.key;
-        const power = face.power ? ` Bends ${face.power.name}${face.power.key ? `, on ${face.power.key}` : ''}.` : '';
-        cards[index].setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${face.payoff ? ` ${face.payoff}` : ''}${power}`);
-      });
+      cardKeys.forEach((key, index) => { key.textContent = cap(String(index + 1), 'accept'); });
     }
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
     title.textContent = 'Pick one';
-    sub.textContent = firstSwarmBreak ? '' : next.banked > 1 ? `${next.banked} picks waiting` : '1 pick waiting';
+    sub.textContent = !firstSwarmBreak && next.banked > 1 ? `${next.banked} picks waiting` : '';
     rerollPrice.textContent = next.exhausted ? 'No new cards' : scrapWord(next.price);
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');
@@ -888,10 +664,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     // SWARM-FIRST-RUN-1 — a reward screen never leads with a shortfall: the purse reads the
     // same whether the re-roll is affordable or not. The price lives on the re-roll word
     // itself; if the player presses it short, the status line says so then.
-    purse.textContent = `${scrapWord(next.credits)} in the purse`;
+    purse.textContent = scrapWord(next.credits);
     purse.className = 'pc__purse';
     paintHeldRanksStrip(heldStrip, state.run);
-    paintChampionPreviewLine(championPreview, state.run);
     paintKilnBet();
     return true;
   }
@@ -901,18 +676,17 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (pending) return false;
     pending = { kind: 'card', at: now(), index };
     // Answer the press immediately while waiting for the owner.
-    for (let i = 0; i < cards.length; i += 1) {
-      if (i === index) {
-        cards[i].dataset.chosen = '1';
-        delete cards[i].dataset.dimmed;
-        if (cardTakes[i]) cardTakes[i].textContent = 'Taken';
-      } else {
-        delete cards[i].dataset.chosen;
-        cards[i].dataset.dimmed = '1';
-      }
+    cards[index].dataset.chosen = '1';
+    cardTakes[index].textContent = 'Taken';
+    pending.cancelStrike = sendHandAway(cards, doc);
+    if (pending.cancelStrike) hand.dataset.struck = '1';
+    // The stamp comes down on the one you took. Swarm's rank receipt strikes it, heavier for each rank held;
+    // a Tumbler refit is no rank, so nothing answers for it but this.
+    if (state.run?.ruleset !== 'swarm' || current.faces[index].id === SWARM_TUMBLER_OFFER.id) emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
+    // The others drop away on their chains, unless reduced motion leaves them out of the picture.
+    if (pending.cancelStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
+      emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.36 });
     }
-    // Swarm's committed rank / node receipt already plays the pick sound.
-    if (state.run?.ruleset !== 'swarm') cue('confirm');
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
     return true;
   }
@@ -955,8 +729,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') unsubs.push(off); };
     listen('run:pilotCardRejected', (p) => {
       if (closed || !pending || pending.kind !== 'card') return;
-      pending = null;
       clearChosenState();
+      pending = null;
       status.textContent = CARD_REFUSAL[p && p.reason] || 'That pick was refused.';
       cue('deny');
     });
@@ -984,6 +758,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       if (index < (current ? current.faces.length : 0)) { choose(index); return true; }
       return true; // a digit with no card is still this screen's, never flight's ordnance key
     }
+    // Focus normally supplies the button's native Enter click. Cover the
+    // first frame while the screen manager is still seating opening focus.
+    if (k === 'Enter' && (!doc.activeElement || doc.activeElement === doc.body || doc.activeElement === host)) {
+      ev.preventDefault?.();
+      return choose(0);
+    }
     if (k === 'r' || k === 'R') { doReroll(); return true; }
     if ((k === 'b' || k === 'B') && kilnOfferOf()) { takeKilnBet(); return true; }
     if (k === 'Escape') { dismiss('later'); return true; }
@@ -1005,7 +785,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       && offer?.cards?.length === current.ids.length && current.ids.every((id, i) => offer.cards[i] === id)
       && kilnNowSig === kilnSig
       && getPromptDevice() === lastDevice && getGamepadPromptRevision() === lastPadRevision) return true;
-    if (!render(nowMs)) return false;
+    if (!render()) return false;
     if (pending && nowMs - pending.at > PENDING_GIVE_UP_MS) {
       status.textContent = pending.kind === 'card'
         ? 'That pick did not register — press it again.'
@@ -1036,7 +816,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     get cards() { return cards; },
     get hand() { return current; },
     get closed() { return closed; },
-    elements: { kicker, title, sub, hand, heldStrip, championPreview, kilnStrip, kilnLine, kilnTake, kilnPass, status, reroll, rerollPrice, purse, later },
+    elements: { kicker, title, sub, hand, heldStrip, kilnStrip, kilnLine, kilnTake, kilnPass, status, reroll, rerollPrice, purse, later },
   };
 }
 
@@ -1186,10 +966,13 @@ export function createPilotBreathController({ state, bus }) {
     const deck = getPromptDeck();
     if (!deck) return;
     advanceWave = signature;
-    const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true }];
-    if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet) });
+    const nextName = swarmCourseFor(wave + 1, run.arenaId)?.name;
+    // On a pad A is Pull and B is Shove, and the floor is still in play. Neither may start a round.
+    // Swarm leaves D-pad right and left free.
+    const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true, pad: 'cargo' }];
+    if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet), pad: 'mine' });
     deck.offerDecision({
-      id: advanceId, sender: 'ROUND CLEAR', headline: swarmCourseFor(wave + 1, run.arenaId)?.name || '',
+      id: advanceId, sender: 'ROUND CLEAR', headline: nextName ? `Next: ${nextName}` : '',
       choices,
       onChoose(id) {
         if (id === 'bet') {

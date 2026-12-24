@@ -17,6 +17,7 @@
 // - The second beacon blinks SLOWER: its lampsFlashing window is restamped on a long period.
 // - One post per pod; the posted-pod ledger is bounded (tuning.memoryCap).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -84,13 +85,7 @@ export function createPl155FairTrade() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._drop(true);
@@ -109,10 +104,7 @@ export function createPl155FairTrade() {
       if (hard) { /* nothing durable */ }
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _entities(state) {
       const ents = state?.entities;

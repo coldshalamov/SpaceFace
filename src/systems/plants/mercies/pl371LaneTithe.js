@@ -21,6 +21,7 @@
 //   fully quiet exactly one week (quietAfterS) after the first billed receipt.
 // - No economy mutation here: the tithe is physical pods, the bill is another system's receipt.
 
+import * as encounter from '../../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
 import { hash32 } from '../../../core/rng.js';
 
@@ -95,13 +96,7 @@ export function createPl371LaneTithe() {
       this._resyncFromFlags();
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       const rm = this.helpers?.removeEntity;
@@ -115,15 +110,8 @@ export function createPl371LaneTithe() {
 
     _hardReset() { this._resetSession(); },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _resyncFromFlags() {
       // Live pods do not survive a load; the billing verdict does.

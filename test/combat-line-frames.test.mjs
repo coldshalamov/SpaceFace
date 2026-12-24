@@ -4,7 +4,7 @@ import { COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW } from '../src/runt
 import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
 
 function attachedLine() {
-  const source = { id: 1, occupantGeneration: 21, alive: true, pos: { x: 15, z: 3 }, rot: Math.PI / 2 };
+  const source = { id: 1, occupantGeneration: 21, alive: true, pos: { x: 15, z: 3 }, rot: Math.PI / 2, radius: 5 };
   const target = { id: 2, occupantGeneration: 37, alive: true, pos: { x: 44, z: 4 } };
   const attachment = {
     id: 'att_000007', ownerId: 1, ownerGeneration: 21, targetId: 2, targetGeneration: 37,
@@ -29,7 +29,9 @@ test('Line packet carries the exact solved endpoints and current reel state with
   assert.equal(view.managed, true);
   assert.equal(view.tether.targetGeneration, 37);
   assert.equal(view.tether.attachmentId, 'att_000007');
-  assert.deepEqual(view.tether.sourceAnchor, { x: 15, y: 0, z: 7 });
+  // The pilot cable leads from the bow fairlead (0.9 x radius forward of the hull centre),
+  // rotated by the hull heading, not from the attachment's spool anchor.
+  assert.deepEqual(view.tether.sourceAnchor, { x: 15, y: 0, z: 7.5 });
   assert.deepEqual(view.tether.targetAnchor, { x: 41, y: 0, z: 4 });
   assert.equal(view.tether.phase, 'loaded');
   assert.equal(view.tether.reeling, true);

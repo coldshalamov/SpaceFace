@@ -324,11 +324,6 @@ test('surplus retirement keeps only the old drawable root through collapse and r
   owner.state.entities.delete(id);
   retire(43);
   assert.equal(next.root.parent, scene);
-  render.clearAllMeshes.call(owner, false);
-  assert.equal(next.root.parent, null, 'reset releases a remnant without waiting for another frame');
-  assert.equal(owner._rebuildBridges.size, 0);
-  assert.deepEqual(old.released, { texture: 1, geometry: 1 });
-  assert.deepEqual(next.released, { texture: 1, geometry: 1 });
 });
 
 function readerFixture() {

@@ -5,6 +5,7 @@ import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
 import { createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
+import { lagrangeStarFill, lagrangeStarSwell } from '../systems/lagrangeCrucible.js';
 import { registerHardAdmissionGate } from './pipelineReadiness.js';
 import { arenaSectorForEntry, stormWarn } from './rendererShared.js';
 
@@ -20,6 +21,8 @@ function arenaStageFrameOptions(owner) {
   options.membrane = owner._frameMembrane;
   options.camera = owner.cam?.obj || null;
   options.entities = owner.state?.entityList;
+  options.starFill = lagrangeStarFill(owner.state);
+  options.starSwell = lagrangeStarSwell(owner.state);
   return options;
 }
 
@@ -29,7 +32,7 @@ export const rendererFoundrySet = {
     // R13-6: a trap receipt carries the trap's short tell/surge and the hall's untouched
     // machine epoch. The press's cycle restarts at the trap stamp; the epoch does not move.
     if (Number.isFinite(p?.trapTellS) && Number.isFinite(p?.machineStartedAt)) {
-      this._foundrySet?.trapMachineClock(p.startedAt, p.trapTellS, p.trapSurgeS, p.machineStartedAt);
+      this._foundrySet?.trapMachineClock(p.startedAt, p.trapTellS, p.trapSurgeS, p.machineStartedAt, p.pressId);
       return true;
     }
     if (this._foundryArenaToyInstall) this._foundryArenaToyInstall.foundryMachineStartedAt = p.startedAt;
@@ -195,9 +198,9 @@ export const rendererFoundrySet = {
     // An install event can precede publication of the worker's entity rows. Use
     // the current room's actual collision poses, including any spawn relocation.
     if (set.installBanks(this.state.entityList, this.state.run?.wave)) this._shadowMapDirty = true;
-    set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool);
-    options.saucerFlight = this.state.run?.telemetry?.saucerFlight === true;
-    options.discharge = this.state.run?.telemetry?.discharge === true;
+    set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool, this.scene);
+    const flight = this.state.run?.telemetry;
+    options.saucerFlight = flight?.saucerFlight === true && flight.discharge !== true && this.state.mode === 'flight';
     set.frame(dt, this._frameMembrane, options);
     updateIronMawFirebox(this, dt);
   },

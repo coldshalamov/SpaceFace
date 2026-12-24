@@ -5,7 +5,7 @@ import {
   disposePresentedSceneMatrices, presentedCastersDirty, updatePresentedSceneMatrices,
 } from '../src/render/presentedSceneMatrices.js';
 import { freezeStaticChildMatrices, freezeStaticTransformRootMarked } from '../src/render/staticChildMatrices.js';
-import { syncHarbourUnderlay } from '../src/render/harbourUnderlay.js';
+import { syncHarbourUnderlay, updateHarbourUnderlay } from '../src/render/harbourUnderlay.js';
 import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
 
 // A live instance carrier (the mark partsLibrary pool chunks and the pool
@@ -89,41 +89,41 @@ function scene() {
   return root;
 }
 
-test('Helios buffer animation leaves the placed dock out of the roster until a rebase', t => {
+test('Helios buffer animation leaves the placed yard out of the roster until a rebase', t => {
   const world = scene();
   updatePresentedSceneMatrices(world);
   const handle = syncHarbourUnderlay(world, 'sector_helios_prime');
-  t.after(() => handle.dispose());
-  const dock = handle.group;
-  const gantry = handle.meshes.get('place_maintenance_gantry');
+  t.after(() => syncHarbourUnderlay(world, null, { previous: handle }));
+  const yard = handle.group;
+  const traffic = handle.live;
   updatePresentedSceneMatrices(world);
-  const start = gantry.matrixWorld.elements[12];
-  const version = gantry.instanceMatrix.version;
+  const start = traffic.matrixWorld.elements[12];
+  const version = traffic.instanceMatrix.version;
   let visits = 0, reads = 0;
-  const update = dock.updateMatrixWorld;
-  dock.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
-  let visible = dock.visible;
-  Object.defineProperty(dock, 'visible', {
+  const update = yard.updateMatrixWorld;
+  yard.updateMatrixWorld = function (force) { visits++; update.call(this, force); };
+  let visible = yard.visible;
+  Object.defineProperty(yard, 'visible', {
     configurable: true, get() { reads++; return visible; }, set(value) { visible = value; },
   });
   for (let i = 0; i < 5; i++) {
-    handle.update(0.1, null, { x: 0, z: 0 });
+    updateHarbourUnderlay(handle, i / 10 + 0.1, { x: 0, z: 0 });
     updatePresentedSceneMatrices(world);
   }
-  assert.ok(gantry.instanceMatrix.version > version);
+  assert.ok(traffic.instanceMatrix.version > version);
   assert.equal(reads, 0, 'the presentation loop does not even poll the placed root');
   assert.equal(visits, 0);
-  dock.visible = false;
-  handle.update(0.1, null, { x: -4096, z: 0 });
+  yard.visible = false;
+  updateHarbourUnderlay(handle, 1, { x: -4096, z: 0 });
   updatePresentedSceneMatrices(world);
-  assert.equal(dock.matrixWorldNeedsUpdate, true);
+  assert.equal(yard.matrixWorldNeedsUpdate, true);
   assert.equal(visits, 0);
-  handle.update(0.1, null, { x: -8192, z: 0 });
-  dock.visible = true;
+  updateHarbourUnderlay(handle, 1.1, { x: -8192, z: 0 });
+  yard.visible = true;
   updatePresentedSceneMatrices(world);
   updatePresentedSceneMatrices(world);
   assert.equal(visits, 1);
-  assert.equal(gantry.matrixWorld.elements[12], start + 8192);
+  assert.equal(traffic.matrixWorld.elements[12], start + 8192);
 });
 
 test('a placed caster outside the view follows one dirty ancestor, then a nested graft stays live', () => {

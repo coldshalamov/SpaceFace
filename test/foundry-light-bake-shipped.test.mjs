@@ -58,15 +58,26 @@ test('the shipped bytes decode to a valid bake of the current hall', async () =>
     'the shipped bake no longer matches what the baker produces; run npm run bake:foundry-light');
 });
 
-test('a tampered or stale shipped bake is a visible load error, never a runtime bake', async t => {
+test('a bake from a slightly different hall still lights this one and says so; it never leaves the hall unlit', async t => {
+  const { loadFoundryLightBake: loadOnce } = await import('../src/render/arenaSets/foundryLightBakeClient.js?stale');
+  const staleKey = 'foundry-light-v3:0000000000000000';
+  const said = [];
+  swapGlobal(t, 'Worker', undefined);
+  t.mock.method(console, 'error', line => said.push(line));
+  stubFetch(t, { ...manifest, key: staleKey });
+  const bake = await loadOnce();
+  assert.ok(isBakeResult(bake, staleKey, spec));
+  assert.match(said.join(), /stale/);
+});
+
+test('a tampered or missing shipped bake is a visible load error, never a runtime bake', async t => {
   assert.equal(await decodeShippedFoundryLightBake({ ...manifest, key: `${key}x` }, packed, key, spec), null);
-  const log = stubFetch(t, { ...manifest, key: 'foundry-light-v3:0000000000000000' });
+  stubFetch(t, { ...manifest, layersBytes: 4 });
   const workers = [];
   swapGlobal(t, 'Worker', class {
     constructor() { workers.push(this); }
   });
-  await assert.rejects(loadFoundryLightBake(), /stale/);
-  assert.deepEqual(log, [FOUNDRY_LIGHT_BAKE_MANIFEST_URL], 'a stale manifest must not download the payload');
+  await assert.rejects(loadFoundryLightBake(), /does not match its manifest/);
   assert.equal(workers.length, 0, 'no worker may bake in place of the shipped file');
   swapGlobal(t, 'fetch', async () => new Response('', { status: 404 }));
   await assert.rejects(loadFoundryLightBake(), /manifest failed/);

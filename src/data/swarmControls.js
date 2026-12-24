@@ -13,10 +13,8 @@ export function isSwarmControls(state) {
 // ordnance cycle, cloak, gyre, or mine tool reaches the ship.
 export const SWARM_FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake',
-  // FND-PLAY-BREAK-ROLL: the break roll is flight's base evasive verb in BOTH doors — a
-  // double-tap/flick gesture on the strafe keys above (no key of its own), admitted here so
-  // the label resolver and the run's contract agree it is live in a Swarm run.
-  'breakLeft', 'breakRight',
+  // One press rolls (Space, RB). breakLeft/breakRight are the pad's optional one-sided buttons.
+  'breakRoll', 'breakLeft', 'breakRight',
   'boost', 'fire', 'steeringView',
   'pull', 'shove', 'pin', 'bomb', 'rig',
   'tether', 'reelIn', 'reelOut',
@@ -55,7 +53,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['W S', 'Thrust'],
   ['A D', 'Turn'],
   ['X', 'Brake / full stop', 'brake'],
-  ['< > ×2', 'Break roll: double-tap a strafe key to shake a locked missile'],
+  ['Space', 'Roll: slip a shot or a missile', 'breakRoll'],
   ['Mouse · LMB', 'Aim · fire'],
   ['RMB', 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw', 'telekinesis'],
   ['F', 'Rope: tap to latch, tap again to let go', 'tether'],

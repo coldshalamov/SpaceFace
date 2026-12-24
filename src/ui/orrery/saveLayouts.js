@@ -570,30 +570,15 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
 
 
 const GO = 'html body #screens > .k-screen.sf-gameover.orr-gameover.orr-gameover';
-/** Light rays cooled to red: a dozen soft shafts at uneven bearings and weights (never a regular sunburst). */
-const RAY_WEDGES = [[8, 2.4, .11], [31, 1.7, .07], [52, 3, .1], [79, 1.9, .065], [104, 2.6, .11], [131, 1.6, .06],
-  [158, 3.2, .09], [190, 2.1, .075], [217, 2.8, .11], [248, 1.8, .065], [279, 3, .1], [318, 2.2, .085]];
-const RAYS = 'conic-gradient(from 0deg, ' + RAY_WEDGES.map(([a, w, k]) =>
-  `transparent ${(a - w * 1.6).toFixed(1)}deg, rgb(255 96 72 / ${k}) ${a}deg, transparent ${(a + w * 1.6).toFixed(1)}deg`).join(', ') + ')';
 const GAME_OVER = `
-/* ---- the report on the left, the career ring on the right; the rays behind both ---- */
+/* ---- the report on the left, the career ring on the right ---- */
 ${GO} { --sv:var(--k-s, 1); --r:calc(210px * var(--sv));
   padding:clamp(28px, 5.4vh, 112px) clamp(40px, 5vw, 128px) clamp(20px, 3.4vh, 72px) !important;
   grid-template-columns:minmax(0, 1fr) auto !important;
   grid-template-rows:minmax(0, 1.5fr) auto auto auto minmax(0, .5fr) auto !important;
   grid-template-areas:". recap" "title recap" "stage recap" "foot recap" ". recap" "tape tape" !important;
   column-gap:clamp(32px, 4vw, 110px) !important; row-gap:calc(24px * var(--sv)) !important; }
-${GO}.k-screen::before { background:
-    radial-gradient(80% 64% at 22% 36%, rgb(118 22 12 / .3), transparent 64%),
-    linear-gradient(180deg, rgb(4 5 8 / .8), rgb(4 5 8 / .93)) !important; }
-/* light rays cooled to red: two drifting ray fields of unequal period (never a regular sunburst) */
-${GO} > .orr-go-rays { position:absolute; left:22%; top:34%; width:260vmax; height:260vmax; margin:-130vmax 0 0 -130vmax; z-index:-1; pointer-events:none;
-  background:${RAYS};
-  -webkit-mask-image:radial-gradient(circle at 50% 50%, rgb(0 0 0 / .2) 0, #000 6vmax, rgb(0 0 0 / .7) 22vmax, rgb(0 0 0 / .25) 44vmax, transparent 64vmax);
-  mask-image:radial-gradient(circle at 50% 50%, rgb(0 0 0 / .2) 0, #000 6vmax, rgb(0 0 0 / .7) 22vmax, rgb(0 0 0 / .25) 44vmax, transparent 64vmax);
-  animation:orr-go-rays 300s linear infinite; }
-@keyframes orr-go-rays { to { transform:rotate(360deg); } }
-html.sf-reduce-motion ${GO} > .orr-go-rays { animation:none; }
+${GO}.k-screen::before { display:none !important; }
 
 /* the verdict: a red kicker, then the cause as the headline in bone */
 ${GO} > .k-title { grid-area:title; align-self:end; margin:0; padding:0 !important; border:0 !important; max-width:min(1040px, 100%); }
@@ -604,18 +589,9 @@ ${GO} > .k-title .k-t-title { ${DISPLAY} display:block !important; margin:0 !imp
   font-size:calc(66px * var(--sv)) !important; line-height:.94 !important; letter-spacing:.005em !important;
   color:rgb(246 241 230) !important; -webkit-text-fill-color:currentColor; background:none !important; text-shadow:0 2px 22px rgb(0 0 0 / .55) !important; }
 ${GO} > .k-title .k-sentence { ${BODY} margin:calc(16px * var(--sv)) 0 0 !important; max-width:64ch; font-size:max(12.5px, calc(15.5px * var(--sv))) !important; line-height:1.45; color:rgb(${BONE} / .86) !important; }
-${GO} > .k-title .sf-go-sub { margin-top:calc(6px * var(--sv)) !important; color:rgb(${BONE} / .74) !important; }
 
 /* the recovery receipt as readings: no panel */
 ${GO} > .k-stage { grid-area:stage; align-self:start; width:auto !important; max-width:min(1040px, 100%) !important; margin:0; padding:0 !important; ${PLAIN} }
-${GO} .sf-go-grid { display:flex !important; flex-wrap:wrap !important; gap:calc(14px * var(--sv)) calc(52px * var(--sv)) !important; margin:0 0 calc(16px * var(--sv)) !important; padding:0 !important; background:none !important; }
-${GO} .sf-go-grid .k-hero { display:flex; flex-direction:column-reverse; gap:calc(6px * var(--sv)); margin:0; padding:0; min-width:0; }
-${GO} .sf-go-grid .k-hero[hidden] { display:none; }
-${GO} .sf-go-grid .k-hero__n { ${BODY} font-weight:600 !important; font-size:calc(21px * var(--sv)) !important; line-height:1.15 !important; letter-spacing:0 !important;
-  color:var(--dp-phos, rgb(223 238 255)) !important; text-shadow:0 0 12px rgb(143 203 255 / .14) !important; }
-${GO} .sf-go-grid .k-hero__n.sf-entity-link { all:unset; ${BODY} font-weight:600; font-size:calc(21px * var(--sv)); line-height:1.15; color:var(--dp-phos, rgb(223 238 255)); cursor:pointer; }
-${GO} .sf-go-grid .k-hero__n.sf-entity-link:is(:hover, :focus-visible) { color:#fff; outline:none; text-decoration:underline 1px rgb(${BONE} / .5); text-underline-offset:4px; }
-${GO} .sf-go-grid .k-hero__w { ${LABEL} font-size:max(12px, calc(10.5px * var(--sv))) !important; letter-spacing:.18em !important; color:rgb(${BONE} / .66) !important; }
 ${GO} > .k-stage > .k-sentence { ${BODY} margin:calc(4px * var(--sv)) 0 0 !important; font-size:max(12.5px, calc(14px * var(--sv))) !important; line-height:1.45; color:rgb(${BONE} / .76) !important; max-width:70ch; }
 ${GO} > .k-stage > .sf-go-recovery { max-width:70ch !important; }
 ${GO} > .k-stage > .sf-go-recovery.is-receipt { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; margin:0 !important; }
@@ -710,7 +686,7 @@ ${GO} > .sf-go-tape .orr-tape__stop { border-radius:50% !important; outline:none
   ${GO} > .sf-go-recap { justify-self:center; }
 }
 @media (forced-colors: active) {
-  ${GO} > .orr-go-rays, ${GO} .sf-go-ring { display:none; }
+  ${GO} .sf-go-ring { display:none; }
   ${GO} .sf-go-recap__rows, ${GO} .sf-go-st { position:static; transform:none; }
 }
 `;

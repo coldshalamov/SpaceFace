@@ -1,5 +1,11 @@
 # Rendering
 
+## Where to change the first frame
+
+- `renderer.js` connects the live scene, camera and loading session. Change which roots and pools appear in `openingScenePlan.js`. GPU preparation and final capture consume the same generator.
+- `openingPlanCapture.js` retries a changed selection and rejects a superseded world before publishing the plan. Read the current cohort at publication because reopening a room can replace it. Test this through `createOpeningCapture` in `test/again-second-opening.test.mjs`.
+- `arenaSets/staticDeckGeometry.js` owns material compatibility, transforms, winding and UV copies. The deck builders choose the material and vertex cap. Only projected Foundry steel can omit authored UVs and tangents.
+
 ## Cooked places
 
 [The archetype cook](../../scripts/build-archetype-table.mjs) writes the level
@@ -37,7 +43,7 @@ deferred to another wake. `wallStampMs` remains the actual publication time
 for DisplayClock.
 
 [Flight pacing](../../src/core/flightPacing.js) checks the committed ship roster
-once per step. Three hostiles within 900 units request 0.88×. Attack and release
+once per step. Fourteen hostiles within 420 units (a full picture) request 0.88×, until ten are left. It is the clock alone: no grey, no muffle. Attack and release
 ease over 440 ms so the first fully settled step fits within half a second.
 Telekinesis and pause still take precedence. An early telekinesis action spends
 the partial tick once and starts the next interval at the action.
@@ -157,8 +163,7 @@ its colour texture on every draw, even when the material stays bound. Retiring a
 carrier frees its own buffers and texture. The last carrier releases the material,
 and context loss clears the cache. Other instances borrow their source material.
 
-The rock pool lives in the same module. The [rigid opaque batcher](../../src/render/rigidOpaqueBatch.js)
-still has its own draws.
+The rock pool lives in the same module.
 
 The [Nocturne bridge](../../src/render/nocturne/bridge.js) sets the GPU point-light
 count to two. The [dynamic light pool](../../src/render/dynamicLightPool.js) changes

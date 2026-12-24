@@ -14,9 +14,10 @@ import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
-import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { activeSwarmSpaceLevel, spaceCapitalLeg } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
-import { foundryHallRoute } from '../data/foundryHall.js';
+import { foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
+import { lagrangeOpeningOrbit, lagrangeStarFlee } from './lagrangeCrucible.js';
 import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
@@ -51,7 +52,7 @@ import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { indexedShipLikeScan, entityIndexVersion } from '../world/livingWorldViews.js';
 import { createCombatEffects, applySpecialistTools, applyHeldSpecialistVerb } from '../ai/core/effects.js';
 import { BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
-  isBodyLauncherEnemy } from '../ai/specialistPlans.js';
+  isBodyLauncherEnemy, specialistPlanForEntity } from '../ai/specialistPlans.js';
 import {
   noteShoveTumble,
   shovePanicBreakActivity,
@@ -406,14 +407,18 @@ export function createTacticalAISystem({
   function levelRoute(fromX, fromZ, toX, toZ, out, actor, searching) {
     const live = ctxRef && ctxRef.state;
     if (!live) return false;
-    // The Round 1 Foundry owes one gatehouse river through the start-press throat after its
-    // three-Wasp opening beat. Only materialized actors with an attached approach are routed.
-    if (actor && (live.run?.wave === 4 || live.run?.wave === 1)
-      && foundryPressApproachPoint(live, actor, out)) return true;
-    if (searching) return false;
+    // Round four's two rivers cross the start press on their way in, while the pilot is near it.
+    if (actor && live.run?.wave === 4 && foundryPressApproachPoint(live, actor, out)) return true;
     const space = activeSwarmSpaceLevel(live);
-    if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
+    // Lagrange opens with two of them riding round its star. Later, everyone who can read the room gets clear
+    // of it while it swells. A dart never could.
+    if (space?.vortex && actor && (lagrangeOpeningOrbit(live, space, actor, out)
+      || (actor.data?.lootTableId !== 'detonator_dart' && lagrangeStarFlee(live, space, fromX, fromZ, out)))) return true;
     const hall = activeFoundryHall(live);
+    // A ship in the gatehouse leaves by its door before it looks for anyone: the shed hides the pilot
+    // from it, and one that circles a lost fix in there never comes out.
+    if (searching && !(hall && foundryGatehouseBay(hall, fromX, fromZ))) return false;
+    if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
@@ -510,8 +515,8 @@ export function createTacticalAISystem({
   // One cue ledger and fire gate for pack and squad decisions.
   function publishDoctrine(decision, entity, state, tick, brainOwner) {
     const doctrine = effects.publish(decision, entity, state, tick, brainOwner ?? brain, ctxRef);
-    // Scripted squads carry arbitrary tools. Only the Jackal carries one on a motor row.
-    if (brainOwner || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
+    // Scripted squads carry arbitrary tools. On a motor row the Jackal, Ghost, Anchor and Warden carry one each.
+    if (brainOwner || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE || specialistPlanForEntity(entity)) {
       applySpecialistTools(entity, state, doctrine, tick, ctxRef);
     }
   }
@@ -563,7 +568,8 @@ export function createTacticalAISystem({
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
   function shapeCapitalMotion(request, state, actor) {
     const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(request, state), state);
-    if (actor?.data?.missionTag === 'capital_boss' && state && foundryCapitalSeat(state, actor, capitalLegPoint)) {
+    if (actor?.data?.missionTag === 'capital_boss' && state
+      && (foundryCapitalSeat(state, actor, capitalLegPoint) || spaceCapitalLeg(state, actor, capitalLegPoint))) {
       return shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint);
     }
     return shaped;

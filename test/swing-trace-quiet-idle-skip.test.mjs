@@ -9,6 +9,10 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { vfx } from '../src/render/vfx.js';
+import {
+  createMasslineSwingTrace, createMasslineSwingTraceGeometry, pushMasslineSwingSample, swingTraceHeat,
+  writeMasslineSwingTraceGeometry,
+} from '../src/render/masslineSwingTrace.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 1;
@@ -114,6 +118,7 @@ test('swing-trace boundary reset clears quiet latch', () => {
 
 test('a delayed release grade paints only its own presented trail and clears on relatch', () => {
   const { system, state, bus, target } = makeHarness();
+  target.vel.z = 140; // a swing, not a tow
   state.player.tether = { active: true, targetId: target.id, phase: 'loaded', restLength: 30 };
   system._updateTetherCable(DT);
   system._updateMasslineSwingTrace(DT);
@@ -133,13 +138,48 @@ test('a delayed release grade paints only its own presented trail and clears on 
   system.destroy();
 });
 
+test('at 20 pictures a second a swung body leaves one joined, tapering curve that heats with what is aboard', () => {
+  const trace = createMasslineSwingTrace();
+  const radius = 90, turn = 0.2;
+  for (let i = 0; i <= 14; i++) {
+    pushMasslineSwingSample(trace, Math.cos(i * turn) * radius, Math.sin(i * turn) * radius, i / 20,
+      swingTraceHeat(i < 7 ? 0 : 8), 1, -Math.sin(i * turn) * 360, Math.cos(i * turn) * 360);
+  }
+  const out = writeMasslineSwingTraceGeometry(createMasslineSwingTraceGeometry(), trace,
+    { nowS: 0.7, lifeS: 0.95, fade: 1, width: 5, brightness: 1 });
+  const { positions: p, colors: c } = out;
+  const quads = out.indexCount / 6;
+  assert.ok(quads >= 40, `${quads} quads`);
+  let widest = 0, last = Infinity;
+  for (let q = 0; q < quads; q += 2) {
+    const o = q * 12;
+    // Vertex 1 is the spine at the newer end, vertex 3 at the older end.
+    assert.ok(Math.abs(Math.hypot(p[o + 3], p[o + 5]) - radius) < 0.8, 'the spine lies on the swept circle');
+    if (q + 2 < quads) {
+      const n = o + 24;
+      for (const [older, newer] of [[6, 0], [9, 3]]) {
+        assert.ok(Math.hypot(p[o + older] - p[n + newer], p[o + older + 2] - p[n + newer + 2]) < 0.15, 'no gap and no notch at a joint');
+      }
+    }
+    const width = Math.hypot(p[o] - p[o + 3], p[o + 2] - p[o + 5]);
+    widest = Math.max(widest, width);
+    assert.ok(width <= last + 1e-6, 'it only narrows toward its tail');
+    last = width;
+    assert.equal(c[o] + c[o + 1] + c[o + 2], 0, 'the edges are dark, so the ribbon has no hard side');
+  }
+  assert.ok(last < widest * 0.6, 'the tail is thin');
+  assert.ok(c[3] > c[5] * 3, 'a full haul is orange');
+  const cold = (quads - 2) * 12;
+  assert.ok(c[cold + 5] > c[cold + 3], 'the part swept before anything was aboard is still the blue of the Rope');
+});
+
 test('VFX destroy retires strip and seam owners before the next scene setup', () => {
   const scene = new THREE.Scene();
   const coordinator = createDynamicBufferCoordinator(scene);
   try {
     const { system } = makeHarness(scene);
     system._writeWorldSegment('_routeRibbon', 0xffffff, 2, 3, 8, 3, 1);
-    const slots = ['_arcPreview', '_routeRibbon', '_masslineSwingTrace', '_masslineChainReadout', '_seamMarkers'];
+    const slots = ['_routeRibbon', '_masslineSwingTrace', '_masslineChainReadout', '_seamMarkers'];
     const owners = slots.map(slot => system[slot].dynamicBufferOwner);
     const oldLine = system._routeRibbon.mesh;
     system.destroy();

@@ -93,7 +93,7 @@ test('normal world one-off spawner owns persistent static hauler; mission never 
  assert.ok(Math.hypot(hull.pos.x+10808,hull.pos.z-9832)>42+90);
  // Conservative station-to-gate traffic corridors (300 WU half-width) stay clear.
  const segmentDistance=(p,a,b)=>{const dx=b.x-a.x,dz=b.z-a.z;const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));return Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz);};
- for(const a of [{x:-1100,z:620},{x:780,z:-940}])for(const b of [{x:2866,z:-1910},{x:3444,z:0},{x:-1910,z:2866}])assert.ok(segmentDistance({x:1880,z:1810},a,b)>342);
+ for(const a of [{x:-1100,z:620},{x:780,z:-940}])for(const b of [{x:1870,z:-1230},{x:2040,z:-10},{x:-1470,z:1630}])assert.ok(segmentDistance({x:1880,z:1810},a,b)>342);
  // Canonical field footprint and Second Measure dressing exclusion stay clear.
  for(const [x,z,r] of [[420,-720,480],[-680,240,420],[920,860,380],[-500,1600,740]])assert.ok(Math.hypot(1880-x,1810-z)>r+42);
 });

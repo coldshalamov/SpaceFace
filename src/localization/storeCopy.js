@@ -1,4 +1,11 @@
-// Store page copy. Human-reviewed for all five launch languages. Keys are merged into every
+import { PITCH_LINE, PITCH_UNDER } from '../data/swarmSentence.js';
+
+function pitch(line, under) {
+  const sentence = line + ' ' + under;
+  return { 'store.page.tagline': line, 'store.tagline': line, 'store.page.sentence': sentence, 'store.blurb': sentence };
+}
+
+// Store page copy. Keys are merged into every
 // shipped catalog so the Steam page and the in-game sentence share one source.
 
 export const STORE_KEYS = Object.freeze([
@@ -17,8 +24,8 @@ export const STORE_KEYS = Object.freeze([
 ]);
 
 const EN = Object.freeze({
+  ...pitch(PITCH_LINE, PITCH_UNDER),
   'store.page.title': 'SpaceFace',
-  'store.page.tagline': 'A fast, colorful, physics-driven space sandbox.',
   'store.page.shortDescription':
     'Fly one ship with real momentum in a living pocket of space. Tether, shove, and swing other hulls. Cargo moves. Patrols patrol. The world remembers what you did.',
   'store.page.about':
@@ -31,15 +38,12 @@ const EN = Object.freeze({
     'The Massline: rope, reel, throw. Use someone else’s speed as your engine.',
   'store.page.features.careers':
     'Hauler, hunter, prospector. Pay the lane, file the warrant, or keep the claim.',
-  'store.page.sentence': 'Light ships are ammunition. Swing a rock. Keep the speed.',
   'store.title': 'SpaceFace',
-  'store.tagline': 'A fast, colorful, physics-driven space sandbox.',
-  'store.blurb': 'Fly, mine, trade, and fight in a living 2.5D universe. Light ships are ammunition. Swing a rock. Keep the speed.',
 });
 
 const ES = Object.freeze({
+  ...pitch('Cada nave rota se pega a tu bola de demolición.', 'Se quejan todo el camino.'),
   'store.page.title': 'SpaceFace',
-  'store.page.tagline': 'Un sandbox espacial rápido, colorido y gobernado por la física.',
   'store.page.shortDescription':
     'Pilota un solo casco con momento de verdad en un bolsillo de espacio que vive. Engancha, empuja y lanza otros cascos. La carga se mueve. Las patrullas patrullan. El mundo recuerda lo que hiciste.',
   'store.page.about':
@@ -52,15 +56,12 @@ const ES = Object.freeze({
     'La Massline: engancha, balancea, lanza. La velocidad de otro es tu motor.',
   'store.page.features.careers':
     'Transportista, cazador, prospector. Paga el peaje, presenta la orden, o defiende la concesión.',
-  'store.page.sentence': 'Los barcos ligeros son munición. Lanza una roca. Guarda la velocidad.',
   'store.title': 'SpaceFace',
-  'store.tagline': 'Un sandbox espacial rápido, colorido y gobernado por la física.',
-  'store.blurb': 'Vuela, extrae, comercia y combate en un universo 2.5D vivo. Los barcos ligeros son munición. Lanza una roca. Guarda la velocidad.',
 });
 
 const FR = Object.freeze({
+  ...pitch('Chaque épave se colle à votre boule de démolition.', "Et ça râle jusqu'au bout."),
   'store.page.title': 'SpaceFace',
-  'store.page.tagline': 'Un bac à sable spatial rapide, coloré, mené par la physique.',
   'store.page.shortDescription':
     'Pilotez un seul vaisseau au vrai moment, dans une poche d’espace qui vit. Accrochez, poussez, balancez les autres coques. La cargaison bouge. Les patrouilles patrouillent. Le monde se souvient de ce que vous avez fait.',
   'store.page.about':
@@ -73,15 +74,12 @@ const FR = Object.freeze({
     'La Massline : accrochez, balancez, lancez. La vitesse de l’autre devient votre moteur.',
   'store.page.features.careers':
     'Convoyeur, chasseur, prospecteur. Payez le péage, classez le mandat, ou tenez la concession.',
-  'store.page.sentence': 'Les vaisseaux légers sont des munitions. Balancez un rocher. Gardez la vitesse.',
   'store.title': 'SpaceFace',
-  'store.tagline': 'Un bac à sable spatial rapide, coloré, mené par la physique.',
-  'store.blurb': 'Volez, extrayez, commercez et combattez dans un univers 2.5D vivant. Les vaisseaux légers sont des munitions. Balancez un rocher. Gardez la vitesse.',
 });
 
 const DE = Object.freeze({
+  ...pitch('Jedes Wrack klebt an deiner Abrissbirne.', 'Und sie meckern den ganzen Weg.'),
   'store.page.title': 'SpaceFace',
-  'store.page.tagline': 'Ein schnelles, buntes, physikgetriebenes Weltraum-Sandbox.',
   'store.page.shortDescription':
     'Fliege ein Schiff mit echtem Impuls in einer lebendigen Raumtasche. Verankere, stoße und schleudere andere Rümpfe. Fracht bewegt sich. Streifen streifen. Die Welt erinnert sich, was du getan hast.',
   'store.page.about':
@@ -94,15 +92,12 @@ const DE = Object.freeze({
     'Die Massline: einhaken, schwingen, werfen. Die Speed der anderen ist dein Antrieb.',
   'store.page.features.careers':
     'Frachtfahrer, Jäger, Prospektor. Zahl die Spur, reich das Mandat ein, oder halte den Claim.',
-  'store.page.sentence': 'Leichte Schiffe sind Munition. Schwing einen Felsen. Halt die Speed.',
   'store.title': 'SpaceFace',
-  'store.tagline': 'Ein schnelles, buntes, physikgetriebenes Weltraum-Sandbox.',
-  'store.blurb': 'Fliegen, abbauen, handeln und kämpfen in einem lebendigen 2,5D-Universum. Leichte Schiffe sind Munition. Schwing einen Felsen. Halt die Speed.',
 });
 
 const PT = Object.freeze({
+  ...pitch('Cada destroço gruda na sua bola de demolição.', 'Eles reclamam o caminho todo.'),
   'store.page.title': 'SpaceFace',
-  'store.page.tagline': 'Um sandbox espacial rápido, colorido e guiado pela física.',
   'store.page.shortDescription':
     'Pilote um único casco com momento de verdade num bolso de espaço que vive. Engate, empurre e arremesse outros cascos. A carga se move. As patrulhas patrulham. O mundo lembra o que você fez.',
   'store.page.about':
@@ -115,10 +110,7 @@ const PT = Object.freeze({
     'A Massline: engate, balance, arremesse. A velocidade do outro vira o seu motor.',
   'store.page.features.careers':
     'Transportador, caçador, prospeccionista. Pague o pedágio, protocolize o mandado, ou segure a concessão.',
-  'store.page.sentence': 'Naves leves são munição. Balance uma rocha. Guarde a velocidade.',
   'store.title': 'SpaceFace',
-  'store.tagline': 'Um sandbox espacial rápido, colorido e guiado pela física.',
-  'store.blurb': 'Voe, extraia, comercie e combata num universo 2.5D vivo. Naves leves são munição. Balance uma rocha. Guarde a velocidade.',
 });
 
 export const STORE_COPY = Object.freeze({

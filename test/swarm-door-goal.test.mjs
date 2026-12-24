@@ -220,12 +220,12 @@ test('the live difficulty picker shows House Rules first and starts the chosen s
     .find(n => n.getAttribute('aria-checked') === 'true');
   assert.equal(selected().dataset.value, 'contender');
   assert.equal(selected().textContent, 'House Rules');
-  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Full room. Full Scrap. Full score.');
+  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Full room. Full Scrap. Full sentence.');
   assert.equal(root.querySelector('.sf-play__reward'), null);
   prev.click();
   assert.equal(selected().dataset.value, 'exhibition');
   assert.equal(selected().textContent, 'Matinee');
-  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Fewer ships. Less Scrap. Half score.');
+  assert.equal(row.querySelector('.sf-play-pick__line').textContent, 'Fewer ships. Less Scrap. Half the sentence.');
   assert.equal(root.querySelector('.sf-play__reward'), null);
   assert.equal(go.getAttribute('aria-label'), 'Launch round 1');
   go.click(); go.click();

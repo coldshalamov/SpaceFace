@@ -197,8 +197,6 @@ test('the census binds floodlamp lenses per berth and reports frame-local reads'
   const berth1 = reads.find((r) => r.berth === 1);
   assert.equal(berth1.key, 'berth-flood:st_helios:1');
   assert.deepEqual([berth1.x, berth1.y, berth1.z], [40, 18, -30]);
-  assert.equal(layer.hasBerthFixtures('st_helios'), true);
-  assert.equal(layer.hasBerthFixtures('st_plain'), false, 'no fixtures, no suppression claim');
   // Second census inside the cadence holds the same nodes; after it, a fresh traverse.
   layer.census([station, plain], 10.2);
   assert.equal(layer.readFixtures([]).length, 3);
@@ -207,7 +205,6 @@ test('the census binds floodlamp lenses per berth and reports frame-local reads'
   // Station gone from the sector: fixtures leave with it.
   layer.census([plain], 12);
   assert.deepEqual(layer.readFixtures([]), []);
-  assert.equal(layer.hasBerthFixtures('st_helios'), false);
 });
 
 test('the deck splat pool gives every lit fixture a complete mask and uniform tint', () => {
@@ -281,7 +278,6 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   const berth1 = held.find((s) => s.name === 'berth-flood:station_helios:1');
   assert.deepEqual([berth1.position.x, berth1.position.z], [40, -30]);
   assert.equal(host._berthSplat.scratch.indexCount, 0, 'no deck under the approach lights');
-  assert.equal(host._berthLayer.hasBerthFixtures('station_helios'), true);
   assert.equal(host.state.render.stationApron, null, 'civil docks get no apron wear');
 
   // Fly away: fixtures leave range, envelopes ramp out, slots retire.
@@ -374,7 +370,7 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     const { host, player } = berthLightHost(station);
     for (let frame = 0; frame <= 6; frame++) {
       beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
-      host._updateApronFlood();
+      host._updateBerthLights();
     }
     const slots = [...host._fixtureLights.values()];
     assert.equal(slots.length, 2);
@@ -391,7 +387,7 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     assert.ok(scratch.positions[1] > 1, 'the orange pool sits above the apron plate');
     player.pos.x = 5000;
     beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
-    host._updateApronFlood();
+    host._updateBerthLights();
     const key = slots.find(slot => slot.name?.endsWith(':1'));
     assert.ok(Math.abs(key.intensity / EVENT_LIGHT_GAIN - 2.6 * 0.84 * 0.6) < 1e-8, 'sodium retains its key ratio during ramp-out');
     assert.equal(host.state.render.stationApron, null);

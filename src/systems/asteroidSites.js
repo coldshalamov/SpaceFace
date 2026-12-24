@@ -1,5 +1,6 @@
 import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, builderStorageMult } from '../data/pilotWork.js';
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
+import { grantKit, onKitReleased, spawnKit } from './siteKit.js';
 import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
 import { addSlag, initYardSlag, sayStall, stepYardSlag } from './yardSlag.js';
 import { applyYardRaidLoss } from './yardRaid.js';
@@ -376,6 +377,12 @@ function isPlainObject(value) {
 function finiteNumber(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/** The one good a pod carried, for the line that names its sale, or null when it was mixed. */
+function onlyGood(cargo) {
+  const ids = Object.keys(cargo || {}).filter((id) => cargo[id] > 0);
+  return ids.length === 1 ? ids[0] : null;
 }
 
 /** Clean a {goodId: qty} map. Fractional stock is legal in buffers/lanes; shipment lots are ints. */
@@ -938,6 +945,7 @@ export const asteroidSites = {
     });
     initYardSlag(this);
     this.bus.on('yard:raidLost', (p) => applyYardRaidLoss(this, this.state, p || {}));
+    this.bus.on('tether:released', (p) => onKitReleased(this, p));
     for (const event of ['dock:docked', 'player:death']) {
       this.bus.on(event, () => dropYardAlarm(this, this.state));
     }
@@ -1318,6 +1326,7 @@ export const asteroidSites = {
       if (site.radiatorFins != null) site.radiatorFins = normalizeRadiatorFins(site.radiatorFins);
       // A save taken mid-alarm never resumes one: the fight, if any, is gone.
       if (site.alarmUntil != null) delete site.alarmUntil;
+      if (site.pendingKit != null && !SITE_MACHINE_BY_ID.has(site.pendingKit)) delete site.pendingKit;
       if (!site.stats) site.stats = { grossCr: 0, creditedCr: 0, exportedU: 0 };
       // PQ-024: the durable survey record rides the EXISTING anchored-site save path. Harden it
       // here (malformed formation drops the record; an unprovable producing demotes to committed)
@@ -1830,7 +1839,12 @@ export const asteroidSites = {
     }
 
     this._consumeMaterials(site, def.cost, this._fundingStoresFor(site, col, row));
+    return this._placeMachine(site, ent, def, col, row);
+  },
 
+  /** Stand a machine in a cell of a claim: paid for, or given with the claim (siteKit.js). */
+  _placeMachine(site, ent, def, col, row) {
+    const { state } = this, defId = def.id;
     const machine = {
       id: `m${site.nextMachineNum++}`,
       defId,
@@ -2509,7 +2523,7 @@ export const asteroidSites = {
     fromSite.links.push(link);
     fromSite.anchored = true;
     toSite.anchored = true;
-    this._ledger(fromSite, 'good', `${normKind === 'power' ? 'Power line' : 'Cargo line'} run to a neighbouring rock.`);
+    this._ledger(fromSite, 'good', `${normKind === 'power' ? 'Power link' : 'Cargo link'} run to a neighbouring rock.`);
     this.bus.emit('site:linkCreated', { fromSiteId: fromSite.id, toSiteId: toSite.id, kind: normKind, goodId: normGood });
     return { ok: true, link: { ...link } };
   },
@@ -2526,7 +2540,7 @@ export const asteroidSites = {
     });
     const removed = before - fromSite.links.length;
     if (removed > 0) {
-      this._ledger(fromSite, 'info', `${kind === 'power' ? 'Power line' : (kind ? 'Cargo line' : 'Line')} to a neighbouring rock cut.`);
+      this._ledger(fromSite, 'info', `${kind === 'power' ? 'Power link' : (kind ? 'Cargo link' : 'Link')} to a neighbouring rock cut.`);
       this.bus.emit('site:linkRemoved', { fromSiteId: fromSite.id, toSiteId, kind });
     }
     return { ok: removed > 0, removed };
@@ -2595,8 +2609,11 @@ export const asteroidSites = {
   /**
    * Remotely stake and build an automated starter extractor rig on an asteroid
    * directly from the seamless exterior Field Build / Command Mode.
+   * `opts` is for a claim another system has sold: `prepaid` takes no materials, `exportGoods` are
+   * sold instead of kept, `reserves` is how much of each stays, `podDestinationId` is who buys,
+   * `giftKit` is a machine that comes in a crate to be flown into place.
    */
-  commissionFieldAsteroid(asteroidId, template = 'extractor') {
+  commissionFieldAsteroid(asteroidId, template = 'extractor', opts = {}) {
     const state = this.state;
     const ent = state?.entities?.get?.(asteroidId);
     if (!ent || ent.alive === false || ent.type !== 'asteroid') {
@@ -2607,21 +2624,23 @@ export const asteroidSites = {
       return { ok: false, reason: 'already-commissioned', siteId: existingSite.id };
     }
     const sectorId = (state.world && state.world.currentSectorId) || null;
-    const primaryCost = SITE_BALANCE.fieldCommissionCost;
-    const altCost = SITE_BALANCE.fieldCommissionAltCost;
-    // One sector-store roster for this whole synchronous commission: the missing
-    // checks and the consume read/mutate the same store objects, so rebuilding
-    // the roster between them only re-walked every anchored site.
-    const sectorStores = this._sectorStores(sectorId);
-    const primaryMissing = this._missingFieldCost(primaryCost, sectorId, sectorStores);
-    let chosenCost = null;
-    if (!Object.keys(primaryMissing).length) chosenCost = primaryCost;
-    else {
-      const altMissing = this._missingFieldCost(altCost, sectorId, sectorStores);
-      if (!Object.keys(altMissing).length) chosenCost = altCost;
-      else return { ok: false, reason: 'materials', missing: primaryMissing, altMissing };
+    if (!opts.prepaid) {
+      const primaryCost = SITE_BALANCE.fieldCommissionCost;
+      const altCost = SITE_BALANCE.fieldCommissionAltCost;
+      // One sector-store roster for this whole synchronous commission: the missing
+      // checks and the consume read/mutate the same store objects, so rebuilding
+      // the roster between them only re-walked every anchored site.
+      const sectorStores = this._sectorStores(sectorId);
+      const primaryMissing = this._missingFieldCost(primaryCost, sectorId, sectorStores);
+      let chosenCost = null;
+      if (!Object.keys(primaryMissing).length) chosenCost = primaryCost;
+      else {
+        const altMissing = this._missingFieldCost(altCost, sectorId, sectorStores);
+        if (!Object.keys(altMissing).length) chosenCost = altCost;
+        else return { ok: false, reason: 'materials', missing: primaryMissing, altMissing };
+      }
+      this._consumeFieldCost(chosenCost, sectorId, sectorStores);
     }
-    this._consumeFieldCost(chosenCost, sectorId, sectorStores);
 
     const sites = state.sites;
     let site = existingSite;
@@ -2683,6 +2702,9 @@ export const asteroidSites = {
     site.overlays.power = normalizeClearedTiles(site.overlays.power);
     site.overlays.lane = normalizeClearedTiles(site.overlays.lane);
     if ((site.fleet.podsReady | 0) < 1) site.fleet.podsReady = 1;
+    for (const id of opts.exportGoods || []) delete site.exportOff[id];
+    Object.assign(site.reserves, opts.reserves);
+    if (opts.podDestinationId) site.podDestinationId = opts.podDestinationId;
 
     this._markDirty(site.id, { field: true, net: true });
     this._anchorSite(site, ent, { reason: 'core' });
@@ -2692,6 +2714,7 @@ export const asteroidSites = {
     this._ledger(site, 'good', template === 'refinery'
       ? 'Claimed from the belt view, with a smelter running.' : 'Claimed from the belt view and mining.');
     this.bus.emit('site:commissioned', { siteId: site.id, asteroidId, template });
+    if (opts.giftKit) grantKit(this, site, opts.giftKit);
     return { ok: true, siteId: site.id, asteroidId };
   },
 
@@ -3498,6 +3521,7 @@ export const asteroidSites = {
           if (m.defId === 'sm_bank_plate') this._ensureBankPlate(site, m);
           if (m.defId === 'sm_winch') ensureWinchHook(this, site, m);
         }
+        spawnKit(this, site);
       }
       yield;
     }
@@ -4590,6 +4614,7 @@ export const asteroidSites = {
       this.bus.emit('site:courierDelivered', {
         siteId: site.id,
         stationId: pod.stationId,
+        goodId: onlyGood(pod.cargo),
         units,
         grossCr: sealed ? sealed.receipt.realisedTotal : 0,
         creditedCr: credited,
@@ -5343,6 +5368,7 @@ export const asteroidSites = {
       this.bus.emit('site:courierDelivered', {
         siteId: site.id,
         stationId: flight.stationId,
+        goodId: onlyGood(flight.outboundCargo),
         units,
         grossCr: sealed.receipt.realisedTotal || 0,
         creditedCr: credited,

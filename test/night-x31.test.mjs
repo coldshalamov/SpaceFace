@@ -209,22 +209,20 @@ test('concurrent same-tick kills: exact chain steps, awards, supply tally and em
 
   // Exact emitted sequence: chain speaks before supply on each kill (init order
   // chain<supply, listeners run in subscription order per kill). Award precedes the
-  // chain receipt (swarmChain.js:318 before :334); the variety lesson follows it
-  // (:335,353-354); the drop trio is supplyDropped/toast/audio (swarmSupply.js:272,279,280).
+  // chain receipt; the drop trio is supplyDropped/toast/audio (swarmSupply.js:272,279,280).
   const relevant = h.emitted.filter((e) => [
-    'run:awardRequested', 'swarm:chain', 'swarm:chainLesson', 'swarm:supplyDropped', 'audio:cue', 'toast',
+    'run:awardRequested', 'swarm:chain', 'swarm:supplyDropped', 'audio:cue', 'toast',
   ].includes(e.event)).filter((e) => e.event !== 'run:awardRequested' || e.payload.reason === 'chain');
   const compact = relevant.map((e) => {
     if (e.event === 'run:awardRequested') return `award:${e.payload.score}`;
     if (e.event === 'swarm:chain') return `chain:${e.payload.chain}/${e.payload.step}/${e.payload.cause}`;
-    if (e.event === 'swarm:chainLesson') return `lesson:${e.payload.cause}/${e.payload.chain}`;
     if (e.event === 'swarm:supplyDropped') return `dropped:${e.payload.id}`;
     if (e.event === 'audio:cue') return `cue:${e.payload.id}`;
     return `toast:${e.payload.text}`;
   });
   assert.deepEqual(compact, [
     'award:1', 'chain:1/1/direct',
-    'award:3', 'chain:3/2/terrain', 'lesson:terrain/3', 'toast:Different kill — the chain climbs faster.',
+    'award:3', 'chain:3/2/terrain',
     'award:5', 'chain:5/2/direct',
     'award:6', 'chain:6/1/direct',
     'award:8', 'chain:8/2/explosive',
@@ -238,12 +236,9 @@ test('concurrent same-tick kills: exact chain steps, awards, supply tally and em
     chains.map((c, i) => [c, steps[i], families[i]]),
   );
 
-  // Milestone 10 crossed at kill 7 (chain 11) is QUEUED, spoken once by update (swarmChain.js:321-328,209).
-  assert.equal(named(h, 'toast').filter((e) => e.payload.text === 'CHAIN 10').length, 0);
+  // The run plate shows the chain; no mark prints a card over the fight.
   swarmChain.update(DT, h.state);
-  const milestoneToasts = named(h, 'toast').filter((e) => e.payload.text === 'CHAIN 10');
-  assert.equal(milestoneToasts.length, 1);
-  assert.deepEqual(milestoneToasts[0].payload, { text: 'CHAIN 10', kind: 'good', ttl: 1.8, audio: false, channel: 'receipt' });
+  assert.equal(named(h, 'toast').length, 1);
   teardown();
 });
 

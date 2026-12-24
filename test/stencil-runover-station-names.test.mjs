@@ -20,7 +20,7 @@ test('the verdict fits the sheet in stencil with the spray edge', () => {
   assert.match(quote[0], /--dp-face-read/, 'the death line keeps the read face');
 });
 
-test('the station name plates are stencil; yard ports add the 1px dark inset', () => {
+test('the station name plates are stencil with a 1px dark inset', () => {
   const berth = STATION_STANDARD_CSS.match(/\.sxb-berth__name \{[^}]+\}/);
   assert.ok(berth, 'berth name rule exists');
   assert.match(berth[0], STENCIL_STACK, 'berth name plate is stencil');
@@ -36,11 +36,8 @@ test('the station name plates are stencil; yard ports add the 1px dark inset', (
   assert.equal((STATION_STANDARD_CSS.match(/"SpaceFace Stencil"/g) || []).length, 3,
     'stencil is set on the three station-name plates only');
 
-  const yard = STATION_STANDARD_CSS.match(/[^\n]*\[data-station-owner="yard"\][^\n]*:is\(\.sxb-berth__name, \.sx-dh__station, \.sx-cc__name\) \{[^}]+\}/g) || [];
-  assert.equal(yard.length, 2, 'desktop and phone yard inset rules both ride the owner reach');
-  for (const rule of yard) {
-    assert.match(rule, /text-shadow:0 1px 0 rgb\(0 0 0 \/ \.55\) !important/, '1px dark inset on yard/outlaw names');
-  }
+  assert.match(STATION_STANDARD_CSS, /:is\(\.sxb-berth__name, \.sx-dh__station, \.sx-cc__name\) \{ text-shadow:0 1px 0 rgb\(0 0 0 \/ \.55\) !important/,
+    'station names carry the 1px dark inset on the steel plate');
 });
 
 test('forced-colors players get flat stencil titles: every spray/inset shadow is dropped at matched reach', () => {
@@ -54,6 +51,6 @@ test('forced-colors players get flat stencil titles: every spray/inset shadow is
     'berth spray is dropped under forced colours (deckplate HC removal parity)');
   assert.match(hcBlock, /:is\(\.sx-cc__name,\.sx-dh__station\)\{text-shadow:none !important\}/,
     'hero and dock-header names drop their shadows under forced colours');
-  assert.equal(hcBlock.split(':is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important}').length - 1, 2,
-    'desktop and phone yard reaches both drop the 1px inset under forced colours');
+  assert.equal(hcBlock.split(':is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important}').length - 1, 1,
+    'the 1px inset drops under forced colours');
 });

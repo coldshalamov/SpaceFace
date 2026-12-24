@@ -14,7 +14,7 @@ import { deathLineFor } from '../src/ui/survivalHud.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import {
   deathSentence,
-  outcomeSentence,
+  outcomeSentence, storyMomentsFor,
   survivalResults,
   RESULTS_DEATH_DELAY_S,
 } from '../src/systems/survivalResults.js';
@@ -65,7 +65,6 @@ import { injectCruciblePreparation } from '../src/ui/orrery/cruciblePreparationL
 import { governTree } from '../src/ui/orrery/typeGovernor.js';
 import { createCabinetEntryBand } from '../src/ui/swarmCabinet.js';
 import { fakeDom as cabinetDom } from './helpers/fake-dom.mjs';
-import { DECKPLATE_TOKENS_CSS } from '../src/ui/deckplate/tokens.js';
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
@@ -181,6 +180,8 @@ test('the death sentence speaks bearings the way a pilot does, never in enum cap
 
 test('a run that was not a death still explains itself', () => {
   assert.match(outcomeSentence('victory', { wave: 10 }), /All 10 waves cleared/);
+  assert.match(outcomeSentence('victory', { wave: 10, rounds: true }), /All 10 rounds cleared/);
+  assert.match(storyMomentsFor({ rounds: true, bestChain: 4, chainWave: 8 })[0].text, /on round 8/);
   assert.match(outcomeSentence('aborted', { wave: 4 }), /left the arena/);
   assert.match(outcomeSentence('defeat', { wave: 3 }), /ended on wave 3/);
 });
@@ -849,8 +850,18 @@ function findButtons(node, out = []) {
   return out;
 }
 
+/** These plates are read as a veteran's: at three runs or fewer Run Over hides the build rows. */
+function seedVeteranProfile() {
+  const profile = loadCrucibleMeta();
+  if (profile?.records?.lifetime) {
+    profile.records.lifetime.runs = Math.max(Number(profile.records.lifetime.runs) || 0, 4);
+    saveCrucibleMeta(profile);
+  }
+}
+
 /** Mount the results plate against the stub and hand back what a player would read. */
 function mountResults(result) {
+  seedVeteranProfile();
   const previousDocument = globalThis.document;
   const doc = fakeDom();
   globalThis.document = doc;
@@ -900,23 +911,21 @@ test('a Gauntlet debrief never names the Swarm hangar wallet', () => {
   assert.ok(!practice.lines.includes(deposit));
 });
 
-test('the first Swarm results describe the free gun as starting equipment', () => {
+test('a round-one death names the gun the door fitted, read off the ship', () => {
   const h = boot();
   try {
     beginActive(h, 'swarm');
     h.state.run.telemetry.zeroScrapOpening = true;
-    const defId = 'wpn_autocannon_s';
-    h.state.player.ownedShips = [{ defId: 'ship_hornet', fittings: [defId],
-      fittedInstances: [{ defId, instanceId: 'starter-1' }] }];
-    h.state.run.modifiers.push({ defId, offerId: 'sidearm', instanceId: 'starter-1', wave: 1, startingEquipment: true });
+    // The door's gun is an ordinary fitted gun: no grant is recorded on the run for it.
+    h.state.player.ownedShips = [{ defId: 'ship_hornet', fittings: ['wpn_autocannon_s'] }];
     h.bus.emit('run:waveStarted', { wave: 1 });
     h.bus.emit('player:death', DEFEAT_RECEIPT);
 
     const result = survivalResults.lastResult();
-    assert.equal(result.openingEquipment?.gun?.defId, defId);
+    assert.equal(result.swarmBuild?.hullId, 'ship_hornet');
     // Rewritten to Run Over (04_SWARM.md §8): the build is one line — hull, free starting gun,
     // the Pilot Tree branches. The between-round armory's draft ledger is retired (§2).
-    const { lines } = mountResults(result);
+    const { lines } = mountResultsWithState(result, h.state);
     assert.ok(lines.includes('Your build'));
     // The hull and its fit, said once: the starting gun's bare draft name never rides ahead of it
     // (it read 'Autocannon S · Hornet + Autocannon S').
@@ -1347,6 +1356,7 @@ function findByClass(node, cls, out = []) {
 
 /** mountResults plus a ctx.state — the combo band only renders when the meter is visible. */
 function mountResultsWithState(result, state) {
+  seedVeteranProfile();
   const previousDocument = globalThis.document;
   const doc = fakeDom();
   globalThis.document = doc;
@@ -1931,6 +1941,7 @@ test('survivalResults stamps the standing champion on a Swarm defeat and forgets
 /** Mount the live plate on a page with a recording animate(), after the run earned `feats`. */
 function mountRunOverPlate(t, { feats = [], reduce = null } = {}) {
   resetCrucibleMetaForTests();
+  seedVeteranProfile();
   const dom = installDom();
   const { document } = dom;
   document.addEventListener = () => {};
@@ -1971,7 +1982,7 @@ test('Run Over shows cause, figures and Again at once, then one accent on an ear
   assert.match(text, /Reaver Corsair/, 'the actual killer');
   assert.match(text, /31/);
   assert.match(text, /4:12/);
-  assert.match(text, /Feats earned: First Rope/);
+  assert.match(text, /Feats earned: Hooked one/);
   assert.equal(h.document.activeElement.dataset.action, 'again', 'Again holds the focus');
   assert.equal(h.accents.length, 1);
   assert.ok(h.accents[0].node.classList.contains('sf-runover__feats'), 'the accent belongs to the reward');
@@ -1989,7 +2000,7 @@ for (const reduce of ['sf-reduce-motion', 'sf-reduce-flash']) {
   test(`${reduce} keeps the steady reward rule and skips the spray`, (t) => {
     const h = mountRunOverPlate(t, { feats: ['first_rope'], reduce });
     assert.equal(h.accents.length, 0);
-    assert.match(h.root.textContent, /Feats earned: First Rope/);
+    assert.match(h.root.textContent, /Feats earned: Hooked one/);
     assert.match(RUN_OVER_CSS, /\.sf-runover__feats, \.sf-runover__delta\.is-up\)::after \{ content:""/,
       'the resting rule needs no animation');
   });
@@ -2167,10 +2178,12 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
   }
 
   // Pass the winning family through the real governor; an Archivo label is the positive control.
+  const deckplateCss = readFileSync(new URL('../styles/deckplate.generated.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
   function governedWrites(body) {
     const token = body.match(/font-family:\s*var\((--dp-face-[\w-]+),[^;]*\)\s*!important/)?.[1];
     assert.ok(token, 'the heading must win against an important font-family');
-    const fontFamily = DECKPLATE_TOKENS_CSS.match(new RegExp(`${token}:\\s*([^;]+)`))?.[1];
+    const fontFamily = deckplateCss.match(new RegExp(`${token}:\\s*([^;]+)`))?.[1];
     assert.ok(fontFamily, token);
     const writes = {};
     const el = { nodeType: 1, tagName: 'P', childNodes: [{ nodeType: 3, nodeValue: 'Heading' }],

@@ -474,7 +474,7 @@ test('the Rookside shell hears a loaded Line or a thrown decoy, only garden inta
   pod.vel = { x: 48, z: 0 };
   tickAlienEcology(world, 1 / 60);
   assert.equal(hearing().length, 0);
-  assert.match(h.read().reason, /48 WU/);
+  assert.match(h.read().reason, /48 m outside/);
   pod.vel.x = 70;
   tickAlienEcology(world, 1 / 60);
   assert.equal(hearing().length, 2);

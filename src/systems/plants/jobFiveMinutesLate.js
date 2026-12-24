@@ -1,9 +1,11 @@
 // 13_JOBS_AND_HEISTS.md — Helios, Job: Five Minutes Late.
 // Late Benny's bus sits stalled in the lane with forty passengers and a shift horn counting
-// down. Nose-push it to the dock yourself for the full 1100, or hook it to a passing tug for
+// down. Nose-push it to the dock yourself for the full 1100, or flag down a passing tug for
 // a cut and net 750. At the horn the lane fills with crossing haulers.
 // Standalone plant discipline: deterministic, lazy-spawned far off the 47-A corridor,
 // single-writer credits/events, no job required.
+
+import { holdPlantOffer } from './plantOffer.js';
 
 export const J13_LATE_COMPLETED = 'jobs13:fiveMinutesLate:completed';
 
@@ -15,7 +17,7 @@ export const J13_LATE_TUNING = Object.freeze({
   dockRadiusWu: 85,
   hornAfterS: 45,
   tugPath: { x: -1380, z: 1580 },
-  tugLatchRadiusWu: 140,
+  callRadiusWu: 240,
   soloPayCr: 1100,
   tugCutPayCr: 750,
 });
@@ -53,6 +55,7 @@ export const jobFiveMinutesLate = {
   _complete(state, method, payCr) {
     if (this._done) return;
     this._done = true;
+    holdPlantOffer(this, 'lateBus', false);
     state.world.bennyOwesFreeStop = true;
     if (this.bus) {
       this.bus.emit(J13_LATE_COMPLETED, { method, payCr, t: Number(state.simTime) || 0 });
@@ -132,13 +135,11 @@ export const jobFiveMinutesLate = {
       tug.pos.z += tug.vel.z * dt;
     }
 
-    // Way 2 trigger without the explicit event: the player latches the bus while the tug is close.
-    if (!this._tugHired && tug && tug.pos) {
-      const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-        && Object.values(state.combat.attachments.byId).some((att) => att
-          && String(att.targetId) === String(bus.id) && String(att.ownerId) === String(state.playerId));
-      if (latched && dist(tug.pos, bus.pos) <= T.tugLatchRadiusWu) this._tugHired = true;
-    }
+    holdPlantOffer(this, 'lateBus', !this._tugHired && !!(tug && tug.alive !== false && tug.pos)
+      && dist(player.pos, bus.pos) <= T.callRadiusWu, {
+      sender: 'LATE BENNY', headline: 'FORTY LATE FOR SHIFT', detail: `Push it in yourself for ${T.soloPayCr} cr.`,
+      choices: [{ id: 'hireTug', label: `FLAG THE TUG · ${T.tugCutPayCr} CR` }, { id: 'leave', label: "I'LL PUSH", cancel: true }],
+    });
 
     // Way 2 resolution: the hired tug takes over the tow and hauls the bus to the dock.
     if (this._tugHired && tug && tug.alive !== false && tug.pos) {

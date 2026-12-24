@@ -13,7 +13,7 @@ const _mark = { x: 0, z: 0, heading: 0, r: 8, vx: 0, vz: 0 };
 
 // The kit (powerFx) already lights the loaded part of these hulls. This module adds the authored
 // path for them, and only when the sim published one.
-const KIT_LIT_KINDS = new Set(['engine_flare', 'attach_spool', 'weapon_charge', 'prow_lamps', 'dish_glow']);
+const KIT_LIT_KINDS = new Set(['engine_flare', 'attach_spool', 'weapon_charge', 'prow_lamps', 'dish_glow', 'pack_call', 'wake_mines']);
 // Aim has to move this far before a tracking path is redrawn somewhere else.
 const AIM_STEP_RAD = 0.02;
 // A dart is its own warhead: its lane reaches its mark, within the length of a fuse run.
@@ -114,6 +114,20 @@ function tellLoad(slot) {
   if (slot.launched) return 1;
   const load = Math.max(0, Math.min(1, slot.progress || 0));
   return slot.still ? Math.floor(load * 3) / 3 : load;
+}
+
+/** Whether the hull mark shows at this load: the Dart's cap blinks once then burns solid,
+ *  the Reaver's mast strobes three times, everything else holds. Held (steady) never pulses. */
+export function tellMarkLit(telegraphKind, load, steady) {
+  if (steady) return true;
+  if (telegraphKind === 'detonator_fuse') return load < 0.375 || load >= 0.75;
+  if (telegraphKind === 'pack_call') return (load * 3) % 1 < 0.4;
+  return true;
+}
+
+/** Whether the Jackal's k-th mine lamp (0, 1, 2 astern) shows at this load. */
+export function mineLampLit(k, load, steady) {
+  return load >= k / 3 && (steady || (load * 2.4) % 1 < 0.5);
 }
 
 /** The part the attack leaves from: the model's own gun socket, else the hull edge that carries it. */
@@ -509,7 +523,7 @@ export function createDoctrineTellMethods({
       const { x, z, heading, r, vx, vz } = mark;
       const load = tellLoad(slot);
       const life = slot.reduced ? 0.34 : 0.24;
-      if (!slot.kitLit) {
+      if (!slot.kitLit && tellMarkLit(slot.telegraphKind, load, slot.steady || slot.still)) {
         // No rings around enemies (owner 2026-11-23). Reduced flash holds one level, never a pulse.
         const opacity = isStart && !slot.steady ? style.coreOp : style.markOp * 0.8;
         const size = Math.max(3.5, r * (0.6 + 0.6 * load));
@@ -518,6 +532,20 @@ export function createDoctrineTellMethods({
           opacity, slot.steady ? opacity : 0, isStart && !slot.steady ? style.color1 : style.color0,
           vx, vz, 1.35, heading,
         );
+      }
+      // The Jackal's kit lights itself, so its three mine lamps ride outside the kit-lit skip:
+      // gates open astern, one lamp per third of the load, blinking while they charge.
+      if (slot.telegraphKind === 'wake_mines') {
+        const lampOpacity = isStart && !slot.steady ? style.coreOp : style.markOp * 0.8;
+        for (let k = 0; k < 3; k++) {
+          if (!mineLampLit(k, load, slot.steady || slot.still)) continue;
+          const reach = r * (0.8 + 0.6 * k);
+          this._spawnSprite(
+            SPR_FLASH, x + Math.cos(heading) * reach, 0.2, z + Math.sin(heading) * reach, 0.2,
+            r * 0.3, r * 0.3, lampOpacity, slot.steady ? lampOpacity : 0, style.color1,
+            vx, vz, 1.35, heading,
+          );
+        }
       }
       this._c0.set(style.color1);
       this._c1.set(style.color0);

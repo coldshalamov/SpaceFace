@@ -183,6 +183,59 @@ test('a hold plate whose fresh draw never reaches the submit seam still leaves o
   }
 });
 
+test('a short hitch says nothing: the Loading word waits out the stall and is off the glass on the first live picture', async () => {
+  installDocumentStub();
+  try {
+    prepareWorldHoldPicture(true);
+    const plate = globalThis.document.body.children.at(-1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.match(plate.style.transition, / 3000ms$/, 'the word is written only when the stall is a real one');
+    prepareWorldHoldPicture(false);
+    assert.equal(plate.style.opacity, '0', 'the first live picture has no cover, before any draw receipt');
+    assert.equal(plate.style.transition, 'none');
+    assert.equal(worldHoldPlateVisible(), true, 'the hold itself still waits for the draw');
+  } finally {
+    clearWorldHoldPlate();
+    delete globalThis.document;
+  }
+});
+
+test('a round that opens on late pictures never says Loading: every new one starts the wait again', () => {
+  const { body } = installDocumentStub();
+  const priorRaf = globalThis.requestAnimationFrame;
+  let queued = [];
+  globalThis.requestAnimationFrame = (fn) => queued.push(fn);
+  // One callback of the page: what was asked for last frame runs first, then the lane reads its picture.
+  const frame = (stale, madeAt) => {
+    const due = queued;
+    queued = [];
+    for (const fn of due) fn();
+    prepareWorldHoldPicture(stale, madeAt);
+  };
+  try {
+    frame(true, 1000);
+    const plate = body.children.at(-1);
+    frame(true, 1000);
+    assert.equal(plate.style.opacity, '1', 'the wait is running');
+    assert.match(plate.style.transition, / 3000ms$/);
+    for (const madeAt of [1300, 1600, 1900]) {
+      frame(true, madeAt);
+      assert.equal(plate.style.opacity, '0', 'a new picture, late as it is, puts the word away');
+      assert.equal(plate.style.transition, 'none');
+      frame(true, madeAt);
+      assert.equal(plate.style.opacity, '1', 'and the wait starts from nothing');
+    }
+    frame(true, 1900);
+    frame(true, 1900);
+    assert.equal(plate.style.opacity, '1', 'with no new picture the wait runs on: a real stall still says so');
+    assert.equal(plate.textContent, 'Loading…');
+  } finally {
+    clearWorldHoldPlate();
+    globalThis.requestAnimationFrame = priorRaf;
+    delete globalThis.document;
+  }
+});
+
 test('slow world time never raises the Loading plate over a live fight (a crawl makes ticks rarer, not the picture stale)', () => {
   const held = pictureWatch();
   assert.equal(held(0, true, 0, null, 0.15), false);

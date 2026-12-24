@@ -11,54 +11,29 @@ const SHELL = { slot: 'auto', savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 2 
 const MANUAL_OLD = { slot: '2', savedAt: '2026-10-15T09:00:00.000Z', playtimeS: 900 };
 const AUTO_NEW = { slot: 'auto', savedAt: '2026-10-16T09:00:00.000Z', playtimeS: 1200 };
 
-function pressContinue(ctx) {
+/** Press Continue on a title whose render has just read these slots; returns the slot it loads. */
+function pressContinue(list, bus = null) {
   const events = [];
   const screen = Object.create(mainMenuScreen);
-  screen._latestSave = undefined;
   screen._showContinueFade = () => {};
-  screen._render = () => {};
-  screen._pick({ ...ctx, bus: { emit: (n, p) => events.push({ n, p }) } }, 'continue');
+  screen._render = () => { screen._latestSave = latestContinueSave(slotsOf(list)); };
+  screen._pick({ bus: { emit: (n, p) => { events.push({ n, p }); bus?.emit(n, p); } } }, 'continue');
   return events.find((e) => e.n === 'game:load')?.p.slot;
 }
 
-for (const registry of [true, false]) {
-  test(`Continue (registry ${registry}) hands the slot the title card shows: newest save is offered even after a short session`, () => {
-    const list = [OLDER, SHELL];
+for (const [name, list] of [['a short newer session', [OLDER, SHELL]], ['a manual save older than the autosave', [MANUAL_OLD, AUTO_NEW]]]) {
+  test(`the title card, Continue and the save owner agree on the newest slot: ${name}`, () => {
     const card = latestContinueSave(slotsOf(list)).slot;
-    const sys = { name: 'save', listSlotsIndexCards: () => list };
-    const values = new Map([['sf.save.index', JSON.stringify(Object.fromEntries(list.map((c) => [c.slot, c])))]]);
-    const before = globalThis.localStorage;
-    globalThis.localStorage = { get length() { return values.size; }, key: (i) => [...values.keys()][i] ?? null,
-      getItem: (k) => values.get(String(k)) ?? null, setItem: (k, v) => values.set(String(k), String(v)), removeItem: (k) => values.delete(String(k)) };
-    let handed;
-    try { handed = pressContinue({ registry: registry ? { get: () => sys } : null }); }
-    finally { if (before === undefined) delete globalThis.localStorage; else globalThis.localStorage = before; }
-    const resolved = handed === 'latest' ? selectLatestOccupiedSlot(slotsOf(list)) : handed;
     assert.equal(card, 'auto');
-    assert.equal(resolved, card, `Continue would load slot ${resolved} but the title card shows ${card}`);
+    assert.equal(pressContinue(list), card);
+    assert.equal(selectLatestOccupiedSlot(slotsOf(list)), card);
   });
 }
-
-test('a manual save older than the autosave: card, Continue and owner agree on the newest real-progress slot', () => {
-  const list = [MANUAL_OLD, AUTO_NEW];
-  const card = latestContinueSave(slotsOf(list)).slot;
-  const sys = { name: 'save', listSlotsIndexCards: () => list };
-  const handed = pressContinue({ registry: { get: () => sys } });
-  assert.equal(card, 'auto');
-  assert.equal(handed, 'auto');
-  assert.equal(selectLatestOccupiedSlot(slotsOf(list)), 'auto');
-});
 
 test('worker-loss recovery after a Continue press reopens the pressed campaign slot, including a newer short session', async () => {
   const { trackWorkerRecoverySlot } = await import('../src/core/gameStartRecovery.js');
   const handlers = {};
-  const bus = { on: (n, f) => { handlers[n] = f; } };
-  const slotOf = trackWorkerRecoverySlot(bus);
-  const list = [OLDER, SHELL];
-  const sys = { name: 'save', listSlotsIndexCards: () => list };
-  const events = [];
-  const screen = Object.create(mainMenuScreen);
-  screen._latestSave = undefined; screen._showContinueFade = () => {}; screen._render = () => {};
-  screen._pick({ registry: { get: () => sys }, bus: { emit: (n, p) => { events.push([n, p]); if (n === 'game:load') handlers['game:load'](p); } } }, 'continue');
+  const slotOf = trackWorkerRecoverySlot({ on: (n, f) => { handlers[n] = f; } });
+  pressContinue([OLDER, SHELL], { emit: (n, p) => handlers[n]?.(p) });
   assert.equal(slotOf(), 'auto');
 });

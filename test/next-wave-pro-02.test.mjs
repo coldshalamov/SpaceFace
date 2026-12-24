@@ -19,19 +19,22 @@ function ids(rows) {
 }
 
 test('the language picker offers the pseudo-locale only while dev is strictly on', () => {
+  // STRUCT-LANGUAGES-HONEST: the player list is English plus every locale whose
+  // readiness is not a machine preview — today the other four are all preview,
+  // so a player build offers English alone. The developer list still shows all
+  // five shipped languages with their honest labels, plus the pseudo-locale.
   const shipped = ids(languageOptionsFor(false));
   const dev = ids(languageOptionsFor(true));
-  assert.deepEqual(shipped, [...SHIPPED_LOCALES]);
+  assert.deepEqual(shipped, ['en-US'], 'a player build offers English alone while the other locales are machine previews');
   assert.equal(shipped.includes(PSEUDO_LOCALE), false);
   assert.deepEqual(dev, [...SHIPPED_LOCALES, PSEUDO_LOCALE]);
   assert.deepEqual(ids(languageOptionsFor(undefined)), shipped);
   for (const id of SHIPPED_LOCALES) {
-    assert.equal(shipped.includes(id), true);
-    assert.equal(dev.includes(id), true);
+    assert.equal(dev.includes(id), true, `${id} stays on the developer list`);
   }
   assert.equal(shipped[0], SHIPPED_LOCALES[0]);
   assert.deepEqual(ids(LANGUAGE_OPTIONS), ids(languageOptionsFor(IS_DEV)));
-  const src = readFileSync(new URL('../src/localization/gameLocalization.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/localization/sourceText.js', import.meta.url), 'utf8');
   assert.match(src, /languageOptionsFor\(IS_DEV\)/);
 });
 

@@ -181,7 +181,7 @@ test('the denied second tab actually renders the second-tab pane: plain copy, Re
 
   const spec = describeBootFailure(denied);
   assert.equal(spec.code, 'SECOND_TAB');
-  assert.equal(spec.verbLabel, 'Retry');
+  assert.equal(spec.verbLabel, 'Try again');
   assert.equal(spec.offerQuit, undefined, 'a browser tab is never offered a dead Quit');
   assert.equal(typeof spec.onActivate, 'function', 'Retry rechecks the lock');
 
@@ -202,7 +202,7 @@ test('the denied second tab actually renders the second-tab pane: plain copy, Re
     assert.match(pane.textContent, /saved games are unaffected/);
     assert.equal(pane.querySelector('.sf-state__word').textContent, 'SECOND TAB');
     assert.equal(pane.sfQuitButton, undefined, 'no Quit button in the browser');
-    assert.equal(pane.sfStateVerb.children[0].textContent, 'Retry');
+    assert.equal(pane.sfStateVerb.children[0].textContent, 'Try again');
     assert.equal(pane.sfStateVerb.hasAttribute('hidden'), false, 'Retry is visible and reachable');
     assert.equal(fixture.focused.at(-1), pane.sfStateVerb, 'focus lands on Retry');
     assert.equal(fixture.overlay.classList.contains('hidden'), false);

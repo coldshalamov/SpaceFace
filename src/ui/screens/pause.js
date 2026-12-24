@@ -12,7 +12,10 @@ import { canQuit, requestQuit } from '../quitGame.js';
 import { laneSetMode } from '../../core/simLaneSharedCommands.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
-import { STATION_BY_ID } from '../../data/sectors.js';
+import { mountPlace } from '../placeBackdrop.js';
+import { hullPosterUrl } from '../hullPosters.js';
+import { shipDisplayName } from '../../data/ships.js';
+import { STATION_BY_ID, SECTOR_NAME_BY_ID } from '../../data/sectors.js';
 import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion } from './mainMenu.js';
 import { el, words, settle, cue, bindFocusLadder, stack, row } from '../kit/index.js';
 import { createJournalStrip } from '../kit/journalStrip.js';
@@ -25,6 +28,10 @@ import { writtenEndingArchive } from '../../story/endings/index.js';
 import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/presentationImpact.js';
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
+import { runToastAction } from '../toastAction.js';
+import { loadCrucibleMeta, swarmResumeFor } from '../../systems/survivalRecords.js';
+import { strangerLogText } from '../../observability/strangerLog.js';
+import { detectGpu } from '../../core/videoSettingsDefaults.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import {
@@ -127,7 +134,8 @@ function schedulePauseRunReseat(ctx) {
     // Open (or covered by its own sub-screen): onShow owns any re-seat.
     if (mgr && typeof mgr.top === 'function' && mgr.top() === 'pause') return;
     if (mgr && typeof mgr.isOpen === 'function' && mgr.isOpen()) return;
-    if (pauseScreen._retireAtMount === pauseSurvivalRunActive(ctx.state)) return;
+    if (pauseScreen._retireAtMount === pauseSurvivalRunActive(ctx.state)
+      && pauseScreen._resumeRoundAtMount === pauseResumeRound(ctx.state)) return;
     pauseScreen.mount(root, ctx);
   }, 250);
 }
@@ -184,45 +192,6 @@ function fmtSavedAt(value) {
   if (mins >= 1 && mins < 60) return mins + ' min ago';
   if (mins >= 60 && mins < 24 * 60) return Math.round(mins / 60) + ' h ago';
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-// What the autosave setting really does, in the pause brief's voice. The old line was a fixed list
-// of triggers that ignored the Autosave row: a player on 120 s was told something else, and a
-// player on Off was never warned that quitting loses the run. Off stops only the timer
-// (saveSystem.update): docking, undocking, finishing a job and paying or spending 5,000 cr or more
-// still save, and the Off line says exactly that rather than claiming nothing saves. Missing or
-// corrupt settings read as the shipped default of 300 s (the save loader normalizes them to it).
-const SHIPPED_AUTOSAVE_INTERVAL_S = 300;
-
-function autosaveIntervalOf(state) {
-  const gameplay = state && state.settings && state.settings.gameplay;
-  const value = gameplay ? Number(gameplay.autosaveIntervalS) : NaN;
-  return Number.isFinite(value) && value >= 0 ? value : SHIPPED_AUTOSAVE_INTERVAL_S;
-}
-
-export function saveLine(state) {
-  // A Crucible run is ephemeral by contract and saving is refused for it (PQ-133 ruling 2).
-  // Telling the player to press F5 here would be instructing them to attempt the one thing the
-  // save system now blocks.
-  const run = state && state.run;
-  if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'This Swarm run ends when you leave. It never saves.';
-  }
-  const slot = state && state.save && state.save.currentSlot;
-  const savedAt = state && state.meta && state.meta.lastSavedAt;
-  const savedWhen = fmtSavedAt(savedAt);
-  if (savedWhen) {
-    return 'Saved ' + savedWhen + (slot ? ' to ' + slotLabel(slot) : '') + '.';
-  }
-  const everyS = autosaveIntervalOf(state);
-  const saveControls = isPhoneLayout() ? 'Save' : 'Save or F5';
-  const autosaveSentence = everyS > 0
-    ? 'Use ' + saveControls + ' before quitting. Autosave runs about every ' + Math.round(everyS) + ' s and when you dock, jump or finish a contract.'
-    : 'Timed autosave is off. It still saves when you dock, jump or finish a contract — use ' + saveControls + ' before quitting.';
-  if (slot) {
-    return 'Loaded ' + slotLabel(slot) + '. Nothing saved this session. ' + autosaveSentence;
-  }
-  return 'Unsaved run. ' + autosaveSentence;
 }
 
 // The combat trace (damage.routed / physics.impulse / collision.consequence) and the hull's
@@ -297,7 +266,7 @@ export function pauseLastImpactLine(state) {
 }
 
 export function pauseStatusLines(state) {
-  return { hit: pauseLastImpactLine(state), ...objectiveLines(state), save: saveLine(state) };
+  return { hit: pauseLastImpactLine(state), ...objectiveLines(state, { titleOnly: true }) };
 }
 
 // fh2-wayfinding-pause-resume-destination-word: the resume verb names where popping this sheet
@@ -361,7 +330,10 @@ function paintPauseResumeVerb(ctx) {
       btn.removeAttribute('aria-disabled');
     }
   }
-  if (els && els.escResumeVerb && els.escResumeVerb.textContent !== dest.label) els.escResumeVerb.textContent = dest.label;
+  // Esc leaves an inner page before it leaves the menu; its printed verb says which.
+  const page = pauseRootEl?.dataset.pausePage;
+  const escVerb = page && page !== 'home' ? 'Back' : dest.label;
+  if (els?.escResumeVerb && els.escResumeVerb.textContent !== escVerb) els.escResumeVerb.textContent = escVerb;
   return dest;
 }
 
@@ -391,10 +363,22 @@ export function pauseRetireToken(state) {
   return Number.isSafeInteger(token) && token > 0 ? token : null;
 }
 
+export function pauseResumeRound(state) {
+  if (!pauseSurvivalRunActive(state) || state.run.ruleset !== 'swarm') return null;
+  const kept = swarmResumeFor(loadCrucibleMeta());
+  return kept && kept.seed === (state.run.seed >>> 0) ? kept.wave : null;
+}
+
+function saveLine(state, round) {
+  if (state.run.ruleset !== 'swarm' || state.run.kind !== 'survival') return 'This run ends when you leave.';
+  return round == null ? 'Leave now and this run is over. Runs keep from round 2.'
+    : 'Leave now and round ' + round + ' starts again when you come back.';
+}
+
 export function pauseExitSaveFact(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'Arena runs are never saved.';
+    return saveLine(state, pauseResumeRound(state));
   }
   const slot = state && state.save && state.save.currentSlot;
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
@@ -408,17 +392,20 @@ export function pauseExitSaveFact(state) {
 export function pauseExitConfirmNote(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'Leaving ends the run; your campaign save is untouched.';
+    return saveLine(state, pauseResumeRound(state));
   }
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
   return savedWhen ? 'Progress since then will be lost.' : 'All progress this session will be lost.';
 }
 
-export function pauseExitConfirmBody(state, target = 'menu') {
-  const opening = target === 'load'
-    ? 'Opening Load lets you review saves; choosing a slot replaces this session.'
-    : 'Returning to the main menu ends this session.';
-  return opening + '\n' + pauseExitSaveFact(state);
+export function pauseExitConfirmBody(state) {
+  return 'Returning to the main menu ends this session.\n' + pauseExitSaveFact(state);
+}
+
+/** A run with a cleared round behind it can be closed and picked up again; ending it cannot. */
+export function swarmRetireBody(state) {
+  return pauseResumeRound(state) == null ? 'Only cleared rounds count.'
+    : 'Retire and see your charges. You cannot come back to this run.';
 }
 
 // PRO-19 — the pause footer names the running session's seed beside the build mark so a bug
@@ -942,77 +929,28 @@ function exitPhoto(rootEl, ctx) {
 }
 
 let els = null;
-// Dirty-checked brief writes: periodic refresh passes recompute the lines but only touch the DOM
-// when a value actually changed.
-const briefLast = { save: undefined, hit: undefined, held: undefined };
-let briefStrip = null;
-let briefHeldStrip = null;
-
-function ensurePauseHitLine() {
-  if (!els || els.briefHit || !els.briefObjective) return els && els.briefHit;
-  const parent = els.briefObjective.parentElement;
-  if (!parent) return null;
-  const node = el('p', 'dp-copy sf-muted');
-  node.dataset.role = 'last-hit';
-  node.hidden = true;
-  // a headless shim (the pause tests) may offer appendChild only: the line then simply joins the end
-  if (els.briefNext && els.briefNext.parentElement === parent && typeof parent.insertBefore === 'function') parent.insertBefore(node, els.briefNext);
-  else parent.appendChild(node);
-  els.briefHit = node;
-  return node;
-}
-
-// The held-ranks strip (fh2-feel-swarm-curve-31): one line below the brief's stats naming the
-// ranked build held in this Swarm run. Created lazily on the first line worth showing (the sheet
-// is warm-mounted outside any run), then repainted dirty-checked like the save line above.
-function ensurePauseHeldRanks() {
-  if (briefHeldStrip) return briefHeldStrip;
-  if (!els || !els.briefSave) return null;
-  const parent = els.briefSave.parentElement;
-  if (!parent) return null;
-  const doc = els.briefSave.ownerDocument || globalThis.document;
-  const node = createHeldRanksStrip(doc, null);
-  if (typeof parent.insertBefore === 'function') parent.insertBefore(node, els.briefSave.nextSibling || null);
-  else parent.appendChild(node);
-  briefHeldStrip = node;
-  els.briefHeld = node;
-  return node;
-}
-
 function renderFlightBrief(ctx) {
-  if (!els || !els.briefObjective) return;
+  if (!els) return;
   paintPauseBerthLine(ctx);
-  const lines = pauseStatusLines(ctx && ctx.state);
-  const hitLine = ensurePauseHitLine();
-  if (hitLine && lines.hit !== briefLast.hit) {
-    briefLast.hit = lines.hit;
-    hitLine.textContent = lines.hit || '';
-    hitLine.hidden = !lines.hit;
+  const { state } = ctx;
+  const player = state?.player;
+  const ship = player?.ownedShips?.[player.activeShipIndex || 0]?.defId || player?.shipId || 'ship_kestrel';
+  if (els.ship !== ship) {
+    els.ship = ship;
+    els.poster.src = hullPosterUrl(ship) || hullPosterUrl('ship_kestrel');
   }
-  // the objective and the next step are the journal strip, the same words the concourse and the chart show
-  if (!briefStrip) {
-    briefStrip = createJournalStrip({ tag: 'span', surface: 'pause' });
-    if (typeof els.briefObjective.replaceChildren === 'function') els.briefObjective.replaceChildren(briefStrip.el);
-    else { els.briefObjective.textContent = ''; els.briefObjective.appendChild(briefStrip.el); }
-    if (els.briefNext) els.briefNext.hidden = true;
-  }
-  briefStrip.update(ctx && ctx.state, lines);
-  if (lines.save !== briefLast.save) {
-    briefLast.save = lines.save;
-    // the quick keys are printed in the foot already; the brief keeps the save fact only
-    els.briefSave.textContent = String(lines.save).replace(/\s*F5 quick-saves; F9 loads quick\.?$/, '');
-  }
-  // Below the stats, in a Swarm run only: what the run's ranked picks add up to, sayable in one
-  // line. Adventure holds its pilot tree outright (the Pilot Tree verb is right there), so no strip.
-  const run = ctx && ctx.state ? ctx.state.run : null;
-  const heldLine = pauseSurvivalRunActive(ctx && ctx.state) ? heldRanksLine(run) : '';
-  if (heldLine !== briefLast.held) {
-    briefLast.held = heldLine;
-    if (heldLine) {
-      const strip = ensurePauseHeldRanks();
-      if (strip) paintHeldRanksStrip(strip, run);
-    } else if (briefHeldStrip) {
-      paintHeldRanksStrip(briefHeldStrip, null);
+  const sector = SECTOR_NAME_BY_ID.get(state?.world?.currentSectorId);
+  const name = [shipDisplayName(ship), !els.held && sector].filter(Boolean).join(' · ');
+  if (els.briefKicker.textContent !== name) els.briefKicker.textContent = name;
+  const { objective, next, hit } = pauseStatusLines(state);
+  els.strip.update(state, { objective: objective.replace(/^NOW · /, ''), next: els.held ? '' : next });
+  if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit;
+  els.briefHit.hidden = !hit;
+  if (els.held) {
+    const ranks = heldRanksLine(state.run);
+    if (els.ranks !== ranks) {
+      els.ranks = ranks;
+      paintHeldRanksStrip(els.held, state.run);
     }
   }
 }
@@ -1024,6 +962,7 @@ function cancelPauseSettle() {
   stopMechanical(els?.title);
   stopMechanical(els?.stage);
 }
+
 export const pauseScreen = {
   id: 'pause',
 
@@ -1038,12 +977,19 @@ export const pauseScreen = {
     pauseRootEl = rootEl;
     bindPauseRunWarm(ctx);
 
-    const { title, briefKicker, briefObjective, briefNext, briefSave, column } = createPauseFrame(rootEl, {
+    const { title, briefKicker, briefObjective, briefHit, brief, column } = createPauseFrame(rootEl, {
       titleText: coreText('paused'),
     });
-    // The brief's kicker is this screen's copy and comes from the same localized core copy as the
-    // title and every verb (check:pause-brief asserts this call).
-    briefKicker.textContent = coreText('flightBrief');
+    els?.place?.dispose();
+    const inRun = pauseSurvivalRunActive(ctx.state);
+    const place = mountPlace(rootEl, inRun ? 'pit-bay' : 'release-yard', { drift: false });
+    const poster = el('img', 'sf-pause-hull');
+    poster.alt = '';
+    poster.decoding = 'async';
+    rootEl.appendChild(poster);
+    brief.setAttribute('aria-label', coreText('flightBrief'));
+    const strip = createJournalStrip({ tag: 'span', surface: 'pause' });
+    briefObjective.appendChild(strip.el);
     // SHIFT-52: the berth subtitle seated under the title (after the h1 and its rule, in the
     // title's column). Hidden unless docked; paintPauseBerthLine owns its text from then on.
     const berthLine = el('p', 'dp-copy sf-muted sf-pause-berth', '');
@@ -1060,9 +1006,10 @@ export const pauseScreen = {
     stage.setAttribute('aria-label', coreText('paused'));
     const items = [];
     const handlers = new Map();
+    let page = 'home';
     const mk = (label, fn, options = {}) => {
       const action = 'pause-' + items.length;
-      items.push({ label, action, ...options });
+      items.push({ label, action, page, ...options });
       handlers.set(action, fn);
       return action;
     };
@@ -1071,43 +1018,36 @@ export const pauseScreen = {
     // branch, and the flight bindings the label already names (J, M) come through `keycap`.
     // OVH-04b: inside a run the sheet is the Bench's menu (design/overhaul/04 §6.1): no save, no
     // Adventure screens. Same predicate End run already reads.
-    const inRun = pauseSurvivalRunActive(ctx && ctx.state);
     const resumeDest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
     const resumeAction = mk(resumeDest.label, () => this._resume(ctx), { primary: true, current: true, hint: 'Esc', keys: 'Escape', disabled: resumeDest.disabled });
-    mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
-    if (!inRun) mk(coreText('save'), () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install', hint: 'F5', keys: 'F5' });
-    // Load discards unsaved current progress after a slot is chosen — confirm with the live run context first.
-    if (!inRun) mk(coreText('load'), async () => {
-      const showToken = pauseShowToken;
-      const ok = await confirm({
-        title: 'Open load screen?',
-        body: pauseExitConfirmBody(ctx && ctx.state, 'load'),
-        note: pauseExitConfirmNote(ctx && ctx.state),
-        confirmLabel: 'Open Load', danger: true,
-      });
-      if (ok && showToken === pauseShowToken) {
-        if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'load';
-        nav(ctx, 'pushScreen', 'saveLoad');
-      }
-    }, { icon: 'remove', hint: 'F9', keys: 'F9' });
-    if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
+    const chart = () => openPauseMapReview(ctx, pauseMapAction(ctx.state) || { focus: 'local' });
+    if (!inRun) mk('Chart', chart, { icon: 'route', hint: BINDINGS.localmap.label, keys: BINDINGS.localmap.key });
     // THE SHIP (F2 in flight; SCREENS_B §1.2 route wiring). Shipworks is not a startup preload, so
     // a plain push here warned "unknown screen" until F2 had registered it once. From pause the row
     // makes the same open request F2 does: uiRoot loads and registers the module, then pushes it on
     // top of pause. A context with no ui owner keeps the plain navigation seam.
-    if (!inRun) mk('My Ship', () => {
+    const shipAction = !inRun && mk('My Ship', () => {
       const uiOwner = ctx.registry?.get('ui');
       if (uiOwner && typeof uiOwner._toggleShipScreenOpenRequest === 'function') {
         uiOwner._toggleShipScreenOpenRequest();
         return;
       }
       nav(ctx, 'pushScreen', 'ship');
-    }, { icon: 'shipworks' });
+    }, { icon: 'shipworks', hint: 'F2', keys: 'F2' });
+    if (!inRun) mk('Save and load', () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install' });
+    mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
+    // A Swarm fight that ran slowly says so here, once, instead of over the fight (slowFrameOffer.js).
+    this._slowOfferAtMount = ctx?.state?.render?.slowOffer || null;
+    if (this._slowOfferAtMount) mk('Make it run faster', () => {
+      runToastAction({ id: this._slowOfferAtMount });
+      this.mount(pauseRootEl, ctx);
+    }, { icon: 'spark' });
+    mk('More', () => showPage('more'), { icon: 'info' });
+    page = 'more';
+    mk('Back', () => showPage('home'), { icon: 'back' });
+    if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
     mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
-    // Automation (Operations) is retired. The pause sheet does not link to it.
-    const mapAction = pauseMapAction(ctx && ctx.state);
-    if (mapAction && !inRun) mk(mapAction.label, () => openPauseMapReview(ctx, mapAction), { icon: 'route', keycap: true });
     // On a phone the keyboard reference means nothing: Help opens the touch guide the deck carries instead.
     mk(coreText('helpControls'), () => { if (isPhoneLayout() && ctx.bus && ctx.bus.emit) ctx.bus.emit('touch:guide', {}); else nav(ctx, 'pushScreen', 'help'); }, { icon: 'help' });
     // Hold-Alt has no equivalent on a pad or touchscreen. Offer the same
@@ -1119,6 +1059,11 @@ export const pauseScreen = {
       this._resume(ctx);
     }, { icon: 'hail' });
     if (!inRun) mk('Find', () => ctx.bus.emit('ui:globalFind', {}), { icon: 'find', hint: BINDINGS.find.label, keys: BINDINGS.find.key });
+    if (!inRun) {
+      mk('Archives', () => showPage('archives'), { icon: 'ledger' });
+      page = 'archives';
+      mk('Back', () => showPage('more'), { icon: 'back' });
+    }
     if (!inRun) mk(coreText('codex'), () => nav(ctx, 'pushScreen', 'codex'), { icon: 'info' });
     // Achievements (PQ-033.03): the local ledger — the same screen the title's fine line opens.
     if (!inRun) mk(ACHIEVEMENTS_LABEL, () => nav(ctx, 'pushScreen', 'achievements'), { icon: 'ready' });
@@ -1139,6 +1084,7 @@ export const pauseScreen = {
     // Photo (fh2-converge-photo-mode-way-in): an ordinary action in the list, so the
     // pad and keyboard reach it exactly like every other verb — the reason it was taken off the
     // sheet in 12-06 was that its overlay had no pad focus; the bar now traps focus itself.
+    page = 'more';
     mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: 'P', keys: 'P' });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
@@ -1150,11 +1096,53 @@ export const pauseScreen = {
     // MOB-02: the phone flight HUD dropped its "View & circuits" chip; the board (routes, best times, chase/overhead)
     // is reached from here instead, so the phone loses no verb.
     if (labOpen && isPhoneLayout() && !inRun) mk('Circuits', () => nav(ctx, 'pushScreen', 'raceBoard'), { icon: 'utility' });
-    if (!inRun && ctx.state?.mercyServicePublic?.bodies?.length) mk('Rescue tools', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.mercy(); }, { icon: 'utility' });
-    if (!inRun && ctx.state?.wreckCourtPublic?.bodies?.length) mk('Wreck Court notebook', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.court(); }, { icon: 'utility' });
+    this._rescue = !!ctx.state?.mercyServicePublic?.bodies?.length;
+    this._court = !!ctx.state?.wreckCourtPublic?.bodies?.length;
+    if (!inRun && this._rescue) mk('Rescue tools', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.mercy(); }, { icon: 'utility' });
+    if (!inRun && this._court) mk('Wreck Court notebook', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.court(); }, { icon: 'utility' });
     if (labOpen && !inRun) mk('Sandbox', () => nav(ctx, 'pushScreen', 'sandbox'), { icon: 'utility' });
+    mk('Save session note', async () => {
+      ctx.bus.emit('game:sessionNoteSaved', { source: 'pause' });
+      const telemetry = typeof window !== 'undefined' ? window.__SF_TELEMETRY__ : null;
+      const sessions = telemetry && typeof telemetry.getAllSessions === 'function' ? telemetry.getAllSessions() : [];
+      const current = sessions.at(-1) || null;
+      const previous = sessions.at(-2) || null;
+      const frames = state.hitchRecorder && typeof state.hitchRecorder.ringReport === 'function'
+        ? state.hitchRecorder.ringReport('session-note') : null;
+      let platformVersion = null;
+      try {
+        const nav = typeof navigator !== 'undefined' ? navigator : null;
+        if (nav && nav.userAgentData && typeof nav.userAgentData.getHighEntropyValues === 'function') {
+          const high = await nav.userAgentData.getHighEntropyValues(['platformVersion']);
+          platformVersion = high && high.platformVersion != null ? Number(String(high.platformVersion).split('.')[0]) : null;
+        }
+      } catch (_) { platformVersion = null; }
+      const machine = {
+        gpu: detectGpu(state.render?.renderer).renderer,
+        memoryGb: typeof navigator !== 'undefined' ? navigator.deviceMemory : null,
+        platformVersion,
+      };
+      const text = strangerLogText(current, frames, machine, previous);
+      const doc = pauseRootEl.ownerDocument || document;
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = url;
+      a.download = 'spaceface-session.txt';
+      doc.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      ctx.bus.emit('ui:toast', { text: 'Session note saved.', kind: 'info' });
+    }, { icon: 'ledger' });
     // Main Menu discards the current session entirely — confirm with the live run context first.
-    this._retireAtMount = pauseSurvivalRunActive(ctx && ctx.state);
+    this._retireAtMount = inRun;
+    page = 'home';
+    this._resumeRoundAtMount = pauseResumeRound(ctx.state);
+    if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, this._resumeRoundAtMount)));
+    if (this._resumeRoundAtMount != null) {
+      mk('Leave, keep the run', () => this._toMenu(ctx), { icon: 'back' });
+    }
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
@@ -1163,8 +1151,8 @@ export const pauseScreen = {
         const generation = ctx.helpers?.workerReadGeneration?.();
         const ok = await confirm({
           title: 'End this run?',
-          body: 'Retire and see your flight record. Only completed rounds count as cleared.',
-          note: 'Retired runs are unranked. Unbanked salvage does not carry back to the hangar.',
+          body: swarmRetireBody(ctx.state),
+          note: 'Retired runs are unranked. Unbanked salvage is lost.',
           confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
         });
         if (ok && showToken === pauseShowToken && pauseRetireToken(ctx && ctx.state) === token
@@ -1176,8 +1164,8 @@ export const pauseScreen = {
       }
       const ok = await confirm({
         title: 'Return to main menu?',
-        body: pauseExitConfirmBody(ctx && ctx.state, 'menu'),
-        note: pauseExitConfirmNote(ctx && ctx.state),
+        body: pauseExitConfirmBody(ctx && ctx.state),
+        note: inRun ? '' : pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: 'Main Menu', danger: true,
       });
       if (ok && showToken === pauseShowToken && !pauseSurvivalRunActive(ctx && ctx.state)) {
@@ -1187,6 +1175,7 @@ export const pauseScreen = {
     }, { danger: true });
 
     // Web build: Main Menu above is the way out; Quit Game is offered only where the shell can quit.
+    page = 'more';
     if (canQuit() && !inRun) mk(coreText('quitGame'), async () => {
       const showToken = pauseShowToken;
       const ok = await confirm({
@@ -1214,7 +1203,6 @@ export const pauseScreen = {
     list.classList.add('sf-pause-words');
     list.dataset.typeInk = 'keep';
     list.setAttribute('data-pad-linear', '');
-    list.style?.setProperty?.('--pause-actions', String(items.length));
     for (const item of items) {
       if (item.keys) list.querySelector('[data-action="' + item.action + '"]')?.setAttribute('aria-keyshortcuts', item.keys);
     }
@@ -1265,7 +1253,17 @@ export const pauseScreen = {
     for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
     const bHail = hailAction && list.querySelector(`[data-action="${hailAction}"]`);
-    if (bHail) bHail.hidden = bHail.disabled = true;
+    const buttons = Array.from(list.querySelectorAll('button'));
+    function showPage(name, focus = true) {
+      rootEl.dataset.pausePage = name;
+      for (const [i, button] of buttons.entries()) {
+        button.disabled = button.hidden = items[i].page !== name || (button === bHail && !els?.canHail);
+        button.tabIndex = button.hidden ? -1 : 0;
+      }
+      column.scrollTop = 0;
+      paintPauseResumeVerb(ctx);
+      if (focus) pauseVerbButtons(rootEl).find(b => b.getAttribute('aria-disabled') !== 'true')?.focus?.();
+    }
     stage.addEventListener('focusin', (event) => {
       if (event.target === bResume) column.scrollTop = 0;
       for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
@@ -1275,12 +1273,11 @@ export const pauseScreen = {
       stops: pauseTabStops,
       enabled: () => !photo && !isConfirmOpen() && !rootEl.inert && !ctx.globalFind?.isOpen() && !ctx.entityLinks?.isOpen(),
     });
-    els = { bResume, bHail, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb, berthLine };
-    briefStrip = null;
-    briefHeldStrip = null;
-    briefLast.save = undefined;
-    briefLast.hit = undefined;
-    briefLast.held = undefined;
+    const held = inRun ? createHeldRanksStrip(brief.ownerDocument || globalThis.document, null) : null;
+    if (held) brief.appendChild(held);
+    els = { bResume, bHail, title, stage, briefKicker, briefHit, strip, held, poster, place,
+      showPage, chart, openShip: handlers.get(shipAction), versionText, seedText, escResumeVerb, berthLine };
+    showPage('home', false);
     renderFlightBrief(ctx);
     this._loadVersion();
   },
@@ -1301,6 +1298,11 @@ export const pauseScreen = {
     // without popping Pause or unpausing flight.
     if (photo) {
       exitPhoto(photo.rootEl || pauseRootEl, ctx);
+      return true;
+    }
+    const page = pauseRootEl?.dataset.pausePage;
+    if (page && page !== 'home') {
+      els.showPage(page === 'archives' ? 'more' : 'home');
       return true;
     }
     // Esc pops this sheet through uiInput (screenManager.popScreen), bypassing the verb
@@ -1327,18 +1329,16 @@ export const pauseScreen = {
 
   onShow(ctx) {
     pauseShowToken += 1;
-    if (ctx.state.mode === 'flight') laneSetMode(ctx.state, ctx.bus, 'paused');
-    if (pauseRootEl && this._retireAtMount !== pauseSurvivalRunActive(ctx.state)) this.mount(pauseRootEl, ctx);
-    // The Ending Archive row was gated at mount; a finale filed in a later session of this
-    // mounted sheet must open the row. Remount once on the transition — mount owns the whole
-    // sheet build, and the focus/settle work below lands on the fresh frame.
-    if (!this._endingArchiveAtMount && pauseRootEl) {
-      const finale = ctx && ctx.state && ctx.state.story ? ctx.state.story.writtenFinale : null;
-      if (writtenEndingArchive(finale)) {
-        this._endingArchiveAtMount = true;
-        this.mount(pauseRootEl, ctx);
-      }
+    if (ctx.state.mode === 'flight') {
+      els?.showPage('home', false);
+      laneSetMode(ctx.state, ctx.bus, 'paused');
     }
+    if (pauseRootEl && (this._retireAtMount !== pauseSurvivalRunActive(ctx.state)
+      || this._resumeRoundAtMount !== pauseResumeRound(ctx.state)
+      || this._slowOfferAtMount !== (ctx.state.render?.slowOffer || null)
+      || this._rescue !== !!ctx.state.mercyServicePublic?.bodies?.length
+      || this._court !== !!ctx.state.wreckCourtPublic?.bodies?.length
+      || this._endingArchiveAtMount !== !!writtenEndingArchive(ctx.state.story?.writtenFinale))) this.mount(pauseRootEl, ctx);
     if (pauseRootEl) {
       pauseRootEl.dataset.activeSurface = 'pause';
       delete pauseRootEl.dataset.acceptedOutcome;
@@ -1348,7 +1348,8 @@ export const pauseScreen = {
     const dest = paintPauseResumeVerb(ctx);
     if (els?.bHail) {
       const radial = ctx.registry?.get?.('ui')?.comms?.commsRadial;
-      els.bHail.hidden = els.bHail.disabled = dest.id !== 'flight' || !radial?.canHailOnResume?.();
+      els.canHail = dest.id === 'flight' && radial?.canHailOnResume?.();
+      els.bHail.hidden = els.bHail.disabled = !els.canHail || pauseRootEl.dataset.pausePage !== 'more';
     }
     cancelPauseSettle();
     if (els) {
@@ -1362,8 +1363,7 @@ export const pauseScreen = {
         first?.focus?.({ preventScroll: true });
       }
     }
-    // The world behind the pause is the live flight picture, not a mount of its own: the frame is
-    // ready as soon as the words are (KIT_SPEC §11.7 capture contract).
+    // Controls are ready independently of the painting.
     if (els && els.title && els.title.parentElement) els.title.parentElement.dataset.kReady = '1';
     const win = globalThis.window;
     if (pauseConfirmFence) { pauseConfirmFence(); pauseConfirmFence = null; }
@@ -1422,8 +1422,7 @@ export const pauseScreen = {
       pausePhotoKeyHandler = null;
     }
     if (pauseTabLadder) { pauseTabLadder.dispose(); pauseTabLadder = null; }
-    briefStrip = null;
-    briefHeldStrip = null;
+    els?.place?.dispose();
     els = null;
     pauseRootEl = null;
   },
@@ -1440,8 +1439,12 @@ export const pauseScreen = {
       return true;
     }
     if (pauseSurvivalRunActive(ctx && ctx.state)) return false;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (ev.key === 'F2' && els?.openShip) { els.openShip(); return true; }
+    if (mapKeyMatches(ev, BINDINGS.missionLog)) { nav(ctx, 'pushScreen', 'missionLog'); return true; }
+    if (mapKeyMatches(ev, BINDINGS.find)) { ctx.bus.emit('ui:globalFind', {}); return true; }
     const mapAction = pauseMapAction(ctx && ctx.state);
-    if (!mapAction) return false;
+    if (!mapAction) return mapKeyMatches(ev, BINDINGS.localmap) && !!els?.chart();
     if (!mapKeyMatches(ev, BINDINGS.localmap) && !mapKeyMatches(ev, BINDINGS.starmap)) return false;
     openPauseMapReview(ctx, mapAction);
     return true;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Writes externalOnly lived-vignette encounter modules (orders 372+).
-// Re-run is deterministic. Then run scripts/build-encounter-index.mjs.
+// A plain run is a dry run: it reports drift and writes nothing. Pass --write to
+// regenerate, then run scripts/build-encounter-index.mjs.
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,16 @@ import { validateEncounterShape } from '../src/data/encounters/shape.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIR = join(ROOT, 'src/data/encounters');
+
+// Dry runs capture every emission instead of writing it, so the driver can report
+// drift without touching a file. The sliced-emitter tests never set this flag and
+// keep capturing through their writeFileSync stub.
+let captureWrites = false;
+const capturedWrites = new Map();
+function writeOut(path, text) {
+  if (captureWrites) { capturedWrites.set(path, text); return; }
+  writeFileSync(path, text);
+}
 const ZONE_TYPES = [
   'civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint',
   'refinery_approach', 'mining_belt', 'colony', 'derelict_field',
@@ -64,8 +75,8 @@ const ARCH = {
 
 // The default encounter record repeats spec.choices verbatim; share the one array instead of
 // writing the same choice copy twice (same strings, same order, no player-visible change).
-function bodyText(body, spec) {
-  if (JSON.stringify(body.choices) !== JSON.stringify(spec.choices)) return JSON.stringify(body, null, 2);
+function bodyText(body, spec, noShare = false) {
+  if (noShare || JSON.stringify(body.choices) !== JSON.stringify(spec.choices)) return JSON.stringify(body, null, 2);
   const mark = '__SPEC_CHOICES__';
   return JSON.stringify({ ...body, choices: mark }, null, 2).replace(`"choices": "${mark}"`, 'choices: spec.choices');
 }
@@ -1259,7 +1270,7 @@ function phasesFor(row) {
   phases.push({
     id: 'work_line',
     verb: 'say',
-    line: `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
+    line: VOICE_PASS[row.order]?.work || `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
     channel: 'info',
     next: 'offer',
   });
@@ -1271,7 +1282,9 @@ function phasesFor(row) {
     const grant = choice.id === 'a' && !isTollPay ? 36 : 0;
     const rep = choice.id === 'c' ? -1 : 2;
     const next = isTollPay ? `cost_${choice.id}` : grant ? `grant_${choice.id}` : `rep_${choice.id}`;
-    phases.push({ id: `say_${choice.id}`, verb: 'say', line: row.receipts[choice.id], channel: 'info', next });
+    // The voice pass edited the spoken say_* lines only; the body receipts keep the
+    // templated text the shipped modules carry.
+    phases.push({ id: `say_${choice.id}`, verb: 'say', line: VOICE_PASS[row.order]?.receipts?.[choice.id] ?? row.receipts[choice.id], channel: 'info', next });
     if (isTollPay) phases.push({ id: `cost_${choice.id}`, verb: 'cost', amount: TOLL_CR, reason: row.id, next: `grant_${choice.id}` });
     // The grant phase stays (the interpreter skips amount ≤ 0) — a paid toll just no
     // longer pays the player; the debit already happened on the cost phase.
@@ -1282,8 +1295,192 @@ function phasesFor(row) {
   return phases;
 }
 
+// DUST P1d voice pass: eight generated scenes were hand-edited after generation (their
+// shipped modules print the pass note). The text lives here so a regen reproduces the
+// shipped files instead of silently reverting the pass. `expr` is the raw JS line the
+// pass put in the a3 colour slot (a live communityPersonality call with a typed fallback).
+const VOICE_PASS = {
+  465: {
+    card: 'Ceres Refinery', importName: 'stationLine',
+    expr: "stationLine('station_ceres', 1) || 'Pre-owned, barely sank, the registry says, with a straight face.'",
+    playerLines: [
+      'I’ll read the cradle plate before anyone quotes a grade.',
+      'I’ll hold it steady while the registry grades the cut.',
+      'I’m leaving it. File the cradle as pre-owned, barely sank.',
+    ],
+    hail: 'FOREMAN: Wreck on the approach carries a cradle stamp. Registry grades before torches.',
+    color: [
+      'The hull number stops mid-digit, the way shift one stopped mid-shift.',
+      'FOREMAN keeps the torch pointed at the deck. A cut here is a moral act.',
+      'The cradle has two prior owners. Both are listed; neither complained.',
+    ],
+    work: 'FOREMAN: Holding. Tragedy keeps hours; the scale keeps tonnage.',
+    receipts: {
+      a: 'Plate read. The registry lists a grade, a shift, and no final owner.',
+      b: 'Wreck held. The registry passed it twice; nothing drifted but its price.',
+      c: 'You left it. The cradle keeps its slow turn, third owner pending.',
+    },
+  },
+  504: {
+    card: 'Tethys Trade Hub', importName: 'stationLine',
+    expr: "stationLine('station_tethys', 3) || 'The board quotes the wreck daily; the wreck never replies.'",
+    playerLines: [
+      'I’ll read the slot plate before anyone quotes the wreck.',
+      'I’ll hold it clear while the desk checks its standing.',
+      'Not my lien. Let the slot keep its account.',
+    ],
+    hail: 'MOSS: That wreck’s slot stamp is exchange property. The board is live; no cutting.',
+    color: [
+      'The hull number stops mid-digit, like a quote interrupted mid-war.',
+      'MOSS keeps the torch pointed at the deck until the desk certifies the shadow.',
+      'The slot has a standing account. Dead hulls keep worse credit than live ones.',
+    ],
+    work: 'MOSS: Holding. The delay splits; my patience is the smaller half.',
+    receipts: {
+      a: 'Plate read. The exchange lists a shift, a lien, and no final owner.',
+      b: 'Wreck held. DESK logged the hold as a delay, split two ways.',
+      c: 'You left it. The slot keeps its slow turn, accruing.',
+    },
+  },
+  506: {
+    card: 'Customs Gate',
+    playerLines: [
+      'I’ll read the dent plate exactly as it is cut.',
+      'Copy the shift mark too; the gate keeps the original.',
+      'I won’t alter it. The dent transits unread.',
+    ],
+    hail: 'DESK: The dent carries a name at the checkpoint. Read it; we read everything twice.',
+    color: [
+      'The gate ledger keeps a space where a crew count should be, in triplicate.',
+      'DESK reads the date before the name, then reads both again.',
+      'The dent was weighed at entry. Nobody logged the exit count.',
+      'The green lamp has meant go for eleven months, and the queue believes it.',
+    ],
+    work: 'DESK: Holding. The count finishes when the lamp authorizes a number.',
+    receipts: {
+      a: 'Name read once. The ledger wanted a second reading; you were gone.',
+      b: 'Record copied. DESK left the blank field blank, in triplicate.',
+      c: 'You left the plate. Its lettering stays on the gate’s unread shelf.',
+    },
+  },
+  552: {
+    card: 'Ceres Refinery',
+    playerLines: [
+      'I have the filter call. Send its last graded bearing.',
+      'I’ll hold a lamp off the caller’s approach. Lamps are free.',
+      'I can’t answer. File my hull clear of the field.',
+    ],
+    hail: 'FOREMAN: Distress call off the field names a filter. Answer, or the Board files it.',
+    color: [
+      'The distress tone repeats on the same damaged second, shift-stamped and patient.',
+      'FOREMAN leaves the rescue channel open. Open channels are how the belt grieves.',
+      'The filter was sold twice. Both buyers signed. Neither surfaced.',
+      'The Board logs the call beside the tonnage, in the same tidy hand.',
+    ],
+    work: 'FOREMAN: Holding. Rescue keeps the shift; the shift keeps the books.',
+    receipts: {
+      a: 'Call answered. The bearing stopped moving, and the Board stamped it received.',
+      b: 'Lamp held. FOREMAN walked the caller through the gap, line by line.',
+      c: 'You left. The filter call stayed open, filed under pending, patiently.',
+    },
+  },
+  559: {
+    card: 'Helios Station', importName: 'sectorLine',
+    expr: "sectorLine('sector_helios_prime', 0) || 'The hub keeps what the war left behind, alphabetically.'",
+    playerLines: [
+      'I’ll take the lead. The can rides my wake, manifest first.',
+      'I’ll hold the outside. Nothing unfiled crosses with us.',
+      'Not my run. File the can as self-propelled.',
+    ],
+    hail: 'CLERK: Concord Core escort. Keep the can behind your drive. Bay 7 is expecting it.',
+    color: [
+      'The can’s manifest is older than the can. The hub honors both.',
+      'CLERK checks the trailing lamp, then the paperwork, then the lamp again.',
+      'The can was lost twice and found twice. Bay 7 kept both tickets.',
+    ],
+    work: 'CLERK: Holding position. The can is not late; the war was.',
+    receipts: {
+      a: 'Lead taken. The can crossed in convoy order, paperwork intact.',
+      b: 'Flank held. Nothing followed the crossing that wasn’t filed first.',
+      c: 'You left. CLERK logged the can as self-propelled. Bay 7 disagreed.',
+    },
+  },
+  560: {
+    card: 'Helios Station',
+    playerLines: [
+      'I’ll check the winch mark against the older manifest.',
+      'Both ledgers, side by side. I’ll read the gap aloud.',
+      'I won’t guess. The hub can keep its blank.',
+    ],
+    hail: 'BUOY: The winch count fails on the freight spine. Find the mark that never shipped.',
+    color: [
+      'The answer sits in the margin the clerk crossed out, twice, neatly.',
+      'BUOY keeps the pencil beside the blank, the way the hub keeps Bay 7.',
+      'The winch was logged as lost, then found, then logged again.',
+      'The spine’s tally still lists a berth for a fleet that never came home.',
+    ],
+    work: 'BUOY: Holding. The count finishes when the last ticket closes.',
+    receipts: {
+      a: 'First mark checked. The mismatch starts one war back, one line down.',
+      b: 'Books compared. The same missing entry, filed in two handwritings.',
+      c: 'You left it open. The count still holds a berth at the hub.',
+    },
+  },
+  562: {
+    card: 'Customs Gate', importName: 'stationLine',
+    expr: "stationLine('station_customs', 0) || 'Every fee here is small. The total has opinions.'",
+    playerLines: [
+      'MOSS, I’ll pay the toll and take the marked lane.',
+      'Show me the fee schedule before I cross. All of it.',
+      'I decline the toll. Keep my hull off the ledger.',
+    ],
+    hail: 'MOSS: Toll at the checkpoint. One credit to pass. Processing the one is forty.',
+    // The pass missed this scene's body line: the shipped module still carries the
+    // templated primaryLine there. Keep it byte-for-byte.
+    primaryLine: 'MOSS: The manifest is due at border checkpoint. Pay, dispute, or keep moving.',
+    color: [
+      'The toll board has one number, three handwritings, and no typos, ever.',
+      'MOSS counts the queue by hull, not by promise. The lamp approves neither.',
+      'The manifest has been processed four times. Its fee has four children.',
+    ],
+    work: 'MOSS: We hold. Quiet engines, patient hands, exact change.',
+    receipts: {
+      a: 'Count cleared. The manifest crossed border checkpoint under your name.',
+      b: 'Dispute logged. MOSS kept the original count intact.',
+      c: 'Declined. The manifest stays on their side of border checkpoint.',
+    },
+  },
+  564: {
+    card: 'Belt Outpost', importName: 'stationLine',
+    expr: "stationLine('station_beltout', 0) || 'The belt counts its hunters by the gaps they leave.'",
+    playerLines: [
+      'I’ll follow the slot trail, slow, outside your line.',
+      'Send the last bearing before the manifest went cold.',
+      'Not my hunt. Keep my berth minutes clean.',
+    ],
+    hail: 'DESK: The slot’s trail crosses the belt. Stay outside it; the Board is counting.',
+    color: [
+      'The search grid has a gap where the assay skiff stopped transmitting.',
+      'DESK reads each empty square like a berth minute nobody can charge.',
+      'The slot was weighed, tagged, and logged as delivered.',
+    ],
+    work: 'DESK: Holding. The scope is honest; the manifest is optimistic.',
+    receipts: {
+      a: 'Mark tracked. Your bearing put the trail back on the books.',
+      b: 'Bearing shared. DESK kept the lead and lent you the copy.',
+      c: 'You left. The slot keeps crossing the belt, delivered on paper.',
+    },
+  },
+};
+
 function rowText(row) {
   stampHardwareChoice(row);
+  const voicePass = VOICE_PASS[row.order] || null;
+  if (voicePass) {
+    row.hail = voicePass.hail;
+    row.choices.forEach((choice, i) => { if (voicePass.playerLines[i]) choice.playerLine = voicePass.playerLines[i]; });
+    row.color = voicePass.expr ? [...voicePass.color, `__VOICE_PASS_EXPR_${row.order}__`] : [...voicePass.color];
+  }
   const recipe = RC459_RECIPES[row.order] || null;
   const choices = recipe ? curatedChoiceRows(row, recipe) : row.choices;
   const cast = [];
@@ -1337,7 +1534,7 @@ function rowText(row) {
     motive: 'lane_courtesy',
     engagementTrigger: 'hailed',
     title: row.title,
-    primaryLine: recipe ? curatedHail(row) : row.hail,
+    primaryLine: recipe ? curatedHail(row) : (voicePass?.primaryLine ?? row.hail),
     factionId: row.factionId,
     choices,
     timeoutChoice: spec.timeoutChoice,
@@ -1357,18 +1554,27 @@ function rowText(row) {
     body.livedPhysical = { recipeId: recipe.kind, hasProp: recipe.prop === true };
   }
   const specLine = recipe ? `export const spec = ` : `const spec = `;
-  return `// ${row.title} — lived vignette. External-only: the day planner must not roll this.\n`
+  const voiceNote = voicePass
+    ? `// DUST P1d voice pass: ${voicePass.card} card (src/data/communityPersonality.js). Text only.\n` : '';
+  const voiceImport = voicePass?.importName
+    ? `import { ${voicePass.importName} } from '../communityPersonality.js';\n` : '';
+  const text = `// ${row.title} — lived vignette. External-only: the day planner must not roll this.\n`
+    + voiceNote
     + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n\n`
+    + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n`
+    + voiceImport + `\n`
     + `${specLine}${JSON.stringify(spec, null, 2)};\n\n`
     + `export const encounterOrder = ${row.order};\n`
     + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
     + `export const runtime = lazyVignette(spec);\n`
     + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
+  return voicePass?.expr
+    ? text.replace(`"line": "__VOICE_PASS_EXPR_${row.order}__"`, `"line": ${voicePass.expr}`)
+    : text;
 }
 
 function emit(row) {
-  writeFileSync(join(DIR, row.file), rowText(row));
+  writeOut(join(DIR, row.file), rowText(row));
 }
 
 // RC-14 — ambient choice 'a' is not always paid work. fare_dodger_chase settles the
@@ -1598,7 +1804,7 @@ function emitAmbient(row) {
     body.receipts.a = receipt;
     phases.push(
       { id: 'escort_instruction', verb: 'say', channel: 'info',
-        line: 'CANTOR: Stay 60–180 WU behind PILGRIM 3 and match its drift. Hold the wake for eight seconds once we\'re underway; wait for my acknowledgment.',
+        line: 'CANTOR: Stay 60–180 m behind PILGRIM 3 and match its drift. Hold the wake for eight seconds once we\'re underway; wait for my acknowledgment.',
         next: 'escort_launch' },
       { id: 'escort_launch', verb: 'motion', motion: 'column', seconds: 1,
         next: 'escort_last_lamp' },
@@ -1619,7 +1825,9 @@ function emitAmbient(row) {
     + `export const encounterOrder = ${row.order};\n`
     + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
     + (row.id === 'archive_record_tail' ? archiveRecordRuntimeText() : `export const runtime = ${eagerRuntime ? 'compileVignette' : 'lazyVignette'}(spec);\n`)
-    + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
+    // The two eager-runtime scenes shipped with the choices written out in the body;
+    // keep that spelling byte-for-byte instead of the shared-choices shorthand.
+    + `export default defineEncounter(trigger, ${bodyText(body, spec, eagerRuntime)});\n`;
   // Struck Bell alone uses real practice bodies and observed release/contact settlement.
   if (row.id === 'struck_bell') {
     const offsets = [[-20, 150], [130, 160], [-140, -160]];
@@ -1637,7 +1845,7 @@ function emitAmbient(row) {
       + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
       + `export const runtime = createStruckBellRuntime(spec);\n`
       + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n`;
-    writeFileSync(join(DIR, row.file), bellText);
+    writeOut(join(DIR, row.file), bellText);
     return;
   }
   // Sweep Window alone uses the canonical machinery clock and arrival-earned settlement.
@@ -1654,17 +1862,17 @@ function emitAmbient(row) {
       + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
       + `export const runtime = createSweepWindowRuntime(spec);\n`
       + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n\n`;
-    writeFileSync(join(DIR, row.file), sweepText);
+    writeOut(join(DIR, row.file), sweepText);
     return;
   }
   // Pilgrim-only initial placement follows the scheduler's actual bearing.
   if (row.id === 'pilgrim_lamp_walk') {
     const alignedRuntime = "const compiledRuntime = compileVignette(spec);\nexport const runtime = Object.freeze({\n  ...compiledRuntime,\n  fire(d, live, state) {\n    const axis = live.data && live.data.sceneAxis;\n    const length = axis && Math.hypot(axis.ux, axis.uz);\n    const ux = length > 0 && Number.isFinite(length) ? axis.ux / length : 1;\n    const uz = length > 0 && Number.isFinite(length) ? axis.uz / length : 0;\n    // Only initial spawn coordinates rotate. Native navigation owns every later pose.\n    const aligned = { ...spec, cast: spec.cast.map((member) => ({\n      ...member, dx: member.dx * ux - member.dz * uz,\n      dz: member.dx * uz + member.dz * ux,\n    })) };\n    compileVignette(aligned).fire(d, live, state);\n  },\n});";
-    writeFileSync(join(DIR, row.file),
+    writeOut(join(DIR, row.file),
       text.replace('export const runtime = compileVignette(spec);', alignedRuntime));
     return;
   }
-  writeFileSync(join(DIR, row.file), text);
+  writeOut(join(DIR, row.file), text);
 }
 
 const existingIds = new Set();
@@ -1694,32 +1902,47 @@ for (const row of all) {
 }
 const names = all.map((row) => row.file);
 if (new Set(names).size !== names.length) throw new Error('duplicate vignette filename');
-const generatedNames = new Set(names);
-let occupiedOrder = extra[extra.length - 1].order;
-for (const name of readdirSync(DIR)) {
-  if (!/^\d{3}-/.test(name) || generatedNames.has(name)) continue;
-  const order = Number(name.slice(0, 3));
-  if (order < 372) continue;
-  const header = readFileSync(join(DIR, name), 'utf8').split('\n', 1)[0];
-  if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) continue;
-  occupiedOrder = Math.max(occupiedOrder, order);
-}
-const ambientStartOrder = occupiedOrder + 1;
+// The ambient block is pinned at 902 + its authored sequence. It used to start past the
+// highest occupied order on disk, so hand-authored files added later (the 926–931
+// interludes) renumbered all 24 ambient scenes on every plain run and broke importers
+// that name these slots. A foreign file inside the pinned range is an error, not a cue
+// to renumber.
+const AMBIENT_FIRST_ORDER = 902;
 const ambientRows = AMBIENT.map((row, i) => ({
   ...row,
-  order: ambientStartOrder + i,
-  file: `${String(ambientStartOrder + i).padStart(3, '0')}-scene-${row.id.replace(/_/g, '-')}.js`,
+  order: AMBIENT_FIRST_ORDER + i,
+  file: `${String(AMBIENT_FIRST_ORDER + i).padStart(3, '0')}-scene-${row.id.replace(/_/g, '-')}.js`,
   encounterId: `scene_${row.id}`,
 }));
+for (const name of readdirSync(DIR)) {
+  if (!/^\d{3,4}-/.test(name)) continue;
+  const order = Number(name.slice(0, name.indexOf('-')));
+  if (order < AMBIENT_FIRST_ORDER || order >= AMBIENT_FIRST_ORDER + ambientRows.length) continue;
+  if (ambientRows.some((row) => row.file === name)) continue;
+  const header = readFileSync(join(DIR, name), 'utf8').split('\n', 1)[0];
+  if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) continue;
+  throw new Error(`ambient slot ${order} is occupied by non-generated ${name}`);
+}
 for (const row of ambientRows) {
   if (existingIds.has(row.encounterId)) throw new Error(`id collides with shipped encounter ${row.encounterId}`);
 }
 const keep = new Set([...names, ...ambientRows.map((row) => row.file)]);
+const baseName = (path) => path.split(/[\\/]/).pop();
+function reportDrift(label, changed, created, stale) {
+  for (const name of [...changed].sort()) console.log(`${label}: would change ${name}`);
+  for (const name of [...created].sort()) console.log(`${label}: would create ${name}`);
+  for (const name of [...stale].sort()) console.log(`${label}: would remove stale ${name}`);
+  console.log(`${label}: ${changed.length} would change, ${created.length} new, ${stale.length} stale removed; nothing written. Pass --write to regenerate, then run scripts/build-encounter-index.mjs.`);
+  process.exit(changed.length || created.length || stale.length ? 1 : 0);
+}
+// Writing needs an explicit --write: a plain run only reports drift (and exits 1 when
+// the shipped modules do not match what this generator would emit).
+const writeFlag = process.argv.includes('--write');
 // --row=459 regenerates ONLY the thirty curated modules: no ambient pass, no stale-file
 // sweep, no roster or index writes. Write-if-changed so the pathspec stays tight.
 const row459 = process.argv.includes('--row=459') || process.argv.some((a) => a === '--row' && process.argv[process.argv.indexOf(a) + 1] === '459');
 if (row459) {
-  let written = 0;
+  const changed = [], created = [];
   const curatedRows = all.filter((row) => RC459_RECIPES[row.order]);
   if (curatedRows.length !== Object.keys(RC459_RECIPES).length) {
     const missing = Object.keys(RC459_RECIPES).filter((o) => !curatedRows.some((r) => r.order === Number(o)));
@@ -1729,12 +1952,14 @@ if (row459) {
     const path = join(DIR, row.file);
     const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
     const text = rowText(row);
-    if (before !== text) { writeFileSync(path, text); written++; }
+    if (before !== text) {
+      (before === null ? created : changed).push(row.file);
+      if (writeFlag) writeOut(path, text);
+    }
   }
   // Row 459 also retires the two ambient scenes from the rotation tag: rewrite their
   // modules at their existing slots (never the full run — that would renumber them past
   // the occupied 4-digit orders and break every importer).
-  let ambientWritten = 0;
   for (const id of ['pilgrim_lamp_walk', 'archive_record_tail']) {
     const row = AMBIENT.find((entry) => entry.id === id);
     if (!row) throw new Error(`--row=459: ambient row ${id} missing`);
@@ -1744,24 +1969,44 @@ if (row459) {
     const order = Number(name.slice(0, name.indexOf('-')));
     const path = join(DIR, name);
     const before = readFileSync(path, 'utf8');
-    emitAmbient({ ...row, order, file: name, encounterId: `scene_${id}` });
-    if (readFileSync(path, 'utf8') !== before) ambientWritten++;
+    captureWrites = !writeFlag;
+    try { emitAmbient({ ...row, order, file: name, encounterId: `scene_${id}` }); }
+    finally { captureWrites = false; }
+    const after = writeFlag ? readFileSync(path, 'utf8') : capturedWrites.get(path);
+    capturedWrites.delete(path);
+    if (after !== before) changed.push(name);
   }
-  console.log(`--row=459: regenerated ${written} of ${curatedRows.length} curated modules + ${ambientWritten} ambient retags`);
+  if (!writeFlag) reportDrift('--row=459 dry run', changed, created, []);
+  console.log(`--row=459: regenerated ${changed.length + created.length} modules`);
   process.exit(0);
 }
+// The sweep covers 4-digit orders too: a generated scene parked at e.g. 1300- to free
+// a 3-digit slot keeps its generated header, and leaving it would ship a duplicate
+// encounter id next to the regenerated copy.
+const stale = [];
 for (const name of readdirSync(DIR)) {
-  // The sweep covers 4-digit orders too: a generated scene parked at e.g. 1300- to free
-  // a 3-digit slot keeps its generated header, and leaving it would ship a duplicate
-  // encounter id next to the regenerated copy.
   if (!/^\d{3,4}-/.test(name)) continue;
   const order = Number(name.slice(0, name.indexOf('-')));
   if (order >= 372 && !keep.has(name)) {
     const path = join(DIR, name);
     const header = readFileSync(path, 'utf8').split('\n', 1)[0];
-    if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) unlinkSync(path);
+    if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) stale.push(name);
   }
 }
-for (const row of all) emit(row);
-for (const row of ambientRows) emitAmbient(row);
+captureWrites = true;
+try {
+  for (const row of all) emit(row);
+  for (const row of ambientRows) emitAmbient(row);
+} finally { captureWrites = false; }
+const planned = new Map(capturedWrites);
+capturedWrites.clear();
+const changed = [], created = [];
+for (const [path, text] of planned) {
+  const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
+  if (before === null) created.push(baseName(path));
+  else if (before !== text) changed.push(baseName(path));
+}
+if (!writeFlag) reportDrift('dry run', changed, created, stale);
+for (const name of stale) unlinkSync(join(DIR, name));
+for (const [path, text] of planned) writeOut(path, text);
 console.log(`wrote ${all.length} lived vignettes (${HAND.length} authored, ${extra.length} extended) and ${ambientRows.length} ambient scenes`);

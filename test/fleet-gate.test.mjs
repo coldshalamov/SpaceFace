@@ -55,7 +55,8 @@ test('the game lock still protects a live owner after thirty minutes', (t) => {
 function lockFixture(t) {
   const root = tempRoot(t);
   const { scripts, entry } = copyGameLock(root);
-  const env = { ...process.env, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0', SF_LOCK_MAX_HOLD_MIN: '0' };
+  const env = { ...process.env, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0', SF_LOCK_MAX_HOLD_MIN: '0',
+    SF_LOCK_ROOM_WAIT_S: '0' };
   delete env.SPACEFACE_GAME_LOCK_OWNER;
   const run = (...args) => spawn(process.execPath, [entry, 'run', '--', ...args], {
     cwd: root, env, stdio: 'ignore', windowsHide: true,
@@ -700,6 +701,7 @@ function landingFixture(t) {
   for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine/replays', 'vendor/rapier3d-compat',
     'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
     'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
+    'assets/background/env', 'assets/ships/parts', 'tools/blender/forge/pickups',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs',
     'scripts/lib/playerJourney.mjs', 'scripts/test-kit/ownerCases.mjs', 'scripts/engine/replayFingerprint.mjs']) {
@@ -723,8 +725,12 @@ function landingFixture(t) {
     'assets/ships/release/release_manifest.json', 'assets/ships/release/render-packages/ship/render.glb',
     'assets/ships/release/render-packages/_shared/images/hull.ktx2',
     'assets/ui/generated/title/hangar-x3.webp', 'assets/ui/brand/punk-mark.webp',
-    'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
-  write('scripts/generated.mjs', `
+    'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated',
+    'assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json',
+    'assets/background/env/deep_space_2k.hdr', 'assets/background/env/deep_space_2k.f16.bin',
+    'assets/background/env/deep_space_2k.f16.json', 'assets/ships/parts/parts_manifest.json',
+    'tools/blender/forge/pickups/pickup_kit.py', 'tools/blender/forge/forge.py']) write(path, 'fixture');
+  write('scripts/fresh.mjs', `
     import { readFileSync } from 'node:fs';
     if (process.argv[2] !== '--check' || readFileSync('docs/MODULE_MAP.md', 'utf8') !== 'fixture') process.exit(11);
     const delayMs = Number(process.env.GATE_FIXTURE_PRODUCTS_DELAY_MS || 0);
@@ -734,7 +740,7 @@ function landingFixture(t) {
     readFileSync('assets/ships/release/render-packages/_shared/images/hull.ktx2');
     readFileSync('assets/ui/generated/title/hangar-x3.webp');
     readFileSync('assets/ui/brand/punk-mark.webp');
-    console.log('[generated] fixture OK');
+    console.log('[fresh] fixture OK');
   `);
   write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");
   write('scripts/check-src-reachability.mjs', "if (!process.argv[2].startsWith('--commit=')) process.exit(13);");
@@ -858,7 +864,7 @@ function landingFixture(t) {
     }));
   `);
   git('add', '--', 'scripts', 'test', 'electron', 'package.json', 'package-lock.json', 'src', 'styles',
-    'index.html', 'design', 'docs', 'SAVE_SCHEMA.md', 'vendor', 'assets', 'server.js', 'vercel.json', 'unrelated');
+    'index.html', 'design', 'docs', 'SAVE_SCHEMA.md', 'vendor', 'assets', 'tools', 'server.js', 'vercel.json', 'unrelated');
   git('commit', '--quiet', '-m', 'Landing fixture');
   const commit = git('rev-parse', 'HEAD');
   write('build/player-release.json', 'keep Play pinned');
@@ -1160,7 +1166,7 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.match(good.stdout, /\[precheck\] PASS/);
   assert.match(good.stdout, /PASS products/);
-  assert.match(good.stdout, /\[generated\] fixture OK/, 'precheck prints product lines from its own run log');
+  assert.match(good.stdout, /\[fresh\] fixture OK/, 'precheck prints product lines from its own run log');
   assert.doesNotMatch(good.stdout, /SKIP/, 'every product is checked in the export, none skipped');
   const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));
   assert.equal(runDirs.length, 1, 'the gate writes its logs into one per-run directory');
@@ -1176,7 +1182,7 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
     /run-dir: \.devshots\/fleet\/gate-runs\//);
 
   // A leftover shared log from some other run must never be read by precheck.
-  f.write('.devshots/fleet/gate-products.log', '[generated] OTHER-RUN-STALE\n');
+  f.write('.devshots/fleet/gate-products.log', '[fresh] OTHER-RUN-STALE\n');
   f.write('docs/MODULE_MAP.md', 'stale');
   f.git('commit', '--quiet', '-m', 'Stale product', '--', 'docs/MODULE_MAP.md');
   const stale = runPrecheck();
@@ -1223,11 +1229,11 @@ test('two concurrent prechecks started 5 s apart at the same commit wait their t
   const [firstResult, secondResult] = await Promise.all([first.done, second.done]);
   assert.equal(firstResult.code, 0, firstResult.stdout + firstResult.stderr);
   assert.equal(secondResult.code, 0, secondResult.stdout + secondResult.stderr);
-  assert.match(firstResult.stdout, /\[generated\] fixture OK/);
+  assert.match(firstResult.stdout, /\[fresh\] fixture OK/);
   assert.match(secondResult.stdout, /waiting for gate run pid \d+/);
   assert.match(secondResult.stdout, /reusing passing products verdict from gate run/);
   assert.match(secondResult.stdout, /PASS products/);
-  assert.match(secondResult.stdout, /\[generated\] fixture OK/);
+  assert.match(secondResult.stdout, /\[fresh\] fixture OK/);
   assert.match(secondResult.stdout, /\[precheck\] PASS/);
   assert.doesNotMatch(secondResult.stdout, /SKIP|FAIL/);
   const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));

@@ -16,6 +16,7 @@
 // - Anchors sector_nyx_march / poi_nyx_dark_lantern with station_nyx_march as fallback;
 //   Lark and the answerer are this module's own spawned props.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -129,16 +130,7 @@ export const twicePlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._cleanup();
-     this.state = null;
-    this.bus = null;
-  },
+  destroy: encounter.destroyAfterCleanup,
 
   // ---- internals ----
 

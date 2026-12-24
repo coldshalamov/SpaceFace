@@ -57,7 +57,7 @@ test('seed 4242: massline load raises the voice, and a release is not a break', 
   const loaded = resolveMasslineInstrument({ event: 'strain', tension: 0.9, strain: 0.9 });
   assert.ok(loaded.humHz > slack.humHz, `${loaded.humHz} should sit above ${slack.humHz}`);
   assert.ok(loaded.rate > slack.rate);
-  assert.equal(masslineHumHz(0), 90);
+  assert.equal(masslineHumHz(0), 110);
   assert.ok(masslineHumHz(1) > masslineHumHz(0));
   const release = resolveMasslineInstrument({ event: 'release', classification: 'clean' });
   const snap = resolveMasslineInstrument({ event: 'break' });

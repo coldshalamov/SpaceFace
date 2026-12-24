@@ -216,6 +216,30 @@ export function createRunState({ kind = 'adventure', ruleset = null, seed = 0 } 
   };
 }
 
+/**
+ * Lagrange's star, on the run so that a resumed one is as full as it was: `mass` is what it has been fed, up to
+ * LAGRANGE_STAR.full, and `swellAt` the sim time it began to swell, or null. An empty star keeps the time of
+ * the swell it has just let go from (lagrangeStarBusy). runSession writes it
+ * (`run:starRequested`); absent on a run that never fed one.
+ */
+const NO_STAR = Object.freeze({ mass: 0, swellAt: null });
+export function runStar(run) {
+  const star = run?.telemetry?.star;
+  if (!star || !(star.mass > 0) || !Number.isFinite(star.mass)) return NO_STAR;
+  return Number.isFinite(star.swellAt) || star.swellAt === null ? star : { mass: star.mass, swellAt: null };
+}
+
+/**
+ * How long a launch totem's light is still out, in seconds; 0 once it is lit (systems/launchTotem.js).
+ * `run.telemetry.launchDark` is { [spot id]: sim time it comes back }, written by runSession
+ * (`run:launchDarkRequested`) and absent on a run that never fired one. A time further off than a light is ever
+ * out for comes from another clock, and counts as lit.
+ */
+export function runLaunchDark(run, id, now, longest) {
+  const left = Number(run?.telemetry?.launchDark?.[id]) - now;
+  return left > 0 && left <= longest ? left : 0;
+}
+
 // Validation runs on every active wave. The schema is static, while each
 // caller's run and its nested history still need to be validated in full.
 const REQUIRED_RUN_KEYS = Object.keys(createRunState());

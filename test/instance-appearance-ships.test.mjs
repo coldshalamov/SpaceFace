@@ -11,6 +11,7 @@ import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
 import { installLampBus, instanceLampPhase } from '../src/render/lampBus.js';
 import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
 import { submitResidentPicture } from '../src/render/instanceLayer/residentPicture.js';
+import { createSurfaceResolver } from '../src/render/materials/registry.js';
 
 function hull(base) {
   const root = new THREE.Group(), geo = new THREE.BoxGeometry();
@@ -469,6 +470,24 @@ for (const preview of [false, true]) test(preview ? 'DRAW13 C preview retains au
   assert.deepEqual(rows(), [[0, 0, .25, 0], [0, 1, 0, .5]]);
 });
 
+test('a pack splits its draws by what the shader reads, not by what a paint is called', () => {
+  const resolve = createSurfaceResolver(), geometry = new THREE.BoxGeometry();
+  const draw = (data, { lamp, plate } = {}) => {
+    const m = new THREE.MeshStandardMaterial();
+    Object.assign(m.userData, data);
+    if (lamp) installLampBus(m, lamp);
+    if (plate) installIllustratedSurface(m);
+    return resolve(m, geometry).key;
+  };
+  assert.equal(draw({}, { lamp: 'nav_port' }), draw({}, { lamp: 'nav_starboard' }), 'half a cycle apart is on the row');
+  assert.notEqual(draw({}, { lamp: 'nav_port' }), draw({}, { lamp: 'beacon' }), 'another rhythm is another lamp');
+  assert.equal(draw({ forgeFinish: 'glow_cyan' }), draw({ forgeFinish: 'glow_amber' }));
+  const light = { sfHostile: true, sfHostileWeight: 'light' }, heavy = { sfHostile: true, sfHostileWeight: 'heavy' };
+  assert.equal(draw(light), draw(heavy), 'a trim light has no hostile rim');
+  assert.notEqual(draw(light, { plate: true }), draw(heavy, { plate: true }), 'painted plate does');
+  assert.notEqual(draw(light, { plate: true }), draw({}, { plate: true }), 'and a friend has none');
+});
+
 test('DRAW13 E lamp phase, flash and wear update only their own row', t => {
   const materials = [0, 1].map(() => {
     const m = new THREE.MeshStandardMaterial();
@@ -491,4 +510,18 @@ test('DRAW13 E lamp phase, flash and wear update only their own row', t => {
   sync();
   assert.equal(a.sfBodyLight.getX(0), 0);
   assert.deepEqual(b.sfBodyPaint.data.array, other);
+});
+
+test('a body carried for one more picture leaves out glass, which needs its own pass', () => {
+  const root = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const prism = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshPhysicalMaterial({ transmission: 0.8 }));
+  root.add(hull, prism);
+  const owner = { scene: new THREE.Scene(), cam: { obj: null }, renderer: { info: { render: { calls: 0 } } } };
+  const drawn = [];
+  assert.equal(submitResidentPicture(owner, root, node => {
+    drawn.push(node);
+    owner.renderer.info.render.calls++;
+  }), true);
+  assert.deepEqual(drawn, [hull]);
 });

@@ -1,3 +1,4 @@
+import { firstBreak } from './helpers/swarm-hand.mjs';
 // OVH-01b — the Pilot Tree's cards. There is no jsdom in this repo, so the view runs on a small
 // hand-written DOM that implements exactly what the view touches. The sim deals, the screen asks:
 // every assertion about a choice is an assertion about the INTENT the screen puts on the bus.
@@ -19,7 +20,6 @@ import {
   pilotCardFace,
   pilotCardsScreen,
   readPilotHand,
-  reducedMotionOn,
 } from '../src/ui/pilotCards.js';
 import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
@@ -224,7 +224,26 @@ test('no Kiln line without a breath offer, and B then belongs to the flight keys
   assert.deepEqual(bus.of('swarm:eventVerdict'), []);
 });
 
-test('cards render the offer\'s nodes in order, verbatim, with branch colour and points', () => {
+test('FX-CARD-FACE prints only the strip, poster, rule, optional pair and foot on the real deal', t => {
+  const { state } = firstBreak(t, { level: 5 });
+  const { view } = mountView(state);
+  const parts = el => el.children.map(child => child.className);
+  assert.equal(view.cards.length, 3);
+  for (const card of view.cards) {
+    assert.deepEqual(parts(card), ['pc__plate']);
+    const [plate] = card.children;
+    assert.deepEqual(parts(plate), ['pc__top', 'pc__art', 'pc__body', 'pc__foot']);
+    const [strip, art, body, foot] = plate.children;
+    const face = pilotCardFace(state, card.dataset.nodeId);
+    assert.deepEqual(parts(strip), face.rank ? ['pc__branch', 'pc__pips'] : ['pc__branch']);
+    assert.deepEqual(parts(art), ['pc__poster']);
+    assert.deepEqual(parts(body), ['pc__name', 'pc__text', ...(face.composes || face.bend || face.prospect ? ['pc__composes'] : [])]);
+    assert.deepEqual(parts(foot), ['pc__key', 'pc__take']);
+    if (face.rank) assert.ok(card.getAttribute('aria-label').includes(face.tag));
+  }
+});
+
+test('cards render the offer\'s nodes in order, verbatim, with branch ink', () => {
   const state = runState();
   const { view } = mountView(state);
   const cards = view.root.all((n) => n.dataset.nodeId);
@@ -235,11 +254,8 @@ test('cards render the offer\'s nodes in order, verbatim, with branch colour and
   assert.equal(texts[1], getPilotCard('bruiser_billiards').text);
   assert.deepEqual(view.root.all((n) => n.className === 'pc__name').map((n) => n.textContent),
     ['Hollow Point', 'Billiards', 'Orbital Saw']);
-  // "Bruiser 3": the branch's held points ride the card; colour is a custom property, name is text.
-  const branch = view.root.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
-  assert.equal(branch[0], 'Guns5');
-  assert.equal(branch[1], 'Knockback3');
-  assert.equal(branch[2], 'Guns 5 · Line 5');
+  const branch = view.root.all(n => n.className === 'pc__branch').map(n => n.textContent);
+  assert.deepEqual(branch, ['Guns', 'Knockback', 'Evolution']);
   assert.ok(cards.every((c) => c.styleProps['--pc']));
   assert.equal(pilotCardFace(state, 'bruiser_billiards').branchLine, 'Knockback 3');
   // A capstone and an evolution wear their own frame.
@@ -273,13 +289,11 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   // The answer is pending until the run changes: a second press does not double-send.
   assert.equal(view.key(key('1')), true);
   assert.equal(bus.of(PILOT_CARD_INTENT).length, 1);
-  // The owner commits; the screen waits through the confirmation before it closes.
+  // The owner commits; the strike never holds the screen open.
   state.run.pilot.nodes.push('bruiser_billiards');
   state.run.pilot.banked = 0;
   state.run.pilot.offer = null;
   view.tick(1100);
-  assert.equal(view.closed, false);
-  view.tick(1300);
   assert.equal(view.closed, true);
 
   const second = mountView(runState());
@@ -287,6 +301,21 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   assert.deepEqual(second.bus.of(PILOT_CARD_INTENT), [{ index: 2 }]);
   // Source pin: the screen only ever speaks intents.
   assert.equal(second.bus.of('run:pilotCardChosen').length, 0);
+});
+
+test('the final strike survives a synchronous close without taking input', () => {
+  const state = runState();
+  const { view, doc, bus } = mountView(state);
+  for (const card of view.cards) {
+    card.getBoundingClientRect = () => ({ left: 10, top: 20, width: 300, height: 500 });
+    card.cloneNode = () => Object.assign(doc.createElement('button'), { dataset: { ...card.dataset } });
+  }
+  bus.on(PILOT_CARD_INTENT, () => view.destroy());
+  view.choose(1);
+  const layer = doc.body.children[0];
+  assert.equal(layer.inert, true);
+  assert.equal(layer.children[1].dataset.chosen, '1');
+  layer.remove = () => doc.body.removeChild(layer);
 });
 
 test('a second banked pick shows the fresh hand in place and restarts the breath', () => {
@@ -337,7 +366,7 @@ test('re-roll shows its Scrap price and is disabled when the purse is short', ()
   assert.match(a.view.elements.status.textContent, /needs 150 Scrap/);
   // SWARM-FIRST-RUN-1 — a reward screen never leads with a shortfall line: the purse reads the
   // balance; the shortfall only exists once the player presses the re-roll (status above).
-  assert.equal(a.view.elements.purse.textContent, `${PILOT_REROLL_SCRAP - 1} Scrap in the purse`);
+  assert.equal(a.view.elements.purse.textContent, `${PILOT_REROLL_SCRAP - 1} Scrap`);
 
   const rich = runState({ credits: PILOT_REROLL_SCRAP });
   const b = mountView(rich);
@@ -374,14 +403,8 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
 });
 
 test('reduced motion skips the deal and confirmation animations', () => {
-  assert.match(PILOT_CARDS_CSS, /html\.sf-reduce-motion \.pc__card[^{]*\{\s*animation:none/);
-  assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/, 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
-  // Without the setting the card animates; with it, the shipped class turns the animation off.
-  assert.match(PILOT_CARDS_CSS, /\.pc__card \{[^}]*animation:pc-deal/s);
-  const doc = fakeDoc();
-  assert.equal(reducedMotionOn(doc), false);
-  doc.documentElement.classList.add('sf-reduce-motion');
-  assert.equal(reducedMotionOn(doc), true);
+  assert.match(PILOT_CARDS_CSS, /html:not\(\.sf-reduce-motion\)[^{}]*\{\s*animation:pc-lower/);
+  assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/);
 });
 
 test('the cards screen is not locked: Esc through the real input route dismisses and banks the pick', () => {
@@ -547,15 +570,15 @@ test('a re-shown breath resets its deadline instead of closing on the first fram
   }
 });
 
-test('level-up: LEVEL n rides the bar for ~1.2 s, the bar flashes once, a chime plays, nothing pauses', () => {
+test('level-up: the corner reads the new level, the bar flashes once, a chime plays, nothing pauses', () => {
   const state = runState();
   state.simTime = 10;
   const bus = fakeBus();
   survivalHud.init({ state, bus });
   bus.emit('run:levelUp', { level: 5, previousLevel: 4, xp: 500, banked: 1 });
-  assert.equal(survivalHud._earn, 'LEVEL 5');
-  assert.ok(Math.abs(survivalHud._earnUntil - 11.2) < 1e-9, 'the line expires 1.2 s later');
-  assert.ok(survivalHud._xpFlashUntil > 10 && survivalHud._xpFlashUntil < survivalHud._earnUntil);
+  assert.equal(survivalHud._earn, null);
+  assert.equal(survivalHud._levelRideLevel, 5);
+  assert.ok(survivalHud._xpFlashUntil > 10 && survivalHud._xpFlashUntil < survivalHud._levelRideUntil);
   // The chime is the promotion chord, not the menu confirm click (a level-up is a reward).
   assert.ok(bus.of('audio:cue').some((c) => c.id === 'sfx_promotion_chord'));
   assert.equal(state.timeScale, 1, 'a level-up never touches the clock');

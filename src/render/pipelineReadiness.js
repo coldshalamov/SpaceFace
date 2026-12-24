@@ -6,7 +6,6 @@ import {
 export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
-import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
@@ -1789,7 +1788,7 @@ export function createSlicedYield(yieldFn, options = {}) {
   let sliceStarted = now();
   const sliced = async (force = false) => {
     const tick = now();
-    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield())) return false;
+    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield(tick - sliceStarted))) return false;
     sliced.yields += 1;
     if (debit && debitArmed) debit(tick - sliceStarted);
     await yieldFn();
@@ -2940,6 +2939,7 @@ function currentFlightTable(info, gl) {
 // turns, and a 6 ms clock restarted only by its own yield tripped on roughly
 // every second hop). Restart the caller's clock when the turn really resumes,
 // so its pacing still fires, but only once `sliceMs` of issue work has run.
+// An issue that answers 'wait' has nothing to submit until the driver finishes a link.
 function issueProgramSlices(gl, issue, pace) {
   return new Promise((resolve, reject) => {
     const queue = () => { scheduleDeviceCheck(gl, resume, 0); };
@@ -2947,7 +2947,9 @@ function issueProgramSlices(gl, issue, pace) {
     const step = (turn, resumed = false) => {
       try {
         if (resumed) pace?.restart?.();
-        if (issue(turn)) resolve();
+        const done = issue(turn);
+        if (done === 'wait') scheduleDeviceCheck(gl, resume);
+        else if (done) resolve();
         else if (pace) Promise.resolve(pace()).then(queue).catch(reject);
         else queue();
       } catch (error) { reject(error); }
@@ -2972,6 +2974,31 @@ function applyPreparedFlightProgram(renderer, program, outcome, options, roots) 
       { program: program?.name || program?.cacheKey || null }, options?.timeoutMs ?? 20000);
   }
   return fallBackFromFailedProgram(renderer, program, roots, error);
+}
+
+// Every link in flight takes a processor thread and about 75 MB of compiler memory. Eight at once took the
+// graphics process from 270 MB to 900 MB in four seconds with every core busy, and on a laptop short of
+// memory that ended the process and the picture with it. One count for the whole context: the declared table
+// and the scene's own materials share it.
+const LINKS_IN_FLIGHT = 3;
+const LINK_GIVEN_UP_MS = 20_000;
+const linksInFlight = new WeakMap();
+
+/** How many more links this context may start now. A link that never answers stops counting after 20 s. */
+function linkRoom(gl, turn) {
+  const linking = linksInFlight.get(gl);
+  if (!linking) return LINKS_IN_FLIGHT;
+  for (const [program, since] of linking) {
+    if (deviceBudgetSpent(turn)) break;
+    if (shaderPollNow() - since > LINK_GIVEN_UP_MS || programCompletion(gl, program, turn) !== 'pending') linking.delete(program);
+  }
+  return Math.max(0, LINKS_IN_FLIGHT - linking.size);
+}
+
+function noteLinksStarted(gl, programs) {
+  let linking = linksInFlight.get(gl);
+  if (!linking) linksInFlight.set(gl, linking = new Map());
+  for (const program of programs) if (!linking.has(program) && !programCompleted(gl, program)) linking.set(program, shaderPollNow());
 }
 
 export function flightTablePending(renderer) {
@@ -3015,11 +3042,15 @@ export function precompileFlightTable(renderer, render) {
     let first = 0;
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
-      const end = Math.min(recipes.length, first + deviceBudgetRemaining(turn));
+      const room = linkRoom(gl, turn);
+      if (room <= 0) return 'wait';
+      const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
       if (end === first) return false;
       turn.queries += end - first;
       // Absolute indices keep cache keys unique across issue slices.
-      programs.push(...renderer.compileFlightPrograms(recipes.slice(first, end), first));
+      const issued = renderer.compileFlightPrograms(recipes.slice(first, end), first);
+      programs.push(...issued);
+      noteLinksStarted(gl, issued);
       first = end;
       return first === recipes.length;
     }, yieldToBrowser);
@@ -3110,13 +3141,17 @@ function programDraws(subject) {
 
 function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
-  let first = 0;
+  const known = new Set();
+  // Most bodies reuse a linked program and cost nothing to walk: go carefully only while new ones appear.
+  let first = 0, linkingNow = true;
   return issueProgramSlices(gl, turn => {
     if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
-      const limit = deviceBudgetRemaining(turn);
+      const room = linkRoom(gl, turn);
+      if (!room) return 'wait';
+      const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
       let end = first, units = 0;
       while (end < draws.length) {
         // A body can be torn down between the call and its turn.
@@ -3148,8 +3183,13 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
     try {
       if (pendingReflections) scene.environment = pendingReflections;
       renderer.setRenderTarget?.(target);
-      if (native) renderer.compile(chunk, camera, scene, programs);
-      else {
+      if (native) {
+        renderer.compile(chunk, camera, scene, programs);
+        const started = [];
+        for (const program of programs) if (!known.has(program)) { known.add(program); if (typeof program?.isReady === 'function') started.push(program); }
+        linkingNow = started.length > 0;
+        noteLinksStarted(gl, started);
+      } else {
         const materials = compileWithProgramCapture(renderer, chunk, camera, scene, programs);
         for (const material of materials ?? []) {
           const program = renderer.properties.get(material)?.currentProgram;
@@ -3803,7 +3843,7 @@ export async function warmScenePipelinesForRenderTarget(
     };
   } finally {
     if (subject.parent && subject.parent !== previousParent) subject.parent.remove(subject);
-    if (previousParent && subject.parent !== previousParent && !isRetiredRigidOpaqueBatch(subject)) {
+    if (previousParent && subject.parent !== previousParent) {
       previousParent.add(subject);
       if (previousIndex >= 0 && previousIndex < previousParent.children.length - 1) {
         const currentIndex = previousParent.children.indexOf(subject);
@@ -3812,7 +3852,6 @@ export async function warmScenePipelinesForRenderTarget(
       }
     }
     for (const entry of objectState) {
-      if (isRetiredRigidOpaqueBatch(entry.object)) continue;
       entry.object.visible = entry.visible;
       entry.object.frustumCulled = entry.frustumCulled;
     }

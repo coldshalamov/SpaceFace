@@ -207,7 +207,8 @@ test('C4-AUTH-04 keyboard/gamepad/touch/missionLog/stationHub/uiRoot open via op
   assert.match(src.uiInput, /openGalaxyMap\(\s*\{\s*state,\s*bus,\s*screenManager\s*\}\s*,\s*\{\s*focus:\s*MAP_FOCUS\.LOCAL/);
   assert.match(src.uiInput, /openGalaxyMap\(\s*\{\s*state,\s*bus,\s*screenManager\s*\}\s*,\s*\{\s*focus:\s*MAP_FOCUS\.GALAXY/);
   // Gamepad View
-  assert.match(src.uiInput, /gp\.actions\.map[\s\S]{0,120}openGalaxyMap/);
+  assert.match(src.uiInput, /gp\.actions\.map && gp\.actions\.map\.pressed/);
+  assert.match(src.uiInput, /openGalaxyMap\(\{ state, bus, screenManager \}, \{ focus: MAP_FOCUS\.GALAXY, source: 'gamepad' \}\)/);
   // Touch Local/Star
   assert.match(src.uiInput, /openMapFromTouch\(MAP_FOCUS\.LOCAL\)/);
   assert.match(src.uiInput, /openMapFromTouch\(MAP_FOCUS\.GALAXY\)/);
@@ -446,7 +447,7 @@ test('C4-TRAVEL-02 world source: continuous branch skips placePlayer; JUMPING us
   assert.match(w, /noTeleport:\s*true/);
   assert.match(w, /_tickResidency/);
   assert.match(w, /case 'JUMPING'/);
-  assert.match(w, /enterSector\(target,\s*\{\s*fromJump:\s*true,\s*via,\s*fromSectorId\s*\}/);
+  assert.match(w, /enterSector\(target,\s*\{\s*fromJump:\s*true,\s*via,\s*fromSectorId/);
   // Jump tunnel places; free-flight path must not zero frame origin on continuous.
   const enterStart = w.indexOf('enterSector(sectorId, opts = {})');
   const ensureStart = w.indexOf('_ensureResidencyState()', enterStart);

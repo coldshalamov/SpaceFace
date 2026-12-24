@@ -13,6 +13,7 @@
 //   read from live entities; never edits src/data.
 // - The skiff is moved only in this module's update, on its own entity.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -144,16 +145,7 @@ export const ratRunPlant = {
     if (dayT > RAT_RUN_TUNING.runWindowS && !this._running) this._lastDay = dayIndex;
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._cleanup();
-     this.state = null;
-    this.bus = null;
-  },
+  destroy: encounter.destroyAfterCleanup,
 
   // ---- internals ----
 

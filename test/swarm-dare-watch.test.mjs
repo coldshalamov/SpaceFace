@@ -85,8 +85,8 @@ test('a kept dare pays its mark: stamped once, saved, and named for Run Over', (
   h.bus.on('feat:earned', (p) => feats.push(p.id));
   h.facts(5);
   assert.deepEqual(feats, ['dare_quiet_five']);
-  assert.equal(masteryFeatById(feats[0]).name, 'Patience');
-  assert.equal(SWARM_MASTERY_STAMPS[feats[0]].text, 'PATIENCE');
+  assert.equal(masteryFeatById(feats[0]).name, 'Five without firing');
+  assert.equal(SWARM_MASTERY_STAMPS[feats[0]].text, 'FIVE WITHOUT FIRING');
 });
 
 test('one tap allows one, no repeats breaks on two of a branch, no dare says nothing', () => {

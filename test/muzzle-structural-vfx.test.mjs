@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { EXPLOSION_SCHEDULES } from '../src/render/combat/phasedExplosions.js';
 import { vfx } from '../src/render/vfx.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import {
+  BOLT_HUE_WARM,
   FLIGHT_MODE,
   WEAPON_SOCKET_NAME,
   WeaponVfxPresenter,
@@ -122,6 +124,81 @@ test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   });
   assert.equal(sprites.length, 0, 'pulse must not ignite a detached SPR_FLASH beside the nose');
   assert.equal(streaks.length, 0, 'pulse must not fall back to a trail-streak muzzle');
+});
+
+/** One real shot from each side's Pulse, with the discharge rows, haze, light and sparks it makes. */
+function shotPicture(team, settings, weaponId = 'wpn_pulse_laser_s') {
+  const scene = new THREE.Scene();
+  const pool = createGpuParticlePool(scene, { fragments: true });
+  const owner = { id: 7, team, vel: { x: 90, z: 0 } };
+  const state = { playerId: 1, settings, entities: new Map([[7, owner]]), entityList: [], render: { meshes: new Map() } };
+  const presenter = new WeaponVfxPresenter({ scene, state });
+  const rows = [], lights = [], shards = [];
+  const add = presenter.discharges.batch.add.bind(presenter.discharges.batch);
+  presenter.discharges.batch.add = row => { rows.push(Array.from(row)); return add(row); };
+  presenter.lights.spawn = spec => { lights.push(spec.color); };
+  pool.spawnShard = (...args) => { shards.push(args); return 0; };
+  try {
+    presenter.handleFire({ weaponId, ownerId: 7 }, { x: 0, z: 0 }, 0, {});
+    const slot = presenter.discharges.slots.find(s => s.alive);
+    const life = slot.life, opacity = slot.opacity;
+    presenter.discharges.update(0.03, null, presenter._a11y());
+    return { rows, lights, shards, haze: presenter.distortion.live, life, opacity };
+  } finally { presenter.dispose(); pool.dispose(); }
+}
+
+test('a hostile Pulse spits light in the colour of its own bolt and bends no air round the hull', () => {
+  const settings = { video: {}, accessibility: {} };
+  const hostile = shotPicture(1, settings), friend = shotPicture(2, settings);
+  assert.ok(hostile.rows.length > 0 && hostile.rows.length === friend.rows.length, 'the same strips, so no extra drawing');
+  for (const row of hostile.rows) assert.ok(row[12] > row[13] * 2 && row[13] > row[14], 'the tongue is hot orange like the bolt');
+  for (const row of friend.rows) assert.ok(row[14] > row[12], 'a friendly Pulse keeps its cool aperture');
+  assert.equal(hostile.haze, 0);
+  assert.equal(friend.haze, 1);
+  assert.deepEqual(hostile.lights, [BOLT_HUE_WARM.sheath]);
+  assert.ok(hostile.life <= 0.12);
+  assert.ok(hostile.shards.length > 0 && hostile.shards.length <= 8);
+  for (const s of hostile.shards) {
+    assert.ok(s[6] <= 0.1, 'sparks die with the flash');
+    assert.ok(s[3] > 90, 'sparks leave ahead of the ship that is already moving');
+    assert.ok(s[12] > s[14], 'and cool to the bolt colour');
+  }
+  const quiet = shotPicture(1, { video: {}, accessibility: { flashReduce: true } });
+  assert.ok(quiet.opacity < hostile.opacity * 0.5, 'reduced flash still dims it');
+});
+
+test('a small gun leaves no smoke; a heavy bore breathes a little, dark and quick', () => {
+  const spawned = (weaponId, team = 0) => {
+    const system = Object.create(vfx);
+    const owner = { id: 'ship', rot: 0, team, vel: { x: 100, z: 0 } };
+    system._scene = {}; system._burst = 1; system._ent = () => owner;
+    system._dirAngle = () => 0;
+    system._entityMeshMeta = () => null; system.state = { settings: {} };
+    system._weaponPresenter = { handleFire() { return true; } };
+    const out = [];
+    system._spawnSprite = (kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect) => {
+      out.push({ kind, x, life, size: size1, length: size1 * aspect, color, vx });
+    };
+    system._onFire({ weaponId, ownerId: 'ship', origin: { x: 4, z: 2 }, dir: { x: 1, z: 0 } });
+    return out;
+  };
+  for (const id of ['wpn_autocannon_s', 'wpn_autocannon_m', 'wpn_flak_turret_s']) {
+    const [slit, ...rest] = spawned(id);
+    assert.equal(rest.length, 0, `${id} makes one slit and no smoke`);
+    assert.ok(slit.life <= 0.1 && slit.length <= 4);
+    assert.ok(slit.x - 4 >= slit.length / 2 - 1e-9, 'it stands ahead of the bore, not over the hull');
+    assert.ok(slit.vx >= 100, 'it keeps up with the ship');
+    assert.notEqual(slit.color, '#ffffff');
+  }
+  assert.equal(spawned('wpn_autocannon_s', 1)[0].color, BOLT_HUE_WARM.core);
+  for (const id of ['wpn_railgun_m', 'wpn_siege_lance_l', 'wpn_concussion_cannon_m']) {
+    const smoke = spawned(id).slice(1);
+    assert.ok(smoke.length >= 2, `${id} still smokes`);
+    for (const puff of smoke) {
+      assert.ok(puff.life <= 0.25 && puff.size <= 1.5 && puff.vx > 100);
+      assert.ok(parseInt(puff.color.slice(1, 3), 16) < 0x20, 'dark, never grey');
+    }
+  }
 });
 
 test('shield-only damage leaves the hull quiet and exposed metal emits a fan', () => {

@@ -624,14 +624,12 @@ export const livingPoiBehaviors = {
         - Math.floor((this.state.simTime || 0) / DAY_SECONDS));
       text = `${label} · ${prettyToken(payload.aftermathKind)} REMAINS · ${remaining}D`;
       kind = 'info';
-    } else if (phase === 'progress') {
-      text = `${label} · ${prettyToken(contract.verb)} ${row.progress || 0}/${contract.required}`
-        + ` · ${family.riskLabel} → ${family.rewardLabel}`;
-      kind = row.progress >= contract.required ? 'good' : 'info';
     } else {
-      text = `${label} · ${prettyToken(contract.verb)} ${row.progress || 0}/${contract.required}`
-        + ` · ${family.riskLabel} → ${family.rewardLabel}`;
-      kind = row.dangerMode === 'telegraphed' ? 'warn' : 'info';
+      // The place says what to do there in the family's own plain sentence, with a count once there is one.
+      const count = phase === 'progress' || row.progress > 0 ? `${row.progress || 0}/${contract.required} · ` : '';
+      text = `${label} · ${count}${contract.objective || family.contract.objective}`;
+      if (phase === 'progress') kind = row.progress >= contract.required ? 'good' : 'info';
+      else kind = row.dangerMode === 'telegraphed' ? 'warn' : 'info';
     }
     if (authoredInteraction(row) === VEIL_FAR_SOUNDING_INTERACTION
         && phase !== 'outcome' && phase !== 'aftermath') {

@@ -4,11 +4,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ARENA_STAGE_DECK_Y } from '../src/render/arenaSets/arenaStageSet.js';
-import { createFoundrySet, foundryDeckAlbedoFinishes } from '../src/render/arenaSets/foundrySet.js';
+import { createFoundrySet, foundryDeckPalette } from '../src/render/arenaSets/foundrySet.js';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
-import { applyHarbourUnderlayGeometries, syncHarbourUnderlay } from '../src/render/harbourUnderlay.js';
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
-import { SpaceBackground } from '../src/render/spaceBackground.js';
 import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
@@ -124,7 +122,7 @@ test('Foundry keeps the colour of every plate through the light bake and restore
   hall.applyStaticSectorVisibility(null);
   assert.deepEqual(tiles.instanceMatrix.array, authored);
   assert.deepEqual(paint.instanceColor.array, paintColors);
-  const palette = new Set(foundryDeckAlbedoFinishes());
+  const palette = new Set(Object.values(foundryDeckPalette()).flat());
   const color = new THREE.Color();
   for (let i = 0; i < colors.count; i++) {
     tiles.getColorAt(i, color);
@@ -133,52 +131,6 @@ test('Foundry keeps the colour of every plate through the light bake and restore
   indices.forEach((index, slot) => {
     assert.deepEqual(colors.array.slice(index * 3, index * 3 + 3), baked.slice(slot * 3, slot * 3 + 3));
   });
-});
-
-test('Helios keeps packed docks and pending uploads through geometry arrival and a frame rebase', t => {
-  const scene = new THREE.Scene();
-  const harbour = syncHarbourUnderlay(scene, 'sector_helios_prime');
-  t.after(() => harbour.dispose());
-  const background = Object.create(SpaceBackground.prototype);
-  background._harbourUnderlay = harbour;
-  const docks = harbour.meshes.get('place_shuttle_dock');
-  const interior = harbour.meshes.get('place_dock_interior');
-  const fixed = [docks, interior];
-  const poses = docks.instanceMatrix;
-  const authored = poses.array.slice();
-  const halls = interior.instanceMatrix.array.slice();
-  const aim = index => {
-    scene.updateMatrixWorld(true);
-    const x = harbour.group.position.x + authored[index * 16 + 12];
-    const z = harbour.group.position.z + authored[index * 16 + 14];
-    background.applyStaticSectorVisibility(placeView(x, z));
-    const indices = packedRows(docks, authored);
-    assert.ok(indices.includes(index) && indices.length < poses.count);
-  };
-  const last = poses.count - 1;
-  aim(last);
-  const version = poses.version;
-  const pending = poses.updateRanges.map(range => ({ ...range }));
-  assert.ok(pending.length > 0);
-  const geometry = docks.geometry.clone();
-  const paint = geometry.getAttribute('color').array.slice();
-  applyHarbourUnderlayGeometries(harbour, { place_shuttle_dock: geometry });
-  aim(last);
-  assert.equal(poses.version, version, 'a geometry swap keeps the same packed pose rows');
-  assert.deepEqual(poses.updateRanges, pending);
-  assertStationary(fixed, () => aim(last));
-  harbour.update(0, null, { x: -4096, z: 0 });
-  aim(last);
-  assert.equal(poses.version, version);
-  aim(0);
-  background.applyStaticSectorVisibility(placeView(20000));
-  assert.equal(docks.count, 0);
-  assert.equal(harbour.meshes.get('place_maintenance_gantry').count, harbour.gantryRows.length);
-  aim(last);
-  background.applyStaticSectorVisibility(null);
-  assert.deepEqual(poses.array, authored);
-  assert.deepEqual(interior.instanceMatrix.array, halls);
-  assert.deepEqual(docks.geometry.getAttribute('color').array, paint);
 });
 
 test('Cryo submits the final view of the lowered deck through a pan, cut and hidden rebase', t => {

@@ -13,6 +13,10 @@
 // threat, --sf-goal objective, --sf-calm chrome, --sf-paper copy) and never as the only channel —
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
+import { liveTeachVerb } from './powerRail.js';
+import { SENTENCE_DIVISOR, yearsFromScore, yearsText } from '../data/swarmSentence.js';
+import { SWARM_BOSS_TRICKS } from '../data/swarmBossTricks.js';
+import { ironMawRecoveryInstruction } from '../combat/capitalBossGeometry.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
 import { SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
@@ -28,7 +32,7 @@ import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
 import { wavePresentationFor, survivalEndlessTwistsFor } from '../data/survivalWaves.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
 import { isSwarmBossWave, isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
@@ -36,7 +40,7 @@ import {
 } from '../systems/survivalResults.js';
 import { runXpForLevel } from '../core/runState.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
-import { SWARM_CHAIN_VARIED_STEP, SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
+import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { swarmOwnedTapMods } from '../systems/playerModifiers.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
@@ -59,14 +63,15 @@ import {
   formatSwarmRoundKicker,
   formatSwarmRoundName,
 } from './swarmHudLayer.js';
-import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb, visibleTeachingCardId } from './swarmTeaching.js';
+import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
+import { runHandUp } from '../data/swarmFloor.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 import { championNameplateFor } from './hudBrackets.js';
 
 const STYLE_ID = 'sf-crun-css';
 /** How long an earn receipt stays on screen, in sim seconds. */
 export const EARN_RECEIPT_S = 2.6;
-/** OVH-01b: "LEVEL n" rides the bar this long; the bar's one flash is shorter. Sim seconds. */
+/** OVH-01b: the corner trusts the level event this long; the bar's one flash is shorter. Sim seconds. */
 export const LEVEL_RIDE_S = 1.2;
 export const XP_FLASH_S = 0.6;
 /** HUD-2 Item 11: how long the composed cast banner sits on the round card, in sim seconds. */
@@ -273,21 +278,6 @@ export function arenaLabel(arenaId) {
 }
 
 /**
- * What the last kill was, said once in Madame Kiln's voice (04_SWARM.md §4) — never a code word
- * and a bonus count ("TERRAIN +2"). A kill of a new kind, the one that grows the chain by two,
- * gets her exclamation.
- */
-const CHAIN_CAUSE_WORDS = Object.freeze({
-  direct: 'Clean shot', kinetic: 'Clean shot', explosive: 'Boom', terrain: 'Off the wall',
-  collision: 'That was his friend', thrown: 'Thrown', field: 'Into the well', hazard: 'The room did that',
-});
-export function chainCauseBadge(cause, step) {
-  if (typeof cause !== 'string' || cause.length === 0) return null;
-  const word = CHAIN_CAUSE_WORDS[cause] || cause.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-  return step === SWARM_CHAIN_VARIED_STEP ? `${word}!` : word;
-}
-
-/**
  * What the event layer (`swarmJuiceHud.js`) tells the one run plate (`swarmHudLayer.js`): which
  * event line holds the top-centre lane, and the boss facts that arrive as events. The event layer
  * writes it and the view below reads it.
@@ -297,11 +287,9 @@ export const swarmChainBridge = {
   bannerActive: false,
   subCallActive: false,
   clearActive: false,
-  /** #1361: the centre banner is asking the round's question, the one teaching voice on the glass. */
-  teachingBanner: false,
   bossHp: null,
   bossMove: '',
-  bossInstruction: '',
+  bossOpening: '',
   bossMoveUntil: 0,
   bossDownUntil: 0,
 };
@@ -314,41 +302,32 @@ export function resetSwarmChainBridge({ keepBoss = false } = {}) {
   swarmChainBridge.bannerActive = false;
   swarmChainBridge.subCallActive = false;
   swarmChainBridge.clearActive = false;
-  swarmChainBridge.teachingBanner = false;
   if (keepBoss) return;
   swarmChainBridge.bossHp = null;
   swarmChainBridge.bossMove = '';
-  swarmChainBridge.bossInstruction = '';
+  swarmChainBridge.bossOpening = '';
   swarmChainBridge.bossMoveUntil = 0;
   swarmChainBridge.bossDownUntil = 0;
 }
 
 /**
- * Plain-language style / chain readout model (design/overhaul/04_SWARM.md §4):
- * speaks as a multiplier (×1.5, ×2, ×3, ×4, ×5, ×6) and at most one short line in Madame Kiln's
- * voice — never IGNITION / FLARE / NOVA or MIXED +2. Returns null when no chain is active.
+ * The chain as a multiplier (×1.5 to ×6). It names nothing: the hit already said how the kill came,
+ * and Madame Kiln speaks for herself. The one line it carries is the open overdrive window.
  */
-export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate = 0, arenaId = null } = {}) {
+export function swarmStyleReadout(chain, { overdriveRate = 0 } = {}) {
   const n = Number.isFinite(chain) ? Math.max(0, Math.trunc(chain)) : 0;
   if (n <= 0) return null;
   let mult = '×1';
   let tier = 1;
   let pips = 1;
-  let kilnTop = null;
-  if (n >= 200) { mult = '×6'; tier = 5; pips = 4; kilnTop = 'Burn it down.'; }
-  // SWARM-FIRST-RUN-1 — "The room's yours" is a host's handover: Kiln hosts the Foundry alone,
-  // so elsewhere the same tier reads without claiming the room.
-  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; kilnTop = kilnHostsArena(arenaId) ? "The room's yours." : 'Yours. All of it.'; }
-  else if (n >= 50) { mult = '×4'; tier = 4; pips = 4; kilnTop = 'Keep it moving.'; }
+  if (n >= 200) { mult = '×6'; tier = 5; pips = 4; }
+  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; }
+  else if (n >= 50) { mult = '×4'; tier = 4; pips = 4; }
   else if (n >= 25) { mult = '×3'; tier = 3; pips = 3; }
   else if (n >= 10) { mult = '×2'; tier = 2; pips = 2; }
   else if (n >= 5) { mult = '×1.5'; tier = 1; pips = 1; }
   const overdrive = Number.isFinite(overdriveRate) && overdriveRate > 0;
-  const causeLine = chainCauseBadge(cause, step);
-  const line = overdrive
-    ? `Overdrive · guns ×${overdriveRate}`
-    : (causeLine ? (/[.!]$/.test(causeLine) ? causeLine : `${causeLine}.`) : (kilnTop || ''));
-  return { chain: n, mult, tier, pips, overdrive, line, kilnTop };
+  return { chain: n, mult, tier, pips, overdrive, line: overdrive ? `Overdrive · guns ×${overdriveRate}` : '' };
 }
 
 /**
@@ -532,18 +511,18 @@ export function earnLine(award) {
   // Swarm says one money word: Scrap (678f1a9ded), never CR.
   if (award.credits > 0) parts.push(`+${award.credits.toLocaleString('en-US')} SCRAP`);
   if (award.score > 0) {
-    let line = `+${award.score} SCORE`;
+    let line = award.score >= SENTENCE_DIVISOR ? `+${yearsText(award.score)}` : '';
     // A style settlement names its acts so the player learns what paid.
     if (award.reason === 'stunt_bank' && Array.isArray(award.bankActs)) {
       const names = award.bankActs.filter((n) => typeof n === 'string' && n.length > 0);
       if (names.length > 0) {
         const shown = names.slice(0, 3).join(', ');
-        line += names.length > 3 ? ` · ${shown} +${names.length - 3}` : ` · ${shown}`;
+        line += (line ? ' · ' : '') + shown + (names.length > 3 ? ` +${names.length - 3}` : '');
       }
     } else if (award.reason === 'kill' && typeof award.causePhrase === 'string' && award.causePhrase) {
-      line += ` · ${award.causePhrase}`;
+      line += (line ? ' · ' : '') + award.causePhrase;
     }
-    parts.push(line);
+    if (line) parts.push(line);
   }
   if (award.xp > 0) parts.push(`+${award.xp} XP`);
   if (parts.length === 0) return null;
@@ -601,8 +580,6 @@ export const survivalHud = {
     this._plan = null;
     this._planWave = null;
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
     this._overdriveRate = 0;
     this._cast = null;
@@ -639,7 +616,6 @@ export const survivalHud = {
     this._xpFlashAt = -1;
     this._levelRideLevel = 0;
     this._levelRideUntil = -1;
-    this._levelRidePending = 0;
     this._pickPulseUntil = -1;
     this._pickPulseAt = -1;
     this._pickDelta = 1;
@@ -686,8 +662,6 @@ export const survivalHud = {
       this._death = null;
       this._lastTells = [];
       this._chain = 0;
-      this._chainCause = null;
-      this._chainStep = 0;
       this._chainAt = null;
       this._overdriveRate = 0;
       this._cast = null;
@@ -698,7 +672,6 @@ export const survivalHud = {
       this._xpFlashAt = -1;
       this._levelRideLevel = 0;
       this._levelRideUntil = -1;
-      this._levelRidePending = 0;
       this._pickPulseUntil = -1;
       this._pickPulseAt = -1;
       this._pickDelta = 1;
@@ -779,7 +752,6 @@ export const survivalHud = {
     this._xpFlashAt = -1;
     this._levelRideLevel = 0;
     this._levelRideUntil = -1;
-    this._levelRidePending = 0;
     this._pickPulseUntil = -1;
     this._pickPulseAt = -1;
     this._roomMultValue = 0;
@@ -955,7 +927,7 @@ export const survivalHud = {
     if(showStyle)this._setText(dom.line,combo.acts.map(a=>a.name).join(' → '));
 
     const simNowCast = Number.isFinite(st.simTime) ? st.simTime : 0;
-    this._setText(dom.score, num(run.score));
+    this._setText(dom.score, num(yearsFromScore(run.score)));
     this._setText(dom.credits, num(run.credits));
     this._setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simNowCast)}`);
     // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
@@ -963,7 +935,7 @@ export const survivalHud = {
     const threatShown = showThreat && dom.threat && !dom.threat.hidden;
     const briefParts = [roundWord];
     if (threatShown) briefParts.push(String(dom.threatFig.textContent || '').replace(/\s*\/\s*/g, '/'));
-    briefParts.push(num(run.score));
+    briefParts.push(num(yearsFromScore(run.score)));
     this._setText(dom.brief, briefParts.join(' · '));
     this._setStyle(dom.xpFill, 'width', `${Math.round(levelProgress(run) * 100)}%`);
 
@@ -1041,7 +1013,6 @@ export const survivalHud = {
     this._onChainBroken();
     this._clearAward();
     this._stopSwarmTransients();
-    this._levelRidePending = 0;
     this._pilotQuipUntil = -1;
     this._bossBuildUntil = -1;
     this._bossBuildName = '';
@@ -1084,21 +1055,7 @@ export const survivalHud = {
     v.xpFracQ = Math.round(xpFrac * 1000) / 1000;
     v.xpFlashing = simTime <= this._xpFlashUntil;
     v.xpFlashAt = this._xpFlashAt;
-    // DEMO-SWARM-UX-2: the round-clear summary shows alone first; a level-up card that lands in
-    // the same beat waits for the summary to clear, then takes its own 1.2 s. The level number
-    // and gear are never read through the summary.
-    const clearUp = inFlight && !!swarmChainBridge.clearActive;
-    if (clearUp && this._levelRideLevel > 0 && simTime <= this._levelRideUntil) {
-      this._levelRidePending = this._levelRideLevel;
-    } else if (inFlight && !clearUp && this._levelRidePending > 0) {
-      this._levelRideLevel = this._levelRidePending;
-      this._levelRidePending = 0;
-      this._levelRideUntil = simTime + LEVEL_RIDE_S;
-    }
-    v.levelRideText = !clearUp && simTime <= this._levelRideUntil && this._levelRideLevel > 0
-      ? `LEVEL ${this._levelRideLevel}` : '';
-    // One opening line on the existing HUD rail. A level or a clear always takes priority.
-    if (clearUp || v.levelRideText) this._pilotQuipUntil = -1;
+    if (swarmChainBridge.clearActive || v.xpFlashing) this._pilotQuipUntil = -1;
     v.pilotQuip = inFlight && simTime < this._pilotQuipUntil ? v.look.quip : '';
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? Math.max(0, run.pilot.banked) : 0;
     const pickPulsing = banked > 0 && simTime <= this._pickPulseUntil;
@@ -1121,7 +1078,7 @@ export const survivalHud = {
 
     v.bossBuildName = simTime < this._bossBuildUntil ? this._bossBuildName : '';
     // Event lines only draw in flight, so outside it none can hold the chain's seat.
-    v.bannerOwnsTop = inFlight && !!swarmChainBridge.bannerActive;
+    v.bannerOwnsTop = inFlight && !!(swarmChainBridge.bannerActive || liveTeachVerb.mechanic);
     v.subCallActive = inFlight && !!swarmChainBridge.subCallActive;
 
     const bridgeBoss = swarmChainBridge.bossHp && simTime >= (swarmChainBridge.bossDownUntil || 0)
@@ -1171,11 +1128,22 @@ export const survivalHud = {
       const acts = bossFight ? capitalBossEncounter(bossFight.encounterId)?.score?.acts : null;
       // Authored score acts win. A boss flown on its doctrine alone takes its marks from that
       // doctrine's own phase table — the hull fractions the fight really changes act on.
+      const phases = SWARM_BOSS_TRICKS[planForWave?.swarm?.bossId]?.phases;
       v.bossTicks = hullPhaseTicks((acts || []).map((act) => act.enter?.hullAtMost))
+        || hullPhaseTicks((phases || []).map(p => p.at))
         || hullPhaseTicks((CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages || [])
           .map((stage) => stage.hullAtMost));
-      const instruction = swarmChainBridge.bossInstruction;
-      v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
+      v.bossTickNear = 0;
+      const opening = !terminal && swarmChainBridge.bossOpening;
+      v.bossOpenTo = opening ? 0 : null;
+      for (const at of v.bossTicks.split(',').map(Number)) {
+        if (opening && at > v.bossOpenTo && at < frac) v.bossOpenTo = at;
+        if (at > v.bossTickNear && frac > at && frac <= at + .05) v.bossTickNear = at;
+      }
+      v.bossInst = !opening ? move
+        : opening === 'maw' ? ironMawRecoveryInstruction(st)
+        : phases?.findLast(phase => frac <= phase.at)?.word || acts?.[bossFight.actIndex]?.callout || '';
+      if (opening && v.bossInst) v.bossAria += ', ' + v.bossInst;
       v.roundKicker = kicker;
       v.roundName = baseName;
       v.roundNum = '';
@@ -1190,7 +1158,9 @@ export const survivalHud = {
       v.bossAria = '';
       v.bossPips = '';
       v.bossTicks = '';
+      v.bossTickNear = 0;
       v.bossInst = '';
+      v.bossOpenTo = null;
 
       // DEMO-SWARM-UX-2: `wave_intro` is the round already starting — the header keeps the
       // round's own number, name and hostiles-left count while the FIGHT word runs below it.
@@ -1221,7 +1191,7 @@ export const survivalHud = {
           v.roundUnit = '';
         } else {
           v.roundNum = '';
-          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 ? 'Pick a card' : '');
+          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 && runHandUp(run) ? 'Pick a card' : '');
         }
       } else {
         v.roundMode = 'fight';
@@ -1270,9 +1240,7 @@ export const survivalHud = {
     }
 
     // 3. Under the Round/Boss plate — Chain (only while live)
-    const style = swarmChainReadout(this._chain, {
-      cause: this._chainCause, step: this._chainStep, overdriveRate: this._overdriveRate, arenaId: run.arenaId,
-    });
+    const style = swarmChainReadout(this._chain, { overdriveRate: this._overdriveRate });
     if (style) {
       const remaining = chainWindowRemaining(this._chainAt, simTime);
       const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
@@ -1300,11 +1268,9 @@ export const survivalHud = {
       v.chainAria = '';
     }
 
-    // 4. Top-right Scrap + Score + room-kill multiplier flash
+    // 4. Top-right Scrap + room-kill multiplier flash
     v.scrapVal = Math.max(0, Math.round(Number(run.credits) || 0));
-    v.scoreVal = Math.max(0, Math.round(Number(run.score) || 0));
     v.scrapText = num(run.credits);
-    v.scoreText = num(run.score);
     const roomFlashLive = simTime <= this._roomMultUntil && this._roomMultValue > 1;
     v.roomMultText = roomFlashLive ? formatRoomMultiplier(this._roomMultValue) : '';
     v.roomFlashAt = this._roomMultAt;
@@ -1312,10 +1278,7 @@ export const survivalHud = {
     this._readAward(v, simTime, inFlight && !terminal && !flightWarningByState.get(st)?.placement);
 
     // Quiet top-left contextual notes (cast announcement, Foundry guidance, twist, hero cue, bought mods, death)
-    // #1361 one teaching voice: while the lane holds a card or the centre banner asks the round's
-    // question, the cast note (and its counter hint) waits: never two teaching cards on one edge.
-    const teachingVoice = !!visibleTeachingCardId() || !!swarmChainBridge.teachingBanner;
-    const castLive = !teachingVoice && !!(this._cast && simTime <= this._castUntil
+    const castLive = !!(this._cast && simTime <= this._castUntil
       && (this._cast.wave == null || this._cast.wave === run.wave));
     if (castLive) {
       const sig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;
@@ -1450,17 +1413,12 @@ export const survivalHud = {
 
   _onChain(payload) {
     this._chain = payload && Number.isFinite(payload.chain) ? payload.chain : 0;
-    // The variety result, exactly as swarmChain scored it — never re-derived here. INF-031.
-    this._chainCause = payload && typeof payload.cause === 'string' ? payload.cause : null;
-    this._chainStep = payload && Number.isFinite(payload.step) ? payload.step : 0;
     // The window anchor for the depletion mark — the same sim clock the lapse runs on. INF-032.
     this._chainAt = payload && Number.isFinite(payload.at) ? payload.at : null;
   },
 
   _onChainBroken() {
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
     this._overdriveRate = 0;
   },
@@ -1599,19 +1557,15 @@ export const survivalHud = {
       this._roomMultAt = simTime;
       this._roomMultUntil = simTime + SWARM_ROOM_KILL_FLASH_S;
     }
-    // The chain pays on every kill and has its own large readout two lines up. Letting it also
-    // drive the earn receipt would mean the receipt said "+14 SCORE" continuously and never got a
-    // chance to say the thing it exists for — that something NEW was earned.
-    if (payload && payload.reason === 'chain') return;
+    if (isSwarmGlass(this.state) || payload?.reason === 'chain') return;
     const line = earnLine(payload);
-    if (!line) return;
-    this._pushEarn(line);
+    if (line) this._pushEarn(line);
   },
 
   _onLevelUp(payload) {
     const level = payload && payload.level;
     if (!Number.isInteger(level)) return;
-    this._pushEarn(`LEVEL ${level}`, LEVEL_RIDE_S);
+    if (!isSwarmGlass(this.state)) this._pushEarn(`LEVEL ${level}`, LEVEL_RIDE_S);
     const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     this._xpFlashAt = simTime;
     this._xpFlashUntil = simTime + XP_FLASH_S;
@@ -1641,8 +1595,6 @@ export const survivalHud = {
     this._roundBanner = null;
     this._plan = null;
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
   },
 
@@ -1839,7 +1791,7 @@ export const survivalHud = {
     // Quiet single-line muted footer for secondary totals (score, kills, credits, level).
     const figures = make('div', 'sf-crun__row sf-crun__row--figs', root);
     const scoreWord = make('span', 'sf-crun__word sf-crun__footword sf-crun__scorepair', figures);
-    scoreWord.textContent = 'SCORE';
+    scoreWord.textContent = 'YEARS';
     const score = make('span', 'sf-crun__fig sf-crun__footfig sf-crun__scorepair', figures);
     const killWord = make('span', 'sf-crun__word sf-crun__footword', figures);
     killWord.textContent = 'KILLS';

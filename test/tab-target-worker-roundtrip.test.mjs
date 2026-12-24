@@ -75,8 +75,8 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
       for(let i=0;i<24;i++)reticle.update(main,(x,z,out)=>{out.x=x;out.z=z;return out},{wallDt:1/60,wallT:i/60,reduced:false});
       assert.equal(reticle._debug.lockId,foe.id,'the reticle locked the mirrored hostile');
       assert.equal(reticle._debug.sigilOn,true,'the circle is up');
-      assert.equal(reticle.sigil.inspect().visible,true);
-      assert.equal(reticle.sigil.inspect().klass,SIGIL_CLASS.HOSTILE);
+      assert.equal(reticle.mark.inspect().visible,true);
+      assert.equal(reticle.mark.inspect().klass,SIGIL_CLASS.HOSTILE);
     }finally{doc.body.classList=oldCl;reticle.dispose()}
   }
   // The leash break is a main-thread bus event: it must cross the lane and drop the lock in the worker.

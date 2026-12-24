@@ -5,15 +5,111 @@
 // The old two-pylon installer below remains for its non-Swarm callers and recorded scenarios.
 // Swarm calls planLagrangeSpaceInstall; arrival bearings never move its landmarks.
 
+import { runStar } from '../core/runState.js';
 import { LAGRANGE_CORE, LAGRANGE_PLANET } from '../data/lagrangeLevel.js';
 
 export const LAGRANGE_ARENA_ID = 'lagrange_crucible';
 
-export const LAGRANGE_THROAT_RADIUS = 95;
+/** The throat of a star nobody has fed. It opens to LAGRANGE_STAR.throat as the star fills. */
+export const LAGRANGE_THROAT_RADIUS = 60;
 export const LAGRANGE_THROAT_STRENGTH = 780;
 export const LAGRANGE_SLINGSHOT_INNER_RADIUS = 350;
 export const LAGRANGE_SLINGSHOT_OUTER_RADIUS = 750;
 export const LAGRANGE_SLINGSHOT_MULTIPLIER = 1.6;
+
+// ---- the star you feed ------------------------------------------------------------------------------
+
+/** What the pilot throws in makes it grow; full, it swells and lets go (src/systems/lagrangeStar.js runs it). */
+export const LAGRANGE_STAR = Object.freeze({
+  /** Full. A wasp or a small rock is about 6 of it, a big rock 12. */
+  full: 60,
+  /** As near to full as it gets without the pilot: what falls in by itself never sets it off. */
+  brim: 57,
+  throat: 155,
+  /** Pull it adds to the room's own at full. A wasp's engine is worth 96. */
+  pull: 155,
+  swellS: 2,
+  /** The shove: how far it reaches, how fast its front travels, and what it gives a hull beside the star. */
+  reach: 1150,
+  frontSpeed: 1000,
+  push: 760,
+});
+
+/** How full the star is, 0 to 1. This and `lagrangeStarSwell` are all anyone else reads of it. Pure. */
+export function lagrangeStarFill(state) {
+  const star = state?.run?.arenaId === LAGRANGE_ARENA_ID ? runStar(state.run) : null;
+  return star ? Math.min(1, star.mass / LAGRANGE_STAR.full) : 0;
+}
+
+/** How far into its swell it is, 0 to 1, or -1 when it is not swelling. Pure. */
+export function lagrangeStarSwell(state) {
+  const at = state?.run?.arenaId === LAGRANGE_ARENA_ID ? runStar(state.run).swellAt : null;
+  const t = at === null ? -1 : ((state.simTime || 0) - at) / LAGRANGE_STAR.swellS;
+  return t >= 0 && t <= 1.05 ? Math.min(1, t) : -1;
+}
+
+/** Is it swelling, or is its shove still on the way out? The round waits for that to end. Pure. */
+export function lagrangeStarBusy(state) {
+  const at = state?.run?.arenaId === LAGRANGE_ARENA_ID ? state.run.telemetry?.star?.swellAt : null;
+  if (!Number.isFinite(at)) return false;
+  const t = state.simTime - at;
+  return t >= 0 && t <= LAGRANGE_STAR.swellS + LAGRANGE_STAR.reach / LAGRANGE_STAR.frontSpeed + 0.1;
+}
+
+export function lagrangeStarThroat(fill) {
+  return LAGRANGE_THROAT_RADIUS + (LAGRANGE_STAR.throat - LAGRANGE_THROAT_RADIUS) * fill;
+}
+
+/** The shove's strength `d` out from the star, 1 to 0. Pure. */
+export function lagrangeShoveAt(d) {
+  return Math.max(0, 1 - d / LAGRANGE_STAR.reach) ** 0.8;
+}
+
+/** Is one of the room's fixed hulls (`solids`) between the star and here? Pure. */
+export function lagrangeSheltered(core, pos, solids) {
+  const dx = pos.x - core.x, dz = pos.z - core.z;
+  for (const { pos: at, levelBox: box } of solids) {
+    if (!box) continue;
+    // Slab test of the straight line from the star.
+    let low = 0, high = 1;
+    for (const [from, d, half] of [[core.x - at.x, dx, box.hx], [core.z - at.z, dz, box.hz]]) {
+      if (Math.abs(d) < 1e-9) { if (Math.abs(from) > half) high = -1; continue; }
+      const a = (-half - from) / d, b = (half - from) / d;
+      low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
+    }
+    if (high >= low && low < 1) return true;
+  }
+  return false;
+}
+
+/** Is the pilot pointing at the star? The line from his ship through the pointer has to cross its throat. Pure. */
+export function lagrangeStarAimed(state, core) {
+  const pilot = state?.entities?.get?.(state.playerId)?.pos, aim = state?.input?.aimWorld;
+  if (!pilot || !Number.isFinite(aim?.x) || !Number.isFinite(aim?.z)) return false;
+  const ax = aim.x - pilot.x, az = aim.z - pilot.z, a = Math.hypot(ax, az);
+  const cx = core.x - pilot.x, cz = core.z - pilot.z;
+  return a > 1 && ax * cx + az * cz > 0 && Math.abs(ax * cz - az * cx) / a < 110;
+}
+
+/**
+ * Where a ship that can read the room goes while the star swells: behind the nearest hull that will hide it,
+ * or straight out. False when there is nothing to run from here. Pure.
+ */
+export function lagrangeStarFlee(state, level, x, z, out) {
+  if (lagrangeStarSwell(state) < 0) return false;
+  const core = level.vortex, dx = x - core.x, dz = z - core.z, d = Math.hypot(dx, dz);
+  if (!(d < LAGRANGE_STAR.reach) || !(d > 1)) return false;
+  let near = 260;
+  out.x = x + dx / d * 400; out.z = z + dz / d * 400;
+  for (const { pos, levelBox: box } of level.solids) {
+    if (!box) continue;
+    const sx = pos.x - core.x, sz = pos.z - core.z, s = Math.hypot(sx, sz) || 1;
+    const behind = Math.max(box.hx, box.hz) + 40;
+    const hx = pos.x + sx / s * behind, hz = pos.z + sz / s * behind, way = Math.hypot(hx - x, hz - z);
+    if (way < near) { near = way; out.x = hx; out.z = hz; }
+  }
+  return true;
+}
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const LAGRANGE_BOSS_ROLE = Object.freeze({
@@ -174,15 +270,111 @@ export function markLagrangeSlingshot(body, now) {
   SLINGSHOT_UNTIL.set(body, now + 3);
 }
 
-/** Track net angular travel during each visit; return the exit velocity change once. */
+// A load the pilot lets go while circling falls in toward the core, whips once round it and climbs back
+// out to where he let go. There the sling throws it on along his own throw, LAGRANGE_SLINGSHOT_MULTIPLIER
+// times as fast as he let it go. It falls out of the ride if something stops it or turns it back.
+export const LAGRANGE_RIDE_MIN_SPEED = 45;
+/** How near the core it falls. The containment jaws start about 430 out, so a full haul clears them. */
+export const LAGRANGE_RIDE_RADIUS = 300;
+/** It goes round at least this fast, so a slow load is back in a few seconds too. */
+export const LAGRANGE_RIDE_SPEED = 460;
+const RIDE_SPEED_CAP = 1400;
+/** survivalArena installs the core first, in its first fixed slot (ARENA_FIELD_SLOT_IDS). */
+const LAGRANGE_CORE_FIELD_ID = 'survival_arena_field_a';
+const RIDE_LAP = Math.PI * 2;
+const RIDE_TURN_RATE = 10;
+const RIDE_PACE_RATE = 4;
+const RIDE_AHEAD = 0.3;
+const RIDING_UNTIL = new WeakMap();
+const SHOVED_UNTIL = new WeakMap();
+
+/** The star has just thrown this body out: it flies, it does not go round. */
+export function isLagrangeShoved(body, now) {
+  return (SHOVED_UNTIL.get(body) ?? -Infinity) > now;
+}
+export function markLagrangeShoved(body, now) {
+  SHOVED_UNTIL.set(body, now + 3);
+}
+
+/** Is this body on its way round right now? Transient, like the sling credit above. */
+export function isLagrangeRide(body, tick) {
+  return (RIDING_UNTIL.get(body) ?? -Infinity) >= tick;
+}
+export function markLagrangeRide(body, tick) {
+  RIDING_UNTIL.set(body, tick + 1);
+}
+
+/** The core this room's live fields hang on, read from the fields themselves, or null in any other room. */
+export function lagrangeCoreField(state, fields) {
+  return state?.run?.arenaId === LAGRANGE_ARENA_ID
+    ? fields.find(field => field?.id === LAGRANGE_CORE_FIELD_ID) ?? null : null;
+}
+
+/** How much of the way out it is, 1 where it was let go and 0 right round the back. Pure. */
+const rideOut = lap => Math.cos(Math.max(0, Math.min(RIDE_LAP, lap)) / 2) ** 16;
+
+/** The path: how far from the core a load let go `from` out is, `lap` radians later. Pure. */
+export function lagrangeRidePath(from, lap) {
+  const inner = Math.min(from, LAGRANGE_RIDE_RADIUS);
+  return inner + (from - inner) * rideOut(lap);
+}
+
+/** A ride for a load this far from the core, moving like this, or null when it would not go round. */
+export function startLagrangeRide(dx, dz, vx, vz) {
+  const from = Math.hypot(dx, dz), speed = Math.hypot(vx, vz), across = dx * vz - dz * vx;
+  if (from < LAGRANGE_SLINGSHOT_INNER_RADIUS || from > LAGRANGE_SLINGSHOT_OUTER_RADIUS
+    || speed < LAGRANGE_RIDE_MIN_SPEED || Math.abs(across) <= Math.abs(dx * vx + dz * vz)) return null;
+  return { from, speed, hx: vx / speed, hz: vz / speed, way: across < 0 ? -1 : 1, angle: Math.atan2(dz, dx), lap: 0 };
+}
+
+/**
+ * One step of a ride. Writes the velocity it should have into `out.x`, `out.z` and answers `'round'`, or
+ * `'slung'` on the step that throws it on, or null (and leaves `out`) when it has been knocked off.
+ * `dive`: the pilot is pointing at the star, and past half way round it goes in there instead.
+ */
+export function stepLagrangeRide(ride, dx, dz, vx, vz, dt, out, dive = false) {
+  const r = Math.hypot(dx, dz), speed = Math.hypot(vx, vz);
+  if ((dive && ride.lap >= Math.PI) || ride.dive) {
+    ride.dive = true;
+    const turn = Math.min(1, RIDE_TURN_RATE * dt), going = speed || 1;
+    const x = vx / going + (-dx / (r || 1) - vx / going) * turn, z = vz / going + (-dz / (r || 1) - vz / going) * turn;
+    const pace = Math.max(speed, LAGRANGE_RIDE_SPEED) / (Math.hypot(x, z) || 1);
+    out.x = x * pace; out.z = z * pace;
+    return 'round';
+  }
+  const across = (dx * vz - dz * vx) * ride.way;
+  if (speed < LAGRANGE_RIDE_MIN_SPEED || across <= 0 || r <= LAGRANGE_THROAT_RADIUS || r > ride.from + 120) return null;
+  // A launch that takes a few steps to reach its speed counts at that speed.
+  if (ride.lap < 0.1 && speed > ride.speed * 1.1) { ride.speed = speed; ride.hx = vx / speed; ride.hz = vz / speed; }
+  const angle = Math.atan2(dz, dx);
+  ride.lap += Math.atan2(Math.sin(angle - ride.angle), Math.cos(angle - ride.angle)) * ride.way;
+  ride.angle = angle;
+  const slung = Math.min(RIDE_SPEED_CAP, ride.speed * LAGRANGE_SLINGSHOT_MULTIPLIER);
+  if (ride.lap >= RIDE_LAP) {
+    out.x = ride.hx * slung; out.z = ride.hz * slung;
+    return 'slung';
+  }
+  // Head for a point a little further along the path, faster the nearer the core it is.
+  const ahead = angle + RIDE_AHEAD * ride.way, near = lagrangeRidePath(ride.from, ride.lap + RIDE_AHEAD);
+  const toX = Math.cos(ahead) * near - dx, toZ = Math.sin(ahead) * near - dz, to = Math.hypot(toX, toZ) || 1;
+  const turn = Math.min(1, RIDE_TURN_RATE * dt);
+  const x = vx / speed + (toX / to - vx / speed) * turn, z = vz / speed + (toZ / to - vz / speed) * turn;
+  const open = ride.lap < Math.PI ? ride.speed : slung;
+  const want = open + (Math.max(LAGRANGE_RIDE_SPEED, slung) - open) * (1 - rideOut(ride.lap));
+  const pace = (speed + (want - speed) * Math.min(1, RIDE_PACE_RATE * dt)) / (Math.hypot(x, z) || 1);
+  out.x = x * pace; out.z = z * pace;
+  return 'round';
+}
+
+/** Track net angular travel during each visit; return the velocity change once, on the way out. */
 export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
   const read = lagrangeSlingshotRead({ pos: body.pos, vel: body.vel, at });
   const dx = body.pos.x - at.x - LAGRANGE_CORE.x;
   const dz = body.pos.z - at.z - LAGRANGE_CORE.z;
   const angle = Math.atan2(dz, dx);
-  let pass = tracks.get(body);
+  const pass = tracks.get(body);
   if (read.inBand) {
-    if (!pass) tracks.set(body, { angle, travel: 0 });
+    if (!pass) tracks.set(body, { angle, travel: 0, ride: null, spent: false });
     else {
       const delta = Math.atan2(Math.sin(angle - pass.angle), Math.cos(angle - pass.angle));
       if (read.multiplier > 1) pass.travel += delta;
@@ -190,9 +382,9 @@ export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
     }
     return null;
   }
-  if (!pass) return null;
   tracks.delete(body);
-  if (Math.abs(pass.travel) < 40 * Math.PI / 180 || !(read.distance > 0)) return null;
+  // A load that has had its ride this visit has had its kick.
+  if (!pass || pass.spent || Math.abs(pass.travel) < 40 * Math.PI / 180 || !(read.distance > 0)) return null;
   const tx = -dz / read.distance, tz = dx / read.distance;
   const tangent = body.vel.x * tx + body.vel.z * tz;
   const radial = body.vel.x * dx / read.distance + body.vel.z * dz / read.distance;
@@ -200,6 +392,44 @@ export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
   const next = Math.min(Math.abs(tangent) * LAGRANGE_SLINGSHOT_MULTIPLIER, allowed);
   const gain = Math.max(0, next - Math.abs(tangent)) * Math.sign(tangent);
   return gain ? { x: tx * gain, z: tz * gain } : null;
+}
+
+// ---- the first round --------------------------------------------------------------------------------
+
+/** Where the first two hulls of a run wait: riding round the star in the band a throw goes round in. */
+const OPENING_ORBIT = Object.freeze([{ r: 560, angle: 0.62 }, { r: 600, angle: 0.3 }]);
+/** They go to and fro across the side the round opens on: a jaw stands in the way of the rest of the circle. */
+const OPENING_ARC = 0.7;
+const OPENING_ORBIT_S = 45;
+const OPENING_ORBIT_NEAR = 380;
+
+/** Seat `index` of the opening orbit, in the world, or null. */
+export function lagrangeOpeningSeat(level, index) {
+  const seat = level?.arenaId === LAGRANGE_ARENA_ID ? OPENING_ORBIT[index] : null;
+  return seat ? { x: level.vortex.x + Math.cos(seat.angle) * seat.r, z: level.vortex.z + Math.sin(seat.angle) * seat.r,
+    starOrbit: true } : null;
+}
+
+/**
+ * One of those two keeps to its arc until the pilot comes for it or 45 seconds are up. Writes the next
+ * point on it and says true while it does.
+ */
+export function lagrangeOpeningOrbit(state, level, entity, out) {
+  const data = entity?.data;
+  if (data?.starOrbit !== true) return false;
+  const pilot = state.entities.get(state.playerId);
+  const from = data.starOrbitFrom ??= state.simTime;
+  if (state.run?.wave !== 1 || state.simTime - from > OPENING_ORBIT_S || entity.hull < entity.hullMax
+    || !pilot || Math.hypot(pilot.pos.x - entity.pos.x, pilot.pos.z - entity.pos.z) < OPENING_ORBIT_NEAR) {
+    data.starOrbit = false;
+    return false;
+  }
+  const angle = Math.atan2(entity.pos.z - level.vortex.z, entity.pos.x - level.vortex.x);
+  if (Math.abs(angle) > OPENING_ARC) data.starOrbitWay = -Math.sign(angle);
+  const ahead = angle + 0.35 * (data.starOrbitWay ??= -1);
+  out.x = level.vortex.x + Math.cos(ahead) * 570;
+  out.z = level.vortex.z + Math.sin(ahead) * 570;
+  return true;
 }
 
 function reentryBurn(at) {

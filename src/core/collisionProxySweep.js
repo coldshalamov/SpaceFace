@@ -61,7 +61,8 @@ function frameInto(out, p) {
   out.hx = p.hx; out.hz = p.hz;
   return out;
 }
-function primitiveEntry(p, a, radius, dx, dz) {
+/** How far along the step (dx, dz) from `a`, 0..1, a disc meets one world primitive; Infinity for a miss. */
+export function primitiveEntry(p, a, radius, dx, dz) {
   if (p.kind === 'circle') return circleEntry(a.x, a.z, dx, dz, p.x, p.z, p.r + radius);
   const f = frameInto(FRAME, p), x = a.x - f.x, z = a.z - f.z;
   const sx = x * f.c + z * f.s, sz = -x * f.s + z * f.c;
@@ -69,14 +70,19 @@ function primitiveEntry(p, a, radius, dx, dz) {
   const r = radius + (p.kind === 'capsule' ? p.r : 0);
   // Minkowski sum with a disc: two rectangular strips and round corners. Merely
   // padding both box half-extents would invent solid square corners in empty space.
-  let t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
+  if (r === 0) return boxEntry(sx, sz, vx, vz, f.hx, f.hz);
+  const t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
     boxEntry(sx, sz, vx, vz, f.hx, f.hz + r));
-  if (r > 0) t = Math.min(t,
+  if (t === 0 || r <= 0) return t;
+  // A capsule's two corners at each end coincide. Test each round end once.
+  if (f.hz === 0) return Math.min(t,
+    circleEntry(sx, sz, vx, vz, -f.hx, 0, r),
+    circleEntry(sx, sz, vx, vz, f.hx, 0, r));
+  return Math.min(t,
     circleEntry(sx, sz, vx, vz, -f.hx, -f.hz, r),
     circleEntry(sx, sz, vx, vz, -f.hx, f.hz, r),
     circleEntry(sx, sz, vx, vz, f.hx, -f.hz, r),
     circleEntry(sx, sz, vx, vz, f.hx, f.hz, r));
-  return t;
 }
 
 /** compactHull is already entity-local in Rapier, without primitive approach/articulation. */

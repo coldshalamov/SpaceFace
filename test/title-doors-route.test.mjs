@@ -8,7 +8,7 @@ import { pressNewGame, pressTitleAction } from '../scripts/lib/titleRoute.mjs';
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
 
-function fakePage({ labVisible = false } = {}) {
+function fakePage({ labVisible = false, saved = false } = {}) {
   const log = [];
   const loc = (sel) => ({
     first: () => loc(sel),
@@ -17,42 +17,37 @@ function fakePage({ labVisible = false } = {}) {
       assert.equal(exact, true);
       return loc(sel + ' ' + name);
     },
-    isVisible: async () => (sel.includes('[data-action="circuits"]') ? labVisible : true),
+    isVisible: async () => sel.includes('[data-action="circuits"]') ? labVisible : saved,
     click: async () => { log.push(['click', sel]); },
     evaluate: async () => { log.push(['dom-click', sel]); },
   });
   return { log, locator: loc, waitForSelector: async (sel, opts) => { log.push(['wait', sel, opts.state]); } };
 }
 
-// The setup is found by its Launch button (newGame.js keeps `.sf-ng-launch` as its stable hook), as a
-// player finds it: waiting on the New Game screen's markup root stalled player-build boots with the
-// setup on screen (9e87e0965). The probes' timer-polled waitForSelector matches ANY visible element
-// of a selector list (84fc29107), so a prewarmed hidden copy earlier in the DOM no longer blocks it.
-const LAUNCH = '.sf-ng-launch';
-
-test('pressNewGame presses the New Game hook and waits for the setup\'s Launch button', async () => {
+test('pressNewGame presses the New Game hook and waits for the New Game screen', async () => {
   const page = fakePage();
   await pressNewGame(page);
   assert.deepEqual(page.log[0], ['click', '[data-screen="mainMenu"] [data-action="newGame"]']);
-  assert.deepEqual(page.log[1], ['click', '#sf-confirm-root New adventure']);
-  assert.equal(page.log[2][0], 'wait');
-  assert.ok(page.log[2][1].split(',').map((sel) => sel.trim()).includes(LAUNCH),
-    'the first wait ends on the Launch button or on the save confirmation, whichever shows');
-  assert.deepEqual(page.log[page.log.length - 1], ['wait', LAUNCH, 'visible']);
+  assert.equal(page.log.filter(([action]) => action === 'click').length, 1);
+  assert.deepEqual(page.log.at(-1), ['wait', '.sf-ng-launch', 'visible']);
 });
 
-test('pressNewGame answers the save confirmation, then waits for the setup\'s Launch button', async () => {
-  const page = fakePage();
+test('pressNewGame reaches the save confirmation even when a prewarmed New Game screen comes first in the DOM', async () => {
+  const page = fakePage({ saved: true });
   const base = page.locator;
   page.locator = (sel) => (sel.includes('sf-confirm__ok')
     ? { first: () => ({ isVisible: async () => true, click: async () => { page.log.push(['click', sel]); } }) }
     : base(sel));
+  const waitForSelector = page.waitForSelector;
+  page.waitForSelector = async (selector, options) => {
+    if (selector.includes('sf-confirm__ok')) {
+      assert.ok(selector.startsWith('.sf-ng-launch:visible,'),
+        'the hidden screen must be excluded before Playwright picks the first matching element');
+    }
+    await waitForSelector(selector, options);
+  };
   await pressNewGame(page);
-  const okAt = page.log.findIndex((e) => e[0] === 'click' && e[1].includes('sf-confirm__ok'));
-  assert.ok(okAt > 0, 'with a save on disk the route presses "Start a new game?" the way a player does');
-  const raceAt = page.log.findIndex((e) => e[0] === 'wait' && e[1].includes('sf-confirm__ok'));
-  assert.ok(raceAt >= 0 && raceAt < okAt, 'it waits for the confirmation or Launch before answering');
-  assert.deepEqual(page.log.at(-1), ['wait', LAUNCH, 'visible'], 'and lands on the setup\'s Launch button');
+  assert.ok(page.log.some((e) => e[0] === 'click' && e[1].includes('sf-confirm__ok')));
 });
 
 test('pressTitleAction reaches a hidden lab verb through its own handler, and a shown one by a click', async () => {
@@ -91,7 +86,7 @@ test('the Swarm door opens the setup screen: ship and room first, the wager popu
   assert.match(MENU, /case 'swarm': this\._playSwarm\(ctx\); return;/);
   assert.match(MENU, /pushWhenReady\(ctx, 'crucible', 'Swarm'\)/, 'the door opens the Crucible setup screen where ship and room are picked');
   assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'the title never launches a run itself; the setup screen owns Launch');
-  assert.match(MENU, /export function openSwarmRunCard\(threatRows, initialPicks = \[\]\)/, 'the wager popup stays here for the setup screen Launch to show right before drop-in');
+  assert.match(MENU, /export function openSwarmRunCard\(threatRows, initialPicks = \[\], dares = \[\]\)/, 'the wager popup stays here for the setup screen Launch to show right before drop-in');
   assert.doesNotMatch(MENU, /'Ship and room'/, 'no cryptic jump button: the setup screen already showed');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });
@@ -233,7 +228,8 @@ test('Tab, pointer and quick back light only the latest real door and the first 
   dispatch(adventure, 'pointerover');
   adventure.click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(prompts[0].choices.map(c => c.value), ['newGame', 'load']);
+  assert.equal(prompts.length, 0);
+  assert.equal(pushes.at(-1), 'newGame');
   pumpUiFrame(10);
   pumpUiFrame(26);
   visibility(true);

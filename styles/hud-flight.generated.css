@@ -3232,20 +3232,6 @@
     #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
   }
 
-  /* fh2 stencil round titles: the slam card's title word (FIGHT, and the title line
-     when a banner carries one) is cut stencil lettering, sized by the juice layer's
-     own rules; its sub-line stays in the read face there. The two-class selector
-     outranks the juice layer's one-class title rule wherever its sheet lands.
-     Spray edge: 2px offset, 2px blur, plate colour at 35%. */
-  .sf-sj__col .sf-sj__slamtitle {
-    font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
-    font-weight: 800;
-    text-shadow: 0 2px 2px rgb(8 12 18 / .35);
-  }
-  @media print {
-    .sf-sj__col .sf-sj__slamtitle { text-shadow: none; }
-  }
-
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
     #hud .sf-bars .sf-bar.sf-kit-bar.sf-vital-gauge { background:Canvas; border:0; }
@@ -3255,17 +3241,7 @@
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
-    /* the slam title's spray shadow outranks the juice layer's forced-colours none
-       by specificity; remove it at matching specificity here */
-    .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
-    .sf-award-light { display:none; }
   }
-  /* FX-51 award light: one small bone diamond with an amber core, carried from the accepted pickup to
-     the hold line. Transform and opacity only; it rests at the origin, invisible. */
-  #hud > .sf-award-light { position:fixed; left:-4px; top:-4px; width:8px; height:8px; z-index:1; opacity:0;
-    pointer-events:none; transform:translate(-100px,-100px) rotate(45deg); will-change:auto;
-    background:radial-gradient(circle, #ffe3a8 0 35%, rgb(255 200 110 / .85) 36% 60%, rgb(255 200 110 / 0) 62%);
-    border:1px solid rgb(246 236 214 / .9); box-shadow:0 0 6px rgb(255 205 120 / .55); }
   
 /* The mobile information lanes are viewport seats, not a translated desktop alert stack. */
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts { transform:none!important; }
@@ -3402,17 +3378,12 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-crun.is-open > :not(.sf-crun__brief) { padding-inline:8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-crun.is-open > .sf-crun__row--figs { padding-block:4px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(.sf-crun__boss,.sf-crun__death,.sf-crun__guidance) { padding:2px 8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); border-radius:4px; }
-  /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar:
-     callouts and the round slam. The chain and the boss bar ride the one Swarm run plate (FX-20). */
+  /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__col {
     top:calc(184px + var(--sf-safe-top,0px)); left:50%; transform:translateX(-50%);
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamsub { text-align:left; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__bossdown { font-size:clamp(20px,6.4vw,32px); }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__shatter { font-size:17px; letter-spacing:.18em; }
   /* G19-02 hold line on a phone: one compact line under the objective, only while carrying something. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:12px!important; line-height:1.3; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mission-tracker::before { display:none!important; }
@@ -3470,8 +3441,9 @@
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mt-details-close { flex:none; align-self:flex-end; margin-bottom:8px; padding:6px 12px; }
   /* The fixed details sheet paints outside the tracker card; drop the tracker's one-line
-     overflow clip while the sheet is open so Close is never cut by its ancestor. */
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; }
+     overflow clip while the sheet is open so Close is never cut by its ancestor, and its own layer so
+     the sheet stands over the thumb keys instead of under them. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; isolation:auto!important; }
   /* MOBILE-DECK-4: while the objective details sheet is open it owns the top-left corner and the
      player's focus. The transient doctrine tells yield (still ticking, still readable when the
      sheet closes) instead of painting the FLYBY plate over the sheet and its Close button. */
@@ -3547,7 +3519,7 @@
     gap:6px; top:calc(58px + var(--sf-safe-top,0px)); bottom:auto; right:calc(8px + var(--sf-safe-right,0px));
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-arc .mf-power { transform:none; width:44px; height:44px; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-arc :is(.mf-edge,.mf-dock) { top:-54px; right:56px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-arc :is(.mf-edge,.mf-dock) { top:-54px; right:64px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-status { max-width:230px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-row { width:32px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-speed b { font-size:16px; }
@@ -3562,18 +3534,29 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay[data-lefty="1"] .mf-top { flex-direction:row-reverse; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay[data-lefty="1"] .mf-pause { margin-left:0; margin-right:auto; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(8px + var(--sf-safe-left,0px)); }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay[data-lefty="1"] .mf-arc :is(.mf-edge,.mf-dock) { left:56px; right:auto; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay[data-lefty="1"] .mf-arc :is(.mf-edge,.mf-dock) { left:64px; right:auto; }
   /* MORE sits beside MENU here (and lefty moves the vitals to the right), so the Swarm purse
      takes the free ground just inboard of MORE, and the lefty round card drops below the keys. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body .sf-swhud__purse {
-    top:calc(4px + var(--sf-safe-top,0px)); right:calc(150px + var(--sf-safe-right,0px)); padding-block:2px;
+    top:calc(4px + var(--sf-safe-top,0px)); right:calc(158px + var(--sf-safe-right,0px)); padding-block:2px;
   }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body .sf-swhud__purse { right:auto; left:calc(150px + var(--sf-safe-left,0px)); }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body .sf-swhud__purse { right:auto; left:calc(158px + var(--sf-safe-left,0px)); }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body .sf-swhud__centre { top:calc(108px + var(--sf-safe-top,0px)); }
   /* The power keys share the row with LV and the pick count, so both chips sit at the other end. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body .sf-swhud__picks { margin-left:8px; margin-right:auto; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body .sf-swhud__lv { margin-left:auto; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body .sf-swhud__picks { margin-right:0; }
+  /* Round cards take the free ground between the vitals and the tools, above the ship. A warning
+     has the row above them. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col {
+    top:calc(42px + var(--sf-safe-top,0px)); left:calc(196px + var(--sf-safe-left,0px)); transform:none;
+    width:max(190px,calc(100vw - 500px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))); max-width:none;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:calc(196px + var(--sf-safe-right,0px)); }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:13px; }
   /* Use landscape's width: results at the upper edge, context at the lower edge, with the
      central ship between them. These seats also clear the mirrored left-hand action cluster. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud #toasts,
@@ -3582,15 +3565,17 @@
     width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(10px + var(--sf-safe-top,0px))!important;
   }
-  /* Danger and warning lines join the same central column under the receipts: centred at the
-     top they printed behind the vitals strip — phone evidence 12-05, the PEEL warning drawn
-     through HULL/SHLD/NRG at 844x390 minute 4.5 of the opening. */
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts .sf-alert--floor:not(.sf-alert--info) {
+  /* Every banner takes the same central column under the receipts: centred at the top they printed
+     behind the vitals strip, and at the lane's own 13% a standing one lay across the ship. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
     position:fixed!important; right:auto!important;
-    left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    left:calc(260px + var(--sf-safe-left,0px))!important;
+    width:calc(100vw - 520px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     transform:none!important; white-space:normal;
+  }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
+    top:calc(6px + var(--sf-safe-top,0px))!important;
   }
   /* The opening instruction mounts through the Stage's banner frame in production, so the
      card's own injected seat never applies and the frame stayed centred over the objective

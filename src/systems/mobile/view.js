@@ -158,7 +158,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       </button>
     </div>
     <div class="mf-reel" hidden><i class="mf-reel-up">Reel in</i><i class="mf-reel-rail"><b class="mf-reel-bead"></b></i><i class="mf-reel-down">Pay out</i></div>
-    <svg class="mf-beam" hidden aria-hidden="true" focusable="false"><line class="mf-beam-bloom"/><line class="mf-beam-core"/><circle class="mf-beam-tip" r="5"/></svg>
+    <svg class="mf-beam" hidden aria-hidden="true" focusable="false"><line class="mf-beam-bloom"/><line class="mf-beam-core"/></svg>
     <div class="mf-ghost"><svg viewBox="-170 -170 340 340" aria-hidden="true" focusable="false"><circle class="mf-band" r="100"/><circle class="mf-edge-ring" r="100"/><circle class="mf-boost-dash" r="138" stroke-dasharray="10 9.7" transform="rotate(-90)"/><path class="mf-ghost-hand" d="M0 0 L58 -58"/><circle class="mf-pivot" r="8"/></svg><div class="mf-ghost-label">Drag here to fly</div></div>
     <div class="mf-toast" role="status" aria-live="polite" hidden></div>
     <div class="mf-caption" role="status" aria-live="polite" hidden></div>
@@ -182,7 +182,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const powerKeys = Array.from(root.querySelectorAll('.mf-power'));
   const dockLabel = dockKey.querySelector('span');
   const reel = q('.mf-reel'), reelBead = q('.mf-reel-bead'), ghost = q('.mf-ghost');
-  const beam = q('.mf-beam'), beamBloom = q('.mf-beam-bloom'), beamCore = q('.mf-beam-core'), beamTip = q('.mf-beam-tip');
+  const beam = q('.mf-beam'), beamBloom = q('.mf-beam-bloom'), beamCore = q('.mf-beam-core');
   let beamShown = false;   // the markup ships the beam hidden
 
   const stickUI = createStick(doc);
@@ -653,11 +653,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       if (showBeam) beam.removeAttribute('hidden'); else beam.setAttribute('hidden', '');
     }
     setIf(beam, 'mode', mining ? 'mine' : 'gun');
+    // With something on the Rope the only dashed line is where it will fly (data/powerPreview.js): this one goes solid.
+    setIf(beam, 'rope', state.player?.tether?.active ? '1' : '0');
     if (showBeam) {
       const { w, h } = size(), len = Math.min(w, h) * 0.46;
       const x2 = at.x + frame.aim.x * len, y2 = at.y + frame.aim.y * len;
       for (const l of [beamBloom, beamCore]) { l.setAttribute('x1', at.x.toFixed(1)); l.setAttribute('y1', at.y.toFixed(1)); l.setAttribute('x2', x2.toFixed(1)); l.setAttribute('y2', y2.toFixed(1)); }
-      beamTip.setAttribute('cx', x2.toFixed(1)); beamTip.setAttribute('cy', y2.toFixed(1));
     }
     // tether reel ladder: visible while the thumb is on the key, its bead follows the slide
     const reeling = !!tether;

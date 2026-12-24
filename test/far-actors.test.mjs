@@ -5,6 +5,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEAR_EXIT_PAD_WU, SIM_TIER } from '../src/world/activityClassification.js';
 import { ensureActivityClassified, requestActivityPhysicsInterest } from '../src/world/activityRuntime.js';
 import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
@@ -66,6 +68,54 @@ function spawnShip(helpers, spec) {
   ent.activity = spec.activity || { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false };
   return ent;
 }
+
+test('Helios freight sleeps across Continue and returns mid-route with one job and the same cargo', () => {
+  const { state, helpers, bus, player } = boot();
+  const sectorId = 'sector_helios_prime';
+  state.world.currentSectorId = sectorId;
+  const jobs = Object.create(npcJobsRuntime);
+  jobs.init({ state, helpers, bus, registry: null });
+  const cargo = { lines: [{ id: 'ore', qty: 7 }] };
+  const spec = makeShipEntitySpec('ship_mule', { pos: { x: 8000, z: 0 }, team: 2 });
+  Object.assign(spec.data, { trafficRole: 'hauler', worldRecordId: 'wr_convoy_a23',
+    homeSectorId: sectorId, sectorId, cargoManifest: cargo, captainId: 'captain:a23' });
+  const ship = helpers.spawnEntity(spec);
+  const id = ship.id;
+  const jobId = helpers.npcJobs.assign(ship, {
+    kind: 'hauler', sectorId, speed: 60, commissionS: 1, loadS: 1, departS: 1,
+    route: [{ id: 'a', pos: { x: 8000, z: 0 } }, { id: 'b', pos: { x: 2000, z: 0 } }],
+    payload: { manifest: cargo },
+  });
+  assert.equal(jobId, 'job:wr_convoy_a23');
+  assert.equal(ship.flags.persistent, true);
+  tickFarActors(state, helpers, bus);
+  assert.equal(state.entities.has(id), false);
+  assert.equal(state.npcJobs.byId[jobId].entityId, null);
+  for (let t = 1; t <= 3; t++) {
+    state.tick++;
+    state.simTime = t;
+    jobs.update(1, state);
+    tickFarActors(state, helpers, bus);
+  }
+  const save = JSON.parse(JSON.stringify({ jobs: jobs.serialize(), far: serializeFarActorTable(state.world.farActors) }));
+  restoreFarActorTable(state, save.far);
+  jobs.deserialize(save.jobs);
+  state.tick++;
+  state.simTime = 63;
+  player.pos.x = 4400;
+  tickFarActors(state, helpers, bus);
+  const returned = state.entities.get(id);
+  assert.ok(returned);
+  assert.equal(returned.pos.x, 4400);
+  assert.equal(returned.vel.x, -60);
+  assert.equal(returned.maxSpeed, spec.maxSpeed);
+  assert.deepEqual(returned.data.cargoManifest, cargo);
+  assert.equal(returned.data.captainId, 'captain:a23');
+  assert.equal(state.world.farActors.rows.length, 0);
+  assert.deepEqual(Object.keys(state.npcJobs.byId), [jobId]);
+  assert.equal(state.npcJobs.byId[jobId].entityId, id);
+  assert.equal(state.npcJobs.byId[jobId].job.progress, 0.6);
+});
 
 test('local traffic skips remote ownership probes until it enters a shelf tier', () => {
   const { state, helpers } = boot();

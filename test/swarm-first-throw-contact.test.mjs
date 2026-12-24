@@ -85,39 +85,22 @@ function makeContact(h, { slung = false, gap = 0, mass = h.rock } = {}) {
   return h.state.player.masslineImpacts?.latest;
 }
 
-test('ordinary wave-one court rock acknowledgement follows a real current Massline contact once', () => {
-  const h = harness();
-  latchCourtRock(h);
-  const receipt = makeContact(h);
-  assert.ok(receipt, 'the production impact observer generated its normal contact record');
-  assert.equal(receipt.slung, false, 'a held swing is valid; release is not forced');
-  assert.equal(h.state.player.masslineImpacts.latest, receipt);
-  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
-  assert.equal(h.voices().at(-1).channel, 'bark', 'the contact yields to objective, tutorial and danger');
-  assert.equal(h.voices().at(-1).text, 'Rock strike: Wasp Swarmer. Keep moving.');
-  assert.equal(h.state.run.wave, 1, 'the announcer remains a read-only observer');
-  h.bus.emit('tether:whipImpact', receipt);
-  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1,
-    'duplicate delivery of the exact receipt is idempotent');
-});
-
-test('a released swing still acknowledges the exact court rock when its real contact lands', () => {
-  const h = harness();
-  latchCourtRock(h);
-  const receipt = makeContact(h, { slung: true });
-  assert.ok(receipt);
-  assert.equal(receipt.slung, true);
-  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
-});
-
-test('the authored debris-material court slot remains eligible as its production wreck body', () => {
-  const h = harness({ rockPatch: { type: 'wreck', data: { swarmArenaDebris: true,
-    openingTerrainSlot: 3, tetherPayload: true } } });
-  latchCourtRock(h);
-  const receipt = makeContact(h);
-  assert.ok(receipt, 'the current Massline observer accepts the shipped wreck collider');
-  assert.equal(receipt.targetId, h.rock.id);
-  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
+test('a hit your own ball made says nothing, on the Rope or let go, whatever the ball is', () => {
+  for (const slung of [false, true]) for (const type of ['asteroid', 'wreck']) {
+    const h = harness({ rockPatch: { type } });
+    latchCourtRock(h);
+    const receipt = makeContact(h, { slung });
+    assert.ok(receipt, 'the production impact observer generated its normal contact record');
+    assert.equal(receipt.slung, slung);
+    for (const tag of ['massline_whip', 'massline_throw', 'rope_throw', 'line_throw', 'tether_throw']) {
+      telekinesisRockHit(h, { payloadPatch: { provenance: { actorId: h.player.id, tag } } });
+    }
+    assert.deepEqual(h.voices().filter(line => line.id.includes('court-impact')), []);
+    // Telekinesis is not the ball: its own first strike is still to be told.
+    h.state.player.tether = { active: false, targetId: null };
+    telekinesisRockHit(h);
+    assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
+  }
 });
 
 test('training, circuit, non-Foundry, mutator, upgraded tier and later-wave plans retain their owners', () => {
@@ -130,95 +113,40 @@ test('training, circuit, non-Foundry, mutator, upgraded tier and later-wave plan
   ];
   for (const config of plans) {
     const h = harness(config);
-    latchCourtRock(h);
-    makeContact(h);
+    telekinesisRockHit(h);
     assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 0,
       JSON.stringify(config));
   }
   const upgraded = harness({ ratingT: 1 });
-  latchCourtRock(upgraded); makeContact(upgraded);
+  telekinesisRockHit(upgraded);
   assert.equal(upgraded.voices().filter(line => line.id === 'survival:w1:court-impact').length, 0);
 });
 
-test('only a player-latched authored court rock and live hostile wave-one body can qualify', () => {
-  const wrongSource = harness();
-  wrongSource.state.player.tether = { active: true, targetId: 2 };
-  wrongSource.bus.emit('tether:latched', { sourceId: 999, targetId: 2 });
-  wrongSource.impacts.update(1 / 60, wrongSource.state);
-  makeContact(wrongSource);
-  assert.equal(wrongSource.voices().filter(line => line.id.includes('court-impact')).length, 0);
-
-  const unmarked = harness({ rockPatch: { data: { tetherPayload: true } } });
-  latchCourtRock(unmarked); makeContact(unmarked);
-  assert.equal(unmarked.voices().filter(line => line.id.includes('court-impact')).length, 0);
-
-  // One first-strike rule: any Swarm arena debris rock the lesson can target counts, including the gate
-  // court's stockpile rocks (no opening-terrain slot at all) and later-round bank rocks.
-  for (const data of [
-    { swarmArenaDebris: true, openingPocket: true, stockpileId: 'gate_court', tetherPayload: true },
-    { swarmArenaDebris: true, openingTerrainSlot: 8, tetherPayload: true },
-  ]) {
-    const debris = harness({ rockPatch: { data } });
-    latchCourtRock(debris); makeContact(debris);
-    assert.equal(debris.voices().filter(line => line.id.includes('court-impact')).length, 1,
-      'any swarm arena debris rock earns the first rock-strike line: ' + JSON.stringify(data));
-  }
-
+test('a friend, a corpse and a recycled pilot earn nothing', () => {
   const neutral = harness();
   neutral.victim.team = neutral.player.team;
-  latchCourtRock(neutral); makeContact(neutral);
-  assert.equal(neutral.voices().filter(line => line.id.includes('court-impact')).length, 0);
-
+  telekinesisRockHit(neutral);
   const posthumous = harness();
-  latchCourtRock(posthumous);
   posthumous.victim.alive = false;
-  makeContact(posthumous);
-  assert.equal(posthumous.voices().filter(line => line.id.includes('court-impact')).length, 0);
-});
-
-test('stale, forged, non-current and unrelated contact records cannot trigger the line', () => {
-  const h = harness();
-  latchCourtRock(h);
-  const actual = makeContact(h);
-  const before = h.voices().filter(line => line.id.includes('court-impact')).length;
-  h.state.simTime += 1 / 60; h.state.tick += 1;
-  h.bus.emit('tether:whipImpact', actual);
-  h.bus.emit('tether:whipImpact', { targetId: h.rock.id, victimId: h.victim.id, slung: true,
-    time: h.state.simTime, tick: h.state.tick });
-  assert.equal(h.voices().filter(line => line.id.includes('court-impact')).length, before);
-
-  const unrelated = harness();
-  latchCourtRock(unrelated);
-  unrelated.state.player.tether = { active: true, targetId: 44 };
-  unrelated.state.entities.set(44, { id: 44, alive: true, occupantGeneration: 404,
-    type: 'asteroid', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, radius: 8,
-    data: { swarmArenaDebris: true } });
-  unrelated.impacts.update(1 / 60, unrelated.state);
-  const otherRock = unrelated.state.entities.get(44);
-  const receipt = makeContact(unrelated, { mass: otherRock });
-  assert.equal(receipt.targetId, 44);
-  assert.equal(unrelated.voices().filter(line => line.id.includes('court-impact')).length, 0);
-});
-
-test('recycled player/rock identities and absent body generations fail closed', () => {
-  for (const which of ['player', 'rock']) {
-    const h = harness();
-    latchCourtRock(h);
-    h[which].occupantGeneration += 1;
-    makeContact(h);
-    assert.equal(h.voices().filter(line => line.id.includes('court-impact')).length, 0, which);
-  }
+  telekinesisRockHit(posthumous);
+  const recycled = harness();
+  recycled.player.occupantGeneration += 1;
+  telekinesisRockHit(recycled);
   const unstamped = harness();
   unstamped.rock.occupantGeneration = null;
-  latchCourtRock(unstamped); makeContact(unstamped);
-  assert.equal(unstamped.voices().filter(line => line.id.includes('court-impact')).length, 0);
+  telekinesisRockHit(unstamped);
+  for (const h of [neutral, posthumous, recycled, unstamped]) {
+    assert.deepEqual(h.voices().filter(line => line.id.includes('court-impact')), []);
+  }
 });
 
 test('the low-priority cue stays capped and the first clear belongs to Kiln', () => {
   const h = harness();
   h.announce._linesThisWave = 3;
-  latchCourtRock(h); makeContact(h);
-  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
+  telekinesisRockHit(h);
+  const [line, second] = h.voices().filter(line => line.id === 'survival:w1:court-impact');
+  assert.equal(line.channel, 'bark', 'the contact yields to objective, tutorial and danger');
+  assert.equal(second, undefined);
   assert.equal(h.announce._linesThisWave, 4);
   h.bus.emit('run:waveCleared', { wave: 1, killed: 1, admitted: 1 });
   assert.ok(h.voices().every(line => line.id !== 'survival:w1:clear'));
@@ -226,26 +154,8 @@ test('the low-priority cue stays capped and the first clear belongs to Kiln', ()
 
   const full = harness();
   full.announce._linesThisWave = 4;
-  latchCourtRock(full); makeContact(full);
+  telekinesisRockHit(full);
   assert.equal(full.voices().filter(line => line.id === 'survival:w1:court-impact').length, 0);
-});
-
-test('a saved latest read-model receipt is not polled or replayed after a fresh announcer start', () => {
-  const h = harness();
-  latchCourtRock(h);
-  const receipt = makeContact(h);
-  assert.ok(receipt);
-  const before = h.voices().length;
-  h.announce.destroy();
-  h.announce.init({ state: h.state, bus: h.bus });
-  h.announce._speakOpening = () => true;
-  h.state.run = { ...h.state.run, phase: 'wave_intro' };
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: h.plan });
-  h.state.run = { ...h.state.run, phase: 'active' };
-  h.bus.emit('tether:latched', { sourceId: h.player.id, targetId: h.rock.id });
-  h.bus.emit('tether:whipImpact', receipt);
-  assert.equal(h.voices().length, before, 'the same current receipt object cannot replay');
-  assert.equal(h.announce._linesThisWave, 0, 'loading never polls the saved impact log for feedback');
 });
 
 function telekinesisRockHit(h, { rock = h.rock, victim = h.victim, payloadPatch = {}, tickAdvance = true } = {}) {
@@ -308,12 +218,7 @@ test('Telekinesis rock-strike acknowledgement fails closed for non-debris rock, 
   assert.equal(generation.voices().filter(line => line.id.includes('court-impact')).length, 0, 'rock generation mismatch');
 });
 
-test('deliberate throw contacts earn the strike; guns and bumps never do', () => {
-  for (const tag of ['line_throw', 'massline_throw', 'massline_whip', 'rope_throw', 'tether_throw', 'telekinesis']) {
-    const h = harness();
-    telekinesisRockHit(h, { payloadPatch: { provenance: { actorId: h.player.id, tag } } });
-    assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1, tag);
-  }
+test('guns and bumps never earn the strike', () => {
   for (const tag of ['weapon_hit', 'plow_launch', 'massline_share', 'direct_contact', 'environment', 'chain_impact', '']) {
     const h = harness();
     telekinesisRockHit(h, { payloadPatch: { provenance: { actorId: h.player.id, tag } } });
@@ -346,13 +251,23 @@ test('round one\'s own answer — a Wasp thrown into a Wasp — is acknowledged 
     'only a hostile wave-one hull counts as thrown ammunition');
 });
 
-test('the one-enemy opening names the rock as ammunition without teaching a Rope throw', () => {
-  const line = waveOpeningLine(1, {
-    packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
-    swarm: {}, openingLesson: { holdTicks: 2700 },
-  });
-  assert.match(line, /Throw the rock beside you before the pack arrives/);
-  assert.doesNotMatch(line, /\bline it\b|\bF\b/, 'the Rope is never taught as a throw; the round card names the control');
+test('the one-enemy opening asks for the swing the glass teaches, with what the room has to swing', () => {
+  const plan = { packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
+    swarm: {}, openingLesson: { holdTicks: 2700 } };
+  for (const [arenaId, load] of [[undefined, 'the crate'], ['helios_core', 'the crate'],
+    ['lagrange_crucible', 'a rock'], ['cryo_drift', 'a rock']]) {
+    const line = waveOpeningLine(1, plan, null, arenaId);
+    assert.ok(line.endsWith(`One hostile. Swing ${load} into it before the pack arrives.`), line);
+    assert.doesNotMatch(line, /\bbox\b|throw|telekinesis/i, 'round 1 teaches the Rope');
+    assert.doesNotMatch(line, /\bline it\b|\bF\b/, 'the line beside the crate names the control');
+  }
+
+  // The pack's own line comes while "rope the crate" is up. It says nothing the page would take back.
+  const h = harness();
+  h.bus.emit('run:openingLessonReleased', { wave: 1, tick: 100 });
+  const pack = h.voices().find((said) => said.id === 'survival:w1:pack');
+  assert.match(pack.text, /^The pack is inbound\./);
+  assert.doesNotMatch(pack.text, /throw|rope|tether|hook|swing|crate|box/i);
 });
 
 test('round one does not repeat its banner question on the floor; later rounds still ask theirs', () => {

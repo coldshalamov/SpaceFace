@@ -22,7 +22,6 @@ import {
   SWARM_SPAWN_RETRY_TICKS,
   findSwarmArrival,
   noteSwarmPilotAction,
-  swarmPilotHasActed,
   swarmPilotIsActing,
 } from './swarmSafety.js';
 import { catalogQuestionIssues } from '../data/survivalWaves.js';
@@ -71,7 +70,10 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
-import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
+import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
+import {
+  foundryHallContains, foundryHallEnclosed, foundryHallOnFreightStrip, foundryHallOnPartition, foundryHallRoute,
+} from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
@@ -121,14 +123,12 @@ const SWARM_FREIGHT_RIDE_STALE_TICKS = 30 * 60;
 // lifts it rather than let a finite round starve on a quota nothing can deliver.
 export const SWARM_STALL_RELEASE_TICKS = 9 * 60;
 
-// PRI-11a — round one's opening beat: the authored three land alone, then the package
-// the cast owes to the beat follows on the first of three endings — a kill, ten active
-// seconds after the pilot's first deliberate act, or a twenty-second ceiling measured
-// from the wave's first active tick. The clock is `_elapsedSeconds()`, the file's own
-// active-time read: sim seconds that actually ran, so a paused sim spends nothing and
-// a doubled update in one step reads the same step's time and cannot spend twice.
-const SWARM_OPENING_BEAT_ACTED_S = 10;
-const SWARM_OPENING_BEAT_CEILING_S = 20;
+// PRI-11a — round one's opening beat: the authored three land alone, then the package the cast
+// owes to the beat follows on a kill or after this long, whatever the pilot is doing. The first
+// minute decides everything: the seven have to be in the picture and diving by second eight, and a
+// pilot at boost is across the hall in three. The clock is `_elapsedSeconds()`, the file's own
+// active-time read, so a paused sim spends nothing.
+const SWARM_OPENING_BEAT_S = 1.5;
 
 // S7 — the reaver's pack call: the caller announces, then its Wasps ride the ordinary stream
 // through a lit gate. 48 ticks (0.8 s) keeps the tell inside the sheet's 0.6 s floor.
@@ -217,6 +217,7 @@ const SWARM_STRAGGLER_GRACE_TICKS = 8 * 60;
 // round-six failure was a straight-line hunt pinned behind the Foundry partitions — the wave
 // re-admits the body inside the arena rather than making the pilot walk the room.
 const SWARM_STRAGGLER_PULL_TICKS = 2 * 60;
+const SWARM_BOSS_PULL_TICKS = 22 * 60;
 // FOUNDRY-HALL-1: the Foundry is a closed level 5200 x 4000 WU across. A stand-off hull parked
 // across it (or behind a partition) is a hunt a stranger never finishes, so inside the level the
 // leash is about one screen: past it with no contact for the grace window, the hull commits.
@@ -240,6 +241,29 @@ function swarmStragglerLeashFor(entity, structuralLeash) {
   const activity = entity && entity.data && entity.data.ai && entity.data.ai.activity;
   const preferred = Number.isFinite(activity && activity.preferredRange) ? activity.preferredRange : 240;
   return Math.min(structuralLeash, Math.max(320, preferred + 120));
+}
+
+/**
+ * A boss fights by its own score and keeps its own distance, so no hunt order touches it. The
+ * Corsair Wing is five ordinary Corsairs whose trick is flying together: the last few are a tail
+ * like any other, and come.
+ */
+function swarmBossHoldsOff(census, row) {
+  return (row.bossId || row.dataBoss)
+    && (row.entity?.data?.swarmBossWing == null || census.actionable > SWARM_HUNT_MAX);
+}
+
+const _wayRound = { x: 0, z: 0 };
+
+/**
+ * A ship the pilot can neither shoot nor rope, however near it is: outside the Foundry's walls, or
+ * with a partition or the shut gatehouse between them. A boss keeps its own entrance out of the
+ * gatehouse, so only the outer walls count against it.
+ */
+function swarmMemberWalledOff(hall, entity, player, boss) {
+  if (!hall) return false;
+  if (!foundryHallEnclosed(hall, entity.pos.x, entity.pos.z)) return true;
+  return !boss && foundryHallRoute(hall, entity.pos.x, entity.pos.z, player.pos.x, player.pos.z, _wayRound);
 }
 
 function findSwarmStragglerPullSeat(state, entity, player, leash) {
@@ -465,7 +489,6 @@ export const survivalWave = {
       ? {
         wave,
         runToken: run && Number.isInteger(run.retireToken) ? run.retireToken : null,
-        actedAt: null,
       }
       : null;
     const rules = plan.completionRules || {};
@@ -1327,7 +1350,6 @@ export const survivalWave = {
         && Number.isInteger(entry.packageIndex) ? entry.packageIndex : null;
       const authored = pressCast?.packages[entry.packageIndex];
       const foundryPressRoute = authored && authored.enemyId === entry.enemyId
-        && (this._wave !== 1 || entry.afterOpeningBeat === true)
         ? pressCast.pressApproaches?.[entry.gateGroup] : null;
       const dartLead = this._swarm && !this._swarm.circuit && this._wave === 3
         && entry.debut === true && entry.enemyId === 'detonator_dart';
@@ -1352,10 +1374,9 @@ export const survivalWave = {
         dartLesson,
         dartLead,
         dartFile,
-        // Only the three already waiting for the door get front-row seats.
-        // The owed river still uses its authored approach to the press.
+        // Only the three already waiting for the door, or for you at Lagrange's star, get front-row seats.
         openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
-          && entry.enemyId === 'wasp_swarmer' && !!activeFoundryHall(this.state),
+          && entry.enemyId === 'wasp_swarmer' && (!!activeFoundryHall(this.state) || this.state.run?.arenaId === LAGRANGE_ARENA_ID),
         foundryPressRoute,
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
@@ -1690,31 +1711,9 @@ export const survivalWave = {
     return !!beat && beat.wave === wave;
   },
 
-  /**
-   * PRI-11a — the beat's per-tick clock. Two of its three endings are timed and both
-   * are measured in active sim-seconds off `_elapsedSeconds`: the pilot's first
-   * deliberate act starts a ten-second window; a twenty-second ceiling from the
-   * wave's first active tick bounds the whole beat either way. The third ending is a
-   * kill, resolved in `_resolveCohort` the tick the receipt lands.
-   */
+  /** The beat's clock. Its other ending is a kill, resolved in `_resolveCohort`. */
   _updateOpeningBeat() {
-    const beat = this._openingBeat;
-    if (!beat) return;
-    const state = this.state;
-    // The first deliberate act is the same seam the fire shaping reads — noted here
-    // too so the beat's own clock cannot depend on update order inside the owner.
-    if (swarmPilotIsActing(state)) noteSwarmPilotAction(state);
-    if (beat.actedAt == null && swarmPilotHasActed(state)) {
-      beat.actedAt = this._elapsedSeconds();
-    }
-    if (beat.actedAt != null
-      && this._elapsedSeconds() - beat.actedAt >= SWARM_OPENING_BEAT_ACTED_S) {
-      this._endOpeningBeat('acted');
-      return;
-    }
-    if (this._elapsedSeconds() >= SWARM_OPENING_BEAT_CEILING_S) {
-      this._endOpeningBeat('ceiling');
-    }
+    if (this._openingBeat && this._elapsedSeconds() >= SWARM_OPENING_BEAT_S) this._endOpeningBeat('clock');
   },
 
   /** Ends the beat once: owed packages become ordinary due work on the next dispatch. */
@@ -1810,14 +1809,22 @@ export const survivalWave = {
     // before spending it, without consulting (and thereby advancing) the pressure ledger.
     const finiteRemaining = this._swarm.killTarget
       ? this._plannedBodies - this._admittedTotal : this._concurrent;
-    const batchLimit = Math.min(this._concurrent, finiteRemaining,
-      swarmPressureIsHolding() ? SWARM_REINFORCE_SURGE_MAX : SWARM_REINFORCE_BATCH);
+    const batchLimit = Math.min(this._concurrent, finiteRemaining, this._clump()?.[1]
+      ?? (swarmPressureIsHolding() ? SWARM_REINFORCE_SURGE_MAX : SWARM_REINFORCE_BATCH));
     if (!(batchLimit > 0)) return null;
     const pick = this._swarmReinforcementPick(run, this._reinforceIndex, true);
     if (pick.stock?.batchLimit !== batchLimit) {
       pick.stock = Object.freeze({ nextStreamIndex: pick.index, enemyId: pick.archetype.enemyId, batchLimit });
     }
     return pick.stock;
+  },
+
+  /**
+   * The round's own [fewest, most] when its reinforcements come as packs, else null. A plan the
+   * course did not author (heavies only, the Circuit) keeps the ordinary stream.
+   */
+  _clump() {
+    return this._plan?.waveId != null && this._swarm?.killTarget > 0 ? this._cast?.clump ?? null : null;
   },
 
   /**
@@ -1877,7 +1884,13 @@ export const survivalWave = {
       ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodyTotal())
       : target;
     if (remaining <= 0) return;
-    const want = Math.min(remaining, swarmReinforceCount(target - alive));
+    const clump = this._clump();
+    // A clump round waits for a hole one pack wide, then sends the whole pack: ships that arrive
+    // together can be caught together. When fewer than a pack are owed, the hole they need is as wide
+    // as they are. An empty room waits for nothing.
+    if (clump && !roomIsEmpty && target - alive < Math.min(clump[0], remaining)) return;
+    const want = clump ? Math.min(clump[1], remaining)
+      : Math.min(remaining, swarmReinforceCount(target - alive));
     if (want <= 0) {
       // A zero consult is the running breath refusing a top-up — the same predicate the
       // dispatch clamp reads. A hold whose clock is already out spends inside the consult
@@ -1922,6 +1935,8 @@ export const survivalWave = {
       });
     }
     if (receipt.admitted > 0) {
+      // The pack replaced the kills that made room for it, as an ordinary spend does.
+      if (clump) resetSwarmPressureState();
       this._publishThreat();
       if (receipt.arrival) this._lightArrivalGate(receipt);
       this._emit('run:waveMaterialized', {
@@ -2190,8 +2205,10 @@ export const survivalWave = {
       const dz = entity.pos.z - player.pos.z;
       if (dx * dx + dz * dz <= off2) return; // one is still in frame — the fight is live
     }
-    if (rows.length === 0 || committed === rows.length) return;
-    if (!this._lastThreeAnnounced) {
+    if (rows.length === 0) return;
+    // Few and far off, they come to you whenever it happens. They are the last three only once nobody
+    // else is on the way.
+    if (!this._lastThreeAnnounced && !(this._pending && this._pending.length)) {
       this._lastThreeAnnounced = true;
       this._emit('swarm:lastThree', {
         wave: this._wave,
@@ -2200,6 +2217,7 @@ export const survivalWave = {
         tick: this._cursor,
       });
     }
+    if (committed === rows.length) return;
     for (const [, member, entity] of rows) {
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;
@@ -2245,7 +2263,7 @@ export const survivalWave = {
    * receives a real ATTACK_RUN order through the ordinary doctrine path and closes at boost
    * speed. The order names the pilot and is an authoritative assignment, so no squad vote,
    * morale fallback, egress beat or Enemy Mind waypoint can keep the hull parked across the
-   * hall. Bosses are exempt: their pressure belongs to the Maw's stall clock (capitalBossEncounters._stepMawStall).
+   * hall. Scored bosses are exempt: their pressure belongs to the Maw's stall clock (capitalBossEncounters._stepMawStall).
    */
   _commitHunt() {
     if (!this._swarm || !this._cohort || this._cohort.size === 0) return;
@@ -2253,26 +2271,25 @@ export const survivalWave = {
     if (!state || !state.entities || typeof state.entities.get !== 'function') return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
+    const hall = activeFoundryHall(state);
     const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
     let eligibleCount = 0;
-    let nearest2 = Infinity;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId || row.dataBoss) continue;
-      if (!row.actionable) continue;
+      if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
       const entity = row.entity;
-      if (!entity || !entity.pos) continue;
+      // A ship still riding the freight is on its way: the train brings it, no order does.
+      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
       eligibleCount++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distance2 = dx * dx + dz * dz;
-      if (distance2 < nearest2) nearest2 = distance2;
       // Nothing in _commitHunt writes before this scan (the census read above is the only
       // producer call), so a hull already in reach resets the quiet clock at once; the
       // scalars gathered so far are discarded by that reset either way. There is no early
       // exit on the count: a distant pack above SWARM_HUNT_MAX still accrues quiet ticks.
-      if (nearest2 <= range2) {
+      if (distance2 <= range2 && !swarmMemberWalledOff(hall, entity, player, false)) {
         this._huntQuietTicks = 0;
         return;
       }
@@ -2293,10 +2310,9 @@ export const survivalWave = {
     const rows = [];
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId || row.dataBoss) continue;
-      if (!row.actionable) continue;
+      if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
       const entity = row.entity;
-      if (!entity || !entity.pos) continue;
+      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
       rows.push([row.id, row.member, entity]);
     }
     const ids = [];
@@ -2350,33 +2366,37 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const structuralLeash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
+    const hall = activeFoundryHall(state);
+    const structuralLeash = hall ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
     // Range first (two subtractions), the heavier actionable read only for bodies already past
     // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId) continue;
       const id = row.id;
       const member = row.member;
       const entity = row.entity;
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
-      if (data.boss != null) continue;
+      // Lagrange's opening pair is not lost: it is waiting at the star for the pilot to come.
+      // Nor is a ship on the freight: its train is bringing it, and gives it up on a clock.
+      if (data.starOrbit === true || data.swarmFreightRider) continue;
+      const boss = swarmBossHoldsOff(census, row);
+      const walledOff = swarmMemberWalledOff(hall, entity, player, boss);
       // A lone screen with no reinforcements left has nothing to orbit. Wake
       // it immediately, even on camera. Its own guns and engines finish the pass.
       const escort = census.actionable === 1 && row.actionable && this._admittedTotal >= this._plannedBodies
         && (data.lootTableId === 'warden_escort' || data.lootTableId === 'pd_screen_escort')
         && this._pendingBodies() === 0;
-      const leash = swarmStragglerLeashFor(entity, structuralLeash);
-      if (!escort && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
+      const leash = boss ? SWARM_STRAGGLER_LEASH_WU : swarmStragglerLeashFor(entity, structuralLeash);
+      if (!escort && !walledOff && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
       if (!row.actionable) continue;
       member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
         && data.ai.activity && data.ai.activity.kind === 'attack_run'
         && data.ai.activity.reason === huntReason && data.ai.activity.targetId === state.playerId;
-      if ((escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
+      if (!boss && (escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
           && (!hasOrder || (escort && data.ai.combatDoctrineId !== SWARM_LAST_STAND_DOCTRINE))) {
         if (escort) breakSwarmGuard(entity, state.tick);
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
@@ -2400,11 +2420,13 @@ export const survivalWave = {
         });
         requestActivityReclassify(state, entity);
       }
+      // A boss flies itself back to the pilot. One still far off after half a minute is caught on something.
       // A blocked recovery is a deferred spawn. Never repeat a full seat
       // search for every stranded hull on every physics step.
-      const due = member.strayTicks - SWARM_STRAGGLER_GRACE_TICKS - SWARM_STRAGGLER_PULL_TICKS;
+      const due = member.strayTicks - SWARM_STRAGGLER_GRACE_TICKS
+        - (boss && !walledOff ? SWARM_BOSS_PULL_TICKS : SWARM_STRAGGLER_PULL_TICKS);
       if (due >= 0 && due % SWARM_SPAWN_RETRY_TICKS === 0
-        && data.ai && data.ai.swarmHunt === true) {
+        && (boss || (data.ai && data.ai.swarmHunt === true))) {
         const seat = findSwarmStragglerPullSeat(state, entity, player, leash);
         if (seat) {
           const from = { x: entity.pos.x, z: entity.pos.z };
@@ -2513,8 +2535,6 @@ export const survivalWave = {
       const type = typeof call.type === 'string' ? call.type : 'wasp_swarmer';
       const rosterRow = this._swarm && Array.isArray(this._swarm.roster)
         ? this._swarm.roster.find((row) => row && row.enemyId === type) : null;
-      this._emit('alert', { key: 'swarm-pack-call', sev: 'danger',
-        text: 'ENEMY CALLING REINFORCEMENTS', ttl: 3 });
       // The caller's own coordinates ride the telegraph so the presentation layer can put the
       // signal flare and beacon ring on the calling hull, and packCallUntil lets the target
       // panel read CALLING PACK for exactly the reinforcement lead time.
@@ -2549,6 +2569,8 @@ export const survivalWave = {
     if (this._swarm) {
       if (run.phase !== 'active') return;
       if (!playerIsAlive(this.state)) return;
+      // The last hull may be the star's last piece. The round is not over until the star has let go.
+      if (lagrangeStarBusy(this.state)) return;
       const specKind = this._swarm.circuit?.kind;
       if (specKind === 'defend') {
         if (this._defendBeaconId == null) return;

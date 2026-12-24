@@ -2256,7 +2256,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       const ep = event.p || {};
       const playerId = host.state?.playerId;
       const playerRelevant = ep.playerInvolved === true || ep.playerCaused === true
-        || (playerId != null && ep.causalActorId === playerId);
+        || (playerId != null && ep.causalActorId === playerId)
+        || (host.state?.thrownCarryBodies?.size > 0
+          && !!(host.state.entities.get(ep.aId)?.carry || host.state.entities.get(ep.bId)?.carry));
       if (!playerRelevant) {
         const simNow = Number.isFinite(host.state?.simTime) ? host.state.simTime : 0;
         const windowIndex = Math.floor(simNow * 10);

@@ -45,7 +45,50 @@ export function weightReadoutText(weight, visor = false) {
   return word && visor ? `Line · ${word}` : word;
 }
 
+const paintSpits = new WeakMap();
+
+// One cut path, including five detached drops. Both the touch button and
+// desktop socket sample the same two edges on the simulation clock.
+export function paintToolArrival(button, slot, now, motionReduced, flashReduced) {
+  const at = slot?.arrivedAt;
+  const arriving = at != null && now >= at && now < at + .2;
+  const paint = arriving && !motionReduced;
+  const contact = arriving && now < at + .05;
+  const spit = paintSpits.get(button);
+  if (!arriving && !spit && !button.classList.contains('is-arriving')) return;
+  setClass(button, 'is-arriving', arriving);
+  setClass(button, 'is-striking', contact && !motionReduced);
+  setClass(button, 'is-inked', contact && !flashReduced);
+  if (paint && !spit) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'orr-tool-spit');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 60 60');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M8 26L2 18 17 20 14 7 23 13 34 9 40 15 54 10 49 25 59 31 47 35 52 46 37 44 29 56 23 45 6 50 13 36 4 34Z M6 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M38 4a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M54 21a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M43 53a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M12 56a2 2 0 1 0 4 0a2 2 0 1 0-4 0');
+    svg.appendChild(path);
+    button.appendChild(svg);
+    paintSpits.set(button, svg);
+  } else if (!paint && spit) {
+    spit.remove();
+    paintSpits.delete(button);
+  }
+}
+
 const CSS = `
+:is(.orr-cluster__key, #sf-touch-overlay .mf-power).is-arriving {
+  isolation:isolate; overflow:visible !important; transition:none !important; }
+:is(.orr-cluster__key, #sf-touch-overlay .mf-power).is-striking { scale:1.25; }
+:is(.orr-cluster__key, #sf-touch-overlay .mf-power).is-inked {
+  background:#f7b83d !important; color:#090a0b !important; box-shadow:none !important; }
+:is(.orr-cluster__key, #sf-touch-overlay .mf-power).is-inked :is(.orr-cluster__icon, .orr-cluster__icon *, svg:not(.orr-tool-spit)) {
+  color:#090a0b !important; opacity:1 !important; filter:none !important; transition:none !important; }
+:is(.orr-cluster__key, #sf-touch-overlay .mf-power).is-arriving > svg.orr-tool-spit {
+  position:absolute; top:50%; left:50%; translate:-50% -50%; z-index:-1; pointer-events:none;
+  width:60px !important; height:60px !important; opacity:.85; fill:#f7b83d !important;
+  stroke:none !important; filter:none !important; }
+.is-striking > .orr-tool-spit { scale:.8; }
+
 .orr-cluster { position:relative; pointer-events:none; transform-origin:0 100%; }
 .orr-cluster__next { margin:0; padding:3px 8px; border-left:3px solid var(--dp-danger,#ff644c);
   font:700 var(--sf-hud-fs-label,14px)/1.2 var(--dp-face-label,system-ui); color:#ffad98;
@@ -475,11 +518,17 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     lastOrdnance = slots;
   }
 
+  let hadArrival = false;
   function update(d, entity, dt, motionReduced, flashReduced) {
     readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0);
     if (!d) return;
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
+    if (d.arrivalLive || hadArrival) {
+      hadArrival = !!d.arrivalLive;
+      for (const sk of sockets) paintToolArrival(sk.el, d.ordnance?.[sk.slot.id], d.simTime,
+        motionReduced || reducedMotion(), flashReduced);
+    }
     if (labelsChanged(d)) {
       if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
         setText(moreKeyEl, d.moreKey);

@@ -58,7 +58,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Check.** Five strangers. If two miss the swing, move the crate or the pack. Do not add a line.
 
-**Now.** Partly — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are row PLAY-ROPE-SECOND-TRY.
+**Now.** Yes — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are in: each at most once a run and never after the pilot has done it, "Go again." for one six-second read, "Hits harder." only when three are aboard again.
 
 **Picture.** No
 
@@ -80,7 +80,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Check.** Press 5 in round 1. The Plow works and its slot stamps on for good.
 
-**Now.** Partly — slots by round landed (SIM-TOOLS-ARRIVE, ca67de0d35), but the live lessons run in another order to round 12.
+**Now.** Yes — slots by round (SIM-TOOLS-ARRIVE) and these lines (`src/data/swarmTeaching.js`), each gone for good once done. Until the Rope has latched once, it keeps rounds 2 and 3. Telekinesis waits 12 s and for an empty Rope.
 
 **Picture.** No
 

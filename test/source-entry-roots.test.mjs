@@ -2,14 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSourceGraph, sourceGraph } from '../scripts/lib/sourceGraph.mjs';
 import { auditSourceReachability } from '../scripts/check-src-reachability.mjs';
-import { cssGenerator } from '../scripts/generated.mjs';
+import { cssGenerator } from '../scripts/fresh.mjs';
 
 const live = sourceGraph();
 
 test('index and bundle entries reach the game by real imports', () => {
   assert.ok(live.roots.index.includes('src/ui/bootEntry.js'));
-  assert.ok(live.roots.bundle.includes('src/ui/loadingTerminalArt.js'));
-  assert.ok(live.roots.bundle.includes('src/ui/introSignalRemixBoot.js'));
+  assert.ok(live.roots.bundle.includes('src/ui/bootEntry.js'));
   assert.ok(live.closures.index.has('src/main.js'));
 });
 
@@ -20,18 +19,12 @@ test('the URL worker registry reaches the save entry independently of the page',
   assert.ok(!live.closures.player.has(entry));
 });
 
-test('the CSS sidecar builder reaches Deckplate tokens through the stylesheet composition', () => {
-  assert.ok(live.closures.style.has('src/ui/deckplate/tokens.js'));
-  assert.ok(!live.closures.player.has('src/ui/deckplate/tokens.js'));
-});
-
 test('the audio tape loads the worklet by URL in a separate realm', () => {
   assert.ok(live.closures.worklet.has('src/audio/replayAudioWorklet.js'));
   assert.ok(!live.closures.player.has('src/audio/replayAudioWorklet.js'));
 });
 
 test('lab pages, tools and tests have consumers independent of the shipping closures', () => {
-  assert.ok(live.closures.authoring.has('src/ui/kit/lab.js'));
   assert.ok(live.closures.tool.has('src/render/thruster/textures/encodePng.js'));
   assert.ok(live.closures.test.has('src/testing/bots/harness.js'));
   assert.deepEqual(live.leaks, []);

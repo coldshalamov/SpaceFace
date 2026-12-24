@@ -34,7 +34,9 @@ test('five exact production impulse values and Mirrorjaw parity', () => {
   // Mirrorjaw parity
   assert.equal(mirrorjaw.impulsePerHit, pulse.impulsePerHit, 'Mirrorjaw must have parity with starter pulse impulse');
   assert.equal(mirrorjaw.dmg, pulse.dmg, 'Mirrorjaw must have parity with starter pulse damage');
-  assert.equal(mirrorjaw.rof, pulse.rof, 'Mirrorjaw must have parity with starter pulse ROF');
+  // Mirrorjaw keeps the pre-buff starter profile (5.5/s at 320/240); its edge is the bounce
+  // and chain traits, not the Wave B starter buff to 7.5/s.
+  assert.equal(mirrorjaw.rof, 5.5, 'Mirrorjaw keeps the pre-buff starter ROF');
   assert.equal(mirrorjaw.impulseProvenance, pulse.impulseProvenance, 'Mirrorjaw shares starter pulse provenance');
 });
 
@@ -77,7 +79,7 @@ test('damage and ROF remain unchanged while force table is set', () => {
   // point (the force table never silently rewrites damage/ROF) is unchanged. Pinned alongside
   // test/zc-a34-guns-nudge.test.mjs.
   assert.equal(pulse.dmg, 10, 'R5 Pew band: the starter kills a Wasp in ~2.0 s (gun-curve bench 2026-11-20)');
-  assert.equal(pulse.rof, 5.5);
+  assert.equal(pulse.rof, 7.5, 'Wave B starter buff: the player pulse fires 7.5/s (NPC copies stay pinned at 5.5)');
 
   assert.equal(railgun.dmg, 140, '03 §3.1 Needle: one shot kills the reference Wasp (gun-curve bench 2026-11-20)');
   assert.equal(railgun.rof, 0.6);
@@ -89,20 +91,20 @@ test('damage and ROF remain unchanged while force table is set', () => {
   assert.equal(mine.rof, 0.5);
 });
 
-test('Pulse nominal sustained pressure: 27.5% cruise/s, 55% over two seconds if all 11 land', () => {
+test('Pulse nominal sustained pressure: 37.5% cruise/s, 75% over two seconds if all 15 land', () => {
   const pulse = BY_ID.get('wpn_pulse_laser_s');
   const deltaVPerHit = pulse.impulsePerHit / WASP_MASS;
   const deltaVFractionPerHit = deltaVPerHit / WASP_CRUISE;
 
   const pressurePerSecFraction = pulse.rof * deltaVFractionPerHit;
-  assert.equal(pressurePerSecFraction, 0.275, '5.5 * 5% = 27.5% cruise/s');
+  assert.equal(pressurePerSecFraction, 0.375, '7.5 * 5% = 37.5% cruise/s');
 
   const shotsInTwoSeconds = pulse.rof * 2;
-  assert.equal(shotsInTwoSeconds, 11);
+  assert.equal(shotsInTwoSeconds, 15);
 
   const twoSecondFraction = shotsInTwoSeconds * deltaVFractionPerHit;
-  assert.equal(twoSecondFraction, 0.55, '55% over two seconds if all 11 land');
-  assert.equal(shotsInTwoSeconds * deltaVPerHit, 57.75, '57.75 WU/s total delta-V over 2 seconds');
+  assert.equal(twoSecondFraction, 0.75, '75% over two seconds if all 15 land');
+  assert.equal(shotsInTwoSeconds * deltaVPerHit, 78.75, '78.75 WU/s total delta-V over 2 seconds');
 });
 
 test('post-.04 hitstun law behavior: one Pulse/Rail hit does not take helm; Concussion/Mine do', () => {

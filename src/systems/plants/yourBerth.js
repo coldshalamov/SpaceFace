@@ -14,6 +14,7 @@
 //   a short leased beat, aborted when refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStationById } from '../plantEntityViews.js';
@@ -38,11 +39,6 @@ export const YOUR_BERTH_TUNING = Object.freeze({
 export const YOUR_BERTH_CHALK_LINE = 'Tagged. Sleep well.';
 export const YOUR_BERTH_SHOO_LINE = "That berth's taken.";
 export const YOUR_BERTH_TOW_LINE = 'Morning tow. Gently, gently.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): which berth does a pilot keep getting at this station? Deterministic

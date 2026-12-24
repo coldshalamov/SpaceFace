@@ -131,82 +131,41 @@ const ENERGY_FRAGMENT = /* glsl */`
   }
 `;
 
-const RIBBON_VERTEX = /* glsl */`
+const BAND_VERTEX = /* glsl */`
   attribute float aAlong;
   attribute float aSide;
   varying float vAlong;
   varying float vSide;
-  varying vec3 vWorld;
   void main() {
     vAlong = aAlong;
     vSide = aSide;
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-// Massline ribbon — the signature verb, and per grammar §9.2 it is supposed to be the brightest
-// object on the screen.
-//
-// The model is WHITE-HOT CORE against a SATURATED HALO. This is the one thing the neon direction
-// actually asks for and it is the thing the previous shader could not do: it had a single
-// cross-section term (`center`) that drove colour, radiance AND alpha together, so the total
-// additive contribution fell off as center-squared and the whole cable collapsed into a thin,
-// evenly-tinted filament that never crossed the bloom bright-pass threshold anywhere. It read as a
-// painted line, not as a cable full of energy.
-//
-// Now the cross-section is split in two and the caller picks which one this draw is:
-//   uSheath = 0  → a tight filament. Saturates toward white, runs hot enough to clip, feeds bloom.
-//   uSheath = 1  → a wide sheath. Keeps the authored tension colour, moderate radiance, gives the
-//                  cable visible body and a coloured falloff around the white core.
-// Identity still survives desaturation, because the cable's identity is its SHAPE (a line between
-// two bodies, sagging when slack, straight and shivering when loaded) — grammar §9.2.1.
-const RIBBON_FRAGMENT = /* glsl */`
+// Orbit band — a flat strip round a planet (planetSiteVisual.js). A hot filament down the middle and a
+// soft pulse travelling along it. Tension pulls the filament thinner, whiter and hotter.
+const BAND_FRAGMENT = /* glsl */`
   precision highp float;
   varying float vAlong;
   varying float vSide;
-  varying vec3 vWorld;
   uniform float uTime;
   uniform vec3 uColor;
   uniform float uIntensity;
   uniform float uOpacity;
   uniform float uPulseSpeed;
   uniform float uTension;
-  uniform float uOverload;
-  uniform float uReel;
-  uniform float uSheath;   // 0 = white-hot filament draw, 1 = wide saturated halo draw
-  // NOT the physical strain ratio. src/render/vfx.js _updateTetherCable feeds this the PAST-CAPTURE WORKING READ,
-  // clamp((load - 0.35) / (1 - 0.35), 0, 1) — how far the line is working beyond the capture floor.
-  // It used to be fed tether.strain (lastTension / breakTension), which is ~1e-4 in ordinary play
-  // against a 10,500,000 breakTension, so uStrain*uStrain below was always 0 and this chatter never
-  // ran at all. Do not "restore" the physical feed and do not rescale strain upstream — the huge
-  // envelope is a protected hand-tuned value (build plan §3.5 row 2).
-  uniform float uStrain;   // 0..1 past-capture working read — drives the visible shiver, not the colour ramp
-  uniform float uWhip;     // 0..1 snap/latch recoil envelope
-  // 0 = ship, 0.5 = bite at the attachment, 1 = reflection spent.
-  uniform float uLatchWave;
-  // PIC-13: stored swing energy, 0..1. The sim publishes tether.strainGlow (the whipStrainGlow
-  // law in tetherGameplay.js) and vfx.js transports it; nothing downstream re-derives it from
-  // stretch, load or tension. A steady brightness channel — radiance and the filament's white
-  // drift below — never alpha and never a motion term.
-  uniform float uGlow;
 
-  float ribbonProfileIntegral(float side, float exponent) {
+  float bandProfileIntegral(float side, float exponent) {
     float x = clamp(abs(side), 0.0, 1.0);
     return sign(side) * (1.0 - pow(1.0 - x, exponent + 1.0)) / (exponent + 1.0);
   }
-  float ribbonProfile(float side, float exponent) {
+  float bandProfile(float side, float exponent) {
     float pixel = max(fwidth(side), 0.0001);
-    return (ribbonProfileIntegral(side + pixel * 0.5, exponent)
-      - ribbonProfileIntegral(side - pixel * 0.5, exponent)) / pixel;
+    return (bandProfileIntegral(side + pixel * 0.5, exponent)
+      - bandProfileIntegral(side - pixel * 0.5, exponent)) / pixel;
   }
-  float ribbonSine(float phase) {
-    float footprint = fwidth(phase) * 0.5;
-    float bandLimit = abs(footprint) < 0.001 ? 1.0 : sin(footprint) / footprint;
-    return sin(phase) * bandLimit;
-  }
-  float ribbonPulse(float phase, float inner, float outer) {
+  float bandPulse(float phase, float inner, float outer) {
     float pixel = fwidth(phase);
     float distance = abs(fract(phase) - 0.5);
     float pulse = 1.0 - smoothstep(inner - pixel * 0.5, outer + pixel * 0.5, distance);
@@ -216,85 +175,20 @@ const RIBBON_FRAGMENT = /* glsl */`
 
   void main() {
     float t = clamp(uTension, 0.0, 1.0);
-    // Two cross-sections. The filament tightens as the line loads (a taut cable reads thinner and
-    // hotter); the sheath stays broad so the coloured falloff never disappears. At slack the core
-    // is a soft cyan band about half the strip wide, so the FH1 2.5 px floor is met without
-    // inflating the whole rope into a beam; tension draws the core down into the thin white-hot
-    // filament, whose brightness and straightness own the tension read.
     float coreExponent = mix(3.0, 18.0, t);
-    float coreShape = ribbonProfile(vSide, coreExponent);
-    float sheathShape = ribbonProfile(vSide, mix(1.35, 2.1, t));
-    float shape = mix(coreShape, sheathShape, uSheath);
-    // Coverage integrates the narrow filament once. Preserve its temperature when it is narrower
-    // than a pixel; multiplying two filtered profiles would incorrectly extinguish the hot core.
+    float coreShape = bandProfile(vSide, coreExponent);
+    float body = bandProfile(vSide, mix(1.35, 2.1, t));
+    // Preserve the filament's temperature when it is narrower than a pixel.
     float sidePixel = max(fwidth(vSide), 0.0001);
-    float corePeak = 2.0 * ribbonProfileIntegral(sidePixel * 0.5, coreExponent) / sidePixel;
+    float corePeak = 2.0 * bandProfileIntegral(sidePixel * 0.5, coreExponent) / sidePixel;
     float coreHeat = clamp(coreShape / max(corePeak, 0.0001), 0.0, 1.0);
+    float pulse = bandPulse(vAlong * 6.0 - uTime * uPulseSpeed, 0.02, 0.34);
 
-    // Strain waves travelling toward the anchor. Wider and softer than the old razor band so they
-    // read as load moving through the line rather than as marching dashes.
-    float pulse = ribbonPulse(vAlong * 6.0 - uTime * uPulseSpeed, 0.02, 0.34);
-    float winch = ribbonPulse(vAlong * 10.0 - uTime * (uPulseSpeed * 1.35 + uReel * 4.0), 0.0, 0.20);
-
-    // Visible strain: unequal compression waves travel through the line. This replaces the old
-    // 96-cell hash that changed all its cells 34 times per second and looked like pixel chatter.
-    //
-    // uStrain and uTension are BOTH derived from tether.load; neither is the physical ratio. The
-    // split that keeps "hot-looking" and "genuinely being fought" distinguishable is that uStrain
-    // is the past-capture remainder and therefore sits strictly below uTension: a line that has
-    // merely caught (load 0.35) reads uTension 0.35 but uStrain 0, so it colours up without
-    // chattering, while a line being fought drives both. Squaring uStrain widens that gap further.
-    float compression = 0.5 + 0.5 * ribbonSine(vAlong * 81.6814 - uTime * (17.0 + uReel * 9.0));
-    float stressEnvelope = 0.72 + 0.28 * ribbonSine(vAlong * 17.2788 - uTime * 3.1 + 0.7);
-    float shiver = compression * stressEnvelope * (uStrain * uStrain * 0.9 + uOverload * 1.1);
-
-    // One band reverses at the hitch. Slack absorbs the incident light,
-    // while a loaded attachment sends a weaker pulse back down the cable.
-    float waveT = clamp(uLatchWave, 0.0, 1.0) * 2.0;
-    float waveCenter = 1.0 - abs(1.0 - waveT);
-    float reflection = 0.55 * smoothstep(0.35, 0.55, t);
-    float waveGain = mix(1.0, reflection, min(waveT, 1.0)) * min(1.0, 2.0 - waveT);
-    float alongPixel = fwidth(vAlong);
-    float waveBand = (1.0 - smoothstep(0.015 - alongPixel * 0.5, 0.16 + alongPixel * 0.5,
-      abs(vAlong - waveCenter))) * waveGain;
-
-    // Colour: the authored tension colour lives in the sheath; the filament saturates to white.
-    vec3 sheathColor = mix(uColor, vec3(1.0, 0.30, 0.10), uOverload * 0.8);
-    sheathColor = mix(sheathColor, vec3(0.74, 0.95, 1.0), uReel * 0.26);
-    // FH1-FIGHT-READ-1: slack stays cyan, taut earns white. The old 0.55 core-heat floor washed a
-    // slack Line 55% to white, which read as a pale hairline on the bright Foundry deck.
-    float whiteMix = (1.0 - uSheath) * clamp(
-      coreHeat * (0.12 + 0.88 * t) + pulse * (0.22 + 0.08 * t) + winch * uReel * 0.45 + uWhip * 0.6
-        + waveBand * 1.2 + uGlow * 0.30,
-      0.0, 1.0);
-    vec3 col = mix(sheathColor, vec3(1.0), whiteMix);
-
-    // A faint cyan emissive core keeps the slack Line above the bright deck, and it fades as
-    // tension takes the core white. This affects the core draw only; the sheath draw (uSheath = 1)
-    // is unchanged.
-    float slackCore = (1.0 - uSheath) * (1.0 - t) * coreShape * 0.55;
-
-    // Radiance is deliberately allowed far above 1.0 — that is what clips the core to white through
-    // ACES while the halo keeps its colour, which is the whole liquid-neon read.
-    float radiance = uIntensity * (
-        0.30
-      + sheathShape * mix(0.55, 1.15, uSheath)
-      + coreHeat * (1.0 - uSheath) * (2.4 + 3.6 * t)
-      + slackCore
-      + pulse * (1.2 + 1.1 * t)
-      + winch * uReel * 1.6
-      + shiver * 1.7
-      + uWhip * (2.2 + 3.0 * (1.0 - uSheath))
-      // PIC-13: a working wind-up lifts the rope toward the white-hot snap read, but the ceiling
-      // stays under the uWhip transient — a loaded whip reads before it snaps, never as one.
-      + uGlow * (1.3 + 1.0 * (1.0 - uSheath))
-      + waveBand * (2.4 + 3.2 * (1.0 - uSheath))
-    );
-
-    // Coverage is a separate, bounded quantity. Decoupling it from radiance is what stops the cable
-    // pinching into a hairline the moment it gets bright.
-    float alpha = uOpacity * clamp(shape * 0.92 + coreShape * (1.0 - uSheath) * 0.5, 0.0, 1.0)
-      * (0.62 + 0.38 * pulse + uReel * 0.18 + uWhip * 0.25 + waveBand * 0.3);
+    vec3 col = mix(uColor, vec3(1.0),
+      clamp(coreHeat * (0.12 + 0.88 * t) + pulse * (0.22 + 0.08 * t), 0.0, 1.0));
+    float radiance = uIntensity * (0.30 + body * 0.55 + coreHeat * (2.4 + 3.6 * t)
+      + (1.0 - t) * coreShape * 0.55 + pulse * (1.2 + 1.1 * t));
+    float alpha = uOpacity * clamp(coreShape * 1.42, 0.0, 1.0) * (0.62 + 0.38 * pulse);
 
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(col * radiance, alpha);
@@ -604,9 +498,9 @@ export function createEnergyVolume(geometry, options = {}) {
   return group;
 }
 
-export function createMasslineRibbonMaterial(options = {}) {
-  const material = new THREE.ShaderMaterial({
-    name: options.name || 'SpaceFaceMasslineRibbon',
+export function createOrbitBandMaterial(options = {}) {
+  return new THREE.ShaderMaterial({
+    name: options.name || 'SpaceFaceOrbitBand',
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(options.color ?? 0x42f5d4) },
@@ -614,16 +508,9 @@ export function createMasslineRibbonMaterial(options = {}) {
       uOpacity: { value: finite(options.opacity, 0.72) },
       uPulseSpeed: { value: finite(options.pulseSpeed, 2.8) },
       uTension: { value: 0 },
-      uOverload: { value: 0 },
-      uReel: { value: 0 },
-      uSheath: { value: finite(options.sheath, 0) },
-      uStrain: { value: 0 },
-      uWhip: { value: 0 },
-      uGlow: { value: 0 },
-      uLatchWave: { value: 1 },
     },
-    vertexShader: RIBBON_VERTEX,
-    fragmentShader: RIBBON_FRAGMENT,
+    vertexShader: BAND_VERTEX,
+    fragmentShader: BAND_FRAGMENT,
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -631,8 +518,6 @@ export function createMasslineRibbonMaterial(options = {}) {
     side: THREE.DoubleSide,
     toneMapped: false,
   });
-  material.userData.masslineMaterial = true;
-  return material;
 }
 
 export function updateEnergyMaterial(material, frame = {}) {
@@ -656,20 +541,6 @@ export function updateEnergyMaterial(material, frame = {}) {
   if (u.uResolution && frame.width > 0 && frame.height > 0) u.uResolution.value.set(frame.width, frame.height);
   if (u.uCameraNear && Number.isFinite(frame.cameraNear)) u.uCameraNear.value = frame.cameraNear;
   if (u.uCameraFar && Number.isFinite(frame.cameraFar)) u.uCameraFar.value = frame.cameraFar;
-  // frame.tension is tether.load (presentation, phase-floored) and frame.strain is the past-capture
-  // remainder derived from it — see the uStrain note in RIBBON_FRAGMENT above and vfx.js:3344.
-  // Neither is tether.strain, the physical lastTension/breakTension ratio.
-  if (u.uTension && Number.isFinite(frame.tension)) u.uTension.value = THREE.MathUtils.clamp(frame.tension, 0, 1.5);
-  if (u.uOverload) u.uOverload.value = frame.overload ? 1 : 0;
-  if (u.uReel && Number.isFinite(frame.reel)) u.uReel.value = THREE.MathUtils.clamp(frame.reel, 0, 1);
-  if (u.uStrain && Number.isFinite(frame.strain)) u.uStrain.value = THREE.MathUtils.clamp(frame.strain, 0, 1);
-  if (u.uWhip && Number.isFinite(frame.whip)) u.uWhip.value = THREE.MathUtils.clamp(frame.whip, 0, 1);
-  // frame.glow is the sim-published tether.strainGlow (PIC-13) — a transport, never a re-derivation.
-  if (u.uGlow && Number.isFinite(frame.glow)) u.uGlow.value = THREE.MathUtils.clamp(frame.glow, 0, 1);
-  if (u.uLatchWave && Number.isFinite(frame.latchWave)) u.uLatchWave.value = THREE.MathUtils.clamp(frame.latchWave, 0, 1);
-  if (u.uSheath && Number.isFinite(frame.sheath)) u.uSheath.value = THREE.MathUtils.clamp(frame.sheath, 0, 1);
-  if (u.uPulseSpeed && Number.isFinite(frame.pulseSpeed)) u.uPulseSpeed.value = frame.pulseSpeed;
-  if (u.uColor && frame.color != null) u.uColor.value.set(frame.color);
 }
 
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }

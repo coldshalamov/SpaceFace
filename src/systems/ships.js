@@ -78,7 +78,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { captureAndTransfer, admitCapturedVessel } from './shipControlTransfer.js';
 import { reconcileIllegalFittings as reconcileIllegalFittingsPass } from './shipFitRepair.js';
 import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
-import { componentAfterRemoval, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
+import { componentAfterRemoval, holdsIssuedPart, issuedProvenance, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { counted } from '../core/numberFormat.js';
 import { syncEntityTags } from '../core/entityQuery.js';
 import { addSwarmHullMaxBonus } from './playerModifiers.js';
@@ -112,6 +112,20 @@ const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 const BEAM_BY_ID = new Map(BEAMS.map((b) => [b.id, b]));
 // any fittable def (weapon OR module) by id
 function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
+
+/** Validate a player savings target ({ kind: 'module' | 'ship', id }) against the catalogs. */
+export function normalizeShopGoal(input) {
+  if (!input || typeof input !== 'object') return null;
+  const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : null;
+  if (!id) return null;
+  const rawKind = input.kind;
+  const kind = rawKind === 'module' || rawKind === 'ship'
+    ? rawKind
+    : defById(id) ? 'module' : SHIP_BY_ID.get(id) ? 'ship' : null;
+  if (kind === 'module') return defById(id) ? { kind, id } : null;
+  if (kind === 'ship') return SHIP_BY_ID.get(id) ? { kind, id } : null;
+  return null;
+}
 
 /** A station's shop listing on a fittable def or hull: docked there, the shop stocks it at the
  *  listed price and the catalog research gate does not apply at the counter. `exclusive` marks
@@ -2169,6 +2183,8 @@ export const ships = {
         operationId: p.operationId, reason: 'station_unavailable',
       });
     }));
+    // Saving target preference (not a physical yard service): ships owns state.player.shopGoal.
+    bus.on('ui:setShopGoal', (p) => this.setShopGoal(p || {}));
     bus.on('ui:sellModule', (p) => this.sellModule({ instanceId: p?.instanceId, quote: p?.quote, operationId: p?.operationId }));
     bus.on('ui:fitModule', withShipworksAccess('outfit', (p) => {
       // Inventory identity is the only UI fitting authority. A catalog defId is intentionally
@@ -2924,6 +2940,7 @@ export const ships = {
     }
     // Charge only after an explicit Buy & Fit has succeeded, so a rejected fit cannot spend credits.
     if (price > 0) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyModule:' + defId });
+    this._clearShopGoalIfMatches('module', defId);
     this.bus.emit('module:purchased', { defId, price, fitSlotIndex: equipped ? fitSlotIndex : null,
       instanceId: item.instanceId, shipIndex: equipped ? shipIndex : null, ...(operationId ? { operationId } : {}) });
     this.bus.emit('toast', { text: (equipped ? 'Purchased and equipped ' : 'Purchased ') + def.name, kind: 'success', ttl: 3 });
@@ -2965,6 +2982,52 @@ export const ships = {
     p.moduleInventory.push(item);
     this.bus.emit('module:granted', { defId, instanceId: item.instanceId, reason });
     return true;
+  },
+
+  /** Whether a giver can usefully hand this part over: the pilot has none of it on any hull or in
+   *  the hold, and the hull in use has a mount and the room for it. */
+  canIssuePart(defId) {
+    const def = defById(defId);
+    const owned = this.ownedShip();
+    const p = this.state.player;
+    if (!def || !owned) return false;
+    if ((p.moduleInventory || []).some((item) => item && item.defId === defId)
+      || (p.ownedShips || []).some((ship) => ship && (ship.fittings || []).includes(defId))) return false;
+    const shipDef = SHIP_BY_ID.get(owned.defId);
+    return buildSlotList(shipDef).some((slot, slotIndex) => {
+      if (!fits(slot, def)) return false;
+      const prospective = (owned.fittings || []).slice();
+      prospective[slotIndex] = defId;
+      return !outfitBudgetBlocker(shipDef, prospective);
+    });
+  },
+
+  /** Hand the pilot a part they keep but cannot sell. With `fit`, it goes on the hull in use at
+   *  once: a free mount first, else the one holding `replaces`, whose part returns to the hold.
+   *  A pilot who has already changed that mount keeps their own fit and finds the part in the hold. */
+  issuePart({ defId, reason, giver, fit = false, replaces = null }) {
+    if (!this.grantModule({ defId, reason, provenance: issuedProvenance(giver) })) return null;
+    const p = this.state.player;
+    const issued = { instanceId: p.moduleInventory[p.moduleInventory.length - 1].instanceId, fitted: false, displacedName: null };
+    const owned = this.ownedShip();
+    if (!fit || !owned) return issued;
+    const def = defById(defId);
+    const shipIndex = p.ownedShips.indexOf(owned);
+    const slots = buildSlotList(SHIP_BY_ID.get(owned.defId));
+    const slotIndex = [...slots.keys()]
+      .filter((i) => fits(slots[i], def) && (!owned.fittings[i] || owned.fittings[i] === replaces))
+      .sort((a, b) => (owned.fittings[a] ? 1 : 0) - (owned.fittings[b] ? 1 : 0))
+      .find((i) => !this.moduleFitBlocker({ shipIndex, slotIndex: i, def }));
+    if (slotIndex === undefined) return issued;
+    const displaced = defById(owned.fittings[slotIndex]);
+    issued.fitted = this.fitModule({ shipIndex, slotIndex, instanceId: issued.instanceId }) === true;
+    if (issued.fitted && displaced) {
+      issued.displacedName = displaced.name;
+      // The yard's own kit, swapped out for him: a spare to refit, not a first-hour payday.
+      const spare = p.moduleInventory[p.moduleInventory.length - 1];
+      if (spare.defId === displaced.id && !spare.provenance) spare.provenance = issuedProvenance('Helios');
+    }
+    return issued;
   },
 
   flushCargoMassRefresh() {
@@ -3031,6 +3094,7 @@ export const ships = {
     p.ownedShips.push(owned);
     delete this.state.lossLedger.impound;
     this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyShip:' + def.id });
+    this._clearShopGoalIfMatches('ship', def.id);
     this.bus.emit('ship:purchased', {
       defId: def.id,
       ...purchasedHullNameField(def),
@@ -3074,6 +3138,7 @@ export const ships = {
       livingHull: defaultLivingHull(this.state.simTime || 0),
     });
     const newIndex = p.ownedShips.length - 1;
+    this._clearShopGoalIfMatches('ship', defId);
     this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price, free: offer?.free === true });
     if (setActive) this.setActiveShip(newIndex);
     return true;
@@ -3362,6 +3427,34 @@ export const ships = {
     return true;
   },
 
+  /** Sole writer of state.player.shopGoal. Passing id: null (or empty) clears the pinned target. */
+  setShopGoal({ kind = null, id = null } = {}) {
+    const p = this.state && this.state.player;
+    if (!p) return false;
+    const current = normalizeShopGoal(p.shopGoal);
+    if (id == null || id === '') {
+      if (!current && p.shopGoal === null) return true;
+      p.shopGoal = null;
+      this.bus.emit('shopGoal:changed', { shopGoal: null });
+      return true;
+    }
+    const next = normalizeShopGoal({ kind, id });
+    if (!next) return false;
+    if (current && current.kind === next.kind && current.id === next.id) return true;
+    p.shopGoal = next;
+    this.bus.emit('shopGoal:changed', { shopGoal: next });
+    return true;
+  },
+
+  _clearShopGoalIfMatches(kind, id) {
+    const p = this.state && this.state.player;
+    const current = p && normalizeShopGoal(p.shopGoal);
+    if (!current || current.kind !== kind || current.id !== id) return false;
+    p.shopGoal = null;
+    this.bus.emit('shopGoal:changed', { shopGoal: null });
+    return true;
+  },
+
   /**
    * FB-057 — write the owner-given name onto one owned hull record. The word is trimmed,
    * whitespace-collapsed, and capped (cleanShipName); clearing the field deletes the override
@@ -3405,7 +3498,7 @@ export const ships = {
     }
     const saucerRefusal = saucerFittingRefusal(shipDef.id, def);
     if (saucerRefusal) return { reason: 'intrinsic_saucer_drive', text: saucerRefusal };
-    if (!this.isUnlocked(def, { swarmGrant })) {
+    if (!this.isUnlocked(def, { swarmGrant }) && !holdsIssuedPart(this.state.player, def.id)) {
       return { reason: 'research_required', text: defLockReasonText(def) };
     }
     const conflictingDef = findMasslineHeadConflict(owned.fittings, slotIndex, def);
@@ -3751,7 +3844,7 @@ export const ships = {
       moduleInventory: eligibleInventory,
       player: p,
       enforceCargo: owned === this.ownedShip(),
-      isUnlockedFn: (def) => this.isUnlocked(def),
+      isUnlockedFn: (def) => this.isUnlocked(def) || holdsIssuedPart(p, def.id),
     });
     if (!dryRun.ok) {
       if (dryRun.text) this.bus.emit('toast', { text: dryRun.text, kind: 'error', ttl: 3 });

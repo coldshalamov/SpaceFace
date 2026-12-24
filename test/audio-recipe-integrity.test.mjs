@@ -5,6 +5,7 @@
 // while the thing the gate exists to catch walks straight through.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { SAMPLE_MANIFEST, resolveSampleBinding } from '../src/audio/sampleLibrary.js';
@@ -110,7 +111,7 @@ test('resolveAudioCueRecipeId still resolves every real cue row to a registered 
 // Defect 3 — the sustained-beam loop path was pinned to one hardcoded recipe id
 // ---------------------------------------------------------------------------------------
 
-test('every sustained-beam voice is authored, continuous, and loop-backed', () => {
+test('every sustained-beam voice is authored, continuous, and any recording under it loops', () => {
   // _startBeam starts a loop voice and the runtime sets loop = type.startsWith('continuous').
   // A finite recipe in that set would leave a silent gap where the drone belongs, and a
   // non-loop sample would click once and stop.
@@ -121,7 +122,8 @@ test('every sustained-beam voice is authored, continuous, and loop-backed', () =
     assert.ok(Number.isFinite(recipe.baseFreq), `${id} must author a fundamental`);
     assert.ok(Number.isFinite(recipe.filterFreq), `${id} must author a band`);
     const binding = resolveSampleBinding(id);
-    assert.ok(binding && binding.loop, `${id} must bind a LOOP sample for a sustained drone`);
+    // The saucer's ray is synth alone; a voice that has a recording needs one that loops.
+    assert.ok(!binding || binding.loop, `${id} must bind a LOOP sample for a sustained drone`);
   }
 });
 
@@ -141,4 +143,22 @@ test('no sample binding names a sample that is not in the manifest', () => {
     .filter((b) => !SAMPLE_MANIFEST.has(b.id))
     .map((b) => b.id);
   assert.deepEqual(missing, [], `bindings name absent samples: ${missing.join(', ')}`);
+});
+
+test('every recipe is played by something', () => {
+  // A sound nobody asks for is weight in the catalog and a lie to whoever reads it. Families whose ids
+  // are built at run time are named by the string that builds them.
+  const built = [/^ambient_(machine|fauna)_/, /^sfx_(morrow_bell|vesper_resonator|arrival|bracket|ruckus)_/, /^bolus_/];
+  const root = new URL('../src/', import.meta.url);
+  const quoted = new Set();
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!/\.m?js$/.test(file) || file.includes('generated')) continue;
+    const text = readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8')
+      // Neither its own definition nor a sample or caption row filed under its name is a caller.
+      .replace(/\bid: '[\w.]+',(?=\s*(\/\/.*\s*)*(category|type|twin|share)\b)/g, '');
+    for (const [, id] of text.matchAll(/['"`]([\w.]{4,})['"`]/g)) quoted.add(id);
+  }
+  const silent = RECIPES.map((recipe) => recipe.id)
+    .filter((id) => !quoted.has(id) && !built.some((family) => family.test(id)));
+  assert.deepEqual(silent, []);
 });

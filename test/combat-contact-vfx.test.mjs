@@ -9,6 +9,29 @@ import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { createRunState } from '../src/core/runState.js';
+import { physics } from '../src/core/physics.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { combat } from '../src/systems/combat.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { mining } from '../src/systems/mining.js';
+import { haul } from '../src/systems/haul.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { SALVAGE_LAMP_QUADS_PER_WRECK, salvageLampLive } from '../src/render/salvageLamp.js';
+import { entityVitalsOf } from '../src/runtime/laneSimulationService.js';
+import { applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
 
 function harness(capacity=24){
   const scene=new THREE.Scene(),root=new THREE.Group();
@@ -158,19 +181,20 @@ const HAUL_EVENTS = {
   'haul:caught': { count: 6, coreId: 9, x: 1040, z: 2000 },
   'haul:burst': { count: 6, coreId: 9, x: 1200, z: 2000, radius: 40, speed: 240, word: 'LARCENY', onBoss: false,
     reason: 'ship', struck: 1 },
-  'haul:dropped': { count: 2 },
+  'haul:dropped': { count: 2, coreId: 9 },
 };
 
 /** The shipping subscriptions on a stub bus: every spark, flash and light request they make. */
 function haulStage(settings = { video: {} }, pool = null) {
-  const system = Object.create(vfx), handlers = new Map(), sparks = [], flashes = [], lights = [], sent = [], fireballs = [];
+  const system = Object.create(vfx), handlers = new Map(), sparks = [], flashes = [], lights = [], sent = [], fireballs = [], embers = [];
   const pilot = { id: 1, type: 'ship', pos: { x: 1000, z: 2000 } };
   const state = { playerId: 1, simTime: 2, entities: new Map([[1, pilot]]), settings, render: {},
     world: { frameOrigin: { x: 1000, z: 2000 }, frameOriginSeq: 1 } };
   Object.assign(system, {
     state, _scene: new THREE.Scene(), _t: 2, _subs: [], helpers: {}, _spawnLocalXZ: { x: 0, z: 0 },
     _frameMembrane: createRenderFrameMembrane().reset(state),
-    _leanEffects: pool ?? { spawnSpark: (x, y, z, vx, vy, vz, seed, intensity) => sparks.push({ x, z, vx, vz, seed, intensity }) },
+    _leanEffects: pool ?? { spawnSpark: (x, y, z, vx, vy, vz, seed, intensity) => sparks.push({ x, z, vx, vz, seed, intensity }),
+      spawnEmber: (x, y, z) => embers.push({ x, z }) },
     _spawnSprite: (kind, x, y, z, life, size0, size1, op0, op1, color) => flashes.push({ x, y, z, life, size: size1, color }),
     _requestEffect: (request) => { const source = { ...request }; lights.push(source); return source; },
     _queueExplosion: p => fireballs.push(p),
@@ -185,9 +209,18 @@ function haulStage(settings = { video: {} }, pool = null) {
   const take = list => list.splice(0);
   /** The explosions a death ends in, once its held beat is over. */
   const settle = () => { state.simTime += 1; system._updatePendingDetonations(); return take(fireballs).length; };
-  return { state, settle, emit(name, over = {}) {
+  /** One look at the wrecks: how many wear the salvage glow, and what burns on them. */
+  const look = () => {
+    system._updateSalvageLamp(1);
+    const { mesh, scratch } = system._salvageLamp;
+    system._wreckWispSlots?.clear();
+    system._updateWreckWisps();
+    return { lamps: mesh.visible ? scratch.indexCount / 6 / SALVAGE_LAMP_QUADS_PER_WRECK : 0,
+      flames: take(flashes).filter(flash => flash.color === '#ff8a3c').length, embers: take(embers).length };
+  };
+  return { state, system, settle, look, emit(name, over = {}) {
     const p = { ...HAUL_EVENTS[name], ...over };
-    for (const { fn } of handlers.get(name)) fn(p);
+    for (const { fn } of handlers.get(name) ?? []) fn(p);
     return { sparks: take(sparks), flashes: take(flashes), lights: take(lights), sent: take(sent), fireballs: take(fireballs) };
   } };
 }
@@ -256,7 +289,37 @@ test('any other wreck still blows up, once', () => {
   assert.equal(now(h.emit('entity:destroyed', wreck)) + h.settle(), 1, 'gone any other way');
 });
 
-test('a throw that hits lights the room and sprays sparks all round; one that hits nothing only comes apart', () => {
+test('release peels off the moving core and a hit cuts through a hull or back off steel', () => {
+  for (const reduced of [false, true]) {
+    const h = haulStage({ video: { motionReduce: reduced } });
+    h.state.entities.set(9, { id: 9, occupantGeneration: 4, vel: { x: 0, z: 240 } });
+    h.emit('haul:launched');
+    const pool = h.system._combatContactVfx;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, reduced ? 2 : 6);
+    assert.equal(pool.slots[0].angle, Math.PI / 2);
+    assert.deepEqual(data(pool).slice(0, 3).map(Math.round), [40, 2, 0]);
+    h.state.entities.delete(9);
+    h.state.simTime += .35;
+    const hit = h.emit('haul:burst');
+    h.state.simTime += .08;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, reduced ? 2 : 8);
+    assert.ok(data(pool).every(Number.isFinite));
+    assert.equal(hit.sparks.length, reduced ? 24 : 48);
+    assert.ok(hit.sparks.filter(s => s.vx > 0).length >= hit.sparks.length * .7);
+    h.state.simTime += .45;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, 0);
+    h.emit('haul:launched');
+    const wall = h.emit('haul:burst', { reason: 'wall', struck: 0 });
+    assert.ok(wall.sparks.filter(s => s.vx < 0).length >= wall.sparks.length * .7);
+    assert.equal(pool.live, 1, 'missing carrier still has a flight chord, but no guessed launch');
+    pool.dispose();
+  }
+});
+
+test('a hit with no known bearing sprays all round; one that hits nothing only comes apart', () => {
   const h = haulStage(), hit = h.emit('haul:burst');
   assert.deepEqual([hit.lights.length, hit.sparks.length, hit.flashes.length], [1, 48, 0]);
   const [light] = hit.lights;
@@ -333,4 +396,100 @@ test('twenty bursts build no pool or material, and the camera stays put', () => 
   assert.deepEqual(built(), before);
   assert.ok(camera.position.equals(eye));
   owner.dispose(); h.pool.dispose();
+});
+
+/** Real ships broken on the Rope in a Swarm run, and a page that is told only what the worker sends it. */
+async function hauled(t, core) {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences, physics, combat,
+    aftermathWrecks, tetherGameplay, masslineImpacts, mining, haul] });
+  const { state, registry, bus } = sim, system = registry.get('physics');
+  t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
+  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { ...start }, player: state.player }));
+  state.playerId = pilot.id;
+  const wasp = (z, vz = 0) => {
+    const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: start.x + 170, z: start.z + z });
+    spec.vel = { x: 0, z: vz };
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+    return sim.spawn(applySwarmFeelSpec(spec, 'wasp_swarmer', swarmFeel(state)));
+  };
+  const carrier = core === 'wasp' ? wasp(-70, 120) : sim.spawn({ type: 'payload', pos: { x: start.x + 170, z: start.z - 70 }, vel: { x: 0, z: 120 },
+    radius: 7, mass: 10, hull: 200, hullMax: 200, data: { payloadType: 'freight' },
+    physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 } });
+  for (const z of [0, 32, 64]) wasp(z);
+  assert.ok(await system.prepareBackend(state, { reset: true }));
+
+  const page = haulStage(), told = [];
+  for (const name of Object.keys(HAUL_EVENTS)) bus.on(name, p => { told.push(name); page.emit(name, projectBridgeEvent(name, p).flat); });
+  const step = (ticks = 1) => { for (let i = 0; i < ticks; i++) sim.step(SIM_DT); };
+  // One touch of the reel with it, so the line stays as long as it was caught: left alone it winds itself in.
+  const tap = body => {
+    const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
+    const send = event => registry.get('input').ingestLaneDomEvent(event);
+    send({ type: 'cursorProjection', ...point, tetherPointer: point });
+    send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+    step();
+    send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
+    step();
+    send(flightKeyUpDescriptor({ code: 'BracketRight' }));
+  };
+  step();
+  tap(carrier);
+  for (let i = 0; i < 150 && state.haul.ships.length < 3; i++) step();
+  assert.equal(state.haul.ships.length, 3, 'three climb aboard');
+  const ships = state.haul.ships.map(ship => ship.id);
+  /** What is drawn on the wrecks of this haul, and how many of them pay. */
+  const look = () => {
+    const wrecks = [...ships, h.wreckId].map(id => state.entities.get(id)).filter(body => body?.alive);
+    const wire = value => JSON.parse(JSON.stringify(value));
+    const rows = [pilot, ...wrecks].map(({ id, type, pos, data: { salvagePool, killedAt } }) => wire({ id, type, pos, data: { salvagePool, killedAt } }));
+    const entities = new Map(rows.map(row => [row.id, row]));
+    applyEntityVitals({ entities }, wire([pilot, ...wrecks].map(e => [e.id, entityVitalsOf(e)])));
+    const { active, targetId } = state.player.tether, { kind, ruleset } = state.run;
+    Object.assign(page.state, { playerId: pilot.id, simTime: state.simTime, entityList: rows, entities,
+      player: { tether: { active, targetId } }, run: { kind, ruleset } });
+    return { paying: wrecks.filter(wreck => salvageLampLive(wreck.data.salvagePool)).length, ...page.look() };
+  };
+  const h = { state, registry, carrier, told, step, tap, look, wreckId: null };
+  return h;
+}
+
+test('no ship on a real haul glows or burns, and each lights up again once the Rope has let it fall', async t => {
+  const h = await hauled(t, 'crate');
+  for (let i = 0; i < 4; i++) {
+    h.step(15);
+    assert.deepEqual(h.look(), { paying: 3, lamps: 0, flames: 0, embers: 0 }, 'they still pay, and hang there dark');
+  }
+  h.registry.get('combat').kernel.attachments.breakAttachment(h.state.player.tether.attachmentId, 'overload', 'test_break');
+  h.step();
+  assert.equal(h.told.at(-1), 'haul:dropped');
+  assert.deepEqual(h.look(), { paying: 3, lamps: 3, flames: 3, embers: 3 }, 'loose wreckage is worth a stop again');
+});
+
+test('the wreck that carries a haul is as dark as the ships on it, on the Rope and in the air, until the burst', async t => {
+  const h = await hauled(t, 'wasp');
+  h.step(75); // the grip shields a ship just caught
+  for (let i = 0; i < 40 && h.carrier.alive; i++) h.registry.get('combat').kernel.routeDamage({
+    attackerId: h.state.playerId, targetId: h.carrier.id, origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
+    packet: scalarHitToDamagePacket({ damage: 200, damageType: 'kinetic', pos: { ...h.carrier.pos } }),
+  });
+  h.step(2);
+  h.wreckId = h.state.player.tether.targetId;
+  const wreck = h.state.entities.get(h.wreckId);
+  assert.equal(wreck.type, 'wreck', 'the Rope keeps what is left of the ship');
+  assert.deepEqual(h.look(), { paying: 4, lamps: 0, flames: 0, embers: 0 }, 'held');
+  h.tap(wreck);
+  assert.equal(h.told.at(-1), 'haul:launched');
+  while (h.state.haulFlying) {
+    assert.deepEqual(h.look(), { paying: 4, lamps: 0, flames: 0, embers: 0 }, 'in the air');
+    h.step();
+  }
+  assert.equal(h.told.at(-1), 'haul:burst');
+  assert.deepEqual(h.look(), { paying: 4, lamps: 4, flames: 4, embers: 4 }, 'and lit once it has come apart');
 });

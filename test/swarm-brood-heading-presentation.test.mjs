@@ -12,12 +12,13 @@ import {SURVIVAL_COHORT_TAG} from '../src/systems/waveMaterialization.js';
 import {createBroodPresentation} from '../src/render/broodPresentation.js';
 import {vfx} from '../src/render/vfx.js';
 
-function boot(wave) {
+function boot(wave, telemetry = null) {
   const state=createGameState(4242), player={id:state.nextEntityId++,alive:true,type:'ship',team:0,
     pos:{x:0,z:0},vel:{x:0,z:0},radius:6,mass:400};
   state.mode='flight';state.entities.set(player.id,player);state.entityList.push(player);state.playerId=player.id;
   state.run=createRunState({kind:'survival',ruleset:'swarm',seed:4242});
   state.run.arenaId='helios_core';state.run.phase='active';state.run.wave=wave;
+  if(telemetry) Object.assign(state.run.telemetry ??= {}, telemetry);
   const engine=createBroodEngine({bus:createBus(),getState:()=>state,fieldList:()=>[],routeDamage:r=>r});
   engine.prepareWave(state.run,wave);engine.spawnWave(state);
   state.simTime+=BROOD_ATTACK_ARRIVAL_S;
@@ -55,9 +56,13 @@ test('engine-published brood body headings aim the shared +X nose on both slopes
     } finally {pres.dispose();}
   }
 });
+// Round 70 fields the Tendril in an ordinary run; round 16 is its own round on the Circuit, where
+// it used to arrive as a bare head because the body asked the ordinary wave table.
+const CIRCUIT={version:1,startArenaId:'helios_core',clearedStages:3,revision:4,status:'running',wonAtWave:null,
+  route:['helios_core','lagrange_crucible','cryo_drift','lagrange_crucible'].map((id,i)=>({stage:i+1,arenaId:id,nodeId:id}))};
 test('engine-published Tendril segment heading aims its own shared +X nose', () => {
-  for(const vz of [30,-30]) {
-    const h=boot(80), head={id:h.state.nextEntityId++,alive:true,type:'ship',team:2,
+  for(const [wave,vz,telemetry] of [[70,30],[70,-30],[16,30,{circuit:CIRCUIT}]]) {
+    const h=boot(wave,telemetry), head={id:h.state.nextEntityId++,alive:true,type:'ship',team:2,
       pos:{x:120,z:0},vel:{x:-30,z:vz},radius:26,mass:300,
       data:{lootTableId:TENDRIL_HEAD_LOOT_ID,runCohort:SURVIVAL_COHORT_TAG}};
     h.state.entities.set(head.id,head);h.state.entityList.push(head);

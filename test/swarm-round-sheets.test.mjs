@@ -128,13 +128,11 @@ test('the proving Foundry sheets (rounds 1, 16, 23, 29) carry their full kiln, f
       turnOn: 'half',
       kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
       flourishLine: 'Opened with a throw.',
-      music: { open: ['pulse'], turn: ['bass'] },
     },
     16: {
       turnOn: 'twist',
       kiln: { turn: "Mind the gap. Or don't.", clear: "Traffic's moving. You're not under it." },
       flourishLine: 'Clean through traffic.',
-      music: { open: ['pulse'], turn: ['bass'] },
     },
     23: {
       turnOn: 'twist',

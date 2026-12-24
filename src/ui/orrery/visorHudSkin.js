@@ -651,6 +651,8 @@ ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock)::before {
   background:linear-gradient(90deg,transparent,var(--alert-accent),transparent); transform-origin:center top;
   animation:sf-visor-alert-bar 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
 }
+/* A countdown draws its own draining edge; the ornamental one under it would read as time left. */
+${S} :is(#alerts,#sf-stage-banner) .sf-alert:has(> .sf-alert__bar)::before { display:none; }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="a"]:not(.sf-alert--dock)::before {
   animation:sf-visor-alert-bar-a 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
 }

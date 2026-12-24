@@ -15,6 +15,7 @@
 // - Bounded ledgers (tuning.memoryCap); one maybe per clean exit; re-arms on re-entry.
 // - Reads canonical entity:killed receipts; never writes hulls or invents kills.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PL_192_MAYBE_EVENT = 'plants:pl192:maybe';
@@ -73,9 +74,7 @@ export const pl192AgainMaybe = {
     this.helpers = {};
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _player(s) {
     return typeof s?.entities?.get === 'function' ? s.entities.get(s.playerId) : null;

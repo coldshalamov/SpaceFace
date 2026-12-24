@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isMainThread } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
-import { buildSimInitPayload, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+// simWorkerChannel is imported dynamically below, after browserReader: its
+// static graph reaches modelTruth (via simReadModel/physicsAuthority), and
+// loading it first would cache modelTruth in Node mode, defeating the
+// browser-fetch simulation this file exists to prove.
 
 // Browsers reject shared memory in TextDecoder.decode; Node accepts it. Hold the page and every
 // worker this file starts to the browser rule, so a shared-buffer decode fails here, not only in Chromium.
@@ -50,12 +53,19 @@ if (!isMainThread) {
   await serveSimTestWorker(() => ({ measurements: measurements(model) }));
 } else {
   const page = await browserReader();
+  const { buildSimInitPayload, SimWorkerHost } = await import('../src/runtime/simWorkerChannel.js');
   const { createSimTestChannel } = await import('../src/testing/simTestHost.js');
   const url = 'https://game.example/src/data/modelTruthCensus.json';
   const source = await readFile(new URL('../src/data/modelTruthCensus.json', import.meta.url));
 
   test('a valid JSON response from a different release fails before the title posts init', async t => {
     t.mock.method(globalThis, 'fetch', async () => new Response('{"rows":[]}'));
+    // The page gate: main awaits loadPageCensus() before any lane is adopted,
+    // so a different release rejects here and no census is ever installed.
+    await assert.rejects(page.loadModelTruthCensusRelease(url), /census digest/);
+    assert.equal(page.isModelTruthCensusLoaded(), false);
+    // Staging a candidate worker only prepares it; init (which would carry
+    // census bytes) is posted at adoption, never from a failed release.
     const host = new SimWorkerHost();
     t.after(() => host.dispose());
     const sent = [];
@@ -64,14 +74,9 @@ if (!isMainThread) {
         postMessage(msg) { sent.push(msg.kind); }
         terminate() {}
       },
-      censusPromise: page.loadModelTruthCensusRelease(url),
-      initFields: { withPoseChannel: false },
     });
-    const failure = new Promise(resolve => channel.onError(resolve));
     channel.raw.onmessage({ data: { kind: 'boot' } });
-    assert.match((await failure).message, /census digest/);
     assert.deepEqual(sent, ['prepare']);
-    assert.equal(page.isModelTruthCensusLoaded(), false);
   });
 
   test('one response serves the page and successive real workers with private model rows', async t => {

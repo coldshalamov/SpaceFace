@@ -67,6 +67,16 @@ test('silent in the first minute, with a haul aboard, and on a failing boss', ()
   assert.equal(h.said.length, 1);
 });
 
+test('the first load to come round Lagrange is worth breaking her quiet for', () => {
+  const h = boot({ fresh: false });
+  h.bus.emit('run:started', {});
+  h.round(1, 20);
+  h.bus.emit('lagrange:slingshot', { round: false });
+  assert.equal(h.said.length, 0, 'only past the star');
+  h.bus.emit('lagrange:slingshot', { round: true });
+  assert.equal(h.said.length, 1);
+});
+
 test('a near miss early in a round is ignored and does not use the round up', () => {
   const h = boot();
   h.round(2, 10);

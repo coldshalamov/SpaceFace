@@ -18,7 +18,8 @@ function freshActions() {
   };
 }
 
-export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', startWave = 1, start = { x: 0, z: 0 } } = {}) {
+export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', startWave = 1, start = { x: 0, z: 0 },
+  arenaId = 'helios_core' } = {}) {
   const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
@@ -43,7 +44,7 @@ export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', st
   const physics = runtime.getSystem('physics');
   const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('Rapier backend failed to initialize');
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core', startWave });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId, startWave });
   bus.emit('run:loadoutReady', {});
   const introTicks = SURVIVAL_ARENA_INTRO_TICKS + SURVIVAL_WAVE_INTRO_TICKS + 15;
   for (let i = 0; i < introTicks; i++) {

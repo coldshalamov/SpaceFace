@@ -6,7 +6,7 @@
 // The gate reads exact counters, never wall time (a +-20% noisy machine fails honest changes and invites
 // re-runs). Each scene runs `bench-sim-fight --budget` (the production-shaped bench) in its own child
 // started with --expose-gc under the shell semi-space flags (electron/main.cjs pins the nursery at
-// 128 MB per semi-space, --min/--max-semi-space-size=128, forwarded to every isolate) so the bench's
+// 64 MB per semi-space, --min/--max-semi-space-size=64, forwarded to every isolate) so the bench's
 // GC pacing matches the player's shell instead of Node's ~16 MB utilization settle.
 // Millisecond means and p95 per system print as advisory rows and never set the exit code.
 //
@@ -53,7 +53,7 @@ export const ALL_ROW_IDS = Object.freeze([...ROW_IDS, ...ADVISORY_ROW_IDS]);
 const BURST_TIMINGS = ['fields.publish', 'actions', 'sg02.publish', 'physics.impacts.fanout', 'tacticalAI', 'tacticalAI.sensors'];
 const isCount = value => Number.isSafeInteger(value) && value >= 0;
 /** The shell semi-space flags the bench child runs under (electron/main.cjs js-flags). */
-export const SEMI_SPACE_FLAGS = Object.freeze(['--min-semi-space-size=128', '--max-semi-space-size=128']);
+export const SEMI_SPACE_FLAGS = Object.freeze(['--min-semi-space-size=64', '--max-semi-space-size=64']);
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
 

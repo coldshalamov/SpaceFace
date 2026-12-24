@@ -19,7 +19,7 @@ function createRuntime(ctx) {
     _resumePromise: null,
     _contextEverRan: !!ctx && ctx.state === 'running',
     _contextStateChangeHandler: null,
-    stems: { A: null, B: null, C: null, D: null },
+    band: null,
   };
 }
 
@@ -63,12 +63,9 @@ test('audio lifecycle pauses the device and resumes the same graph on host time'
   };
   const host = Object.create(audio);
   host.rt = createRuntime(ctx);
-  let schedulerPauses = 0;
-  let schedulerResumes = 0;
-  host.rt.stems.A = {
-    pauseScheduler() { schedulerPauses++; },
-    resumeScheduler() { schedulerResumes++; },
-  };
+  let bandRests = 0;
+  let bandStarts = 0;
+  host.rt.band = { rest() { bandRests++; }, start() { bandStarts++; }, destroy() {} };
   host._frame = (dt, now) => audioFrames.push([dt, now]);
   host.state = { mode: 'flight', player: { tether: { active: true, phase: 'loaded', load: 0.6 } } };
   let renders = 0;
@@ -86,7 +83,7 @@ test('audio lifecycle pauses the device and resumes the same graph on host time'
   host.update(0.02, 1220);
   assert.equal(audioFrames.length, 1);
   assert.equal(suspendCalls, 1);
-  assert.equal(schedulerPauses, 1);
+  assert.equal(bandRests, 1);
 
   await settlePromises();
   host.resumeFromLifecycle('restore-frame-complete');
@@ -95,7 +92,7 @@ test('audio lifecycle pauses the device and resumes the same graph on host time'
   assert.equal(host.rt._lifecycleSuspended, false);
   assert.equal(host.rt._lifecycleReason, 'restore-frame-complete');
   assert.equal(resumeCalls, 1);
-  assert.equal(schedulerResumes, 1);
+  assert.equal(bandStarts, 1);
   assert.equal(renders, 2, 're-prime the unchanged engine and Line graph on return');
   host.update(0, 90000);
   assert.deepEqual(audioFrames, [[0.02, 1.2], [0, 90]], 'the hidden gap never enters the mix');
@@ -103,7 +100,7 @@ test('audio lifecycle pauses the device and resumes the same graph on host time'
   host.destroy();
 });
 
-test('a replacement host arriving before suspension settles resumes each scheduler once', async () => {
+test('a replacement host arriving before suspension settles starts the band once', async () => {
   let suspended;
   let starts = 0;
   const ctx = {
@@ -113,7 +110,7 @@ test('a replacement host arriving before suspension settles resumes each schedul
   };
   const host = Object.create(audio);
   host.rt = createRuntime(ctx);
-  host.rt.stems.A = { resumeScheduler() { starts++; } };
+  host.rt.band = { rest() {}, start() { starts++; }, destroy() {} };
   host.suspendForLifecycle('stop');
   host.resumeFromLifecycle('restart');
   assert.equal(starts, 0);
@@ -262,51 +259,7 @@ test('a rejected pending resume never transfers frame ownership or clears retry 
   assert.equal(frames, 0);
 });
 
-test('music stem schedulers pause without stale rearm and stop idempotently', () => {
-  const originalSetTimeout = globalThis.setTimeout;
-  const originalClearTimeout = globalThis.clearTimeout;
-  let nextTimerId = 1;
-  const pendingTimers = new Map();
-  globalThis.setTimeout = (callback) => {
-    const id = nextTimerId++;
-    pendingTimers.set(id, callback);
-    return id;
-  };
-  globalThis.clearTimeout = (id) => pendingTimers.delete(id);
-
-  try {
-    const ctx = {
-      currentTime: 1,
-      createBiquadFilter: createAudioNode,
-      createDelay: createAudioNode,
-      createGain: createAudioNode,
-      createOscillator: createAudioNode,
-    };
-    const host = Object.create(audio);
-    host._seqCalm = () => {};
-    const stem = host._buildStemVoices(ctx, {}, createAudioNode(), 'A');
-    assert.equal(pendingTimers.size, 1);
-    const staleCallback = pendingTimers.values().next().value;
-
-    stem.pauseScheduler();
-    assert.equal(pendingTimers.size, 0);
-    staleCallback();
-    assert.equal(pendingTimers.size, 0, 'a cleared callback cannot rearm while paused');
-
-    stem.resumeScheduler();
-    stem.resumeScheduler();
-    assert.equal(pendingTimers.size, 1, 'resume owns exactly one scheduler timer');
-
-    stem.stop();
-    stem.stop();
-    assert.equal(pendingTimers.size, 0);
-  } finally {
-    globalThis.setTimeout = originalSetTimeout;
-    globalThis.clearTimeout = originalClearTimeout;
-  }
-});
-
-test('audio destroy stops every music scheduler and removes context state ownership', () => {
+test('audio destroy takes the band down and removes context state ownership', () => {
   let stops = 0;
   let removes = 0;
   let closes = 0;
@@ -327,17 +280,13 @@ test('audio destroy stops every music scheduler and removes context state owners
   const host = Object.create(audio);
   host.rt = createRuntime(ctx);
   host.rt._contextStateChangeHandler = handler;
-  // The boss stem (E) is part of STEM_KEYS since X4; destroy must stop and clear all five.
-  for (const key of ['A', 'B', 'C', 'D', 'E']) {
-    host.rt.stems[key] = { stop() { stops++; } };
-  }
+  host.rt.band = { destroy() { stops++; } };
 
   host.destroy();
 
-  assert.equal(stops, 5);
+  assert.equal(stops, 1);
   assert.equal(removes, 1);
   assert.equal(closes, 1);
-  assert.deepEqual(host.rt.stems, { A: null, B: null, C: null, D: null, E: null });
 });
 
 test('gesture context access stays inert while lifecycle is suspended', () => {

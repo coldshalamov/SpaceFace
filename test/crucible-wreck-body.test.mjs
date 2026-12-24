@@ -288,7 +288,7 @@ test('a slam-fractured kill leaves its two seam pieces — never a third whole w
   const victim = liveHostiles(h)[0];
   victim.vel = { x: 88, z: 12 };
   const slammed = notePendingSlam(h.state, victim, {
-    closingSpeed: fractureThresholdWU + 10, tick: h.state.tick,
+    closingSpeed: 2 * fractureThresholdWU + 10, tick: h.state.tick, thrown: true,
   });
   assert.equal(slammed, true, 'closing speed over the fracture threshold notes the slam');
   const before = new Set(h.state.entityList);

@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { PITCH_LINE } from '../../data/swarmSentence.js';
 import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
 import { injectDeckplate } from '../deckplate/index.js';
@@ -17,6 +18,7 @@ import { earlierSaveLine, selectLatestOccupiedSlot } from '../../save/saveSlotId
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
+import { warmPlace } from '../placeBackdrop.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
@@ -137,16 +139,14 @@ function pushWhenReady(ctx, id, label) {
     return;
   }
   // Never drop the player into a dead menu or blank HUD while a deferred screen registers:
-  // raise the real loading screen (with its in-memory loading video) and open the screen the
+  // raise the real loading screen and open the screen the
   // moment registration lands.
   const bus = ctx && ctx.bus && typeof ctx.bus.emit === 'function' ? ctx.bus : null;
   if (bus) {
     bus.emit('game:loadingProgress', {
       id: 'opening-screen',
       progress: 0.35,
-      label: 'Opening ' + label,
-      detail: 'Loading ' + label,
-      destination: label,
+      label: id === 'newGame' ? 'Starting a new game.' : 'Opening ' + label + '.',
       reset: true,
     });
   }
@@ -347,12 +347,12 @@ function showTitleLoad(r, show) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Rope it, throw it, make time almost stop.', go: 'Play Swarm' }),
+  swarm: Object.freeze({ kicker: 'Madame Kiln presents', name: 'Swarm', line: "You're out on bail. Kiln holds the deposit.", go: 'Play Swarm' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Work, build and fight in a living system.', go: 'New adventure', goSaved: 'Continue' }),
 });
 
 /** The one line under the name. */
-export const TITLE_STRAPLINE = 'Rope it, throw it, fight.';
+export const TITLE_STRAPLINE = PITCH_LINE;
 
 /** Continue names the newest saved slot, including a newly saved adventure. */
 export function latestContinueSave(slots) {
@@ -447,6 +447,47 @@ function titleVerbUsable(b) {
 /** A live word: a stop whose screen is registered. The first of these takes focus when the title shows. */
 function titleVerbLive(b) { return titleVerbUsable(b) && !isLoading(b); }
 
+async function offerCrashNote(owner, screen) {
+  const shell = globalThis.window?.spacefaceShell;
+  if (!shell?.crashNoteStatus) return;
+  try {
+    if (!(await shell.crashNoteStatus())?.pending || refs !== owner) return;
+  } catch { return; }
+  const row = el('div', 'of-title-stopped');
+  const words = el('span', '', 'The game stopped last time.');
+  row.appendChild(words);
+  let busy = false;
+  function button(action, label) {
+    const b = el('button', 'dp-menu__item dp-menu__item--fine', label);
+    b.type = 'button';
+    b.dataset.action = 'report-' + action;
+    b.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      cue('confirm');
+      let result;
+      try { result = await shell.crashNote(action); } catch { /* leave the offer open */ }
+      busy = false;
+      if (refs !== owner || result?.canceled) return;
+      if (!result?.ok) {
+        words.textContent = 'Report unavailable. Try again.';
+        return;
+      }
+      if (action === 'save') {
+        words.textContent = 'Saved. Send it to whoever gave you the game.';
+        row.replaceChildren(words);
+      } else row.remove();
+      owner.bSaveReport = owner.bDismissReport = null;
+      if (screen._shown) screen._currentTarget()?.focus();
+    });
+    row.appendChild(b);
+    return b;
+  }
+  owner.bSaveReport = button('save', 'Save report');
+  owner.bDismissReport = button('dismiss', 'Dismiss');
+  owner.root.insertBefore(row, owner.version);
+}
+
 /** THE one ordered ladder of the title, in reading order: the doors, the small row, the lab row (dev
  *  only), the fine line — every word on screen, each once. Tab, Shift+Tab and the arrow keys all move
  *  along this one list. A hidden Continue is not on screen, so it is not in the ladder; neither is a
@@ -456,7 +497,7 @@ function titleTabLadder(r) {
   const groups = [r.list, r.root && r.root.querySelector('.of-title-aside')].filter(Boolean);
   const out = [];
   for (const g of groups) for (const b of g.querySelectorAll('button[data-action]')) out.push(b);
-  out.push(r.bFullscreen, r.bCredits, r.bAchievements);
+  out.push(r.bSaveReport, r.bDismissReport, r.bFullscreen, r.bCredits, r.bAchievements);
   const seen = new Set();
   return out.filter((b) => {
     if (!b || seen.has(b) || !titleVerbUsable(b)) return false;
@@ -928,6 +969,8 @@ export const mainMenuScreen = {
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
     };
 
+    void offerCrashNote(refs, this);
+
     // data-k-ready is owned by the screen manager once `stage` is declared: live, plate, or
     // unavailable. The still is already in the tree as `.k-world--plate`.
 
@@ -998,6 +1041,11 @@ export const mainMenuScreen = {
       case 'adventure': {
         this._render(ctx);
         const latest = this._latestSave;
+        if (!latest && !this._hasUnavailableSave) {
+          accept('newGame');
+          pushWhenReady(ctx, 'newGame', 'New game');
+          return;
+        }
         const choices = [];
         if (latest) choices.push({ label: 'Continue — ' + slotLabel(latest.slot) + ' · ' + (latest.meta.reason === 'newer_version' ? saveSummaryText(latest.slot, latest.meta) : continueDoorLine(latest.meta)), value: 'continue', disabled: latest.meta.reason === 'newer_version' });
         choices.push({ label: 'New adventure', value: 'newGame' }, { label: 'Load', value: 'load' });
@@ -1146,7 +1194,7 @@ export const mainMenuScreen = {
     if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
     const syncPending = !!refs.read;
     const slots = refs.cards ?? {};
-    this._hasUnavailableSave = Object.values(slots).some(card => !!card.reason);
+    this._hasUnavailableSave = !!refs.readFailed || Object.values(slots).some(card => !!card.reason);
     const scannedLatest = latestSave(slots) || this._hasUnavailableSave;
     const latest = latestContinueSave(slots);
     this._latestSave = latest;
@@ -1189,6 +1237,7 @@ export const mainMenuScreen = {
     if (syncPending) this._syncCurrent();
     refs.saveSummary.classList.toggle('has-save', !!latest);
     if (latest) {
+      warmPlace('save-hall'); // Continue's picture is up on the press
       const summary = saveSummaryText(latest.slot, latest.meta);
       const newer = latest.meta.reason === 'newer_version';
       const doorLine = newer ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);

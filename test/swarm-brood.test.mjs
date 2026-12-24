@@ -367,7 +367,7 @@ test('kill receipts speak the kill words and pay one credit a mite', () => {
   assert.equal(receipt.payload.wave, 1);
 });
 
-test('the chain owner consumes brood receipts: steps, varied cause, milestones', () => {
+test('the chain owner consumes brood receipts: steps, varied cause', () => {
   const h = boot({ wave: 3 });
   const ctx = { state: h.state, bus: h.bus, helpers: {} };
   runSession.init(ctx);
@@ -384,12 +384,6 @@ test('the chain owner consumes brood receipts: steps, varied cause, milestones',
   const bonuses = h.emitted.filter((e) => e.event === 'run:awardRequested'
     && e.payload.reason === 'chain');
   assert.ok(bonuses.length >= 1, 'chain bonus paid through the run envelope');
-  // Milestone toasts are queued and spoken one per tick by the chain owner's own update.
-  h.state.simTime += DT;
-  swarmChain.update(DT, h.state);
-  const milestones = h.emitted.filter((e) => e.event === 'toast'
-    && typeof e.payload.text === 'string' && e.payload.text.startsWith('CHAIN'));
-  assert.ok(milestones.length >= 1, 'the 10/25 milestones fired');
 });
 
 test('the juice layer celebrates brood wipes: one popup per receipt, SWARM WIPE, tally', () => {
@@ -401,13 +395,13 @@ test('the juice layer celebrates brood wipes: one popup per receipt, SWARM WIPE,
   swarmJuice._onBroodKills({ count: 40, cause: 'explosive', pos: { x: 4, z: 5 }, credits: 40, score: 480, wave: 3 });
   const popups = h.emitted.filter((e) => e.event === 'swarm:killPopup');
   assert.equal(popups.length, 1, 'one popup per receipt — the pool is not one-per-mite');
-  assert.equal(popups[0].payload.word, 'MINED');
+  assert.equal(popups[0].payload.word, 'BLASTED');
   assert.equal(popups[0].payload.count, 40);
   // Reactions from the same tick share one world-space impact word.
   h.state.tick = (h.state.tick ?? 0) + 1;
   swarmJuice.update(1 / 60, h.state);
   const words = h.emitted.filter((e) => e.event === 'swarm:word');
-  assert.deepEqual(words.map(e => e.payload.word), ['SWARM WIPE']);
+  assert.deepEqual(words.map(e => e.payload.word), ['40 DOWN']);
   // The round tally counts brood as room kills.
   swarmJuice._onWaveStarted();
   swarmJuice._onBroodKills({ count: 7, cause: 'terrain', pos: { x: 0, z: 0 }, credits: 7, score: 84, wave: 3 });

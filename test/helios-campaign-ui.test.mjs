@@ -105,6 +105,7 @@ function setup(sim, bag) {
   s.onboarding = { active: false, finished: true }; s.settings.gameplay.tutorialHints = false;
   const owner = sim.registry.get('missions'); owner.newGame();
   bag.b0 = s.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery'); assert.ok(bag.b0);
+  s.missions.starterJobStep = { starter_hitch: 1 };
   const posting = owner.ensureBoard(HOME).slots.find(m => m.params?.starterJobId === 'starter_hitch');
   assert.ok(owner.acceptMission(posting.id));
   bag.first = s.missions.active.find(m => m.params?.starterJobId === 'starter_hitch'); assert.ok(bag.first);
@@ -112,8 +113,17 @@ function setup(sim, bag) {
 const dock = h => { const s = h.sim.state; s.ui.docked = true; s.ui.dockedStationId = HOME; s.player.flags = { ...s.player.flags, docked: true }; };
 const paid = h => { const s = h.sim.state; h.sim.bus.emit('mining:yield', { minerId: s.playerId, commodityId: 'cmdty_ore_iron', qty: 2, pos: { x: 450, z: 0 } });
   assert.equal(h.bag.first.status, 'completed'); h.sim.registry.get('missions').ensureBoard(HOME); dock(h); h.screen.refresh(); };
-const receive = h => { const s = h.sim.state; h.sim.bus.emit('mining:yield', { minerId: s.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: { ...h.bag.asteroid.pos } });
-  assert.equal(h.bag.b0.params.sampleRecovered, true); h.sim.bus.emit('dock:docked', { stationId: HOME }); dock(h);
+const receive = h => { const s = h.sim.state;
+  // Recovery is the sample body on the Line now, not a mining yield at the marked rock:
+  // resolve the owner's sample source (the real spawn/bind path), then latch it.
+  const owner = h.sim.registry.get('missions');
+  const sample = owner._contract47aSampleBody(h.bag.b0) || owner._resolveContract47aSampleSource(h.bag.b0);
+  assert.ok(sample && sample.id != null, 'the 47-A sample source resolves to a body');
+  h.sim.bus.emit('tether:latched', { targetId: sample.id, sourceId: s.playerId });
+  assert.equal(h.bag.b0.params.sampleRecovered, true);
+  // The tether mirror the dock skim reads: the sample is still on the Line at the dock.
+  s.player.tether = { active: true, targetId: sample.id };
+  h.sim.bus.emit('dock:docked', { stationId: HOME }); dock(h);
   assert.equal(s.story.beatIndex, 1); h.sim.registry.get('missions').ensureBoard(HOME); h.screen.refresh(); };
 const open = (h, id) => {
   const rail = h.screen.el.querySelector('.sx-bar__rail'), button = h.doc.createElement('button');
@@ -131,7 +141,7 @@ test('mounted Kessler hides the 47-A file until the paid shift, then hands off t
     paid(h); openKessler(h);
     const file = choice(h, FILE); assert.ok(file, 'the real receipts put the file on the desk');
     file.click();
-    assert.match(reply(h), /not another iron quota/);
+    assert.match(reply(h), /Rope the marked sample/);
     const handoff = h.stage.querySelector('[data-campaign-handoff]'); assert.ok(handoff, 'the reply carries its action button');
     const tracks = [], pushes = [];
     h.sim.bus.on('ui:trackMission', e => tracks.push(e)); h.sim.bus.on('ui:pushScreen', e => pushes.push(e));
@@ -146,7 +156,7 @@ test('the alloy posting accepts through the mounted offer panel, not through the
   const h = mount(setup); try {
     paid(h); receive(h); openKessler(h);
     choice(h, FILE).click();
-    assert.match(reply(h), /Freight payment withheld/);
+    assert.match(reply(h), /holding the freight pay/);
     const accept = h.stage.querySelector('[data-accept-mission]'); assert.ok(accept, 'the reply exposes the board offer');
     assert.equal(accept.getAttribute('data-accept-mission'),
       h.sim.state.missions.boards[HOME].slots.find(o => o.storyTag === 'campaign47a:b1:alloy_run').id);
@@ -155,7 +165,7 @@ test('the alloy posting accepts through the mounted offer panel, not through the
     assert.equal(intents.length, 1, 'the click emits the real board intent');
     assert.equal(h.sim.state.player.cargo.items.cmdty_alloys, 6, 'the accepted contract loads its freight');
     assert.ok(h.sim.state.missions.active.some(m => m.storyTag === 'campaign47a:b1:alloy_run'));
-    assert.match(reply(h), /Accepted \+ tracked/);
+    assert.match(reply(h), /You’ve got the job/);
   } finally { h.close(); }
 });
 

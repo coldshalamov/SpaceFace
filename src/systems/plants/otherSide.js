@@ -17,6 +17,7 @@
 // the hailed stranger inside pushWindowS, or the player actively tethered to the stranger
 // (real tether seams via towWatch). A stranger that merely drifts near a dock credits nobody.
 
+import { finite } from '../plantSupport.js';
 import { resolveActiveSimMode, SIM_MODE } from '../../core/catchupPolicy.js';
 import { towLatch, towRelease, towTargetIdOf } from './towWatch.js';
 import { plantMapOrder } from '../plantEntityViews.js';
@@ -42,11 +43,6 @@ export const OTHER_SIDE_TUNING = Object.freeze({
 
 export const STRANGER_HAIL_LINE = 'Hull to dock? Tow?';
 export const STRANGER_DELIVERED_LINE = 'Made it. Thanks to you.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function civilianRescueActive(state) {
   // Swarm uses flight mode too and shares the plant scheduler.

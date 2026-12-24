@@ -10,6 +10,8 @@
 // - The round's name comes from the authored course table (src/data/swarmCourse.js), read-only.
 // - Once per round; the saying window is a tuning constant measured from run:waveStarted.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { swarmCourseFor } from '../../data/swarmCourse.js';
@@ -76,9 +78,7 @@ export const onTheCallPlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _reset() {
     this._shoutedWave = 0;
@@ -117,8 +117,3 @@ export const onTheCallPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

@@ -166,7 +166,8 @@ test('PQ-164.01: resolver merges overrides and never lets stored data beat the s
   // the deferred verb is honestly unbound rather than silently eating the player's map.
   const steal = resolveGamepadBindings(padState({ fire: ['l3'] }).settings);
   assert.deepEqual(steal.fire, ['l3'], 'the stored claim keeps its seat');
-  assert.deepEqual(steal.brake, [], 'the displaced default defers honestly');
+  assert.deepEqual(steal.boost, [], 'the displaced default defers honestly');
+  assert.deepEqual(steal.brake, GAMEPAD_DEFAULT_BINDINGS.brake, 'an untouched verb keeps its seat');
   // A hand-edited share that IS context-legal is honored, not rejected: l1 is a modal seat
   // (station tab prev), so a flight verb may sit on it.
   const legal = resolveGamepadBindings(padState({ fire: ['l1'] }).settings);
@@ -194,12 +195,12 @@ test('PQ-164.01: resolver merges overrides and never lets stored data beat the s
 test('PQ-164.01: conflict detection names the holder and honors designed shares', () => {
   const live = resolveGamepadBindings(padState(null).settings);
   const tentative = (action) => ({ ...live, [action]: [] });
-  assert.equal(findGamepadBindConflict(tentative('fire'), 'fire', 'l3'), 'brake', 'fire on L3 conflicts with brake');
+  assert.equal(findGamepadBindConflict(tentative('fire'), 'fire', 'l3'), 'boost', 'fire on L3 conflicts with boost');
   assert.equal(findGamepadBindConflict(tentative('cancel'), 'cancel', 'r2'), null, 'cancel may share RT with fire');
   assert.equal(findGamepadBindConflict(tentative('pause'), 'pause', 'view'), 'map', 'pause cannot take View from map');
   assert.equal(findGamepadBindConflict(tentative('pull'), 'pull', 'accept'), null, 'pull may re-share its designed A seat with accept');
   assert.equal(findGamepadBindConflict(tentative('shove'), 'shove', 'cancel'), null, 'shove may share B with the screen cancel');
-  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), 'rig', 'LB is the Plow in flight — the Line cannot take it');
+  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), 'telekinesis', 'LB is telekinesis in flight — the Line cannot take it');
   assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'accept'), 'pull', 'A is a flight seat now — the Line may not sit on it');
   assert.equal(findGamepadBindConflict(tentative('tabNext'), 'tabNext', 'r2'), null, 'station tab may share a flight trigger');
   assert.equal(findGamepadBindConflict(tentative('codex'), 'codex', 'r2'), 'fire', 'codex acts in flight and cannot sit on RT');
@@ -309,6 +310,31 @@ test('PQ-164.01: UI tick routes captured presses and flips the prompt device on 
   input.tick(0.016);
   assert.equal(gp.captureMode, false, 'capture flag clears with the handler');
   input.dispose();
+  setPromptDevice('kbm');
+});
+
+test('a new game builds a new input module and keeps the device the pilot has in hand', () => {
+  const screens = { isOpen: () => false, top: () => null };
+  for (const device of ['touch', 'gamepad', 'kbm']) {
+    installedPad = device === 'gamepad' ? makePad() : null;
+    const state = padState();
+    state.ui = {}; state.timeScale = 1;
+    const bus = createBus();
+    const gp = createGamepad({ bus, state });
+    setPromptDevice(device); // what the last game, or the title, left
+    const input = createUiInput({ bus, state, gamepad: gp, registry: null }, screens);
+    for (let i = 0; i < 5; i++) { state.tick += 1; input.tick(0.016); }
+    assert.equal(getPromptDevice(), device, `${device}: not touched yet, and still the one in hand`);
+    // The pad is found, then unplugged: the keys are what is left.
+    if (device === 'gamepad') {
+      gp.tick(0.016, state); input.tick(0.016);
+      assert.equal(getPromptDevice(), 'gamepad');
+      installedPad = null;
+      gp.tick(0.016, state); input.tick(0.016);
+      assert.equal(getPromptDevice(), 'kbm');
+    }
+    input.dispose();
+  }
   setPromptDevice('kbm');
 });
 

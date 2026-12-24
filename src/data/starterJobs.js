@@ -5,20 +5,19 @@ export const STARTER_JOBS = Object.freeze([
   Object.freeze({
     id: 'starter_hitch',
     shipId: 'ship_kestrel',
-    requiredModule: 'mod_drill_amp',
-    // fh2-content-first-hour-hitch-iron-then-rope: ticket 1 is cut-then-rope. Step 2 is the rope
-    // leg (objectiveOp `rope_deliver`, owned by missionObjectiveOps on the landed tow_recovery
-    // seam); the three mining steps pay 420/640/1000 and iron qty 2, renumbered 1/3/4 behind it.
-    // fh2-content-first-hour-hull-first-chains lifts the third mining step (step 4) from 840 to
-    // 1000 so mining's completing ticket is no longer the lowest final-step pay. The rope leg pays
-    // 520 — the Pelican first-tow rate for the same verb — so the landed chain still pays once per
-    // step. Old saves (bag 2 or 3 from the pre-rope chain) load unchanged and simply repeat one
-    // mining ticket; no save shape changes.
+    requiredModule: 'mod_mining_laser_s',
+    // Rope first: Kessler's first payment is the Swing Drive, and the boulder round the iron tooth
+    // is where it shows. One iron ticket, then two that want the Rope with raiders close by.
+    // Old saves (one count per hull, no step names) load unchanged: a pilot who had cut the first
+    // iron gets the rope job next, the rest carry on from the same number, and four stays finished.
+    // Readers find a step by its type, so a job taken under the old order still plays out.
+    // `withPart` is the line the board adds while the hull carries that part.
     steps: Object.freeze([
-      Object.freeze({ step: 1, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420 }),
-      Object.freeze({ step: 2, type: 'tow_recovery', title: 'Rope the claim boulder into the hopper', objectiveOp: 'rope_deliver', claimBodyId: 'helios_boulder_mass', rewardCr: 520 }),
-      Object.freeze({ step: 3, type: 'mining_quota', title: 'Cut replacement stock at the claim rim', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 640 }),
-      Object.freeze({ step: 4, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 1000 }),
+      Object.freeze({ step: 1, type: 'tow_recovery', title: 'Rope the claim boulder into the hopper', objectiveOp: 'rope_deliver', claimBodyId: 'helios_boulder_mass', rewardCr: 520,
+        withPart: Object.freeze({ defId: 'mod_swing_drive_s', line: 'Boost on a tight Rope and the Swing Drive whips you round the boulder.' }) }),
+      Object.freeze({ step: 2, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 560 }),
+      Object.freeze({ step: 3, type: 'demolition', title: 'Throw a rock through the toll tower', variant: 'guarded_tower', rewardCr: 760 }),
+      Object.freeze({ step: 4, type: 'rescue_under_fire', title: 'Rope the yard crew out from under the raiders', variant: 'open_pull', rewardCr: 1000 }),
     ]),
   }),
   Object.freeze({
@@ -40,12 +39,14 @@ export const STARTER_JOBS = Object.freeze([
     requiredModule: 'mod_ram_plate',
     // fh2-content-first-hour-hull-first-chains: raised from 500/740/940 to 560/800/1000 so the
     // Mule's ram chain is no longer paid below the Pelican's tow chain at any step. Step 1 is
-    // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step).
+    // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step), flown as a pack
+    // close enough for one Snarl web to tie together.
     steps: Object.freeze([
-      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 560, ramCount: 3 }),
-      Object.freeze({ step: 2, type: 'escort', title: 'Glass freight — be the wall', rewardCr: 800,
+      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 560, ramCount: 3,
+        withPart: Object.freeze({ defId: 'wpn_snarl_s', line: 'Web them together first and one run of the bow takes the lot.' }) }),
+      Object.freeze({ step: 2, type: 'escort', title: 'Bring the glass hauler home', rewardCr: 800,
         encounter: 'glass_freight',
-        brief: 'Meet the glass hauler outside Helios. Slip one Mule length off its port side and take the hit, ram the raider or race the load home. No kill required. Dock after the hauler. 800 cr at full hull, 400 at half.' }),
+        brief: 'Cover the glass hauler back to Helios. Cutter to port. Dock after the hauler. Broken glass and hull damage both come out of your pay.' }),
       Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the claim-rim cutter', runnerName: 'Brask Ender', rewardCr: 1000 }),
     ]),
   }),
@@ -54,11 +55,12 @@ export const STARTER_JOBS = Object.freeze([
     shipId: 'ship_wasp',
     requiredModule: 'mod_ram_plate',
     steps: Object.freeze([
-      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate runner', runnerName: 'Nim Gatecut', rewardCr: 480 }),
+      Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate runner', runnerName: 'Nim Gatecut', rewardCr: 480,
+        withPart: Object.freeze({ defId: 'wpn_concussion_cannon_s', line: 'One Concussion Cannon hit sets him spinning. Ram him before he straightens.' }) }),
       Object.freeze({ step: 2, type: 'bounty_hunt', title: 'Catch Joss on the blind side', runnerName: 'Joss Wire', rewardCr: 720,
         encounter: 'blind_pass',
-        brief: 'Joss Wire hides behind a civilian hauler. Orbit its stern for a close pass or hang back and fire as it turns clear. Guns and plate both count. Hit the hauler and the witnesses can report you.' }),
-      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the third runner — she heard about you', runnerName: 'Vex Tollcut', rewardCr: 920 }),
+        brief: 'Joss Wire’s hiding behind a hauler outside Helios. Ram or shoot when he clears the stern. Hit the hauler and somebody’ll talk.' }),
+      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram Vex Tollcut', runnerName: 'Vex Tollcut', rewardCr: 920 }),
     ]),
   }),
 ]);
@@ -92,7 +94,11 @@ export function openingTicketSettled(state) {
 export function nextStarterStep(state, shipId) {
   const job = starterJobForShip(shipId);
   if (!job) return null;
-  const step = job.steps[starterJobStepsDone(state, job.id)];
+  const done = starterJobStepsDone(state, job.id);
+  let step = job.steps[done];
+  // A Hitch that cut its iron first, under the older order, is owed the rope job and not more iron.
+  if (step?.cmdtyId && (state.missions?.receipts || []).some((r) => r?.type === step.type
+    && r.sourceOfferId === `starter-${job.id}-${done}`)) step = { ...job.steps[0], step: step.step };
   return step ? { job, step } : null;
 }
 
@@ -126,17 +132,22 @@ export function starterRamSentence(params) {
 export function starterRamHail(params) {
   if (!starterRamSentence(params)) return null;
   if (params.starterEncounter === 'blind_pass') return 'Go on. Tell Traffic how you mistook a freighter for me.';
-  return 'Put the plate on this hull. A gun is just noise.';
+  return 'Come closer. I can’t hear you over those guns.';
 }
 
+// What the pilot's bow leaves on a kill: the plate itself, the Mule's blade on a ship it threw, and
+// a ship broken by one already knocked flying. A tow-flail tag is not among them.
+const RAM_KILL_NAMES = new Set(['mod_ram_plate', 'ram_plate', 'blade_throw', 'chain_impact']);
+
 /**
- * True when a kill receipt is the Ram Plate. The live combat kill publishes the
- * plate on `presentation.impactLink.tag` and drops `weaponId` from that frozen
- * link. A hand-emitted `weaponId` / `tag` still counts so older proofs stay valid.
- * A tow-flail tag does not.
+ * True when a kill receipt is the pilot's ram. The live combat kill publishes its tag on
+ * `presentation.impactLink.tag` and drops `weaponId` from that frozen link. A hand-emitted
+ * `weaponId` / `tag` still counts so older proofs stay valid. A ship that breaks on the pilot's
+ * own hull counts whoever was driving: meeting it nose to nose is the ram.
  */
-export function starterRamKill(payload) {
+export function starterRamKill(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return false;
+  if (playerId != null && payload.impactorId === playerId) return true;
   const presentation = payload.presentation && typeof payload.presentation === 'object'
     ? payload.presentation
     : null;
@@ -152,10 +163,7 @@ export function starterRamKill(payload) {
     link && link.weaponId,
     link && link.tag,
   ];
-  for (const name of names) {
-    if (name === 'mod_ram_plate' || name === 'ram_plate') return true;
-  }
-  return false;
+  return names.some((name) => RAM_KILL_NAMES.has(name));
 }
 
 
@@ -209,18 +217,18 @@ export function starterEpisodeOfferIdsReady(state) {
 
 // The fixed first board (fh2-content-first-hour-first-board-and-faction-cap): after the opening
 // ticket is offered, the Helios board leads with three authored tickets — one per verb (rope,
-// ram, mine) — so the first choice is which way to fly, not a wall of rolled rows. The rows
-// ride the ordinary offer types (tow_recovery / bounty_hunt / mining_quota) through the landed
+// ram, run) — so the first choice is which way to fly, not a wall of rolled rows. The rows
+// ride the ordinary offer types (tow_recovery / bounty_hunt / race) through the landed
 // board sync in missionBoardOps, behind the pinned starter step and the episode rows; each
 // names its posting faction, and the board sync only posts rows whose faction is inside the
-// first-hour cap owned by factionPresence.js. Pays reuse the landed chain rates for the same
-// verb (rope 520 first-tow, ram 500 first writ, iron 420 first cut). The board stays authored
+// first-hour cap owned by factionPresence.js. The run is a verb every hull has from the yard;
+// iron is one step of the Hitch's own chain and never a second ticket here. The board stays authored
 // until three starter tickets are settled (the landed starterJobStep bag — no new save shape);
 // a save at three or more, or with no starter hull active, reads the ordinary rolled board.
-// The ram row follows the landed starter-ram convention: readable by any hull, refused at
-// accept without the plate. The five-beats onboarding sequence lands the ticket offer at the
-// first dock (dock beat completion stamps STARTER_TICKET_OFFERED and builds the board), so
-// "after the ticket" here reads that same landed starter-step state.
+// The ram row posts only while the hull carries the plate, so the Hitch leads with two. The
+// five-beats onboarding sequence lands the ticket offer at the first dock (dock beat completion
+// stamps STARTER_TICKET_OFFERED and builds the board), so "after the ticket" here reads that same
+// landed starter-step state.
 export const FIRST_BOARD_DONE_TICKETS = 3;
 
 export const FIRST_BOARD_TICKETS = Object.freeze([
@@ -234,8 +242,8 @@ export const FIRST_BOARD_TICKETS = Object.freeze([
     rewardCr: 500,
   }),
   Object.freeze({
-    id: 'first_board_mine', verb: 'mine', type: 'mining_quota', factionId: 'faction_pitborn',
-    title: 'Cut 2 iron for the yards', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420,
+    id: 'first_board_run', verb: 'run', type: 'race', factionId: 'faction_pitborn',
+    title: 'Run the outbound gates on the clock', rewardCr: 420,
   }),
 ]);
 

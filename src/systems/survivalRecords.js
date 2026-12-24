@@ -46,6 +46,7 @@ import {
   SWARM_RETIRED_RULESET,
 } from '../data/swarmLadder.js';
 import { SWARM_WAVE_MAX } from '../data/swarmMode.js';
+import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
 import {
   CIRCUIT_BOSS_SEQUENCE,
   CIRCUIT_STAGE_COUNT,
@@ -1444,6 +1445,27 @@ export function bindToolDiscoveries(bus, state, meet) {
   return () => { for (const off of offs) off(); };
 }
 
+/** What sets off a bomb the pilot threw. A card, a cook-off or a Dart going off is not him using the Bomb. */
+const PILOT_BOMB_TRIGGERS = new Set(['manual', 'proximity', 'slam', 'haul_burst']);
+
+/**
+ * Same receipts on both buses, as above: the page takes a tool's lesson off the glass, the simulation files the
+ * verb. Pull, Shove and Pin count when the press did something (a Shove that reached nobody, or a Pin whose
+ * mark died, did not), and only the pilot's own press reports: a drop's or a card's blast has no such receipt.
+ */
+export function bindToolUses(bus, state, done) {
+  const his = p => p?.ownerId != null && p.ownerId === state?.playerId;
+  const offs = [
+    bus.on('presentation:powerOutcome', p => {
+      if (p?.accepted === true && his(p) && (p.power === 'pull' || p.power === 'shove' || p.power === 'pin')) done(p.power);
+    }),
+    bus.on('charge:detonated', p => { if (his(p) && PILOT_BOMB_TRIGGERS.has(p.trigger)) done('bomb'); }),
+    bus.on('bombs:detonated', p => { if (his(p)) done('bomb'); }),
+    bus.on('fields:plowLaunched', p => { if (p?.count > 0) done('plow'); }),
+  ];
+  return () => { for (const off of offs) off(); };
+}
+
 /** Bind the successful use events at the simulation's combat owner. */
 export function bindFirstHourVerbs(bus, state) {
   const offs = [];
@@ -1458,7 +1480,8 @@ export function bindFirstHourVerbs(bus, state) {
     }
     recorded.add(tool);
   }
-  offs.push(bus.on('run:started', () => recorded.clear()));
+  let bounced = false; // a haul on the Rope has met a ship too big for it, this run
+  offs.push(bus.on('run:started', () => { recorded.clear(); bounced = false; }));
   offs.push(bindToolDiscoveries(bus, state, recordToolSeen));
   offs.push(bus.on('run:waveStarted', p => {
     for (const tool of Object.keys(SWARM_TOOL_ROUNDS)) {
@@ -1466,34 +1489,24 @@ export function bindFirstHourVerbs(bus, state) {
     }
   }));
   offs.push(bus.on('massline:throw', p => { if (p?.cut?.accepted !== false) recordToolSeen('letGo'); }));
-  offs.push(bus.on('haul:launched', () => recordToolSeen('letGo')));
+  offs.push(bus.on('haul:launched', p => {
+    recordToolSeen('letGo');
+    if (bounced && p?.count >= SWARM_HAUL_LESSON_AT) recordToolSeen('throwBack');
+  }));
   offs.push(bus.on('haul:grew', () => recordToolSeen('haul')));
+  offs.push(bus.on('haul:shed', p => { if (p?.cause === 'ship') bounced = true; }));
   offs.push(bus.on('game:started', () => landed.clear()));
   offs.push(bus.on('tether:latched', p => {
-    if (p?.targetId != null && (p.sourceId == null || p.sourceId === state.playerId)) recordFirstHourVerb('rope');
+    if (p?.targetId == null || (p.sourceId != null && p.sourceId !== state.playerId)) return;
+    recordFirstHourVerb('rope');
+    if (state.entities?.get?.(p.targetId)?.type === 'wreck') recordToolSeen('wreckRope');
   }));
   offs.push(bus.on('telekinesis:cast', p => {
     if (p?.thrown > 0) recordFirstHourVerb('tk');
   }));
   // A lock the pilot made (survivalAnnounce filters auto-fire and kill hand-offs before emitting).
   offs.push(bus.on('swarm:targetLocked', p => { if (p?.targetId != null) recordFirstHourVerb('tab'); }));
-  // The number-row powers, each on its own success receipt and only for the pilot's own press.
-  const mine = (id) => id == null || id === state.playerId
-    || state.entities?.get?.(id)?.ownerId === state.playerId;
-  offs.push(bus.on('fields:deployed', p => {
-    if (!p || p.npc || p.planted || !mine(p.sourceId)) return;
-    if (p.kind === 'well') recordFirstHourVerb('pull');
-    else if (p.kind === 'repulsor') recordFirstHourVerb('shove');
-  }));
-  offs.push(bus.on('massSeed:deployed', p => { if (p && mine(p.ownerId)) recordFirstHourVerb('pin'); }));
-  offs.push(bus.on('charge:detonated', p => {
-    if (p?.ownerId != null && p.ownerId === state.playerId
-      && !['sympathetic', 'light_cookoff', 'detonator_dart'].includes(p.trigger)) recordFirstHourVerb('bomb');
-  }));
-  offs.push(bus.on('bombs:detonated', p => {
-    if (p?.ownerId != null && p.ownerId === state.playerId) recordFirstHourVerb('bomb');
-  }));
-  offs.push(bus.on('fields:plowLaunched', p => { if (p?.count > 0) recordFirstHourVerb('plow'); }));
+  offs.push(bindToolUses(bus, state, recordFirstHourVerb));
   offs.push(bus.on('combat:collisionConsequence', p => {
     const prov = p?.provenance;
     if (prov?.actorId === state.playerId && ['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail'].includes(prov.tag)) {

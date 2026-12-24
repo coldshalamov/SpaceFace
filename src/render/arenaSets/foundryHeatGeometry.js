@@ -45,15 +45,16 @@ export function heatLane(x, y, width, length, lane) {
   return { positions, index, gains };
 }
 
-/** One recessed sector of the Escapement's pit: dark at the hub, hot through the middle, sooty under the ring, crusted unevenly. */
-export function heatFan(angle, sweep, inner, outer, y, steps = 5) {
-  const rings = [[0, 0.18], [0.27, 0.72], [0.52, 1], [0.78, 0.66], [1, 0.24]].map(([t, gain]) => [inner + (outer - inner) * t, gain]);
+/** One recessed sector of the Escapement's pit: dark at the hub, hot through the middle, sooty under the ring, a bed of separate coals. */
+export function heatFan(angle, sweep, inner, outer, y, steps = 12, bands = 10) {
+  const rings = Array.from({ length: bands + 1 }, (_, r) => [inner + (outer - inner) * r / bands, 0.2 + 0.8 * Math.sin(Math.PI * r / bands)]);
   const positions = [], gains = [], index = [];
   rings.forEach(([radius, gain], r) => {
     for (let i = 0; i <= steps; i++) {
       const a = angle + sweep * (i / steps - 0.5);
       positions.push(Math.sin(a) * radius, y, Math.cos(a) * radius);
-      gains.push(gain * (0.68 + 0.32 * Math.sin(a * 7 + r * 2.4) * Math.cos(a * 4 - r * 3.1)));
+      const coal = Math.abs(Math.sin(a * 12.9898 + r * 78.233) * 43758.5453) % 1;
+      gains.push(gain * (0.3 + 0.8 * coal * coal));
       if (r && i) {
         const c = r * (steps + 1) + i;
         index.push(c - steps - 2, c - 1, c, c - steps - 2, c, c - steps - 1);

@@ -1,5 +1,5 @@
 // SEED-SW-01 — a bought smart bomb empties the room: the Bench sells the charge as spent stock,
-// one Bomb press spends exactly one, the blast throws the bodies and takes one real packet on
+// one Call-in press spends exactly one, the blast throws the bodies and takes one real packet on
 // every hostile hull in the radius, and the player's hull is never a target.
 //
 // Harness: the row-270 rig — real run ledger, real arena host, the director on its fixed slot.
@@ -143,7 +143,7 @@ test('the Bench sells the smart bomb as spent stock, gated on cleared waves', ()
     'the bought row is spent for this visit');
 });
 
-test('one Bomb press spends one charge: the blast throws the room and takes one packet per hostile hull', () => {
+test('one Call-in press spends one charge: the blast throws the room and takes one packet per hostile hull', () => {
   const h = makeHarness();
   const run = openBench(h, 1, 500);
   assert.ok(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb'), 'the row is on the shelf');
@@ -156,9 +156,9 @@ test('one Bomb press spends one charge: the blast throws the room and takes one 
   const far = spawnHostile(h, 400 + SMART_BOMB_RADIUS_WU + 200, 0); // outside it
   const playerImpulsesBefore = () => h.impulses.filter((i) => i && i.body === h.player.physicsBody).length;
 
-  (h.state.input.actions || (h.state.input.actions = {})).swarmBombThrow = true;
+  (h.state.input.actions || (h.state.input.actions = {})).callIn = true;
   survivalArena.update(1 / 60, h.state);
-  h.state.input.actions.swarmBombThrow = false;
+  h.state.input.actions.callIn = false;
   survivalArena.update(1 / 60, h.state);
 
   assert.equal(swarmCallinCount(h.state.run, 'smart_bomb'), 0, 'exactly one charge spent (one was racked)');
@@ -175,9 +175,9 @@ test('one Bomb press spends one charge: the blast throws the room and takes one 
   assert.equal(h.player.hull, h.player.hullMax, 'the player hull is never a target');
   assert.equal(playerImpulsesBefore(), 0, 'the blast never shoves the player');
   // A dry second press spends nothing further.
-  (h.state.input.actions || (h.state.input.actions = {})).swarmBombThrow = true;
+  (h.state.input.actions || (h.state.input.actions = {})).callIn = true;
   survivalArena.update(1 / 60, h.state);
-  h.state.input.actions.swarmBombThrow = false;
+  h.state.input.actions.callIn = false;
   survivalArena.update(1 / 60, h.state);
   assert.equal(swarmCallinCount(h.state.run, 'smart_bomb'), 0, 'no charge, no spend');
   const secondCommand = consumePhysicsCommand(raider);

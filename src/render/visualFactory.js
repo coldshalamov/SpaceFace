@@ -36,6 +36,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
+import { STEEL, layBoxOnSheet, wearSteelSheet } from './arenaSets/foundrySteelSheet.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
@@ -51,7 +52,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
-import { proceduralSurfaceKey } from './materials/registry.js';
+import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
@@ -106,8 +107,8 @@ import {
 import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
-import { yieldToBrowser } from './residencyManager.js';
-import { notePacedFrameSpend } from './decodeTasks.js';
+import { yieldToBrowser, yieldToNextPresent } from './residencyManager.js';
+import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 import { createEnergyMaterial } from './energy/energyMaterials.js';
 import * as kit from './ships/shipKit.js';
 import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from './hlod.js';
@@ -126,9 +127,9 @@ import {
 } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
-import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
+import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
+import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { applyFractureStripe } from './illustratedLivery.js';
-export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
 import {
@@ -148,6 +149,8 @@ import {
   waitForOpeningGraphPublicationRelease,
   wholeShipVisualForEntity,
   kestrelWearsPersonalMark,
+  paletteFor,
+  wearLivePaint,
 } from './partsLibrary.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
@@ -3230,10 +3233,16 @@ function buildAsteroid(e, ownedRockSurface) {
   return g;
 }
 
+/** The one steel every loose Foundry load wears, off the hall's worn sheet. */
+const foundryFreightMaterial = () => getMaterial('foundrytoy:freight-steel', () => stampSharedMaterialRole(wearSteelSheet(
+  new THREE.MeshStandardMaterial({
+    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
+  })), SHARED_MATERIAL_ROLE.STATION));
+
 /**
  * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
  * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), cold machined steel on the faces and a white-hot rim along the four top edges. The
+ * radius), worn bolted steel with a clamp boss and banks of hot vents on the cheeks. The
  * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
  * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
  */
@@ -3241,23 +3250,36 @@ export function buildFoundryBillet(e) {
   const R = Math.max(6, Number(e.radius) || 40);
   const g = new THREE.Group();
   const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
-  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
-    getMaterial('foundrytoy:billet-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x6d7178, roughness: 0.52, metalness: 0.72,
-    }), SHARED_MATERIAL_ROLE.STATION)));
-  body.scale.set(2 * hx, 2 * hy, 2 * hz);
+  const body = new THREE.Mesh(getGeometry('foundry:billet:' + R,
+    () => layBoxOnSheet(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz), STEEL.hub, STEEL.tooth)), foundryFreightMaterial());
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const t = Math.max(1, 0.07 * R);
-  // The four strips always move together, including on the returning trolley.
-  const rim = getGeometry('foundry:billet-rim:' + R, () => mergeCompatibleGeometries([
-    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, hz),
-    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, -hz),
-    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(hx, hy, 0),
-    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(-hx, hy, 0),
-  ]));
-  g.add(new THREE.Mesh(rim, foundryEmberMaterial()));
+  // Pairs of recessed slots in the clamp cheeks. A dark lip falls away to
+  // red heat with a few white pinches. The steel between them stays cold.
+  const vents = getGeometry('foundry:billet-vents:' + R, () => {
+    const positions = [], colors = [], indices = [];
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      for (let slot = 0; slot < 4; slot++) {
+        const x = side * .8 * hx;
+        const z = end * (.43 + slot * .125) * hz;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const k = positions.length / 3;
+          const heat = (1 - Math.abs(i) * .5) * (1 - .5 * Math.abs(j)) * (.6 + .36 * Math.sin(slot * 5 + side * end));
+          positions.push(x + i * .072 * hx + j * .016 * hx, hy + .12, z + j * .026 * hz);
+          colors.push(.003 + heat, .004 + heat ** 2, .006 + heat ** 3);
+          if (i > -2 && j > -2) indices.push(k - 6, k - 1, k, k, k - 5, k - 6);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    return geo;
+  });
+  g.add(new THREE.Mesh(vents, getMaterial('foundry:vent-heat',
+    () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }))));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
   return g;
@@ -3267,24 +3289,18 @@ export function buildFoundryBillet(e) {
 export function buildFoundrySpillCrate(e) {
   const R = Math.max(6, Number(e.radius) || 18);
   const g = new THREE.Group();
-  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
-    getMaterial('foundrytoy:spill-crate-plate', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x3f4a3a, roughness: 0.7, metalness: 0.45,
-    }), SHARED_MATERIAL_ROLE.STATION)));
-  body.scale.set(1.6 * R, 1.2 * R, 1.6 * R);
+  // Bolted plate with ochre corner castings, all off the hall's worn-steel sheet in one draw.
+  const body = new THREE.Mesh(getGeometry('foundry:spill-crate:' + R, () => {
+    const casting = (x, z) => layBoxOnSheet(new THREE.BoxGeometry(0.26 * R, 1.22 * R, 0.26 * R), STEEL.toothOchre)
+      .translate(x * 0.69 * R, 0, z * 0.69 * R);
+    return mergeCompatibleGeometries([
+      layBoxOnSheet(new THREE.BoxGeometry(1.6 * R, 1.2 * R, 1.6 * R), STEEL.tooth),
+      casting(1, 1), casting(1, -1), casting(-1, 1), casting(-1, -1),
+    ]);
+  }), foundryFreightMaterial());
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-
-  const straps = getGeometry('foundry:spill-crate-straps:' + R, () => {
-    const corner = (x, z) => new THREE.BoxGeometry(0.12 * R, 1.22 * R, 0.12 * R).translate(x, 0, z);
-    const h = 0.8 * R;
-    return mergeCompatibleGeometries([corner(h, h), corner(h, -h), corner(-h, h), corner(-h, -h)]);
-  });
-  g.add(new THREE.Mesh(straps,
-    getMaterial('foundrytoy:spill-crate-strap', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0xd9a23a, roughness: 0.5, metalness: 0.6,
-    }), SHARED_MATERIAL_ROLE.STATION))));
 
   const decal = getMaterial('foundrytoy:spill-crate-decal', () => {
     const tex = getTexture('foundrytoy:spill-crate-decal', buildSpillCrateDecal);
@@ -3297,8 +3313,9 @@ export function buildFoundrySpillCrate(e) {
   });
   const lid = new THREE.Mesh(getGeometry('foundry:spill-crate-lid:' + R,
     () => new THREE.PlaneGeometry(1.4 * R, 1.4 * R)), decal);
-  lid.rotation.x = -Math.PI / 2;
-  lid.position.y = 0.61 * R;
+  // Hall +X is screen left and +Z is up the screen: turned to be read from the pilot's side.
+  lid.rotation.set(-Math.PI / 2, 0, Math.PI);
+  lid.position.y = 0.62 * R;
   const side = getGeometry('foundry:spill-crate-side:' + R, () => new THREE.PlaneGeometry(1.4 * R, R));
   const front = new THREE.Mesh(side, decal);
   front.position.z = 0.81 * R;
@@ -3929,6 +3946,9 @@ function addStationSolidity(g, R, material) {
   }];
 }
 
+/** Something the arena stood in the room. What the pilot carries out of its round is loose, and looks the same. */
+const isArenaToy = e => e.data?.roomOwner === 'survival-arena' || e.data?.roomToyId != null;
+
 function buildStation(e) {
   const R = structureVisualRadius(e, 40);
   const pal = resolvePalette(e);
@@ -3936,7 +3956,7 @@ function buildStation(e) {
   if (isGate) return buildGate(e, pal);
   // Foundry room solids are furniture (plates, posts, kiln), not stations and not hostiles.
   // The generic white greeble cluster read as a geodesic enemy sitting on the pilot.
-  if (e.data && e.data.roomOwner === 'survival-arena') return buildFoundryToy(e);
+  if (isArenaToy(e)) return buildFoundryToy(e);
   const m = stationMaterial(pal);
   const g = new THREE.Group();
   const blinkers = [];
@@ -4676,33 +4696,19 @@ function packagedPartUrl(relativeFile) {
   return `${RELEASE_PART_ROOT}${String(relativeFile || '').replace(/^[\\/]+/, '')}`;
 }
 
-function fractureFragmentSpecForEntity(e) {
-  const data = e && e.data || {};
-  const piece = data.fracturePiece;
-  if (piece !== 'seam' && piece !== 'remainder') return null;
-  const defId = (data.fractureVisual && data.fractureVisual.defId)
-    || (data.hulkVisual && data.hulkVisual.defId)
-    || data.hulkOfDefId
-    || null;
-  const table = defId && WRECK_FRAGMENT_FILES[defId];
-  const entries = table && table[piece];
-  if (!entries) return null;
-  return entries[data.fractureSeamId] || entries['*'] || null;
-}
-
-export function fractureFragmentFileForEntity(e) {
-  const spec = fractureFragmentSpecForEntity(e);
-  return (spec && spec.file) || null;
-}
-
-// The fragment GLBs are authored in intact-hull coordinates: fit each piece to its authored
-// share of the victim's envelope (victimRadius x share), not the mass-derived collision
-// radius — otherwise a 0.34-mass bow renders ~1.4x its true share of hull.
-function fractureFragmentFitRadius(entity) {
-  const spec = fractureFragmentSpecForEntity(entity);
-  const victimRadius = entity && entity.data && Number(entity.data.fractureVictimRadius);
-  if (!spec || !Number.isFinite(victimRadius) || victimRadius <= 0) return null;
-  return victimRadius * (Number.isFinite(spec.lengthShare) ? spec.lengthShare : 1);
+// A dead ship is drawn at the length it flew at (a composed hull is 1.72 radii long), so it never
+// swells as it dies. That holds for one killed whole, for a half at the size it had on the ship, and for
+// the heavy piece of a ship with no halves of its own, whatever smaller body the solver gave the piece.
+const FLOWN_HALF_LENGTH = 0.86;
+function wreckFitRadius(entity) {
+  const data = entity && entity.data;
+  const flown = Number(data && data.fractureVictimRadius);
+  const half = flown > 0 && builtHalfForEntity(entity);
+  if (half) return flown * FLOWN_HALF_LENGTH * half.share;
+  const radius = entity && entity.radius;
+  const whole = !data ? 0 : data.fracturePiece === 'remainder' ? flown
+    : data.killedAt != null && !data.fracturePiece ? radius : 0;
+  return whole > 0 && hulkPackagedFileForEntity(entity) ? whole * FLOWN_HALF_LENGTH : radius;
 }
 
 // A kill wreck is the ship you killed, not generic debris (CV-SO): the marker carries the
@@ -4710,8 +4716,36 @@ function fractureFragmentFitRadius(entity) {
 // same wholeship selector — hostile-family, silhouette, and faction-kit files included.
 // Files without a packaged-live pilot resolve null inside the selector and fall back to the
 // aftermath piece below.
+/**
+ * The intact body a fracture piece came off, resolved from the victim's own
+ * visual identity (data.fractureVisual) through the same wholeship selector a
+ * live ship uses — never from the shared ship def, which several unlike
+ * bodies draw. A piece naming one authored part (partId) has no whole body.
+ */
+export function fractureBodyFileForEntity(e) {
+  const data = e && e.data;
+  if (!data || (data.fracturePiece !== 'seam' && data.fracturePiece !== 'remainder')) return null;
+  const visual = data.fractureVisual;
+  if (!visual || typeof visual !== 'object' || visual.partId) return null;
+  return wholeHulkVisualForEntity(
+    { type: 'wreck', data: { hulkVisual: visual, hulkFactionId: visual.factionId ?? null } },
+    wholeShipVisualForEntity)?.file || null;
+}
+
+/** The sawn half this piece is, when the ship it came off was built with a cut. */
+function builtHalfForEntity(e) {
+  return e?.data?.fracturePiece ? hullHalfFor(fractureBodyFileForEntity(e), e.data) : null;
+}
+
 function hulkPackagedFileForEntity(e) {
   if (ironKrakenWreckProfileFor(e)) return null;
+  const half = builtHalfForEntity(e);
+  if (half) return half.file;
+  const data = e && e.data;
+  const split = data && data.fracturePiece === 'remainder' && !data.hulkVisual && !data.hulkOfDefId
+    && data.fractureVisual && !data.fractureVisual.partId ? data.fractureVisual : null;
+  // A piece drawn before its wreck marker is stamped still knows which ship it came off.
+  if (split) return fractureBodyFileForEntity(e);
   return wholeHulkVisualForEntity(e, wholeShipVisualForEntity)?.file || null;
 }
 
@@ -4725,8 +4759,6 @@ export function wreckPackagedFile(e) {
   if (isOrchardFrame(e)) return ORCHARD_FRAME_FILE;
   if (isCeresWorkfleetPlace(e)) return ceresWorkfleetPlaceFile(e);
   if (isCeresShipbreakSection(e)) return CERES_SHIPBREAK_FILES[e.data.placeId];
-  const fragmentFile = fractureFragmentFileForEntity(e);
-  if (fragmentFile) return fragmentFile;
   // Row 448: a torn capital plate names its authored part (fractureVisual.partId) — it must
   // draw as the armor slab it is, not a hash-picked aftermath piece. Whitelisted part ids only.
   const partId = e && e.data && e.data.fractureVisual && e.data.fractureVisual.partId;
@@ -4831,6 +4863,15 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
     if (file && !coveredFiles.has(file)) {
       coveredFiles.add(file);
       specs.push(spec);
+      // One hard throw needs both halves in the same picture.
+      if (HULL_HALVES[file]) {
+        for (const piece of ['seam', 'remainder']) {
+          specs.push({ ...spec, id: `${spec.id}:${piece}`, data: {
+            ...spec.data, fracturePiece: piece, fractureSeamId: 'light_forward_canopy',
+            fractureVisual: { ...visual, factionId: ship.factionId || null }, fractureVictimRadius: spec.radius,
+          } });
+        }
+      }
     }
     // Two enemies sharing a hull can have different fracture tables. Dedup
     // each child by its own authored file, independently of the intact hull.
@@ -4842,31 +4883,6 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
         specs.push({ ...spec, id: `${spec.id}:${partId}`, data: {
           wreckClass: 'battlefield', parentType: 'ship', fractureVisual: { partId },
         } });
-      }
-    }
-    // An overkill rupture decodes the authored fragment packages (plus their motion banks)
-    // inside the same kill frame — warm each seam-mapped fragment file alongside the hulk.
-    const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];
-    if (fragTable) {
-      const probes = [
-        ...Object.keys(fragTable.seam || {}).map((seamId) => ({ piece: 'seam', seamId })),
-        ...Object.keys(fragTable.remainder || {}).map((seamId) => ({ piece: 'remainder', seamId })),
-      ];
-      for (const { piece, seamId } of probes) {
-        const fragSpec = {
-          ...spec,
-          id: `${spec.id}:${piece}:${seamId}`,
-          data: {
-            ...spec.data,
-            fracturePiece: piece,
-            fractureSeamId: seamId,
-            fractureVisual: visual,
-          },
-        };
-        const fragFile = fractureFragmentFileForEntity(fragSpec);
-        if (!fragFile || coveredFiles.has(fragFile)) continue;
-        coveredFiles.add(fragFile);
-        specs.push(fragSpec);
       }
     }
   }
@@ -5470,32 +5486,49 @@ export const HULK_EMBER_REDUCED_FLASH = 0.8;
 
 export function hulkEmberIntensityAt(ageS) {
   const age = Number(ageS);
-  if (!Number.isFinite(age) || age <= 0) return HULK_EMBER_PEAK;
+  if (!(age > 0)) return HULK_EMBER_PEAK;
   if (age > HULK_EMBER_SECONDS) return 0;
   if (age >= HULK_EMBER_SECONDS) return HULK_EMBER_FLOOR;
   const u = age / HULK_EMBER_SECONDS;
   return HULK_EMBER_PEAK + (HULK_EMBER_FLOOR - HULK_EMBER_PEAK) * u;
 }
 
-// COLD HULKS SHARE ONE DEAD MATERIAL SET. Each hulk clones its hull's materials so its own ember
-// can cool on its own clock. Six seconds after the kill the ember is spent and every hulk of that
-// hull is in the same state for the rest of its life, but each kept its private clones: in a
-// Foundry fight five wasp hulks on screen were 64 draws through 86 distinct materials (referee
-// census 2026-11-22), a material change on every draw. A spent hulk now hands its leaves to the
-// one cold material shared by every spent hulk cloned from the same live material and drops its
-// own clones, so the draw list sorts those leaves together. Same colours, same programs.
+// Each wreck owns its paint and its ember, and the crowd draw reads both from the wreck's own row: every wreck of a
+// hull is one draw a surface, hot or cold. Cooling and joining a haul only change numbers on that row.
 const HULK_DEAD_SOURCE = new WeakMap(); // dead clone -> the live material it was cloned from
-const COLD_HULK_MATERIAL = new WeakMap(); // live material -> the cold dead material its spent hulks share
 
-export function hulkEmberSpent(ember, simTime) {
-  return !!ember && (Number(simTime) || 0) - (Number(ember.killedAt) || 0) >= HULK_EMBER_SECONDS;
+// The body file is painted at the yard; the ship you killed wore its side's colours, its sheet's accent
+// and its bands. Its wreck keeps them under the soot, whichever wreck of the kind was built first.
+export function paintDeadHulk(materials, entity) {
+  const data = entity?.data;
+  const visual = data?.fractureVisual?.team != null ? data.fractureVisual : data?.hulkVisual;
+  if (!materials) return;
+  if (visual?.team == null) {
+    // No side on record: back to the yard's paint, not the last ship's.
+    for (const material of materials) {
+      const base = material.userData.sfDeadPaint ? livePaintOf(material) : null;
+      if (!base?.color) continue;
+      material.color.copy(base.color).multiplyScalar(HULK_COLOR_SCALE);
+      delete material.userData.sfDeadPaint;
+    }
+    return;
+  }
+  const hue = visual.hue ?? (visual.stripe ? parseInt(visual.stripe.slice(1), 16) : null);
+  const palette = paletteFor({ type: 'ship', team: visual.team, radius: entity.radius,
+    factionId: data.hulkFactionId ?? visual.factionId ?? null,
+    data: { ...visual, swarmCharacter: hue == null ? undefined : { hue } } });
+  for (const material of materials) {
+    const base = livePaintOf(material);
+    if (!base?.color || !material.color || material.userData.spacefaceWreckPaint) continue;
+    wearLivePaint(material, base, palette).color.multiplyScalar(HULK_COLOR_SCALE);
+    material.userData.sfDeadPaint = true;
+  }
 }
 
 // Which live material a dead clone stands for. A hulk built through the ready-body cache (every
 // hulk after the first of its kind) clones the cached blueprint's materials instead of running
-// the stepped deaden pass, so its clones are keyed by that blueprint material: every hulk acquired
-// from one blueprint started from the same dead state.
-function coldHulkSourceOf(material) {
+// the stepped deaden pass, so its clones are traced back through that blueprint.
+function livePaintOf(material) {
   if (!material) return null;
   const dead = HULK_DEAD_SOURCE.get(material);
   if (dead) return dead;
@@ -5506,56 +5539,9 @@ function coldHulkSourceOf(material) {
   return HULK_DEAD_SOURCE.get(captured) || captured;
 }
 
-/**
- * Call once the ember is spent. Returns the number of leaves moved onto shared cold materials.
- */
-export function settleColdHulk(root) {
-  const ember = root && root.userData && root.userData.hulkEmber;
-  if (!ember || !Array.isArray(ember.mats)) return 0;
-  const swap = new Map();
-  for (const material of ember.mats) {
-    // The cut rim is the one private surface after the other plates cool.
-    if (material?.userData?.fractureStripe) {
-      material.emissiveIntensity = 0;
-      continue;
-    }
-    const source = coldHulkSourceOf(material);
-    if (!source) continue;
-    let cold = COLD_HULK_MATERIAL.get(source);
-    if (!cold) {
-      // The first spent clone becomes the shared one; teardown skips shared assets.
-      cold = material;
-      cold.emissiveIntensity = 0;
-      cold.userData.spacefaceSharedAsset = true;
-      COLD_HULK_MATERIAL.set(source, cold);
-    }
-    if (cold !== material) swap.set(material, cold);
-  }
-  let moved = 0;
-  if (swap.size && typeof root.traverse === 'function') {
-    root.traverse((node) => {
-      if (!node || !node.isMesh || !node.material) return;
-      if (Array.isArray(node.material)) {
-        for (let i = 0; i < node.material.length; i++) {
-          const cold = swap.get(node.material[i]);
-          if (cold) { node.material[i] = cold; moved++; }
-        }
-      } else {
-        const cold = swap.get(node.material);
-        if (cold) { node.material = cold; moved++; }
-      }
-    });
-    for (const material of swap.keys()) {
-      try { material.dispose(); } catch (_) { /* per-material dispose */ }
-    }
-  }
-  root.userData.coldHulk = 'settled';
-  root.userData.hulkEmber = null;
-  return moved;
-}
-
+/** Cool the wreck to `simTime` (Infinity puts it out). True once it is cold for good. */
 export function updateHulkEmber(ember, simTime, reducedFlash = false) {
-  if (!ember || !ember.mats) return;
+  if (!ember || !ember.mats) return true;
   const age = (Number(simTime) || 0) - (Number(ember.killedAt) || 0);
   // reducedFlash: hold one steady ember through the six-second window instead of a brightness
   // ramp, then go cold on the same clock as every other wreck (no indefinite glow).
@@ -5563,8 +5549,37 @@ export function updateHulkEmber(ember, simTime, reducedFlash = false) {
     ? (age >= HULK_EMBER_SECONDS ? 0 : HULK_EMBER_REDUCED_FLASH)
     : hulkEmberIntensityAt(age);
   for (const m of ember.mats) {
-    if (m) m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
+    if (!m) continue;
+    if (m.userData?.hulkCut) coolCut(m, age, reducedFlash);
+    else m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
   }
+  return intensity === 0;
+}
+
+// Where the ship tore is the hottest thing on it: white at the break, then yellow, then ember, then dark.
+const CUT_HEAT = [
+  { at: 0, color: new THREE.Color(0xfff0d8), glow: 5 },
+  { at: 1.2, color: new THREE.Color(0xffd98a), glow: 4 },
+  { at: 3, color: new THREE.Color(0xff8a34), glow: 2.6 },
+  { at: HULK_EMBER_SECONDS, color: new THREE.Color(0xc83210), glow: 0.5 },
+];
+function coolCut(material, age, reducedFlash) {
+  const t = reducedFlash ? 2 : Math.max(0, age);
+  let i = 1;
+  while (i < CUT_HEAT.length - 1 && CUT_HEAT[i].at < t) i++;
+  const a = CUT_HEAT[i - 1], b = CUT_HEAT[i], k = Math.min(1, (t - a.at) / (b.at - a.at));
+  material.emissive.lerpColors(a.color, b.color, k);
+  material.emissiveIntensity = age >= HULK_EMBER_SECONDS ? 0
+    : (a.glow + (b.glow - a.glow) * k) * (reducedFlash ? 0.5 : 1);
+}
+
+// A burnt cockpit is black and still catches the light. Nothing shows through it, so the canopies of a pack
+// of wrecks are drawn together like the rest of them.
+function burntGlass(glass) {
+  const burnt = new THREE.MeshStandardMaterial({ name: glass.name, color: 0x0b0a0c, roughness: 0.32, metalness: 0,
+    envMap: glass.envMap, envMapIntensity: HULK_ENVMAP_SCALE });
+  Object.assign(burnt.userData, { hulkEmberGain: 0, spacefaceWreckPaint: true });
+  return burnt;
 }
 
 // Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
@@ -5591,6 +5606,7 @@ export function* deadenPackagedHulkSteps(group) {
         const dead = mats.map((m) => {
           if (!m) return m;
           let clone = clones.get(m);
+          if (!clone && isGlassMaterial(m)) clones.set(m, clone = burntGlass(m));
           if (!clone) {
             clone = cloneMaterialPreservingShaderHooks(m);
             // The value floor and red rim mark a living enemy (hostileRimParams reads this live).
@@ -5610,19 +5626,16 @@ export function* deadenPackagedHulkSteps(group) {
               clone.emissive.setHex(HULK_EMBER_COLOR);
             }
             clone.emissiveIntensity = 0;
-            // Heat remains in authored drive/thermal hardware. Heating every hull panel equally
-            // erases the ship's material detail into a solid orange silhouette during the blast.
-            // Uniform-only weights retain the live program identity and add no kill-time shader.
             const heatName = String(m.name || '').toLowerCase();
-            const baseGain = /drivecore|drive_core|reactor/.test(heatName) ? 1
-              : /engine|radiator|heat|coolant/.test(heatName) ? 0.55
-              : /mechanical/.test(heatName) ? 0.18
-              : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.04;
-            clone.userData.hulkEmberGain = baseGain;
+            clone.userData.hulkCut = heatName.endsWith('_cut');
             // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
             // shared live blueprint (a flying ship draws the same authored material). Installed here,
             // before the hidden admission compile, so its program links while the picture is not shown.
-            if (baseGain > 0) installWreckBurntPlate(clone);
+            // Only its seams glow, so a surface that takes no seams (glass, rubber, markings, lamps) takes no heat.
+            const seamless = clone.userData.hulkCut || (/glass|rubber|decal|marking|nav|sensor/.test(heatName)
+              && !/drivecore|drive_core|reactor|engine|radiator|heat|coolant|mechanical/.test(heatName));
+            const burns = !seamless && installWreckBurntPlate(clone);
+            clone.userData.hulkEmberGain = burns ? 1 : 0;
             if ('envMapIntensity' in clone) {
               clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
             }
@@ -5653,8 +5666,7 @@ function disposeDetachedPackagedGroup(group) {
 }
 
 function packagedBodyTemplateKey(relativeFile, entity) {
-  const dead = relativeFile === hulkPackagedFileForEntity(entity) || relativeFile === fractureFragmentFileForEntity(entity);
-  return `${relativeFile}|${dead ? 'dead' : 'normal'}`;
+  return `${relativeFile}|${relativeFile === hulkPackagedFileForEntity(entity) ? 'dead' : 'normal'}`;
 }
 
 export function weatherWreckPaintMaterial(material) {
@@ -5690,6 +5702,13 @@ function snuffSplitPieceLamps(body, privateCopy = null) {
   });
 }
 
+/** Do one small piece of work after a picture is shown, once that picture has time left for it. */
+async function workAfterPicture(work) {
+  do await yieldToNextPresent(); while (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS);
+  const from = performance.now();
+  try { work(); } finally { notePacedFrameSpend(performance.now() - from); }
+}
+
 function prepareBreak(root, motionBank) {
   const wrapper = new THREE.Group();
   wrapper.add(root);
@@ -5699,7 +5718,7 @@ function prepareBreak(root, motionBank) {
 export function captureReadyWreck(cache, relativeFile, entity, packaged, record, admissionGeneration) {
   if (!cache) return false;
   return cache.capture(packagedBodyTemplateKey(relativeFile, entity), packaged, {
-    record, fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
+    record, fitRadius: wreckFitRadius(entity),
     motionBank: record.motionBank, gpuAdmitted: true, admissionGeneration,
     prepareBreak: breakAdmissionSpecs.has(entity) ? prepareBreak : null,
   });
@@ -5711,7 +5730,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   const ready = cache.acquire(key, {
     prepareBreak,
     warming: breakAdmissionSpecs.has(entity),
-    fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
+    fitRadius: wreckFitRadius(entity),
     patchMaterial: material => {
       if (material.envMap) material.envMap = SHIP_ENV_MAP;
       if (material.userData?.hulkEmberGain != null) material.emissiveIntensity = 0;
@@ -5723,6 +5742,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
     },
   });
   if (!ready) return null;
+  paintDeadHulk(ready.materials, entity);
   applyFractureStripe(ready.materials, entity);
   const { wrapper: root, controller } = ready.prepared;
   const packaged = ready.root;
@@ -5769,10 +5789,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   }
   const url = packagedPartUrl(relativeFile);
   // The packaged file IS the victim's own hull only when the hulk selector chose it —
-  // a wreck that fell back to a generic aftermath piece must not be dead-stated. ANI-08
-  // fracture fragments are hull pieces of the same kill and deaden identically.
-  const deadHulk = relativeFile === hulkPackagedFileForEntity(entity)
-    || relativeFile === fractureFragmentFileForEntity(entity);
+  // a wreck that fell back to a generic aftermath piece must not be dead-stated.
+  const deadHulk = relativeFile === hulkPackagedFileForEntity(entity);
   // The procedural children are the stand-in a stranger must not see (D192). They stay
   // in the graph, hidden, so a terminal load miss can restore them. The authored commit
   // publishes the packaged body; until then this boundary has no drawable stand-in.
@@ -5782,7 +5800,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   // void the scenario-prop path already covers with installBoundaryResolvingMarker.
   // Wreck/drone packaged bodies are authored-only while pending, so arm the same marker
   // against the commit's own fit frame: no substitute identity, detaches at commit.
-  const markerFitRadius = fractureFragmentFitRadius(entity) || (entity && entity.radius);
+  const markerFitRadius = wreckFitRadius(entity);
   installBoundaryResolvingMarker(root, entity, {
     standInFile: relativeFile,
     // Commit fits the packaged body's longest axis to 2*fitRadius via
@@ -6020,13 +6038,14 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           }
           packaged.userData.hulkOfDefId = entity && entity.data && entity.data.hulkOfDefId || null;
           if (emberMats.length) {
+            paintDeadHulk(emberMats, entity);
             root.userData.hulkEmber = {
               mats: emberMats,
               killedAt: Number(entity && entity.data && entity.data.killedAt) || 0,
             };
           }
         }
-        if ((await driveLeg(fitPackagedGroupSteps(packaged, fractureFragmentFitRadius(entity) || (entity && entity.radius)))) === COMMIT_ORPHANED) {
+        if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };
         }
@@ -7964,7 +7983,7 @@ function remainShellMaterial(kind, family) {
   const emi = remainChannel(family, 'bodyEmissive', [0, 0, 0]);
   return getMaterial(`remain:${kind}:shell:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: col, emissive: emi, emissiveIntensity: 0.55,
+      color: col.clone().multiplyScalar(0.72), emissive: emi, emissiveIntensity: 0.09, // more glow than this hides the facets
       roughness: 0.74, metalness: 0.12,
       userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
@@ -8069,7 +8088,9 @@ function consolidateStaticGroupDrawCalls(g) {
 // Small, flat and irregular — the lightest read on the field.
 function buildRemainHuskShards(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  const flake = () => new THREE.TetrahedronGeometry(0.52, 0).scale(1, 0.26, 0.7);
+  // Each flake peaks off centre, so its faces take the light differently.
+  const flake = () => new THREE.ConeGeometry(0.54, 0.44, 5).scale(1, 1, 0.6)
+    .applyMatrix4(new THREE.Matrix4().makeShear(0.5, 0, 0, 0, 0, 0));
   const poses = [
     { p: [0.14, 0.02, 0.10], ry: 0.5, s: [1.0, 1.0, 1.0] },
     { p: [-0.16, 0.07, -0.10], ry: 2.4, s: [0.8, 0.8, 0.8] },
@@ -8085,28 +8106,52 @@ function buildRemainHuskShards(g, kind, family) {
     { rotation: [0.1, -0.7, 0.35] });
 }
 
-// acid_sac — the spitter's thrown sac: a drooping membrane bulb, a tied neck stem, and the
-// hot bead at the knot that telegraphs "this one bursts".
+// acid_sac — the spitter's thrown sac: a dark ribbed bladder swollen over its acid, tied at the
+// neck. The glow is only what shows through the creases and at the knot, so it reads as a full
+// skin under any light: a bladder that is all glow has no shading and lands as a green dot.
+const SAC_RIBS = 7;
+function acidSacSkin() {
+  const skin = new THREE.SphereGeometry(1, SAC_RIBS * 4, 10);
+  const p = skin.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const rib = Math.abs(Math.sin(Math.atan2(z, x) * SAC_RIBS / 2)) ** 0.7;
+    const r = 0.47 + 0.16 * rib * Math.sqrt(Math.hypot(x, z));
+    p.setXYZ(i, x * r, y * r * 0.85 + 0.05, z * r * 0.92);
+  }
+  skin.computeVertexNormals();
+  return skin;
+}
 function buildRemainAcidSac(g, kind, family) {
-  const shell = remainGlowMaterial(kind, family, 1.15);
-  const bead = remainGlowMaterial(kind, family, 2.4);
-  remainMesh(g, 'remain:acid_sac:body', () =>
-    new THREE.SphereGeometry(0.6, 14, 10).scale(1, 0.85, 0.92).translate(0, 0.05, 0),
-    shell, 'BroodRemain_AcidSac_Body');
+  const shell = remainGlowMaterial(kind, family, 0.16);
+  const acid = remainGlowMaterial(kind, family, 2.4);
+  remainMesh(g, 'remain:acid_sac:body', acidSacSkin, shell, 'BroodRemain_AcidSac_Body');
   remainMesh(g, 'remain:acid_sac:neck', () =>
     new THREE.CylinderGeometry(0.08, 0.15, 0.34, 7),
     shell, 'BroodRemain_AcidSac_Neck', [0.12, 0.56, 0.05], null, { rotation: [0.1, 0, -0.55] });
+  remainMesh(g, 'remain:acid_sac:acid', () => new THREE.SphereGeometry(0.51, 14, 8).scale(1, 0.85, 0.92).translate(0, 0.05, 0),
+    acid, 'BroodRemain_AcidSac_Acid');
   remainMesh(g, 'remain:acid_sac:bead', () =>
     new THREE.SphereGeometry(0.13, 8, 6),
-    bead, 'BroodRemain_AcidSac_Bead', [0.22, 0.7, 0.08]);
+    acid, 'BroodRemain_AcidSac_Bead', [0.22, 0.7, 0.08]);
 }
 
 // horn_plate — the charger's heavy wedge: a flat triangular plate broken off the skull boss.
 // The biggest, bluntest silhouette — "this one is just heavy".
+// Grown in stepped rings, with a ridge along the top so the two cheeks take the light differently.
+function hornGeometry() {
+  const horn = new THREE.ConeGeometry(0.66, 1.4, 3, 8);
+  const p = horn.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const ring = Math.round((0.7 - p.getY(i)) / 0.175);
+    if (ring % 2 && ring < 8) p.setXYZ(i, p.getX(i) * 0.78, p.getY(i), p.getZ(i) * 0.78);
+  }
+  return horn.rotateZ(-Math.PI / 2).rotateX(Math.PI).scale(1, 0.55, 1);
+}
 function buildRemainHornPlate(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
   remainMesh(g, 'remain:horn_plate:wedge', () =>
-    new THREE.ConeGeometry(0.66, 1.4, 3).rotateZ(-Math.PI / 2).scale(1, 0.42, 1),
+    hornGeometry(),
     shell, 'BroodRemain_HornPlate_Wedge');
   remainMesh(g, 'remain:horn_plate:boss', () =>
     new THREE.BoxGeometry(0.42, 0.4, 0.8),
@@ -8147,19 +8192,34 @@ function buildRemainGlassShards(g, kind, family) {
   }
 }
 
-// eel_body — the wake eel dead and slack: a long tapered body, blunt head, paddle tail.
-// The longest silhouette on the field — held on the line it reads as the whip it is.
+// eel_body — the wake eel dead and slack: a jointed body caught mid-coil, blunt head, paddle tail, its
+// lamps still lit down the spine. The longest silhouette on the field — held on the line it reads as
+// the whip it is.
+const eelCoil = x => 0.17 * Math.sin((x + 1.08) * 2.9);
+function eelJoints() {
+  const rows = [];
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26, joint = i % 3 === 0 ? 0.62 : i % 3 === 1 ? 1.12 : 0.92;
+    rows.push(new THREE.Vector2((0.25 - 0.17 * t) * joint, -1.1 + 2.2 * t));
+  }
+  const body = new THREE.LatheGeometry(rows, 9).rotateZ(-Math.PI / 2);
+  const p = body.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + eelCoil(p.getX(i)));
+  body.computeVertexNormals();
+  return body;
+}
 function buildRemainEelBody(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  remainMesh(g, 'remain:eel_body:body', () =>
-    new THREE.CylinderGeometry(0.09, 0.24, 2.2, 9).rotateZ(-Math.PI / 2),
-    shell, 'BroodRemain_EelBody_Body');
+  remainMesh(g, 'remain:eel_body:body', () => mergeCompatibleGeometries([eelJoints(),
+    new THREE.ConeGeometry(0.17, 0.5, 4).rotateZ(-Math.PI / 2).scale(1, 0.5, 1.6).translate(1.26, 0, eelCoil(1.1))]),
+  shell, 'BroodRemain_EelBody_Body');
   remainMesh(g, 'remain:eel_body:head', () =>
     new THREE.SphereGeometry(0.24, 9, 7).scale(1.35, 0.75, 0.85),
     shell, 'BroodRemain_EelBody_Head', [-1.08, 0, 0]);
-  remainMesh(g, 'remain:eel_body:fin', () =>
-    new THREE.ConeGeometry(0.15, 0.46, 4).rotateZ(-Math.PI / 2).scale(1, 0.5, 1.4),
-    shell, 'BroodRemain_EelBody_Fin', [1.24, 0, 0]);
+  remainMesh(g, 'remain:eel_body:lamps', () => mergeCompatibleGeometries([0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const x = -0.86 + i * 0.27, r = 0.25 - 0.17 * (x + 1.1) / 2.2;
+    return new THREE.SphereGeometry(r * 0.3, 6, 4).scale(1.7, 0.7, 1).translate(x, r * 0.98, eelCoil(x));
+  })), remainGlowMaterial(kind, family, 1.6), 'BroodRemain_EelBody_Lamps');
 }
 
 // cracked_shell — the burrower's burst-open carapace: a shallow bowl split into two
@@ -8939,7 +8999,7 @@ export function createVisualFactory({
     _pendingVolatileMaterials.clear();
   });
   const readyBodies = readyPackagedBodies || (renderer
-    ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer) }) : null);
+    ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer), afterPicture: workAfterPicture }) : null);
   // Closed-list resident actors. A hit clones the template made at load; a miss counts a late build and
   // goes through the same shape + bind code, leaving the template behind for the next spawn.
   const residentActors = readyBodies && typeof readyBodies.cloneResidentActor === 'function' ? readyBodies : null;
@@ -9094,7 +9154,7 @@ export function createVisualFactory({
           // The Foundry billet and loose freight are procedural. Other props wear their package.
           case 'prop':
             if (e.data?.yardSlag) return stampBuiltVisual(buildYardSlagPuck(e));
-            if (e.data?.roomOwner === 'survival-arena') {
+            if (isArenaToy(e)) {
               if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
               if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));
             }

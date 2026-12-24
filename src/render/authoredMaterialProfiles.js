@@ -214,16 +214,11 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
     if (!shader.fragmentShader.includes(emissiveNeedle)) {
       throw new Error('[render] wreck burnt plate shader contract changed: missing emissivemap_fragment');
     }
-    // `emissive` (raw) already carries emissiveIntensity, so it cools to zero on its own when the
-    // per-wreck ember clock runs out. Hull panels sit at a tiny gain (0.04) so the panel detail does
-    // not wash orange; dividing the raw emissive back out by that gain gives the wreck-level ember
-    // brightness, which only the thin seam mask passes through. ONE term: the seam mask gates the
-    // ember, so a hull seam and a drivecore seam reach the same HDR instead of the drivecore
-    // doubling the hull through a second additive term.
-    const seamGain = Math.max(0.02, Number(material.userData && material.userData.hulkEmberGain) || 0.04);
+    // `emissive` already carries the wreck's own ember, so the seams cool to nothing with it. ONE term:
+    // the seam mask gates the ember, so every plate of the wreck burns at the same heat.
     shader.fragmentShader = shader.fragmentShader.replace(emissiveNeedle, [
       emissiveNeedle,
-      `totalEmissiveRadiance = sfWreckSeam( sfWreckPos ) * emissive * ${(1.05 / seamGain).toFixed(4)};`,
+      'totalEmissiveRadiance = sfWreckSeam( sfWreckPos ) * emissive * 1.05;',
     ].join('\n'));
   }
   wreckBurntPlateShader[WRECK_BURNT_PLATE_HOOK_TAG] = WRECK_BURNT_PLATE_KEY;

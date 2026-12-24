@@ -43,10 +43,9 @@ test('each saved class I–VIII paints distinct real hull hardware and the data-
     assert.equal(head.userData.winch, cls.hardware.winch);
     signatures.push(`${head.scale.x}:${pads.length}:${pads[0].scale.x}`);
     const profile = readLineVisualProfile(state);
-    const cable = { coreHalfWidth: 1, sheathHalfWidth: 2, collarCrownHalfWidth: 3, collarLipHalfWidth: 4 };
+    const cable = { coreHalfWidth: 1 };
     applyLineClassCableProfile(cable, profile); widths.push(cable.coreHalfWidth);
     assert.equal(cable.coreHalfWidth, cls.hardware.cableWidth);
-    assert.equal(cable.sheathHalfWidth, 2 * cls.hardware.cableWidth, 'the rope carries no heat skirt; the class width alone');
     assert.equal(JSON.stringify(state.lineProgression), before, 'the renderer never grants progression or buffs');
     assert.equal(player.mass, 20); assert.equal(player.radius, 6);
     const oldHull = hull; player.view.root = new THREE.Group(); rig.update(player);

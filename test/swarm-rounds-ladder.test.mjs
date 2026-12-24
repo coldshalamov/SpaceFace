@@ -50,8 +50,8 @@ import {
 // Rope plus the fly-to: the same 300 WU pocket the opening-throwable guarantee is written in.
 const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
-const ROUND_VERBS = ['rope', 'rope', 'throw', 'throw'];
-const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper', 'corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
+const ROUND_VERBS = ['rope', 'rope', 'shove', 'throw'];
+const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
 
 test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
   const seed = 99;
@@ -126,6 +126,8 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
     const victim = pack.find(e => e.data.boss) || pack[0];
     if (wave === 5 && victim.data.boss && !warnings.length) continue;
     for (let i = 0; i < bolts && victim.alive; i++) {
+      // A blow that finishes one part of the Maw is spent there; the next part opens on the next tick.
+      if (victim.hull === victim.data.hullPartEnd) break;
       const hit = sim.registry.get('combat').onHit({ targetId: victim.id, ownerId: pilot.id, pos: victim.pos,
         weaponId: gun.id, damagePacket: scalarHitToDamagePacket({ damage: gun.dmg, damageType: gun.damageType,
           // The round-four lesson is a flank shot, outside the plated bow.
@@ -218,9 +220,10 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
     assert.deepEqual(file.schedule.map(e => [e.enemyId, e.count, !!e.afterOpeningBeat]),
       [['wasp_swarmer', 3, false], ['wasp_swarmer', 7, true]]);
     assert.equal(file.schedule[0].gateGroup, file.schedule[1].gateGroup);
-    const snipers = flank.schedule.find(e => e.enemyId === 'lancer_sniper');
-    assert.equal(snipers.count, 2);
-    assert.ok(flank.schedule.every(e => e === snipers || e.gateGroup !== snipers.gateGroup));
+    assert.deepEqual(flank.schedule.filter(e => !e.atOwedLeft).map(e => [e.enemyId, e.count]),
+      [['wasp_swarmer', 5], ['wasp_swarmer', 5]], 'round 2 opens in two packs of five Wasps');
+    assert.deepEqual(flank.schedule.filter(e => !e.atOwedLeft).map(e => e.gateGroup), ['front', 'rear']);
+    assert.deepEqual(flank.schedule.filter(e => e.atOwedLeft).map(e => [e.enemyId, e.count]), [['corsair_raider', 1]], 'then the Corsair');
     assert.deepEqual(volley.schedule.filter(e => e.atTick === 0 && !e.atOwedLeft).map(e => [e.enemyId, e.count, e.debut]),
       [['detonator_dart', 1, true]]);
     const heavy = armor.schedule.find(e => e.enemyId === 'bruiser_brawler');
@@ -292,12 +295,11 @@ test('the live round-four Bruiser presents its bow and pays off circling, deflec
   assert.equal(hit('weapon'), returned, 'a clean shot from astern gets full damage');
 });
 
-test('the teaching ladder runs through round twelve, past the first boss', () => {
-  // PLAY-TEACH-BY-DOING: one lesson per round to round twelve, so every verb on the rail is used once.
+test('the tactical card stays off the glass through round twelve, past the first boss and the last lesson', () => {
   assert.equal(SWARM_TEACHING_LADDER_ROUNDS, 12);
 });
 
-test('rounds 1-4 answer with the Rope, the Rope, then two throws (a Dart home, a rock into plate); round 5 teaches nothing new', () => {
+test('rounds 1-4 answer with the Rope, the Rope, a Shove (the Darts back) and a throw (eight aboard, let go); round 5 teaches nothing new', () => {
   const verbs = ROUNDS.slice(0, 4).map((r) => SWARM_COURSE_CAST[r - 1].answerVerb);
   assert.deepEqual(verbs, ROUND_VERBS);
   const seen = new Set(ROUNDS.slice(0, 4).flatMap((r) => swarmCastIdsFor(r)));

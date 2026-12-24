@@ -238,12 +238,25 @@ test('the flight minimap reads its chart ground once per tile revision, not once
     assert.equal(scans, 0, 'paints between refreshes read the chart ground from the per-revision answer');
 
     const revision = model.worldRevision;
+    // Live asteroids draw on the tactical layer (drawLiveRocks), never in the baked ground:
+    // moving one must not invalidate the ground cache.
     rock.pos.x += 4000;
     paint(1000 + 1600); // the minimap's 1.5 s chart refresh
-    assert.ok(model.worldRevision > revision, 'the moved rock changed a tile');
+    assert.equal(model.worldRevision, revision, 'a moved live rock never enters the chart ground');
+    assert.equal(scans, 0, 'and costs no ground recompute');
+
+    // A dormant field rock IS ground. Adding one changes a tile on the next refresh.
+    state.world.asteroidField ??= { rocks: [] };
+    state.world.asteroidField.rocks ??= [];
+    state.world.asteroidField.rocks.push({
+      id: 'dormant-test-rock', type: 'asteroid', alive: true, liveEntityId: null,
+      pos: { x: player.pos.x + 6000, z: player.pos.z }, radius: 10,
+    });
+    paint(4200); // past the next 1.5 s chart refresh
+    assert.ok(model.worldRevision > revision, 'the added dormant rock changed a tile');
     assert.ok(scans > 0, 'a tile change recomputes the ground');
     const afterChange = scans;
-    paint(2700);
+    paint(4300);
     assert.equal(scans, afterChange, 'and the new answer is reused by the next paint');
   } finally {
     ChartWorldModel.prototype.refresh = refresh;

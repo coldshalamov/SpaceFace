@@ -164,7 +164,7 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   assert.equal(h.state.ui.docked, false);
   assert.equal(h.activeAlloyRun(), undefined);
   assert.equal(h.state.nav.waypoint.stationId, 'station_helios');
-  const restoredObjective = /Dock at Helios Station.*accept.*Weigh-In/;
+  const restoredObjective = /Dock at Helios Station.*accept.*Sealed crate for Tethys/;
   assert.match(flightDestinationSurface(h.state, resolveFlightObjectiveCommand(h.state)).line, restoredObjective);
   h.state.simTime += 5;
   h.onboarding.update(0.25, h.state);
@@ -273,7 +273,7 @@ test('47-A settlement dispatches the sealed alloy run — §34.7 Book 1 first po
   assert.ok(mission, 'undock dispatches the book’s first Honest Work contract');
   assert.equal(mission.type, 'cargo_delivery');
   // the receiving berth is Tethys (destStationId), so the title names the job, not a station
-  assert.equal(mission.title, 'Weigh-In — sealed alloy delivery');
+  assert.equal(mission.title, 'Sealed crate for Tethys');
   assert.equal(mission.preloadedCargo, true, 'the crate is sealed aboard');
   assert.equal(mission.params.silentRecat, true);
   assert.equal(h.state.ui.trackedMissionId, mission.id);

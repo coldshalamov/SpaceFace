@@ -99,6 +99,7 @@ test('a save/profile round-trip keeps the asked flag and the settled choice', as
     settings.accessibility.firstLightChoice = 'applied';
 
     save._writeProfileSettings.call({
+      _profile: globalThis.localStorage,
       state: { settings },
       bus: { emit() {} },
       _queueSharedStoreMirror() {},
@@ -107,6 +108,7 @@ test('a save/profile round-trip keeps the asked flag and the settled choice', as
 
     const restored = { settings: {} };
     save._loadProfileSettings.call({
+      _profile: globalThis.localStorage,
       state: restored,
       _readProfileSettings: save._readProfileSettings,
     });

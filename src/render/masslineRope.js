@@ -1,24 +1,34 @@
-// The player's Line, drawn once: a hair-thin pale cord with a blue edge and a dark rim, the loose
-// particles of the same stuff drifting round it, the bite at the catch, and the strands that lift
-// off it when it is about to part. One buffer, one material, one draw.
+// Every Rope in the game: a hair-thin cord with a coloured edge and a dark rim, the bite at the
+// catch, and the strands that lift off it when it is about to part. The pilot's own also has loose
+// particles of the living pointer drifting round it, once there is one, and the pointer itself winds
+// round the catch in place of a bite (livingPointer.js). An enemy's is two hot wires with thorns down them,
+// and a working ship's is banded like hazard tape, so whose line it is shows without its colour.
 //
-// Everything is a strip of (aAlong, aSide) stations on the ribbon surface, and whole numbers of
-// aAlong name the part: 0..1 the cord, 2..3 a drifting grain, 4..5 a lifted strand, 6..7 the bite.
+// One surface holds up to ROPE_LINES of them and draws them all at once. Everything is a strip of
+// (aAlong, aSide) stations. aAlong names the line in steps of LINE_STRIDE and the part in whole
+// numbers: 0..1 the cord, 2..3 a drifting grain, 4..5 a lifted strand, 6..7 the bite, 8..9 a thorn.
 // Consecutive strips are joined through zero-width stations, so the static strip index serves all.
 //
-// No clock and no game state in here. The cable owner (vfx.js::_updateTetherCable) hands in the
-// centreline, the load and an accessibility-gated time.
+// No clock and no game state in here. The owners (vfx.js::_updateTetherCable for the pilot's line,
+// combat/npcCableFx.js for the rest) hand in the centreline, the load and an accessibility-gated time.
 import * as THREE from 'three';
 import {
   MASSLINE_CABLE_SEGMENT_CAPACITY, commitMasslineSurface, createMasslineRibbonSurface,
 } from './masslineCableSurface.js';
 import { MASSLINE_CABLE_BLUE } from './masslinePresentation.js';
+import { ROPE_OF } from '../systems/scannerReadModel.js';
 
+/** Lines one surface can hold, and the length of every per-line uniform. */
+export const ROPE_LINES = 12;
+
+const LINE_STRIDE = 16;
 const GRAINS = 16;
 const STRANDS = 6;
 const STRAND_SPANS = 5;
-// Each loose piece costs its own spans plus the three that carry the strip over to it unseen.
-const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + (GRAINS + 1) * 4 + STRANDS * (STRAND_SPANS + 3);
+const THORNS = 14;
+const THORN_GAP_WU = 14;
+// Each loose piece costs its own spans plus the ones that carry the strip over to it unseen.
+const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + GRAINS * 4 + STRANDS * (STRAND_SPANS + 3);
 
 const VERTEX = /* glsl */`
   attribute float aAlong;
@@ -36,75 +46,102 @@ const FRAGMENT = /* glsl */`
   precision highp float;
   varying float vAlong;
   varying float vSide;
-  uniform vec3 uColor;      // the edge: blue, warming to red with the rated load
-  uniform vec3 uRopeCore;   // the pale heart
-  uniform float uIntensity;
-  uniform float uOpacity;
-  uniform float uTension;   // 0..1, how hard the lay is pulled together
-  uniform float uRopeSpan;  // drawn length in world units
-  uniform float uRopeNick;  // where the nick of light is, 0 hull .. 1 catch; below 0 there is none
-
-  float ropeHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-  float ropeGrain(float x) {
-    float i = floor(x), f = fract(x);
-    // Finer than a pixel it averages out instead of crawling.
-    return mix(mix(ropeHash(i), ropeHash(i + 1.0), f * f * (3.0 - 2.0 * f)), 0.5,
-      smoothstep(0.35, 0.9, fwidth(x)));
-  }
+  // One of each per line.
+  uniform vec3 uRopeColor[${ROPE_LINES}];      // the edge: the pilot's is blue, warming to red with the rated load
+  uniform vec3 uRopeCore[${ROPE_LINES}];   // the pale heart
+  uniform float uRopeLight[${ROPE_LINES}];
+  uniform float uRopeCover[${ROPE_LINES}];
+  uniform float uRopePull[${ROPE_LINES}];   // 0..1, how hard the lay is pulled together
+  uniform float uRopeSpan[${ROPE_LINES}];  // drawn length in world units
+  uniform float uRopeNick[${ROPE_LINES}];  // where the nick of light is, 0 hull .. 1 catch; below 0 there is none
+  uniform float uRopeOf[${ROPE_LINES}];    // whose line it is, a ROPE_OF number
 
   void main() {
+    float row = floor((vAlong + 4.0) / ${LINE_STRIDE}.0);
+    int line = int(row);
+    float along = vAlong - row * ${LINE_STRIDE}.0;
+    vec3 edgeColor = uRopeColor[line];
+    vec3 heart = uRopeCore[line];
+    float intensity = uRopeLight[line];
+    float nickAt = uRopeNick[line];
+    float owner = uRopeOf[line];
     float side = abs(vSide);
     float pixel = max(fwidth(vSide), 0.0001);
     vec3 light;
     float cover;
-    if (vAlong < 1.5) {
+    if (along < 1.5 && owner > 2.5) {
+      // An enemy's: two hot wires with a dark channel between them. No lay, no pale heart.
+      float edge = 1.0 - smoothstep(0.82 - pixel * 0.5, 0.82 + pixel * 0.5, side);
+      float channel = 1.0 - smoothstep(0.34 - pixel * 0.5, 0.34 + pixel * 0.5, side);
+      float rim = 1.0 - smoothstep(max(0.86, 1.0 - pixel), 1.0, side);
+      light = edgeColor * intensity * edge * (1.0 - channel * 0.92)
+        + vec3(0.006, 0.019, 0.028) * rim * 0.62 * (1.0 - edge);
+      cover = mix(rim * 0.62, 1.0, edge);
+    } else if (along < 1.5) {
       // Pale core inside MASSLINE_CABLE_CORE_SCREEN_FRACTION of the strip, blue either side, then a
       // dark rim that keeps the cord readable over bright plate. Each edge is one pixel soft.
       float core = 1.0 - smoothstep(0.40 - pixel * 0.5, 0.40 + pixel * 0.5, side);
-      float edge = 1.0 - smoothstep(0.64 - pixel * 0.5, 0.64 + pixel * 0.5, side);
+      float edge = 1.0 - smoothstep(0.54 - pixel * 0.5, 0.54 + pixel * 0.5, side);
       float rim = 1.0 - smoothstep(max(0.72, 1.0 - pixel), 1.0, side);
-      float lay = 1.0 + (ropeGrain(vAlong * uRopeSpan * 1.1 + vSide * 0.8) - 0.5)
-        * mix(0.4, 0.2, uTension);
-      float away = (vAlong - uRopeNick) / 0.022;
-      float nick = uRopeNick < 0.0 ? 0.0 : exp(-away * away);
-      light = mix(uColor * edge, uRopeCore, core) * uIntensity * lay
+      // The lay: pale strand, blue groove, slanting round the cord. It is what makes this a rope and
+      // not a beam. Too fine for the pixels it averages out instead of crawling.
+      float span = along * uRopeSpan[line];
+      float turn = span / 2.2 + vSide * 0.55;
+      float groove = mix(smoothstep(0.1, 0.9, abs(fract(turn) - 0.5) * 2.0), 0.5,
+        smoothstep(0.5, 0.9, fwidth(turn))) * mix(0.9, 0.75, uRopePull[line]);
+      float away = (along - nickAt) / 0.022;
+      float nick = nickAt < 0.0 ? 0.0 : exp(-away * away);
+      // A working ship's line is banded, light and dark by turns.
+      float bands = abs(fract(span / 12.0) - 0.5) * 4.0 - 1.0;
+      float taped = owner < 1.5 ? 1.0
+        : mix(0.3, 1.0, smoothstep(-1.0, 1.0, bands / max(fwidth(span) * 0.45, 0.05)));
+      light = mix(edgeColor * edge, mix(heart, edgeColor, groove), core)
+        * intensity * (1.0 - groove * 0.55) * taped
         + vec3(1.0) * nick * edge * 2.6;
       cover = mix(rim * 0.62, 1.0, edge);
       // The rim itself: near-black navy, never pure black.
       light += vec3(0.006, 0.019, 0.028) * rim * 0.62 * (1.0 - edge);
-    } else if (vAlong < 3.5) {
-      vec2 at = vec2((vAlong - 2.5) * 2.0, vSide);
+    } else if (along < 3.5) {
+      vec2 at = vec2((along - 2.5) * 2.0, vSide);
       float body = max(0.0, 1.0 - dot(at, at));
-      light = mix(uColor, uRopeCore, body * 0.45) * uIntensity * body * 0.8;
+      light = mix(edgeColor, heart, body * 0.45) * intensity * body * 0.8;
       cover = body * 0.35;
-    } else if (vAlong < 5.5) {
-      float body = (1.0 - side) * (5.0 - vAlong);
-      light = mix(uColor, uRopeCore, 0.25) * uIntensity * body;
+    } else if (along < 5.5) {
+      float body = (1.0 - side) * (5.0 - along);
+      light = mix(edgeColor, heart, 0.25) * intensity * body;
       cover = body * 0.5;
-    } else {
-      vec2 at = vec2((vAlong - 6.5) * 2.0, vSide);
+    } else if (along < 7.5) {
+      vec2 at = vec2((along - 6.5) * 2.0, vSide);
       float body = max(0.0, 1.0 - dot(at, at));
-      float bite = uRopeNick < 0.0 ? 0.0 : smoothstep(0.86, 1.0, uRopeNick);
-      light = mix(uColor * body, uRopeCore, body * body) * uIntensity * body * (0.9 + bite * 1.4);
+      float bite = nickAt < 0.0 ? 0.0 : smoothstep(0.86, 1.0, nickAt);
+      light = mix(edgeColor * body, heart, body * body) * intensity * body * (0.9 + bite * 1.4);
       cover = body * 0.7;
+    } else {
+      // A thorn: solid to its point, with the cord's dark rim.
+      float body = 1.0 - smoothstep(0.62 - pixel * 0.5, 0.62 + pixel * 0.5, side);
+      light = edgeColor * intensity * body;
+      cover = mix((1.0 - side) * 0.8, 1.0, body);
     }
     if (cover < 0.004) discard;
     // Premultiplied: the light adds, the cover darkens what is behind it.
-    gl_FragColor = vec4(light, cover) * uOpacity;
+    gl_FragColor = vec4(light, cover) * uRopeCover[line];
   }
 `;
+
+const each = (make) => ({ value: Array.from({ length: ROPE_LINES }, make) });
 
 export function createMasslineRopeMaterial() {
   return new THREE.ShaderMaterial({
     name: 'sf-tether-core',
     uniforms: {
-      uColor: { value: new THREE.Color(MASSLINE_CABLE_BLUE) },
-      uRopeCore: { value: new THREE.Color('#e6fdff') },
-      uIntensity: { value: 1 },
-      uOpacity: { value: 1 },
-      uTension: { value: 0 },
-      uRopeSpan: { value: 1 },
-      uRopeNick: { value: -1 },
+      uRopeColor: each(() => new THREE.Color(MASSLINE_CABLE_BLUE)),
+      uRopeCore: each(() => new THREE.Color('#e6fdff')),
+      uRopeLight: each(() => 1),
+      uRopeCover: each(() => 1),
+      uRopePull: each(() => 0),
+      uRopeSpan: each(() => 1),
+      uRopeNick: each(() => -1),
+      uRopeOf: each(() => ROPE_OF.PILOT),
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -119,13 +156,19 @@ export function createMasslineRopeMaterial() {
   });
 }
 
+/** Room for the pilot's own line. */
 export function createMasslineRopeSurface() {
   return createMasslineRibbonSurface(SPANS);
 }
 
+/** Room for ROPE_LINES of everyone else's. */
+export function createRopeFleetSurface() {
+  return createMasslineRibbonSurface(ROPE_LINES * (SPANS + 2 + THORNS * 4));
+}
+
 // Scratch for the point on the cord a loose piece hangs from.
 const at = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, ny: 0, nz: 1 };
-let positions, alongs, vertex, eye;
+let positions, alongs, vertex, eye, row;
 
 function pointOnLine(line, u) {
   const last = line.segments;
@@ -155,7 +198,7 @@ function station(x, y, z, half, along) {
   const p = vertex * 3;
   positions[p] = x + at.nx * half; positions[p + 1] = y + at.ny * half; positions[p + 2] = z + at.nz * half;
   positions[p + 3] = x - at.nx * half; positions[p + 4] = y - at.ny * half; positions[p + 5] = z - at.nz * half;
-  alongs[vertex] = alongs[vertex + 1] = along;
+  alongs[vertex] = alongs[vertex + 1] = row + along;
   vertex += 2;
 }
 
@@ -171,24 +214,59 @@ function grain(line, u, out, half, kind) {
   station(x1, at.y, z1, 0, kind + 1);
 }
 
+/** Thorns down both sides, swept back from the catch. They keep their places as the line pays out. */
+function thorns(line, halfWidth) {
+  const length = halfWidth * 5.5;
+  for (let i = 0; i < THORNS; i++) {
+    const from = THORN_GAP_WU * (i + 0.6);
+    // The last one grows out of the hull as the line runs out, never popping.
+    const grown = Math.min(1, (line.length - from) / THORN_GAP_WU);
+    if (grown <= 0) return;
+    pointOnLine(line, 1 - from / line.length);
+    const { x, y, z, tx, tz } = at;
+    const sideways = i % 2 ? -1 : 1;
+    const dx = -tx * 0.64 - tz * 0.77 * sideways, dz = -tz * 0.64 + tx * 0.77 * sideways;
+    faceEye(x, y, z, dx, 0, dz);
+    const tipX = x + dx * length * grown, tipZ = z + dz * length * grown;
+    station(x, y, z, 0, 8);
+    station(x, y, z, halfWidth * 1.15 * grown, 8);
+    station(tipX, y, tipZ, halfWidth * 0.12, 9);
+    station(tipX, y, tipZ, 0, 9);
+  }
+}
+
 /** The fixed scatter of piece `i`, lane `k`: 0..1, the same every run. */
 const scatter = (i, k) => {
   const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
   return v - Math.floor(v);
 };
 
-/**
- * Write the whole rope.
- *
- * `frame`: halfWidth of the cord strip, load 0..1, fray 0..1, the `drift` clock and the `travel` the
- * grains have made along the cord. With motion reduced both stand still and the grains just hang.
- */
+/** Write the pilot's line, the only one on its surface. `frame` is as for addRope. */
 export function writeMasslineRope(surface, line, frame, cameraWorld = null) {
-  const segments = Math.min(line.segments, MASSLINE_CABLE_SEGMENT_CAPACITY);
+  beginRopes(surface, cameraWorld);
+  addRope(line, frame);
+  endRopes(surface);
+  return surface;
+}
+
+export function beginRopes(surface, cameraWorld = null) {
   ({ positions, along: alongs } = surface);
   vertex = 0;
   eye = cameraWorld;
-  const { halfWidth, load, fray, drift, travel } = frame;
+}
+
+/**
+ * Lay one more rope on the open surface, as line `index`.
+ *
+ * `frame`: halfWidth of the cord strip, load 0..1, fray 0..1, the `drift` clock and the `travel` the
+ * grains have made along the cord. With motion reduced both stand still and the grains just hang.
+ * `of` is whose it is: only the pilot's has grains and only an enemy's has thorns. `plain` is the pilot's
+ * before the living pointer is found: the bare cord.
+ */
+export function addRope(line, frame, index = 0) {
+  const segments = Math.min(line.segments, MASSLINE_CABLE_SEGMENT_CAPACITY);
+  row = index * LINE_STRIDE;
+  const { halfWidth, load, fray, drift, travel, of = ROPE_OF.PILOT, plain = false } = frame;
   // In Chase the near end can be a tenth as far as the far one. Hold the width on screen most of
   // the way, leaving the near end a little stouter.
   const middle = segments >> 1;
@@ -202,13 +280,15 @@ export function writeMasslineRope(surface, line, frame, cameraWorld = null) {
     const x = line.x[i], y = line.ay + line.along[i] * line.dy, z = line.z[i];
     faceEye(x, y, z, tx / run, (line.along[b] - line.along[a]) * line.dy / run, tz / run);
     half = halfWidth * Math.max(0.3, Math.min(3, (reach(x, y, z) / Math.max(1e-6, midReach)) ** 0.8));
+    // Carry the strip over from the line before it unseen.
+    if (i === 0 && vertex > 0) station(x, y, z, 0, 0);
     station(x, y, z, half, line.along[i]);
   }
   station(line.x[segments], line.ay + line.dy, line.z[segments], 0, 1);
 
   // Loose stuff wanders wide of a slack rope. Load draws it in against the cord and along to the catch.
   const wide = 5.2 - 4.4 * Math.min(1, load * 1.6);
-  for (let i = 0; i < GRAINS; i++) {
+  for (let i = 0; of === ROPE_OF.PILOT && !plain && i < GRAINS; i++) {
     const a = scatter(i, 1), b = scatter(i, 2);
     const u = (a + travel * (0.6 + b * 0.8)) % 1;
     const sway = Math.sin(drift * (0.5 + b) + a * 40);
@@ -218,7 +298,8 @@ export function writeMasslineRope(surface, line, frame, cameraWorld = null) {
     grain(line, u, out, halfWidth * (0.34 + 0.4 * scatter(i, 4)) * life, 2);
   }
   // The bite: where the cord takes hold of the body.
-  grain(line, 1, 0, half * (2 + load * 0.9), 6);
+  if (of !== ROPE_OF.PILOT) grain(line, 1, 0, half * (2 + load * 0.9), 6);
+  if (of === ROPE_OF.ENEMY) thorns(line, halfWidth);
 
   if (fray > 0) {
     const open = fray * STRANDS;
@@ -243,10 +324,11 @@ export function writeMasslineRope(surface, line, frame, cameraWorld = null) {
     }
   }
 
-  surface.segments = segments;
+}
+
+export function endRopes(surface) {
   surface.vertexCount = vertex;
-  surface.indexCount = (vertex / 2 - 1) * 6;
+  surface.indexCount = Math.max(0, vertex / 2 - 1) * 6;
   surface.geometry.setDrawRange(0, surface.indexCount);
   commitMasslineSurface(surface);
-  return surface;
 }

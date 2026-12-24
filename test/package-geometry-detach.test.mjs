@@ -1018,9 +1018,6 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
   // own loss handler does, for the one context everything draws in.
   assert.doesNotMatch(preview, /dropGeometryGpuResidencyLedger\(renderer\);/,
     'the mount must not clear the shared renderer\'s residency ledger');
-  const spanner = read('src/ui/orrery/pipSpannerPreview.js');
-  assert.match(spanner, /detachedGeometryUploadPending\(geometry, renderer\)/);
-  assert.match(spanner, /armGeometryGpuResidentLedger\(drawable\);/);
   const asteroid = read('src/ui/asteroid/asteroidRenderer3d.js');
   assert.match(asteroid, /detachedGeometryUploadPending\(geometry, renderer\)/);
   assert.match(asteroid, /armGeometryGpuResidentLedger\(drawable\);/);

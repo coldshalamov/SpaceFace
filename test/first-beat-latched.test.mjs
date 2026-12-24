@@ -19,13 +19,12 @@ const mount = makeCalloutMount({ createStuntCallout, seed: 4242 });
 
 function words(bus) { const heard = []; bus.on('callout:firstBeat', (p) => heard.push(p.text)); return heard; }
 
-test('lane: the pilots first latch says LATCHED once; a flail or foreign latch says nothing', () => {
+test('lane: the pilots first latch says LATCHED once; a foreign latch says nothing', () => {
   const { bus, callout } = mount();
   try {
     const heard = words(bus);
     bus.emit('tether:latched', { sourceId: 99, targetId: 2 });
-    bus.emit('tether:latched', { targetId: 2, flail: true, sourceId: 1 });
-    assert.deepEqual(heard, [], 'not the player line, and a flail is not a first success');
+    assert.deepEqual(heard, [], 'not the player line');
     bus.emit('tether:latched', { sourceId: 1, targetId: 2 });
     assert.deepEqual(heard, ['ROPED']);
     bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
@@ -89,17 +88,18 @@ test('the centre presenter shows a first-beat word, claims the one voice, and ha
 const mountSwarm = makeCalloutMount({ createStuntCallout, seed: 4242,
   run: { kind: 'survival', phase: 'wave', ruleset: SWARM_RULESET } });
 
-test('Swarm: the first latch goes to the centre announcer, not the column', () => {
+test('Swarm: the latch, the throw and the hit speak for themselves; no word, no column', () => {
   const { bus, callout } = mountSwarm();
   try {
     const heard = [];
     bus.on('swarm:announce', (p) => heard.push(p));
     bus.emit('tether:latched', { sourceId: 1, targetId: 2 });
+    bus.emit('massline:throw', { releaseId: 1 });
+    bus.emit('tether:whipImpact', { rating: 'crushing', victimId: 3 });
+    bus.emit('stunt:salvageRights', { trickId: 'wrecking_ball', salvageRights: 1, episodeId: 1 });
     callout.update(0);
-    assert.deepEqual(heard.map((p) => [p.kind, p.text]), [['firstbeat', 'ROPED']]);
-    assert.doesNotMatch(calloutTextFor(callout.root), /ROPED/);
-    bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
-    assert.equal(heard.length, 1, 'once per run');
+    assert.deepEqual(heard, []);
+    assert.equal(calloutTextFor(callout.root), '');
   } finally { callout.destroy(); }
 });
 

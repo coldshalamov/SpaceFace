@@ -433,11 +433,11 @@ test('the alarm has a face: the one banner seat, a time bar and a chart mark, al
   h.sim.bus.emit('sim:resume', {});
   assert.equal(bar.playing.playState, 'running');
 
-  // A danger line borrows the seat; the alarm comes back ahead of the older warning.
+  // A countdown wins the one seat, even over a danger line.
   h.sim.bus.emit('voice:surface', { id: 'alert:taking-fire', channel: 'alert', priority: 2, kind: 'danger', text: 'TAKING FIRE', ttl: 2 });
-  assert.ok(!onScreen('Raiders at Claim 7.'), 'danger speaks first');
+  assert.ok(onScreen('Raiders at Claim 7.'), 'the countdown keeps the seat');
+  assert.ok(!onScreen('TAKING FIRE'), 'the danger line waits');
   h.sim.bus.emit('voice:clear', { id: 'alert:taking-fire' });
-  assert.ok(onScreen('Raiders at Claim 7.'), 'then the alarm again');
 
   h.sim.bus.emit('dock:docked', { stationId: 'station_io' });
 

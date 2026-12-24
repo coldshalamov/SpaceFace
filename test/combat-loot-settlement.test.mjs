@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { COMMODITIES } from '../src/data/commodities.js';
-import { addCargo, addSalvage, cargo, salvageBayCap } from '../src/systems/cargo.js';
+import { addCargo, addSalvage, cargo, salvageBaySlotCount, unitsPerSlotFor } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { mining } from '../src/systems/mining.js';
 
@@ -70,14 +70,15 @@ function spawnKillScrap({ state, bus }, qty = 15) {
   return pickup;
 }
 
-function scrapVolPerU() {
-  return SCRAP.volPerU > 0 ? SCRAP.volPerU : 1;
+// The bay is slot-bound (CARGO-BUILD-1): its scrap capacity is slots x units per slot.
+function bayScrapCap(state) {
+  return salvageBaySlotCount(state) * unitsPerSlotFor(state, 'cmdty_scrap_metal');
 }
 
 test('a full trade hold never strands kill loot: the burst settles into the salvage bay', () => {
   const h = boot();
-  assert.ok(addCargo(h.state, 'cmdty_ore_iron', 999) > 0, 'fill the trade hold first');
-  assert.ok(h.state.player.cargo.usedVolume >= h.state.player.cargo.capVolume, 'the hold is full');
+  assert.ok(addCargo(h.state, 'cmdty_ore_iron', 100000) > 0, 'fill the trade hold first');
+  assert.equal(addCargo(h.state, 'cmdty_ore_iron', 1), 0, 'the hold has no room left');
   const items0 = { ...h.state.player.cargo.items };
   const vol0 = h.state.player.cargo.usedVolume;
   const credits0 = h.state.player.credits;
@@ -96,8 +97,7 @@ test('a full trade hold never strands kill loot: the burst settles into the salv
 
 test('a full salvage bay converts refused kill ore to credits once, through the economy owner', () => {
   const h = boot();
-  const cap = salvageBayCap(h.state);
-  const fits = Math.floor(cap / scrapVolPerU());
+  const fits = bayScrapCap(h.state);
   assert.equal(addSalvage(h.state, 'cmdty_scrap_metal', fits), fits, 'fill the bay to its cap');
   const bayItems0 = { ...h.state.player.salvageBay.items };
   const bayVol0 = h.state.player.salvageBay.usedVolume;
@@ -125,7 +125,7 @@ test('a full salvage bay converts refused kill ore to credits once, through the 
 
 test('a bay with room for exactly two units takes two and converts only the remainder', () => {
   const h = boot();
-  const fits = Math.floor(salvageBayCap(h.state) / scrapVolPerU());
+  const fits = bayScrapCap(h.state);
   assert.equal(addSalvage(h.state, 'cmdty_scrap_metal', fits - 2), fits - 2,
     'leave room for exactly 2 units');
   const credits0 = h.state.player.credits;

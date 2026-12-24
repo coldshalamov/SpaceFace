@@ -3,14 +3,14 @@
 // hostile contact, wear no glyph. The hail hold in the camera balances ship and contact while
 // the hail is live, and the lock colours stay available off the flight chart.
 // Proof goes through the live producers (resolveSelectionSigil -> contactHailAvailability,
-// createTargetReticle -> SelectionSigil, stepCameraFraming, createChartMinimap paint), never
+// createTargetReticle, stepCameraFraming, createChartMinimap paint), never
 // through hand-set fields alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import {
-  SelectionSigil, SIGIL_CLASS, PALETTE, resolveSelectionSigil,
+  SIGIL_CLASS, PALETTE, resolveSelectionSigil,
 } from '../src/render/selectionSigil.js';
 import { createTargetReticle } from '../src/render/targetReticle.js';
 import { createCameraFramingState, stepCameraFraming } from '../src/render/cameraFraming.js';
@@ -62,12 +62,13 @@ function hostileTollState() {
   return state;
 }
 
-function sigilUniformFor(state) {
-  const subject = resolveSelectionSigil(state);
-  const sigil = new SelectionSigil(null);
-  if (subject) sigil.setSubject(subject, subject.x, subject.z, 1 / 60, state.settings);
-  const out = { subject, sigil };
-  return out;
+function drawnFor(state) {
+  const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget() });
+  const localize = (x, z, out) => { out.x = x; out.z = z; return out; };
+  reticle.update(state, localize, { wallDt: 1 / 60, wallT: 1 / 60, reduced: false });
+  const mark = reticle.mark.inspect();
+  reticle.dispose();
+  return { subject: resolveSelectionSigil(state), mark };
 }
 
 // --- 1. the glyph -----------------------------------------------------------
@@ -75,29 +76,13 @@ function sigilUniformFor(state) {
 test('a locked hailable contact wears the blue friendly sigil with the hail glyph', () => {
   const state = traderState({});
   assert.equal(contactHailAvailability(state).enabled, true, 'rig sanity: the channel answers');
-  const { subject, sigil } = sigilUniformFor(state);
+  const { subject, mark } = drawnFor(state);
   assert.ok(subject, 'the lock is drawn');
   assert.equal(subject.klass, SIGIL_CLASS.FRIENDLY, 'blue, not the grey cargo circle');
   assert.equal(subject.hailGlyph, true);
   assert.equal(subject.reach, 'in-reach', 'the rope affordance survives the friendly class (reach is still computed for a hailable lock)');
-  assert.equal(sigil._u.uHail.value, 1, 'the broadcast glyph lights in the shader');
-  assert.equal(sigil.inspect().hailGlyph, true);
-  sigil.dispose();
-});
-
-test('the glyph reaches the sigil through the live target-reticle route', () => {
-  const state = traderState({ tick: 3 });
-  const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget() });
-  const localize = (x, z, out) => { out.x = x; out.z = z; return out; };
-  let wallT = 0;
-  for (let i = 0; i < 4; i++) {
-    state.tick = 3 + i;
-    wallT += 1 / 60;
-    reticle.update(state, localize, { wallDt: 1 / 60, wallT, reduced: false });
-  }
-  assert.equal(reticle.sigil._u.uHail.value, 1, 'reticle carries hailGlyph into setSubject');
-  assert.equal(reticle.sigil._u.uKlass.value, 1, 'friendly (blue) class code');
-  reticle.dispose();
+  assert.equal(mark.hailGlyph, true, 'the broadcast glyph is drawn');
+  assert.equal(mark.klass, SIGIL_CLASS.FRIENDLY);
 });
 
 test('a locked contact nobody answers wears no glyph (and stays cargo)', () => {
@@ -105,34 +90,31 @@ test('a locked contact nobody answers wears no glyph (and stays cargo)', () => {
   const ship = state.entities.get(7);
   ship.data = { trafficRole: 'fighter', ai: { archetype: 'fighter' } };
   assert.equal(contactHailAvailability(state).enabled, false, 'rig sanity: no channel');
-  const { subject, sigil } = sigilUniformFor(state);
+  const { subject, mark } = drawnFor(state);
   assert.ok(subject);
   assert.equal(subject.klass, SIGIL_CLASS.CARGO);
   assert.equal(subject.hailGlyph, false);
-  assert.equal(sigil._u.uHail.value, 0);
-  sigil.dispose();
+  assert.equal(mark.hailGlyph, false);
 });
 
 test('a hailable contact past hail range wears no glyph until the pilot closes', () => {
   const state = traderState({ dist: 9000, tick: 5 });
   assert.equal(contactHailAvailability(state).enabled, false, 'rig sanity: out of reveal range');
-  const { subject, sigil } = sigilUniformFor(state);
+  const { subject, mark } = drawnFor(state);
   assert.ok(subject);
   assert.equal(subject.hailGlyph, false);
-  assert.equal(sigil._u.uHail.value, 0);
-  sigil.dispose();
+  assert.equal(mark.hailGlyph, false);
 });
 
 test('a hostile contact wears no glyph even while its toll channel answers', () => {
   const state = hostileTollState();
   const availability = contactHailAvailability(state);
   assert.equal(availability.enabled, true, 'rig sanity: the toll channel answers');
-  const { subject, sigil } = sigilUniformFor(state);
+  const { subject, mark } = drawnFor(state);
   assert.ok(subject);
   assert.equal(subject.klass, SIGIL_CLASS.HOSTILE, 'red class keeps the hostile verdict');
   assert.equal(subject.hailGlyph, false);
-  assert.equal(sigil._u.uHail.value, 0);
-  sigil.dispose();
+  assert.equal(mark.hailGlyph, false);
 });
 
 test('only the locked contact gets the glyph: the same trader unlocked gets none', () => {

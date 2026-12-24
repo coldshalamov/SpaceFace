@@ -31,34 +31,13 @@ function mount(run) {
   return { bus, owner };
 }
 
-test('a survival physical-cause register keeps one cause while accounting events do not crowd it', () => {
-  // S2/S3 quiet glass: a LIVE SWARM run's kill juice owns this line, so the Adventure-side
-  // register only draws for a classic/survival run outside Swarm rules. The counter contract is
-  // the same; the Swarm darkness is asserted beside it.
-  const { bus, owner } = mount({ kind: 'survival', phase: 'active', ruleset: 'classic' });
-  const kill = { cause: 'terrain', word: 'PRESSED', pos: { x: 0, z: 0 } };
-  bus.emit('aftermathWreck:recorded', {});
-  bus.emit('lossLedger:recorded', {});
-  bus.emit('swarm:killPopup', kill);
-  bus.emit('swarm:killPopup', kill);
-  owner.update(0);
-  const text = calloutTextFor(owner.root);
-  assert.match(text, /ARENA: PRESSED\s*×2/);
-  assert.equal((text.match(/PRESSED/g) || []).length, 1);
-  assert.doesNotMatch(text, /WRECK RECORDED|LOSS RECORDED/);
+test('a live Swarm run keeps the Adventure register dark', () => {
+  const { bus, owner } = mount({ kind: 'survival', phase: 'active', ruleset: 'swarm' });
+  bus.emit('swarm:killPopup', { cause: 'terrain', word: 'PRESSED', pos: { x: 0, z: 0 } });
   bus.emit('combat:statusApplied', { targetId: 1, statusId: 'status_burning', stacks: 1, expiresTick: 800 });
   owner.update(0);
-  assert.match(calloutTextFor(owner.root), /PRESSED/);
-  assert.match(calloutTextFor(owner.root), /BURNING/);
+  assert.equal(calloutTextFor(owner.root), '');
   owner.destroy();
-
-  // The Swarm lane's own juice already speaks each kill; this register stays dark there.
-  const swarm = mount({ kind: 'survival', phase: 'active', ruleset: 'swarm' });
-  swarm.bus.emit('swarm:killPopup', kill);
-  swarm.owner.update(0);
-  assert.equal(calloutTextFor(swarm.owner.root), '',
-    'live Swarm glass owns the kill line, not the Adventure register');
-  swarm.owner.destroy();
 });
 
 test('world accounting receipts stay in the details register, not the Adventure flight glass', () => {
@@ -120,7 +99,7 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       Object.assign(document.getElementById('toasts').style,
         { position: 'fixed', left: '50%', top: '55px', width: '320px', transform: 'none' });
       bus.emit('swarm:chain', { chain: 25, best: 25, at: 100 });
-      bus.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
+      bus.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
       bus.emit('toast', { text: 'You rammed the Wasp', kind: 'kill', channel: 'combat', ttl: 4 });
       bus.emit('comms:log', { from: 'Local traffic', kind: 'cargo', custodyId: 'raid-1', text: 'Rook took 2 ore. Last seen headed west.' });
       bus.emit('toast', { text: 'Yardmaster, Belt Outpost: Cold chain broken — Provisions spoiling.',

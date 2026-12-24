@@ -12,6 +12,7 @@ import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 import {
   BEAM_LOOP_RANK_BOOST,
   VOICE_POOLS,
+  MIX_VOICE_CAPS,
   isBeamLoopVoice,
   loopRankScore,
 } from '../src/audio/voiceBudget.js';
@@ -69,7 +70,8 @@ const AMBIENT = 'sfx_station_hum';
 function fillAmbient(host, count) {
   const voices = [];
   for (let i = 0; i < count; i++) {
-    const v = host._startLoopVoice(AMBIENT, null, 1);
+    // Ambience has fewer seats than the pool, so a plain weapon loop makes up the rest of the bed.
+    const v = host._startLoopVoice(i < MIX_VOICE_CAPS.ambience - 1 ? AMBIENT : 'sfx_wpn_missile', null, 1);
     assert.ok(v, `ambient filler ${i} starts`);
     voices.push(v);
   }

@@ -34,8 +34,8 @@ below the play plane until the line of sight is clear.
 
 Docking, jumps and the death moment use a scripted push zoom. Death holds the wreck for about a
 second and eases out. Photo mode (from the pause screen) frees the camera, with exposure and three
-filter looks. Auto selects third person for races and timed runs. The first Swarm round in the
-Foundry opens on a wide establishing shot that the first flight input dismisses.
+filter looks. Auto selects third person for races and timed runs. A Swarm run
+opens at its own flight distance: the ship, a crate on its right and a flywheel on its left.
 
 ## 2. How it works
 
@@ -75,9 +75,6 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
 - `src/render/racingCameraBlend.js`: `stepRacingCameraBlend` blends the overhead pose into the stern
   rig. The view choice is `resolveSteeringView` and the rig numbers are `racingRigOf`, both in
   `src/systems/racingSteer.js`. Photo mode and death force the overhead view.
-- `src/render/foundryOpeningCamera.js`: `createFoundryOpeningCamera`, the Swarm Foundry wave-1
-  establishing shot (`FOUNDRY_OPENING_VIEW`). It weights toward the wide shot and ends on pilot
-  input.
 
 **Clearance.** Three presentation-only parts, none of which write simulation state:
 - `src/render/cameraGlide.js` (`createCameraGlide`, `stepCameraGlide`, `GLIDE_TUNING`) looks ahead
@@ -146,7 +143,7 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
 - Occluders: only bodies with radius 12 to 160 (`OCCLUDER_MIN_RADIUS`, `OCCLUDER_MAX_RADIUS`)
   duck; bigger bodies are handled by the roof lift. Duck speed 220 wu/s down, 90 up.
 - Reduced motion (`isMotionReduced`): no hold, no death-cam push, shorter recenter, smaller
-  look-ahead and threat bias scales, no Foundry opening shot.
+  look-ahead and threat bias scales.
 - The default third-person camera sits 45 units back and 18 up, looking 21 ahead. At top speed
   it pulls back 30% and lifts 22%. Heading lag is 0.13 seconds.
 - Photo: exposure 0.35 to 2.2 (default 1), pan 90 wu/s, looks `chrome`, `warm`, `mono`.
@@ -215,7 +212,6 @@ hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the b
 - Racing and stern view: `src/render/racingCameraBlend.js` (`RACING_CAMERA`) and
   `src/systems/racingSteer.js`.
 - Photo mode: the photo block of `src/render/camera.js` (`PHOTO_*`, `createPhotoModeState`).
-- Foundry opening shot: `src/render/foundryOpeningCamera.js`.
 
 ## 7. Reference-game comparison (2026-12-17)
 

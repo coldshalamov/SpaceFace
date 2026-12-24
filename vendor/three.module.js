@@ -47,6 +47,8 @@
  *    Callers: src/render/bloom.js, src/render/post/spaceRenderGraph.js.
  *  - Render-list sorter flag sortsWholeList: src/render/opaqueStateSort.js.
  *  - Built-in material hooks guard the folded flight material uniform refresh.
+ *  - onBeforeRender.sfObjectUniforms names per-object values that setProgram sends on every draw:
+ *    src/render/illustratedSurface.js, src/render/forceLanguage/plowRim.js.
  * Buffers and textures
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
@@ -57,6 +59,8 @@
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
  *    outermost render and is set up again by the next transmissive draw. No caller needed.
+ *  - sfCaptureOpaque: refraction samples a copy of the opaque picture the pass has just drawn, not a
+ *    second draw of every opaque object. Canvas, scissored views and two-sided glass keep the replay.
  *  - PMREMGenerator.fromScene options.depthBuffer (default true): src/render/renderer.js
  *    environment bake, src/render/worker/pictureFoundryEnvironment.js.
  *  - PMREMGenerator._applyPMREM releases the ping-pong scratch target's GPU storage after every
@@ -278,6 +282,18 @@ Object3D.prototype.updateWorldMatrix = function ( parents, children ) {
 	} finally {
 
 		if ( this.userData.sfStaticWorld ) this.matrixWorldAutoUpdate = false;
+
+	}
+
+};
+
+// One local compose, for owners that walk a body's flat table instead of its tree.
+Object3D.prototype.sfComposeLocal = function () {
+
+	if ( this.matrixWorldNeedsUpdate || ! sfTransformSignatureClean( this ) ) {
+
+		this.updateMatrix();
+		sfTransformSignatureStore( this );
 
 	}
 
@@ -7807,8 +7823,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	// log( '*FRAGMENT*', fragmentGlsl );
 
 	const program = gl.createProgram();
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices, renderer );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments, renderer );
+	let glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices, renderer );
+	let glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments, renderer );
 
 	gl.attachShader( program, glVertexShader );
 	gl.attachShader( program, glFragmentShader );
@@ -7924,6 +7940,19 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
+
+		// SpaceFace: a linked program draws without its two shaders. While they stay attached the
+		// browser and the driver keep the text and the translated text of both, up to a third of a
+		// megabyte a copy, for every program ever made. The stage cache above still holds the ones
+		// it may reuse. A failed link keeps them, and so does ?shaderChecks=1, for their logs.
+		if ( glVertexShader !== null && renderer.debug.checkShaderErrors !== true &&
+			( cachedUniforms.seq.length > 0 || Object.keys( cachedAttributes ).length > 0 ) ) {
+
+			gl.detachShader( program, glVertexShader );
+			gl.detachShader( program, glFragmentShader );
+			glVertexShader = glFragmentShader = self.vertexShader = self.fragmentShader = null;
+
+		}
 
 	}
 
@@ -17584,6 +17613,10 @@ class WebGLRenderer {
 		const _sfTransmissionTargets = new Set();
 		const _sfTransmissionIdleMs = 10000;
 		const _sfTransmissionRect = new Vector4();
+		// What a crystal bends is the opaque picture this pass has just drawn, so a frame copies
+		// it (sfCaptureOpaque) instead of drawing every opaque object a second time.
+		let _sfCaptureTarget = null;
+		let _sfCaptureOpaque = false;
 
 		function sfReleaseIdleTransmissionTargets( now ) {
 
@@ -19129,7 +19162,12 @@ class WebGLRenderer {
 
 			_renderBackground = xr.enabled === false || xr.isPresenting === false || xr.hasDepthSensing() === false;
 
+			// A pass lists one picture. Anything drawn later may have moved or hidden parts since.
+			const bodyPass = Object3D._sfBodyPass;
+			_sfBodySerial = bodyPass?.scene === scene ? bodyPass.serial : 0;
+			if ( _sfBodySerial !== 0 ) bodyPass.scene = null;
 			projectObject( scene, camera, 0, _this.sortObjects, exactTargetDrawables, exactTarget?.admissionPass );
+			_sfBodySerial = 0;
 			currentRenderList.finish();
 
 			if ( _this.sortObjects === true ) {
@@ -19197,7 +19235,8 @@ class WebGLRenderer {
 
 				} else {
 
-					if ( transmissiveObjects.length > 0 ) renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera );
+					_sfCaptureOpaque = transmissiveObjects.length > 0 && ! exactTarget && sfCanCaptureOpaque( transmissiveObjects, scene, camera );
+					if ( transmissiveObjects.length > 0 && ! _sfCaptureOpaque ) renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera );
 
 					if ( _renderBackground ) background.render( scene );
 
@@ -19497,6 +19536,8 @@ class WebGLRenderer {
 
 		};
 
+		let _sfBodySerial = 0;
+
 		// The render list only sorts on clip-space z. Keep the original world product
 		// and projection row ordering without calculating unused clip x, y and w.
 		function projectSortZ( projection, x, y, z, w ) {
@@ -19557,7 +19598,7 @@ class WebGLRenderer {
 			const children = group.children;
 			const material = batch.material;
 			if ( children.length !== batch.count || material.transparent || material.transmission ||
-				! material.depthTest || ! material.depthWrite || Object.hasOwn( material, 'onBeforeRender' ) ) return false;
+				! material.depthTest || ! material.depthWrite || material.onBeforeRender !== batch.sfAdmittedHook ) return false;
 			for ( let i = 0; i < children.length; i ++ ) {
 
 				const child = children[ i ];
@@ -19572,9 +19613,69 @@ class WebGLRenderer {
 
 		}
 
+		function projectDrawable( object, camera, groupOrder, sortObjects, covered ) {
+
+			if ( object.isLOD ) {
+
+				if ( object.autoUpdate === true ) object.update( camera );
+
+			} else if ( object.isLightProbeGrid ) {
+
+				currentRenderState.pushLightProbeGrid( object );
+
+			} else if ( object.isLight ) {
+
+				currentRenderState.pushLight( object );
+				if ( object.castShadow ) currentRenderState.pushShadow( object );
+
+			} else if ( object.isSprite ) {
+
+				if ( object.frustumCulled && ! _frustum.intersectsSprite( object ) ) return;
+				if ( sortObjects ) {
+
+					const matrix = object.matrixWorld.elements;
+					_projectedZ = projectSortZ( _projScreenMatrix.elements, matrix[ 12 ], matrix[ 13 ], matrix[ 14 ], matrix[ 15 ] );
+
+				}
+				const geometry = objects.update( object );
+				const material = object.material;
+				if ( material.visible ) currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
+
+			} else if ( object.isMesh || object.isLine || object.isPoints ) {
+
+				projectMesh( object, groupOrder, sortObjects, null, covered );
+
+			}
+
+		}
+
+		// The presented matrix pass left one flat row per part of this body and marked
+		// what is hidden above it. List its own draws from those rows; the parts its
+		// shared carriers draw cost one layer test each and the empty branches nothing.
+		function projectBody( body, camera, groupOrder, sortObjects ) {
+
+			const { nodes, parents, state, draws, orders } = body;
+			for ( let i = 0, l = draws.length; i < l; i ++ ) {
+
+				const at = draws[ i ], object = nodes[ at ];
+				if ( object.visible === false || ! object.layers.test( camera.layers ) || ( at > 0 && ( state[ parents[ at ] ] & 4 ) !== 0 ) ) continue;
+				const group = orders[ i ];
+				projectDrawable( object, camera, group === null ? groupOrder : group.renderOrder, sortObjects, false );
+
+			}
+
+		}
+
 		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, covered = false ) {
 
 			if ( object.visible === false ) return;
+			const body = object.sfBody;
+			if ( body && body.lists && exactTargetDrawables === null && _sfBodySerial !== 0 && body.serial === _sfBodySerial ) {
+
+				projectBody( body, camera, groupOrder, sortObjects );
+				return;
+
+			}
 			const rigid = exactTargetDrawables === null && object.sfRigidGroup;
 			if ( rigid && ! covered ) {
 
@@ -19590,59 +19691,10 @@ class WebGLRenderer {
 
 			}
 
-			const visible = object.layers.test( camera.layers );
+			if ( object.layers.test( camera.layers ) ) {
 
-			if ( visible ) {
-
-				if ( object.isGroup ) {
-
-					groupOrder = object.renderOrder;
-
-				} else if ( object.isLOD ) {
-
-					if ( object.autoUpdate === true ) object.update( camera );
-
-				} else if ( object.isLightProbeGrid ) {
-
-					currentRenderState.pushLightProbeGrid( object );
-
-				} else if ( object.isLight ) {
-
-					currentRenderState.pushLight( object );
-
-					if ( object.castShadow ) {
-
-						currentRenderState.pushShadow( object );
-
-					}
-
-				} else if ( object.isSprite ) {
-
-					if ( ! object.frustumCulled || _frustum.intersectsSprite( object ) ) {
-
-						if ( sortObjects ) {
-
-							const matrix = object.matrixWorld.elements;
-							_projectedZ = projectSortZ( _projScreenMatrix.elements, matrix[ 12 ], matrix[ 13 ], matrix[ 14 ], matrix[ 15 ] );
-
-						}
-
-						const geometry = objects.update( object );
-						const material = object.material;
-
-						if ( material.visible ) {
-
-							currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
-
-						}
-
-					}
-
-				} else if ( object.isMesh || object.isLine || object.isPoints ) {
-
-					projectMesh( object, groupOrder, sortObjects, null, covered );
-
-				}
+				if ( object.isGroup ) groupOrder = object.renderOrder;
+				else projectDrawable( object, camera, groupOrder, sortObjects, covered );
 
 			}
 
@@ -19679,6 +19731,10 @@ class WebGLRenderer {
 
 		function renderScene( currentRenderList, scene, camera, viewport ) {
 
+			// Taken here: an opaque object may draw a scene of its own before the crystals are reached.
+			const captureOpaque = _sfCaptureOpaque;
+			_sfCaptureOpaque = false;
+
 			const { opaque: opaqueObjects, transmissive: transmissiveObjects, transparent: transparentObjects } = currentRenderList;
 
 			currentRenderState.setupLightsView( camera );
@@ -19688,7 +19744,26 @@ class WebGLRenderer {
 			if ( viewport ) state.viewport( _currentViewport.copy( viewport ) );
 
 			if ( opaqueObjects.length > 0 ) renderObjects( opaqueObjects, scene, camera );
-			if ( transmissiveObjects.length > 0 ) renderObjects( transmissiveObjects, scene, camera );
+			if ( transmissiveObjects.length > 0 ) {
+
+				if ( captureOpaque ) {
+
+					const slots = currentRenderState.state.transmissionRenderTarget;
+					const replayTarget = slots[ camera.id ];
+					try {
+
+						slots[ camera.id ] = sfCaptureOpaque( transmissiveObjects, camera );
+						renderObjects( transmissiveObjects, scene, camera );
+
+					} finally {
+
+						slots[ camera.id ] = replayTarget;
+
+					}
+
+				} else renderObjects( transmissiveObjects, scene, camera );
+
+			}
 			// The flight pass can now resolve actual hull submissions, including
 			// refused links and batched slots, before submitting transparent exhaust.
 			const flight = _this.sfFlightColour;
@@ -19717,15 +19792,72 @@ class WebGLRenderer {
 
 		}
 
-		// Bound only the refraction replay. The viewport, sample positions, resolve
+		// The copy needs an offscreen float picture of the whole view. Straight to the canvas, a
+		// scissored view, or two-sided glass (which sees its own back) still take the replay.
+		function sfCanCaptureOpaque( items, scene, camera ) {
+
+			const source = _currentRenderTarget;
+			if ( source === null || source.isWebGLRenderTarget !== true || source.isWebGLCubeRenderTarget === true ||
+				source.isWebGL3DRenderTarget === true || source.isWebGLArrayRenderTarget === true || source.textures.length !== 1 ||
+				_currentActiveCubeFace !== 0 || _currentActiveMipmapLevel !== 0 || _currentScissorTest === true || camera.viewport !== undefined ||
+				( scene.isScene === true && scene.overrideMaterial !== null ) || _this.transmissionResolutionScale !== 1 ||
+				_currentViewport.x !== 0 || _currentViewport.y !== 0 || _currentViewport.z !== source.width || _currentViewport.w !== source.height ) return false;
+			const { type, format } = source.texture;
+			const sameStorage = type === HalfFloatType && format === RGBAFormat;
+			// A multisampled resolve must keep its format; a plain copy may widen a packed float picture.
+			if ( source.samples > 0 ? ! sameStorage || extensions.has( 'WEBGL_multisampled_render_to_texture' ) === true
+				: ! sameStorage && type !== UnsignedInt101111Type ) return false;
+			if ( ! ( extensions.has( 'EXT_color_buffer_half_float' ) || extensions.has( 'EXT_color_buffer_float' ) ) ) return false;
+			for ( let i = 0; i < items.length; i ++ ) if ( items[ i ].material.side === DoubleSide ) return false;
+			return true;
+
+		}
+
+		function sfCaptureOpaque( items, camera ) {
+
+			const source = _currentRenderTarget, face = _currentActiveCubeFace, level = _currentActiveMipmapLevel;
+			if ( _sfCaptureTarget === null ) {
+
+				_sfCaptureTarget = new WebGLRenderTarget( 1, 1, {
+					generateMipmaps: true,
+					type: HalfFloatType,
+					minFilter: LinearMipmapLinearFilter,
+					depthBuffer: false,
+					colorSpace: ColorManagement.workingColorSpace,
+				} );
+				_sfTransmissionTargets.add( _sfCaptureTarget );
+
+			}
+
+			const target = _sfCaptureTarget, { width, height } = source;
+			target.setSize( width, height );
+			target._sfTransmissionLive = true;
+			target._sfTransmissionUsedAt = performance.now();
+			const rect = sfTransmissionBounds( items, camera, target );
+			const left = rect ? rect.x : 0, bottom = rect ? rect.y : 0;
+			const right = rect ? rect.z : width, top = rect ? rect.w : height;
+			_this.initRenderTarget( target );
+			const from = properties.get( source );
+			state.setScissorTest( false );
+			state.bindFramebuffer( _gl.READ_FRAMEBUFFER, source.samples > 0 ? from.__webglMultisampledFramebuffer : from.__webglFramebuffer );
+			state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, properties.get( target ).__webglFramebuffer );
+			_gl.blitFramebuffer( left, bottom, right, top, left, bottom, right, top, _gl.COLOR_BUFFER_BIT, _gl.NEAREST );
+			state.bindFramebuffer( _gl.READ_FRAMEBUFFER, null );
+			textures.updateRenderTargetMipmap( target );
+			_this.setRenderTarget( source, face, level );
+			return target;
+
+		}
+
+		// Bound only the refracted picture. The viewport, sample positions, resolve
 		// and mip dimensions stay identical. Every consumer must bound its own
 		// refracted/filter footprint or this pass uses the complete target.
-		function boundTransmissionReplay( items, camera, target ) {
+		function sfTransmissionBounds( items, camera, target ) {
 
 			const { width, height, viewport } = target;
 			if ( camera.viewport !== undefined || ! ( camera.isPerspectiveCamera || camera.isOrthographicCamera ) ||
 				target.scissorTest || viewport.x !== 0 || viewport.y !== 0 || viewport.z !== width || viewport.w !== height ||
-				! Number.isInteger( width ) || ! Number.isInteger( height ) ) return false;
+				! Number.isInteger( width ) || ! Number.isInteger( height ) ) return null;
 
 			const rect = _sfTransmissionRect.set( width, height, 0, 0 );
 			for ( let i = 0; i < items.length; i ++ ) {
@@ -19733,16 +19865,14 @@ class WebGLRenderer {
 				const { object, material } = items[ i ];
 				const binding = properties.get( material );
 				if ( binding.__version !== material.version || binding.currentProgram?.sfPrismFilter !== true ||
-					object.geometry.sfTransmissionBounds?.( object, material, camera, width, height, rect ) !== true ) return false;
+					object.geometry.sfTransmissionBounds?.( object, material, camera, width, height, rect ) !== true ) return null;
 
 			}
 
 			const left = Math.max( 0, Math.floor( rect.x ) ), bottom = Math.max( 0, Math.floor( rect.y ) );
 			const right = Math.min( width, Math.ceil( rect.z ) ), top = Math.min( height, Math.ceil( rect.w ) );
-			if ( ! ( right > left && top > bottom ) || ( right - left === width && top - bottom === height ) ) return false;
-			target.scissor.set( left, bottom, right - left, top - bottom );
-			target.scissorTest = true;
-			return true;
+			if ( ! ( right > left && top > bottom ) || ( right - left === width && top - bottom === height ) ) return null;
+			return rect.set( left, bottom, right, top );
 
 		}
 
@@ -19803,7 +19933,13 @@ class WebGLRenderer {
 			_currentClearAlpha = _this.getClearAlpha();
 			const currentToneMapping = _this.toneMapping;
 			const currentCameraViewport = camera.viewport;
-			const bounded = boundTransmissionReplay( transmissiveObjects, camera, transmissionRenderTarget );
+			const bounded = sfTransmissionBounds( transmissiveObjects, camera, transmissionRenderTarget );
+			if ( bounded ) {
+
+				transmissionRenderTarget.scissor.set( bounded.x, bounded.y, bounded.z - bounded.x, bounded.w - bounded.y );
+				transmissionRenderTarget.scissorTest = true;
+
+			}
 			try {
 
 				_this.setRenderTarget( transmissionRenderTarget );
@@ -20707,6 +20843,20 @@ class WebGLRenderer {
 
 				WebGLUniforms.upload( _gl, getUniformList( materialProperties ), m_uniforms, textures );
 				material.uniformsNeedUpdate = false;
+
+			}
+
+			// SpaceFace: a draw hook may write values that belong to the object, not the material.
+			// Consecutive draws of one material upload nothing above, so the named ones go here.
+			const objectUniforms = material.onBeforeRender.sfObjectUniforms;
+			if ( objectUniforms !== undefined && refreshMaterial === false ) {
+
+				for ( let i = 0; i < objectUniforms.length; i ++ ) {
+
+					const own = m_uniforms[ objectUniforms[ i ] ];
+					if ( own !== undefined ) p_uniforms.setValue( _gl, objectUniforms[ i ], own.value );
+
+				}
 
 			}
 

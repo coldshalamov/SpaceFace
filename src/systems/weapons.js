@@ -23,6 +23,7 @@ import {
 // not ours. We emit ONLY combat:fire (+ combat:beamStop on release). Damage application and
 // projectile:hit/combat:damage are owned by physics + combat.
 import { WEAPONS, isDirectedUtility, usesOrdnance } from '../data/weapons.js';
+import { discEmitter } from '../data/saucer.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
@@ -54,7 +55,7 @@ import {
 import { isHostileToPlayer } from './scanner.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { cloakHidesEntityFrom } from './cloak.js';
-import { towedLureSignature } from '../ai/towedLure.js';
+import { lureReaches, playerTowedLure } from '../ai/towedLure.js';
 import { temperamentFor } from '../ai/temperament.js';
 import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
@@ -82,7 +83,7 @@ import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImp
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
 import {
   SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
-  SWARM_RANK_SHOT_ID, swarmRunRank,
+  SWARM_RANK_SHOT_ID, SWARM_RAPID_SPIN_RANK, swarmRunRank, swarmPairLive,
 } from '../data/swarmRanks.js';
 import { gunFamilyOf, rockKickSpeed } from '../data/gunFamilies.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -551,11 +552,17 @@ function armedCooldown(playerGun, rof, fallback, state = null) {
   return effective > 0 ? 1 / effective : fallback;
 }
 
-function playerShotInterval(ship, w, def, state) {
-  const spin = pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose'
+/** Rapid Fire 3: every gun winds up under a held trigger, as Adventure's Spin-Up does for a hose. */
+const everyGunSpins = (state) => swarmRunRank(state.run, SWARM_RANK_RAPID_ID) >= SWARM_RAPID_SPIN_RANK;
+
+function playerSpin(ship, w, state) {
+  return everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
     ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(ship.data?.gunnerSpinHeldS) || 0))
     : 1;
-  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / spin;
+}
+
+function playerShotInterval(ship, w, def, state) {
+  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / playerSpin(ship, w, state);
 }
 
 // OVH-01c3 — the Gunner wave's weapon reads. Every gate reads the run's pilot
@@ -1381,7 +1388,7 @@ export const weapons = {
       // RW-02 towed lure: a hot payload on the player's Massline re-acquires seekers that
       // are homing on the cold hull. Refresh the lure claim BEFORE the decoy read so the
       // aim below follows the live lure while the claim holds, and the hull once released.
-      refreshTowedLureDivert(this.helpers, state, d);
+      refreshTowedLureDivert(state, d, p.pos);
       const lureDecoy = missileDecoyAim(d);
       let tgt = (decoy || lureDecoy)
         ? null
@@ -1550,12 +1557,12 @@ export const weapons = {
     if (!ws || !ws.length) return;
     if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false
         || !npcFireTargetVisibleOnPlayerRadar(e, state))) firing = false;
-    // OVH-01c3 gunner_spin_up — the held-trigger clock every Hose mount reads.
+    // The held-trigger clock: Spin-Up (Hose mounts) and Rapid Fire 3 (every mount) read it.
     // Ship-level because the trigger is ship-level; plain sim data on the ship's
     // own data bag (kickStamp precedent) so save/load and the quiet path agree.
     // Counted before the forced-vent gate below: a vent locks the guns, not the
     // hand — the stream comes back at the ramp the trigger already earned.
-    if (isPlayer && pilotHas(state, 'gunner_spin_up')) {
+    if (isPlayer && (everyGunSpins(state) || pilotHas(state, 'gunner_spin_up'))) {
       const bag = e.data;
       bag.gunnerSpinHeldS = firing ? (bag.gunnerSpinHeldS || 0) + dt : 0;
     }
@@ -1671,10 +1678,11 @@ export const weapons = {
     const arcadeAim = arcadeGunTarget(e, arcadeTarget, state);
     const pilotAim = e.id === state.playerId && state.settings?.gameplay?.controlScheme !== 'classic';  // R17: mouse-aimed fire in Standard and Pilot
     let solutionBlocked = false;
-    const origin = this._muzzle(e, w, aimAngle);
     // Hitscan meets the current position, even in a mixed battery.
     const point = arcadeTarget?.pos || (e.id === state.playerId && freeAimPoint(state.input));
-    if (point) beamAim = bearingFrom(origin, point, aimAngle);
+    const origin = this._muzzle(e, w, w.intrinsic && point ? bearingFrom(e.pos, point, aimAngle) : aimAngle);
+    // The disc's pair runs parallel, one ray each side of the pointer.
+    if (point) beamAim = bearingFrom(w.intrinsic ? e.pos : origin, point, aimAngle);
     if (fireGate?.target?.pos && !(isPlayerBeam && state.input?.fire && !state.input?.autoFire)) {
       const bareDir = this._hardpointDir(e, w, beamAim, 0);
       solutionBlocked = !arcadeAim && !pilotAim && def.id !== 'wpn_incinerator_m' && Math.abs(wrapAngle(bareDir - beamAim)) > fireGate.tolRad;
@@ -1724,7 +1732,9 @@ export const weapons = {
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg || 0) * dt
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
-      * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult;
+      * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult
+      // A beam has no rate to raise, so Rapid Fire and its wind-up make it burn that much hotter.
+      * (isPlayerBeam ? swarmRapidFireScale(state) * playerSpin(e, w, state) : 1);
     // W1: a forged beam hero form (Sunlance) burns wider and hotter through shields.
     const beamForgeTraits = e.id === state.playerId && swarmForgeRecord(state, w.defId)
       ? swarmForgeTraits(w.defId) : null;
@@ -2016,7 +2026,7 @@ export const weapons = {
       // when the turret is engaging the tethered hostile — one solver everywhere it matters.
       const aim = (mountGate && tgt && tgt.id != null && String(tgt.id) === String(mountGate.targetId))
         ? mountGate.muzzleAngle
-        : pointer ? bearingFrom(this._muzzle(e, w, aimAngle), pointer, aimAngle)
+        : pointer ? bearingFrom(w.intrinsic ? e.pos : this._muzzle(e, w, aimAngle), pointer, aimAngle)
           : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
       // turret arc is measured about the hull centre; outside it the mount can't bear.
@@ -2185,6 +2195,8 @@ export const weapons = {
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
+    this.helpers?.brood?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
+      halfAngleDeg: def.coneHalfAngleDeg, damage, ownerId: e.id });
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
     const packetView = knockScale !== 1
       ? { ...w, impulsePerHit: (w.impulsePerHit ?? def.impulsePerHit) * knockScale } : w;
@@ -2557,7 +2569,8 @@ export const weapons = {
     this._resolvedHits.add(payload);
     const projectile = projectileAtContact(this.state, payload);
     if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
-    applyProjectilePhysicalContact(this, payload);
+    if (payload.brood && projectile) splashFrom(this, projectile, { center: payload.pos, ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile) });
+    else applyProjectilePhysicalContact(this, payload);
     const intercepted = handleOpticProjectileHit(this, payload);
     prepareProjectileContact(this.state, payload);
     let attack;
@@ -2588,6 +2601,17 @@ export const weapons = {
     return { keepAlive, pierce: attack?.pierce?.reason === 'pierce' };
   },
 
+  // Retain speed, remaining range, packet, owner and hit history. A kill
+  // never refreshes the bolt's other powers, nor spends a second volley.
+  continueLethalBolt(hit) {
+    const state = this.state;
+    if (hit.ownerId !== state.playerId || hit.bounced || !pilotHas(state, 'gunner_gold_thread')) return false;
+    const bolt = projectileAtContact(state, hit);
+    if (!bolt?.alive || bolt.data?.kind !== 'bullet' || bolt.data.mortar) return false;
+    bolt.data.goldThread = true;
+    return true;
+  },
+
   _onAttackHit(payload) {
     // Some scripted damage shares this event without firing a projectile. A proc belongs
     // only to the exact body that hit, even among several rounds from the same shooter.
@@ -2601,10 +2625,17 @@ export const weapons = {
       this._attackLive.delete(projectile.id);
       return;
     }
-    const target = payload.targetId != null && this.helpers && this.helpers.getEntity
+    const target = payload.brood || (payload.targetId != null && this.helpers && this.helpers.getEntity
       ? this.helpers.getEntity(payload.targetId)
-      : (state.entities && state.entities.get && state.entities.get(payload.targetId));
+      : (state.entities && state.entities.get && state.entities.get(payload.targetId)));
     if (target && !targetGenerationMatches(payload, target)) return;
+    // Everybody this round may hop, bank or steer to: hulls and the pack alike.
+    const near = (origin, reach) => {
+      const list = collectAttackCandidates(state, origin, reach, scratch, projectile.ownerId,
+        projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null);
+      return projectile.ownerId === state.playerId && this.helpers?.brood
+        ? this.helpers.brood.targetsNear(origin, reach, list) : list;
+    };
     const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
     const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
     const chain = live.spec && live.spec.propagation && live.spec.propagation.chain;
@@ -2613,9 +2644,9 @@ export const weapons = {
     const steerRange = projectile.data && Number.isFinite(projectile.data.maxDistance)
       ? projectile.data.maxDistance
       : 600;
-    const hostiles = steer
-      ? collectAttackCandidates(state, projectile.pos, steerRange, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-      : null;
+    const hostiles = steer ? near(projectile.pos, steerRange) : null;
+    const mine = projectile.ownerId === state.playerId;
+    const pinball = mine && swarmPairLive(state.run, 'pinball');
     const result = resolveLiveAttackHit({
       state,
       spec: live.spec,
@@ -2626,9 +2657,7 @@ export const weapons = {
       tick,
       tetherAnchorId: tetherAnchorIdOf(state),
       hostiles,
-      candidates: range > 0
-        ? (origin) => collectAttackCandidates(state, origin, range, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-        : [],
+      candidates: range > 0 ? (origin) => near(origin, range) : [],
       applyHopDamage: (hop) => applyAttackHopDamage(this, projectile, live.spec, hop),
     });
     if (result.children && result.children.length) {
@@ -2638,36 +2667,39 @@ export const weapons = {
     if (result.pierce && result.pierce.reason === 'pierce' && payload) {
       payload.pierceThrough = true;
       const pv = payload.projectileVelocity || (projectile && projectile.vel) || null;
+      const dir = pv ? Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1 : 1;
       if (pv && (Number.isFinite(pv.x) || Number.isFinite(pv.z))) {
-        const mag = Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1;
-        payload.pierceDir = { x: (Number(pv.x) || 0) / mag, z: (Number(pv.z) || 0) / mag };
+        payload.pierceDir = { x: (Number(pv.x) || 0) / dir, z: (Number(pv.z) || 0) / dir };
       }
       // Combo and rank owners count confirmed pass-throughs.
       const at = payload.pos || projectile.pos;
       this.bus?.emit('projectile:pierced', {
         ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
+        targetGeneration: payload.targetGeneration, projectileId: projectile.id,
+        rootAttackId: live.runtime.rootAttackId, damage: payload.damage, damageType: payload.damageType,
+        dirX: payload.pierceDir?.x, dirZ: payload.pierceDir?.z,
       });
     }
     // SEED-SW-18 hull ricochet: a surface target's bounce is resolved inside
     // resolveLiveAttackHit; a ship/drone contact consumes the shot instead. A disc spends the
     // same authored bounce budget to reflect off the hull it just hit — the contact still
     // lands its full packet, and the blade flies on through ONE steering event per bounce
-    // (the compiled afterBounceSteer cone, not homing).
-    if (result.consume && target && projectile.data && projectile.data.hullRicochet === true
+    // (the compiled afterBounceSteer cone, not homing). PINBALL (Bounce + Pierce) lets every gun
+    // do it once the round has punched through all it can.
+    if (result.consume && target && projectile.data && (pinball || projectile.data.hullRicochet === true)
       && live.runtime && live.runtime.remaining && live.runtime.remaining.bounces > 0) {
-      const normal = payload.normal || (payload.receipt && payload.receipt.normal) || null;
+      const back = pinball && result.pierce?.reason === 'consumed';
+      const normal = payload.normal || payload.receipt?.normal;
       const incoming = payload.projectileVelocity || projectile.vel;
-      const bounced = normal && incoming ? tryBounce(live.runtime) : null;
+      const bounced = (back || normal) && incoming ? tryBounce(live.runtime) : null;
       if (bounced && bounced.ok) {
         const point = payload.pos || projectile.pos;
-        const reflected = reflectVelocity({ x: incoming.x, z: incoming.z }, normal);
-        const hostiles = live.spec && live.spec.trajectory && live.spec.trajectory.afterBounceSteer
-          ? collectAttackCandidates(state, point, steerRange, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-          : null;
         // The bolt is a Rapier-owned dynamic body: a bare vel mirror dies in the post-step
         // readback. Queue the outgoing leg through the same continuation membrane a surface
         // ricochet uses — the entity mirror updates now, the real body turns next step.
-        const outgoing = steerAfterBounce(reflected, point, live.spec, hostiles, live.runtime.visitedTargets);
+        const outgoing = back ? { x: -incoming.x, z: -incoming.z }
+          : steerAfterBounce(reflectVelocity(incoming, normal), point, live.spec,
+            steer ? near(point, steerRange) : null, live.runtime.visitedTargets);
         queueProjectileContinuation(projectile, {
           velocity: outgoing,
           yaw: Math.atan2(outgoing.z, outgoing.x),
@@ -2678,8 +2710,31 @@ export const weapons = {
           ? state.entities.get(projectile.ownerId) : null;
         refreshFlightAfterBounce(projectile, owner && owner.pos);
         result.consume = false;
-        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true };
+        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true, pinball: back };
       }
+    }
+    if (mine && result.bounce?.ok) {
+      const at = payload.pos || projectile.pos;
+      if (result.bounce.pinball) {
+        // PINBALL: a round that turns comes back through everything it already went through.
+        live.runtime.remaining.pierces = live.spec.propagation.pierce;
+        live.runtime.visitedTargets.clear();
+        if (payload.targetId != null) live.runtime.visitedTargets.set(payload.targetId, tick);
+        this.bus?.emit('swarm:pair', { id: 'pinball', x: at.x, z: at.z });
+      }
+      if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')
+        && (entityIndexLane(state, 'projectiles')?.length ?? 0) < RICOCHET_FULL_ROOM) {
+        // RICOCHET: two leave the wall. Once per round, or a corridor would fill itself.
+        projectile.data.splitOnce = true;
+        const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
+          visitedTargets: new Map(live.runtime.visitedTargets) }, payloadScale: 1 };
+        spawnSplitChildren(this, projectile, live.spec, [twin], { pos: at }, RICOCHET_TWIN_RAD);
+        this.bus?.emit('swarm:pair', { id: 'ricochet', x: at.x, z: at.z });
+      }
+    }
+    if (mine && result.consume && result.pierce?.reason === 'consumed') {
+      const at = payload.pos || projectile.pos;
+      this.bus?.emit('projectile:spent', { ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z });
     }
     // One bounce rule, announced once: render (flash) and audio (ping) read this. The normal is
     // the surface's, so rope and telekinesis throws can reuse the same announcement later.
@@ -2695,6 +2750,7 @@ export const weapons = {
         weaponId: projectile.data?.weaponId ?? payload.weaponId ?? null,
         rank: Math.max(1, (Number(live.spec?.trajectory?.bounces) || 0) - (Number(live.runtime?.remaining?.bounces) || 0)),
         projectileId: projectile.id,
+        ...(result.bounce.pinball ? { reason: 'pinball' } : null),
         ownerId: projectile.ownerId ?? null,
         targetId: payload.targetId,
       });
@@ -2871,6 +2927,7 @@ export const weapons = {
         const rr = trigR + (ship.radius || 0);
         if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
       }
+      triggered ||= d.ownerId === state.playerId && this.helpers?.brood?.targetsNear(mine.pos, trigR).length > 0;
       if (triggered) this._detonateVectorMine(mine, d, state);
     }
   },
@@ -2885,6 +2942,7 @@ export const weapons = {
     const pos = { x: mine.pos.x, z: mine.pos.z };
     const bodies = queryPhysicalBodies(state, pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
+    this.helpers?.brood?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
     for (const body of bodies) {
       if (body === mine) continue;
       const dx = pos.x - body.pos.x, dz = pos.z - body.pos.z;
@@ -3008,6 +3066,7 @@ export const weapons = {
     if (!(pull > 0) || !(dt > 0)) return;
     const bodies = queryPhysicalBodies(state, rec.pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
+    this.helpers?.brood?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
     for (const body of bodies) {
       if (body.id === rec.ownerId || body.id === state.playerId) continue;
       const dx = rec.pos.x - body.pos.x, dz = rec.pos.z - body.pos.z;
@@ -3374,7 +3433,8 @@ export const weapons = {
   },
 
   // The round leaves the weapon socket. Aim, spread, and lead change the heading only.
-  _muzzle(e, w, _dir) {
+  _muzzle(e, w, dir) {
+    if (w?.intrinsic) return discEmitter(e.pos, e.radius, Number.isFinite(dir) ? dir : e.rot || 0, w.slotIndex);
     const origin = modelTruthShotOrigin(e, w);
     if (origin) return { x: origin.x, z: origin.z, y: origin.y || 0 };
     return {
@@ -3503,19 +3563,16 @@ function missileDecoyAim(d) {
 // she tolls); the threshold is the authored contract on the towed_lure signature row.
 // The claim is revocable: a severed line, a consumed payload, or a cooled lure clears
 // ONLY a lure-owned divert (chaff and cloak breaks keep their authority), so acquisition
-// returns to the hull. No active player tether, or no signature at all, means this
+// returns to the hull. No active player tether and no flare drum alight, or no signature at all, means this
 // function returns before touching the round — the no-lure seeker path is byte-identical.
-function refreshTowedLureDivert(helpers, state, d) {
+function refreshTowedLureDivert(state, d, at) {
   if (!d || d.kind !== 'missile') return;
   // Another owner already holds this round (chaff, decoy buoy, cloak break): the lure
   // never fights it. Our own claim is the one exception — it needs its per-tick refresh.
   if (d.diverted === true && d.lureDiverted !== true) return;
-  const tether = state && state.player && state.player.tether;
-  const towedId = tether && tether.active === true ? tether.targetId : null;
-  const towed = towedId != null && helpers && typeof helpers.getEntity === 'function'
-    ? helpers.getEntity(towedId)
-    : null;
-  const lure = towedLureSignature(towed);
+  const pair = playerTowedLure(state, state && state.player && state.player.tether);
+  const towed = pair && pair.towed;
+  const lure = pair && pair.lure;
   // Release: the line is gone, the payload is consumed, it cooled below the authored
   // threshold, or the round is no longer answering the hull it stole. Clear only the
   // lure's own divert so a chaff steal or a finished cloak break survives the release.
@@ -3541,7 +3598,7 @@ function refreshTowedLureDivert(helpers, state, d) {
   // Acquire: only a round still homing on the towing hull answers a newly hot lure.
   if (!lure || lure.hot !== true) return;
   if (d.targetId !== (state && state.playerId)) return;
-  if (!towed.pos) return;
+  if (!towed.pos || !lureReaches(pair, at)) return;
   d.lureDiverted = true;
   d.lureHullId = d.targetId;
   d.lureTowedId = towed.id;
@@ -3726,62 +3783,55 @@ export function applyProjectilePhysicalContact(host, payload) {
       targetGeneration: occupantGenerationOf(target),
       packet: { ...packet, channels: {}, impulse: null }, origin: { kind: 'weapon', id: data.weaponId } });
   }
+  splashFrom(host, projectile, {
+    center: { x: payload.pos?.x ?? target.pos.x, z: payload.pos?.z ?? target.pos.z },
+    baseImpulse: Number(impulse?.magnitude) || Math.hypot(ix || 0, iz || 0),
+    ownerId: payload.ownerId, excludeId: target.id,
+  });
+}
+
+/**
+ * The one splash: a radial shove and a falling-off packet for every body in reach, and the same blast
+ * for the pack (schedulePhysicalBlast carries it there). Three ways in: a round struck a hull, struck
+ * a mite, or was stopped by a shield pylon wall. Plain slugs have no splash and do nothing here.
+ */
+function splashFrom(host, projectile, { center, baseImpulse, ownerId = null, excludeId }) {
+  const { state, helpers } = host;
+  const data = projectile.data || {};
   const radius = Number(data.splashRadius) || 0;
   if (!(radius > 0)) return;
-  const center = { x: payload.pos?.x ?? target.pos.x, z: payload.pos?.z ?? target.pos.z };
+  const actorId = ownerId ?? projectile.ownerId;
   const damage = Number(data.splashDmg) || (Number(data.damage) || 0) * 0.5;
-  const baseImpulse = Number(impulse?.magnitude) || Math.hypot(ix || 0, iz || 0);
-  schedulePhysicalBlast(state, { center, radius, helpers: host.helpers, excludeId: target.id,
-    payload: { kind: 'weapon_splash', sourceId: payload.ownerId ?? projectile.ownerId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType: data.damageType || 'explosive' },
+  const damageType = data.damageType || 'explosive';
+  schedulePhysicalBlast(state, { center, radius, helpers, excludeId,
+    payload: { kind: 'weapon_splash', sourceId: actorId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType },
     onBody: body => {
       const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
       const dist = Math.hypot(dx, dz);
       const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / radius);
       const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
       deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
-        { actorId: payload.ownerId ?? projectile.ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
+        { actorId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
         { scaleEnvironment: false });
-      host.helpers?.routeCombatDamage?.({ attackerId: payload.ownerId ?? projectile.ownerId, targetId: body.id,
+      helpers?.routeCombatDamage?.({ attackerId: actorId, targetId: body.id,
         targetGeneration: occupantGenerationOf(body),
-        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
+        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType, pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
         origin: { kind: 'weapon', id: data.weaponId } });
     },
   });
 }
 
-/**
- * A projectile with splash that a shield pylon wall stopped (packet 06). Mirrors the splash half of
- * applyProjectilePhysicalContact, centred just off the wall on the attacker's side; there is no
- * struck target to exclude. Stopped plain slugs have no splash and do nothing here.
- */
+function splashImpulseOf(projectile) {
+  const packet = projectile?.data?.damagePacket || projectile?.data?.packet;
+  return Number(packet?.impulse?.magnitude) || 0;
+}
+
+/** A splash round stopped by a shield pylon wall bursts just off it, on the attacker's side. */
 function detonateInterceptedSplash(host, payload) {
-  const state = host && host.state;
-  if (!state || !payload) return;
-  const projectile = state.entities?.get(payload.projectileId);
-  const data = projectile && projectile.data;
-  const radius = Number(data && data.splashRadius) || 0;
-  if (!(radius > 0)) return;
-  const center = { x: payload.x + (payload.nx || 0) * 0.75, z: payload.z + (payload.nz || 0) * 0.75 };
-  const packet = data.damagePacket || data.packet;
-  const baseImpulse = Number(packet?.impulse?.magnitude) || 0;
-  const damage = Number(data.splashDmg) || (Number(data.damage) || 0) * 0.5;
-  const ownerId = payload.ownerId ?? projectile.ownerId;
-  schedulePhysicalBlast(state, { center, radius, helpers: host.helpers,
-    payload: { kind: 'weapon_splash', sourceId: ownerId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType: data.damageType || 'explosive' },
-    onBody: body => {
-      const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
-      const dist = Math.hypot(dx, dz);
-      const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / radius);
-      const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
-      deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
-        { actorId: ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
-        { scaleEnvironment: false });
-      host.helpers?.routeCombatDamage?.({ attackerId: ownerId, targetId: body.id,
-        targetGeneration: occupantGenerationOf(body),
-        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
-        origin: { kind: 'weapon', id: data.weaponId } });
-    },
-  });
+  const projectile = host?.state?.entities?.get(payload?.projectileId);
+  if (!projectile) return;
+  splashFrom(host, projectile, { ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile),
+    center: { x: payload.x + (payload.nx || 0) * 0.75, z: payload.z + (payload.nz || 0) * 0.75 } });
 }
 
 function releaseIdleOpticBook(host, book) {
@@ -3996,7 +4046,12 @@ function nudgeSpawnedAlongVelocity(body) {
   body.pos.z += (body.vel.z / speed) * pad;
 }
 
-function spawnSplitChildren(host, parent, spec, children, payload) {
+/** How far apart the two rounds of a RICOCHET leave the wall. */
+const RICOCHET_TWIN_RAD = 0.35;
+/** With this many shots in the air another one adds cost, not sight: the bounce keeps its one round. */
+const RICOCHET_FULL_ROOM = 200;
+
+function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   const helpers = host && host.helpers;
   if (!helpers || typeof helpers.spawnEntity !== 'function' || !Array.isArray(children)) return;
   const vx = parent.vel && parent.vel.x || 0;
@@ -4012,7 +4067,7 @@ function spawnSplitChildren(host, parent, spec, children, payload) {
   for (let i = 0; i < count; i++) {
     const child = children[i];
     const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
-    const dir = heading + splitFanRad(i, count);
+    const dir = heading + (turn || splitFanRad(i, count));
     const vel = { x: Math.cos(dir) * speed, z: Math.sin(dir) * speed };
     const continued = projectileContinuationPlan(parent.data, pos, speed);
     const data = cloneProjectileDataScaled(parent.data, scale);
@@ -4067,6 +4122,11 @@ function applyAttackHopDamage(host, projectile, spec, hop) {
     ? hop.resolved.statuses.map((status) => ({ id: status.id, stacks: status.stacks }))
     : [];
   packet.statuses = statuses;
+  if (hop.target.type === 'brood') {
+    const damage = Object.values(packet.channels).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    helpers.brood.strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
+    return;
+  }
   helpers.routeCombatDamage({
     attackerId: projectile.ownerId,
     targetId: hop.target.id,

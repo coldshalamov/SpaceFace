@@ -18,9 +18,8 @@ test('Book 1 Journal follows the ordered offer, scale work and handoff without t
   assert.equal(offer.storyTag, 'campaign47a:b1:alloy_run');
   assert.equal(offer.stationId, 'station_helios');
   const first = recommendedActions(state, [], null)[0];
-  assert.match(first.title, /Weigh-In/i);
-  assert.match(first.body, /Helios.*Missions/i);
-  assert.match(first.body, /preloaded alloys.*Tethys/i);
+  assert.equal(first.title, 'Sealed crate for Tethys');
+    assert.match(first.body, /crate at Helios.*Tethys at walking pace/);
   state.missions.active = [{ ...offer, id: 'alloy', status: 'active' }];
   assert.equal(storyActionForBeat(STORY_BEATS[1], state), null, 'an accepted offer is not offered again');
   state.missions.active = [];
@@ -49,7 +48,7 @@ test('Book 1 Journal follows the ordered offer, scale work and handoff without t
   state.missions.boards.station_tethys = { slots: [furnace] };
   const next = storyActionForBeat(STORY_BEATS[1], state);
   assert.match(next.title, /Furnace Detail/i);
-  assert.match(next.body, /Tethys Junction.*Missions.*Ceres refinery/i);
+  assert.match(next.body, /Furnace detail at Tethys.*frag charges in Shipworks/);
   assert.equal(recommendedActions(state, state.missions.active, tracked.id)[0].missionId, tracked.id);
   assert.equal(state.nav.waypoint, course);
   state.missions.active = [{ ...furnace, id: 'furnace', status: 'active' }];

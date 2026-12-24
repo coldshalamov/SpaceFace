@@ -24,7 +24,7 @@ const checks = [
   ['../src/data/missions.js', ['MISSION_TYPES', 'STORY_BEATS', 'OFFER_MIX', 'MISSION_TUNING', 'offerMixWeight', 'validateOfferMix']],
   ['../src/data/automation.js', ['DRONES', 'TRADERS', 'OUTPOSTS', 'AUTO_BALANCE']],
   ['../src/data/enemies.js', ['ENEMY_TYPES']],
-  ['../src/data/audioRecipes.js', ['RECIPES', 'MUSIC_STEMS']],
+  ['../src/data/audioRecipes.js', ['RECIPES']],
   ['../src/data/palettes.js', ['FACTION_PALETTES', 'SECTOR_PALETTES', 'SHIP_RECIPES']],
   ['../src/data/newGameDefaults.js', ['NEW_GAME']],
   ['../src/data/combatDefs.js', ['ACTION_DEFS', 'STATUS_DEFS', 'SUBSYSTEM_DEFS', 'ATTACHMENT_DEFS', 'COMBAT_PROFILES']],

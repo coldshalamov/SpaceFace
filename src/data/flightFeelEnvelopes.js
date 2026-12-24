@@ -43,6 +43,9 @@ const STRAFE_KEYS = Object.freeze([
 const YAW_ACCEL_KEYS = Object.freeze(['yawAccel', 'angularAccel']);
 const YAW_BRAKE_KEYS = Object.freeze(['yawBrake', 'angularBrake']);
 
+// How long a drive takes to answer the throttle.
+const SPOOL_KEYS = Object.freeze(['spoolUpS', 'spoolDownS', 'deploymentS', 'collapseS']);
+
 const ASSIST_HORIZON_KEYS = Object.freeze([
   'stopHorizonS',
   'driftStopHorizonS',
@@ -148,6 +151,17 @@ export const PLAYER_FEEL_ENVELOPES = Object.freeze({
     governor: 1.24,
     brakeHorizon: 1.16,
     neutralBrake: 0.88,
+    spool: 0.22,   // a tug takes up the slack at once; it is the turn that is slow
+  }),
+  // Dead weight: slow to start, slow to come round, and it stops by planting itself.
+  ship_ironback: freezeEnv({
+    id: 'ironback', translation: 1.50, strafe: 0.80, yawAccel: 0.72, yawBrake: 1.00,
+    yawRate: 0.80, lateralKill: 0.80, stopHorizon: 1.22, governor: 1.16, brakeHorizon: 1.16, neutralBrake: 0.88,
+  }),
+  // The long hull that rides like a bike: the sail fills at once and the nose leads it into the corner.
+  ship_ranger: freezeEnv({
+    id: 'ranger', translation: 1.75, strafe: 1.30, yawAccel: 1.60, yawBrake: 1.70,
+    yawRate: 1.85, lateralKill: 1.40, stopHorizon: 0.80, governor: 0.80, brakeHorizon: 0.76, spool: 0.12, trim: 3.7,
   }),
   // The saucer's field answers in every direction at once. Translation stays 1.0 — the
   // inertialess drive profile already sits past sanity, and translation scales responseHz
@@ -355,6 +369,9 @@ function scaleProfile(profile, env) {
   scaleKeys(next, YAW_ACCEL_KEYS, env.yawAccel);
   scaleKeys(next, YAW_BRAKE_KEYS, env.yawBrake);
   if (Number.isFinite(next.maxYawRate)) next.maxYawRate *= env.yawRate;
+  scaleKeys(next, SPOOL_KEYS, env.spool);
+  // Out of the field wind a sail hull has only its trim jets, and those are the fight.
+  scaleKeys(next, ['trimAccel'], env.trim);
   if (env.yawRiseS && next.maxYawRate > 0 && next.yawAccel > 0) {
     // Stock acceleration can reach full lock in two ticks. Keep the first
     // input immediate, spread the wind-up and retain full aim braking.
@@ -402,6 +419,8 @@ function freezeEnv(env) {
     governor: 1,
     brakeHorizon: 1,
     neutralBrake: 1,
+    spool: 1,
+    trim: 1,
     ...env,
   });
 }

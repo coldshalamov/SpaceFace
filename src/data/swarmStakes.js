@@ -22,9 +22,9 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 0.65,
     earn: 0.75,
     score: 0.5,
-    line: 'Fewer ships. Less Scrap. Half score.',
-    blurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
-    openingBlurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
+    line: 'Fewer ships. Less Scrap. Half the sentence.',
+    blurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and half the years.',
+    openingBlurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and half the years.',
   }),
   Object.freeze({
     id: 'contender',
@@ -33,9 +33,9 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.0,
     earn: 1.0,
     score: 1.0,
-    line: 'Full room. Full Scrap. Full score.',
-    blurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
-    openingBlurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
+    line: 'Full room. Full Scrap. Full sentence.',
+    blurb: 'Normal enemy count. Cleared rounds pay normal Scrap and the full years.',
+    openingBlurb: 'Normal enemy count. Cleared rounds pay normal Scrap and the full years.',
   }),
   Object.freeze({
     id: 'veteran',
@@ -44,9 +44,9 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.15,
     earn: 1.25,
     score: 1.5,
-    line: 'More ships. More Scrap. Score and a half.',
-    blurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
-    openingBlurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
+    line: 'More ships. More Scrap. Half as long again.',
+    blurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and 50% more years.',
+    openingBlurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and 50% more years.',
   }),
   Object.freeze({
     id: 'ironbound',
@@ -55,9 +55,9 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.3,
     earn: 1.5,
     score: 2.0,
-    line: 'Most ships. Most Scrap. Double score.',
-    blurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
-    openingBlurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
+    line: 'Most ships. Most Scrap. Double time.',
+    blurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and double the years.',
+    openingBlurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and double the years.',
   }),
 ]);
 
@@ -105,12 +105,13 @@ export function swarmStakePressure(stakeId) {
 
 /**
  * The tile's third line: what a cleared round pays and how score counts, spelled out once
- * ('25% more Scrap per cleared round · 50% more score points'). The door's sentence keeps
+ * ('25% more Scrap per cleared round · 50% more years'). The door's sentence keeps
  * only the blurb — one fact lives in exactly one place.
  */
 export function swarmStakeYield(stakeId) {
   const stake = swarmStakeFor(stakeId);
-  return `${plainMultiplier(stake.earn)} Scrap per cleared round · ${plainMultiplier(stake.score)} score points`;
+  const years = { 0.5: 'half the years', 1: 'the full years', 1.5: '50% more years', 2: 'double the years' };
+  return `${plainMultiplier(stake.earn)} Scrap per cleared round · ${years[stake.score]}`;
 }
 
 /** Data sanity, checkable without a DOM. */

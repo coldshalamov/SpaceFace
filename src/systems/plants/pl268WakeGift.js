@@ -18,6 +18,7 @@
 // - Bounded Maps with tuning.memoryCap; per-hauler day memory; session state RESET on
 //   sector:exit / save:loaded / game:new / game:newGame.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_WAKE_EVENT = 'plants:pl268:wake';
@@ -36,11 +37,6 @@ export const WAKE_TUNING = Object.freeze({
   dayLengthS: 240,
   memoryCap: 8,
 });
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 function headingOf(e) {
   const r = Number(e.rot);

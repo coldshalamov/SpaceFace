@@ -20,6 +20,7 @@ import { SCISSORWAKE } from '../data/scissorwake.js';
 import { validMothlightGunCadence } from '../data/mothlight.js';
 
 import { CombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
+import { SWARM_FIGHT_PAIRS, pairRadius, pairReach } from '../data/aiBehaviours.js';
 import { phaseGeometry } from './core/geometry.js';
 
 export { CombatDoctrineId };
@@ -147,6 +148,7 @@ const TETHER_CONTROL_TICKS = 90;
 const TETHER_ESCAPE_TICKS = 90;
 const TETHER_ESCAPE_MAX_TICKS = 240;
 const TETHER_REFORM_TICKS = 45;
+const FIELD_ANCHOR_STOPPED_WU_S = 18;
 const FIELD_ANCHOR_HOLD_TICKS = 180;
 const FIELD_ANCHOR_RECOVER_TICKS = 75;
 const FIELD_ANCHOR_RECOVER_MAX_TICKS = 200;
@@ -160,7 +162,14 @@ const RANGED_RETREAT_MAX_TICKS = 180;
 // Panic floor for the disengager ring. Post-A5 the shared engagement envelope is ~240-280 WU and
 // faction presence standoffs sample inside it, so the press trigger must sit below the lowest
 // authored standoff band (170 WU) instead of above the doctrine's own 240 WU default orbit.
-export const RANGED_PRESS_FLOOR_WU = 140;
+const RANGED_PRESS_FLOOR_WU = 140;
+// In a Swarm a gunner stands at the rim of the picture, and leaves once the pilot is halfway to it.
+const RIM_POST = 0.92;
+const RIM_PRESSED = 0.5;
+export function gunnerPressed(dx, dz, swarm) {
+  return swarm ? pairReach(dx, dz, SWARM_FIGHT_PAIRS.fire) < RIM_PRESSED
+    : dx * dx + dz * dz < RANGED_PRESS_FLOOR_WU * RANGED_PRESS_FLOOR_WU;
+}
 // A committed corridor is owed its volley once announced. A window measured in ticks assumed the
 // standoff's faceTarget tracking left the nose nearly aligned at cue time; a heavy hull handed the
 // telegraph mid heading-flip (an enemy-mind crossing can carry well over 1 rad/s) slews onto the
@@ -479,6 +488,7 @@ export function stepCombatDoctrine(record, {
   // disabled-target and pressure-break hatches that aim a point 960 WU away.
   if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
     updatePackPursuit(record, tick, self, target, distance, perception);
+    if (record.phase === 'press') holdFireOffTheGlass(record, self, target);
     return record;
   }
   // Production supplies this from aiPorts' live combat-runtime query. The contact fallback keeps
@@ -678,13 +688,35 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
   };
 }
 
+// The Swarm's fight is one screen wide (SWARM_FIGHT_PAIRS). A run is announced where the pilot can
+// see it, shoots only from there, and the break-off ends once the hull has left the picture.
+function runReach(record, self, target, pair) {
+  return record.swarmTellFloor && self?.pos && target?.pos
+    ? pairReach(target.pos.x - self.pos.x, target.pos.z - self.pos.z, pair) : null;
+}
+
+function runMayStart(record, self, target, distance, rangeWu) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.dive);
+  return reach == null ? distance <= rangeWu : reach <= 1;
+}
+
+function runHasCleared(record, self, target, distance, rangeWu) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.leash);
+  return reach == null ? distance >= rangeWu : reach >= 1;
+}
+
+function holdFireOffTheGlass(record, self, target) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.fire);
+  if (reach != null) record.fireWindow = reach <= 1;
+}
+
 export function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
   if (record.flightProfile === 'brawler_commit') {
     updateBrawler(record, tick, self, target, distance);
     return;
   }
   const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= 420) {
+  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 420)) {
     enter(record, 'engine_flare', tick, 'engine_flare');
     // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
     stampRunCorridor(record, tick, self, target, INTERCEPTOR_AIM_CORRECTION_RAD, STRIKE_CLOSE_CAP_TICKS);
@@ -705,10 +737,10 @@ export function updateInterceptor(record, tick, self, target, distance, dispatch
     // the target off the stamped bearing anyway — the corridor keeps released shots honest
     // (they can only land inside the warned lane), and the authored pass/timeout ends the run.
   } else if (record.phase === 'extend' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (distance >= INTERCEPTOR_EXTEND_DISTANCE_WU || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'breakaway' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (distance >= INTERCEPTOR_EXTEND_DISTANCE_WU || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
     // A completed-disable egress lands here so the hull never re-approaches its spared target.
     // While the target stays disabled the caller re-pins this phase each tick; a repaired
     // target must release the ship back to its cycle instead of parking on a stale egress.
@@ -716,11 +748,12 @@ export function updateInterceptor(record, tick, self, target, distance, dispatch
   } else if (record.phase === 'reform' && age >= INTERCEPTOR_REFORM_TICKS) {
     advanceCycle(record, tick, 'ingress');
   }
+  if (record.phase === 'strike') holdFireOffTheGlass(record, self, target);
 }
 
 export function updateBrawler(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= 460) {
+  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 460)) {
     enter(record, 'engine_flare', tick, 'engine_flare');
     // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
     stampRunCorridor(record, tick, self, target, BRAWLER_AIM_CORRECTION_RAD, BRAWLER_COMMIT_MAX_TICKS);
@@ -744,11 +777,12 @@ export function updateBrawler(record, tick, self, target, distance) {
     // world point regardless — the corridor clamps the volley to the announced lane (honest
     // shots, possibly into empty space), and the overshoot/breakaway owns the recovery.
   } else if (record.phase === 'breakaway' && age >= BRAWLER_BREAKAWAY_TICKS &&
-    (distance >= 600 || age >= BRAWLER_BREAKAWAY_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, 600) || age >= BRAWLER_BREAKAWAY_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'reform' && age >= BRAWLER_REFORM_TICKS) {
     advanceCycle(record, tick, 'ingress');
   }
+  if (record.phase === 'commit') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -846,7 +880,9 @@ export function updateFieldAnchor(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'anchor';
   const tuning = SWARM_SPECIALIST_TUNING.anchor;
-  if (record.phase === 'approach' && distance <= 540) enter(record, 'field_spool', tick, 'field_spool');
+  // Its own way on would carry a Swarm Anchor out of its field: it stops first.
+  const stopped = !record.swarmTellFloor || Math.hypot(self?.vel?.x || 0, self?.vel?.z || 0) <= FIELD_ANCHOR_STOPPED_WU_S;
+  if (record.phase === 'approach' && stopped && runMayStart(record, self, target, distance, 540)) enter(record, 'field_spool', tick, 'field_spool');
   else if (record.phase === 'field_spool' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) enter(record, 'anchor_hold', tick, null);
   else if (record.phase === 'anchor_hold' && (age >= (swarm ? tuning.activeTicks : FIELD_ANCHOR_HOLD_TICKS) || (!swarm && distance < 220))) {
     beginEgress(record, 'recover', tick, self, target, 'field_cycle_complete');
@@ -856,6 +892,7 @@ export function updateFieldAnchor(record, tick, self, target, distance) {
   } else if (record.phase === 'reform' && age >= TETHER_REFORM_TICKS) {
     advanceCycle(record, tick, 'approach');
   }
+  if (record.phase === 'anchor_hold') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -931,11 +968,11 @@ export function updateEscort(record, tick, perception, self, target, distance, f
     const inPosition = record.flightPoint
       ? pointWithin(self, record.flightPoint, ESCORT_APPROACH_RANGE_WU)
       : distance <= 420;
-    if (inPosition || age >= ESCORT_APPROACH_TICKS) enter(record, 'screen_deploy', tick, 'engine_flare');
+    if ((inPosition || age >= ESCORT_APPROACH_TICKS) && runMayStart(record, self, target, distance, Infinity)) enter(record, 'screen_deploy', tick, 'engine_flare');
   } else if (record.phase === 'screen_deploy' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) {
     enter(record, 'screen_hold', tick, null);
   } else if (record.phase === 'screen_hold') {
-    if (escortBreached(perception, ward)) {
+    if (escortBreached(record, perception, ward)) {
       enter(record, 'shield_dart', tick, null);
       // The lunge closes on the breacher: drop the floating screen point so the planner honors
       // the dart's ORBIT-150 maneuver instead of committing to the spot we already hold.
@@ -949,11 +986,14 @@ export function updateEscort(record, tick, perception, self, target, distance, f
     const leashed = !!(ward && ward.pos && self && self.pos
       && Math.hypot(self.pos.x - ward.pos.x, self.pos.z - ward.pos.z) > ESCORT_DART_LEASH_WU);
     if (leashed || age >= ESCORT_DART_TICKS || runHasPassed(record, self, target, distance)) {
-      enter(record, 'screen_hold', tick, null);
+      // A Swarm guard announces the next volley too, instead of shoving on for as long as it is pressed.
+      if (record.swarmTellFloor) advanceCycle(record, tick, 'screen_approach');
+      else enter(record, 'screen_hold', tick, null);
     }
   } else if (record.phase === 'regroup' && age >= ESCORT_REGROUP_TICKS) {
     advanceCycle(record, tick, 'screen_approach');
   }
+  if (record.phase === 'screen_hold' || record.phase === 'shield_dart') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -962,7 +1002,7 @@ export function updateEscort(record, tick, perception, self, target, distance, f
  * 200wu deserves). The dart still flies at the doctrine target; selection already favors
  * ward-pressers, so target and breacher agree in the common case.
  */
-function escortBreached(perception, ward) {
+function escortBreached(record, perception, ward) {
   if (!ward || !ward.pos || !perception || !Array.isArray(perception.contacts)) return false;
   return perception.contacts.some((contact) => contact
     && contact.kind === ContactKind.SHIP
@@ -970,7 +1010,9 @@ function escortBreached(perception, ward) {
     && contact.alive === true
     && contact.visible === true
     && contact.pos
-    && Math.hypot(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z) <= ESCORT_BREACH_WU);
+    && (record.swarmTellFloor
+      ? pairReach(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z, SWARM_FIGHT_PAIRS.wait) <= RIM_PRESSED
+      : Math.hypot(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z) <= ESCORT_BREACH_WU));
 }
 
 /** Point on the ward→threat line, ESCORT_APPROACH_RANGE_WU from the ward — the hull the threat must pass. */
@@ -1074,8 +1116,9 @@ export function updateRanged(record, tick, self, target, distance) {
   // cruise exceeds the threshold self-interrupted every ingress and orbited in retreat forever,
   // never reaching charge_cue (measured on fast survey hulls at cruise ~60+).
   const press = targetPressSpeed(self, target);
+  const rim = runReach(record, self, target, SWARM_FIGHT_PAIRS.fire);
   const pressFloor = stalker ? STALKER_MIN_FIRE_RANGE_WU : RANGED_PRESS_FLOOR_WU;
-  if (distance < pressFloor || press > 55) {
+  if ((rim == null ? distance < pressFloor : rim < RIM_PRESSED) || press > 55) {
     if (record.phase !== egressPhase) {
       record.outcome = 'closing_interrupt';
       enter(record, egressPhase, tick, null);
@@ -1086,7 +1129,7 @@ export function updateRanged(record, tick, self, target, distance) {
     // The relocation leg ends once the hull is back outside the lock band; the timeout keeps a
     // pressed-forever stalker from circling in egress and never re-engaging. advanceCycle
     // re-picks the flank — the leg itself flipped the side at entry.
-    if (distance >= STALKER_REJOIN_RANGE_WU || age >= STALKER_RELOCATE_MAX_TICKS) {
+    if ((rim == null && distance >= STALKER_REJOIN_RANGE_WU) || age >= STALKER_RELOCATE_MAX_TICKS) {
       advanceCycle(record, tick, 'outer_standoff');
     }
     return;
@@ -1102,7 +1145,7 @@ export function updateRanged(record, tick, self, target, distance) {
     // inside RANGED_PRESS_FLOOR_WU the interrupt fires regardless of press, so a point-blank
     // chase (distance < 140) still pins the panic leg — outside this doctrine's volley envelope
     // by design.
-    if ((distance >= 520 && press < 10) || age >= RANGED_RETREAT_MAX_TICKS) {
+    if (((rim == null ? distance >= 520 : rim >= RIM_POST) && press < 10) || age >= RANGED_RETREAT_MAX_TICKS) {
       // Release a stale egress point before re-arming: a disabled-target break pins this leg
       // with a flightPoint 960 WU out (beginEgress -> egressPoint), and a set flightPoint
       // outranks every maneuver in the planner — without the release the re-armed cycle
@@ -1144,7 +1187,7 @@ export function updateRanged(record, tick, self, target, distance) {
   // band orbited in outer_standoff forever. Retreat is checked first, so the floor stays panic
   // territory; it lives below the 240-280 WU A5 envelope the authored standoff bands orbit in.
   if (record.phase === 'outer_standoff' && age >= RANGED_REPOSITION_TICKS
-    && distance >= RANGED_PRESS_FLOOR_WU && distance <= 1100) {
+    && (rim == null ? distance >= RANGED_PRESS_FLOOR_WU && distance <= 1100 : rim <= 1)) {
     enter(record, 'charge_cue', tick, stalker ? 'sensor_ghost' : 'weapon_charge');
     // The corridor commits at the telegraph, not at the shot: the nose holds this forecast bearing
     // through the wind-up and the fire window can only refine inside a small bound, so a timed
@@ -1172,6 +1215,7 @@ export function updateRanged(record, tick, self, target, distance) {
     }
   }
   else if (record.phase === 'reset' && age >= RANGED_RESET_TICKS) advanceCycle(record, tick, 'outer_standoff');
+  if (record.phase === 'fire_window') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -1458,12 +1502,12 @@ export function updateMineLayer(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'jackal';
   const tuning = SWARM_SPECIALIST_TUNING.jackal;
-  if (record.phase === 'flank' && distance <= MINE_FLANK_RANGE_WU) enter(record, 'wake_cue', tick, 'wake_mines');
+  if (record.phase === 'flank' && runMayStart(record, self, target, distance, MINE_FLANK_RANGE_WU)) enter(record, 'wake_cue', tick, 'wake_mines');
   else if (record.phase === 'wake_cue' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) enter(record, 'mine_drop', tick, null);
   else if (record.phase === 'mine_drop' && age >= (swarm ? tuning.activeTicks : MINE_DROP_TICKS)) {
     beginEgress(record, 'disengage', tick, self, target, 'wake_seeded');
   } else if (record.phase === 'disengage' && age >= MINE_DISENGAGE_TICKS &&
-    (distance >= 520 || age >= MINE_DISENGAGE_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, 520) || age >= MINE_DISENGAGE_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'reform' && age >= MINE_REFORM_TICKS) {
     advanceCycle(record, tick, 'flank');
@@ -1664,6 +1708,12 @@ function projectOrder(record, target, directive, factionBehavior, self, order) {
     || phase === 'regroup' || phase === 'broadside_shift' || phase === 'relocate';
   if (factionBehavior && !isEgress && !IDENTITY_OWNED_RANGE_DOCTRINES.has(doctrineId)) {
     preferredRange = factionBehavior.preferredRange;
+  }
+  if (record.swarmTellFloor && phase !== 'retreat' && target?.pos && self?.pos
+    && (doctrineId === CombatDoctrineId.RANGED_DISENGAGER || doctrineId === CombatDoctrineId.RANGED_STALKER
+      || doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER)) {
+    const dx = target.pos.x - self.pos.x, dz = target.pos.z - self.pos.z, length = Math.hypot(dx, dz) || 1;
+    preferredRange = RIM_POST * pairRadius(dx / length, dz / length, SWARM_FIGHT_PAIRS.fire);
   }
   // Vent press (src/ai/ventPress.js): a crew that saw the pilot's guns vent tightens whatever band
   // it is holding for the window. Egress keeps its egress range; the stamp self-expires.
@@ -2019,7 +2069,8 @@ function stampRunCorridor(record, tick, self, target, capRad, runMaxTicks) {
  * clamp already keeps those shots inside the announced lane.
  */
 function runCorridorEscaped(record, tick, self, target) {
-  if (!Number.isFinite(record.aimCommitBearing)) return false;
+  // In a Swarm a beaten run is still flown, down the line it announced: the pilot sees the miss.
+  if (record.swarmTellFloor || !Number.isFinite(record.aimCommitBearing)) return false;
   if (Number.isInteger(record.aimCommitUntilTick) && tick > record.aimCommitUntilTick) return true;
   const fresh = corridorBearing(self, target);
   if (!Number.isFinite(fresh)) return false;

@@ -19,6 +19,9 @@ const PAINTED_RING_LAYOUTS = [
   { discCenter: [0.501, 0.502], ringCenter: [0.496, 0.490], angle: -0.263, opening: 0.12, innerRadius: 1.34, outerRadius: 2.12 },
 ];
 
+// Start order for the four pictures (today's constructor order), used by loadAll().
+const PAINTED_LOAD_ORDER = Object.freeze(['atlas', 'ring0', 'atlas2', 'ring1']);
+
 // Cells of the second atlas a planet type may wear, by index into `extraViews` (0 ember, 1 ice giant, 2 frozen, 3 dune).
 const EXTRA_CELLS = Object.freeze({ gas: [1], ice: [2], rocky: [0, 3] });
 
@@ -44,19 +47,38 @@ export class PaintedPlanets {
     this.extraTexture = null;
     this.ringTexture = null;
     this.ringTexture2 = null;
-    this.fixedRingedPlanet = !!loader && options.fixedRingedPlanet === true;
-    this.fixedRingVariant = null;
     const rasterLoader = loader || new THREE.TextureLoader();
     // KTX2-first applies only on the default load path: injected loaders (tests) keep their
     // synchronous TextureLoader-shaped contract untouched.
     this._ktx2 = null;
-    const ktx2Ready = loader
-      ? Promise.resolve(null)
-      : acquireSharedKtx2Loader(options.renderer || null).then((l) => { this._ktx2 = l; return l; });
-    let remaining = 2;
-    const onLoad = (atlas) => {
+    // Lazy on the default path: construction alone must not arm the transcoder or
+    // download any picture. The first get()/loadAll() that needs a picture starts
+    // that one picture (see _startLoad below); an injected loader keeps today's
+    // constructor-starts-everything contract.
+    let ktx2Promise = null;
+    const ktx2Ready = () => {
+      if (ktx2Promise === null) {
+        ktx2Promise = loader
+          ? Promise.resolve(null)
+          : acquireSharedKtx2Loader(options.renderer || null).then((l) => { this._ktx2 = l; return l; });
+      }
+      return ktx2Promise;
+    };
+    this._startedLoads = new Set();
+    this._loadedLoads = new Set();
+    const deferLoads = !loader;
+    const refreshReady = () => {
+      if (deferLoads) {
+        this.ready = this._startedLoads.size > 0
+          && [...this._startedLoads].every((key) => this._loadedLoads.has(key));
+      } else {
+        this.ready = this._loadedLoads.has('atlas') && this._loadedLoads.has('ring0');
+      }
+    };
+    const markLoaded = (key, atlas) => {
       if (this.disposed) return;
-      this.ready = --remaining === 0;
+      this._loadedLoads.add(key);
+      refreshReady();
       if (atlas) for (const view of this.views) view.needsUpdate = true;
     };
     const onError = (error) => {
@@ -99,7 +121,7 @@ export class PaintedPlanets {
       // An injected loader keeps the constructor's original synchronous adopt so callers and
       // tests that read the atlas right after `new` see the same object graph as before.
       if (loader) { adoptRaster(); return; }
-      ktx2Ready.then((ktx2) => {
+      ktx2Ready().then((ktx2) => {
         if (this.disposed) return;
         if (!ktx2) { adoptRaster(); return; }
         try {
@@ -125,48 +147,60 @@ export class PaintedPlanets {
         atlas.userData.paintedRing = PAINTED_RING_LAYOUTS[variant];
       }, done);
     };
-    if (this.fixedRingedPlanet) {
-      this.loadFixedRing = variant => loadRing(variant, () => { this.ready = true; });
-      return;
-    }
-    loadAtlas(PAINTED_PLANET_URL, (atlas) => {
-      this.texture = atlas;
-      atlas.colorSpace = THREE.SRGBColorSpace;
-      makeViews(atlas, this.views, 'QuietSky_Planet');
-      if (atlas.isCompressedTexture) for (const view of this.views) view.needsUpdate = true;
-    }, () => onLoad(true));
-    loadRing(0, () => onLoad(false));
-    // The second atlas loads after the first pair and is not part of `ready`: the first four looks are a
-    // complete sky on their own. A load failure uses the same reported bake fallback as the first atlas, so
-    // a planet that picked a second-atlas cell can never be left blank.
-    loadAtlas(PAINTED_PLANET_URL_2, (atlas) => {
-      this.extraTexture = atlas;
-      atlas.colorSpace = THREE.SRGBColorSpace;
-      makeViews(atlas, this.extraViews, 'QuietSky_PlanetB');
-    }, () => {
-      for (const view of this.extraViews) view.needsUpdate = true;
-    });
-    loadRing(1, () => {});
+    // Each picture starts at most once, in this fixed order when loadAll() runs.
+    // The second atlas is not part of the loader path's `ready`: the first pair is
+    // a complete sky on their own. A load failure uses the same reported bake
+    // fallback as the first atlas, so a planet that picked a second-atlas cell
+    // can never be left blank.
+    const STARTERS = {
+      atlas: () => loadAtlas(PAINTED_PLANET_URL, (atlas) => {
+        this.texture = atlas;
+        atlas.colorSpace = THREE.SRGBColorSpace;
+        makeViews(atlas, this.views, 'QuietSky_Planet');
+        if (atlas.isCompressedTexture) for (const view of this.views) view.needsUpdate = true;
+      }, () => markLoaded('atlas', true)),
+      ring0: () => loadRing(0, () => markLoaded('ring0', false)),
+      atlas2: () => loadAtlas(PAINTED_PLANET_URL_2, (atlas) => {
+        this.extraTexture = atlas;
+        atlas.colorSpace = THREE.SRGBColorSpace;
+        makeViews(atlas, this.extraViews, 'QuietSky_PlanetB');
+      }, () => {
+        this._loadedLoads.add('atlas2');
+        refreshReady();
+        for (const view of this.extraViews) view.needsUpdate = true;
+      }),
+      ring1: () => loadRing(1, () => {
+        this._loadedLoads.add('ring1');
+        refreshReady();
+      }),
+    };
+    this._startLoad = (key) => {
+      if (this.disposed || this._startedLoads.has(key)) return;
+      this._startedLoads.add(key);
+      refreshReady();
+      STARTERS[key]();
+    };
+    if (!deferLoads) this.loadAll();
+  }
+
+  /** Start every picture not yet started, in the original constructor order. */
+  loadAll() {
+    for (const key of PAINTED_LOAD_ORDER) this._startLoad?.(key);
   }
 
   get(spec) {
     if (this.failed || this.disposed) return null;
     // Seed bit 1 picks between the two painted ringed giants.
     const ringVariant = (spec.seed >>> 1) & 1;
-    if (this.fixedRingedPlanet) {
-      if (!spec.ring || (this.fixedRingVariant !== null && ringVariant !== this.fixedRingVariant)) {
-        throw new Error('Fixed Adventure planet selection changed');
-      }
-      if (this.fixedRingVariant === null) {
-        this.fixedRingVariant = ringVariant;
-        this.loadFixedRing(ringVariant);
-      }
+    if (spec.ring) {
+      this._startLoad?.(ringVariant ? 'ring1' : 'ring0');
+      return ringVariant ? this.ringTexture2 : this.ringTexture;
     }
-    if (spec.ring) return ringVariant ? this.ringTexture2 : this.ringTexture;
     const base = spec.type === 'gas' ? 1 : spec.type === 'ice' ? 2 : (spec.seed & 1) ? 3 : 0;
     const extras = EXTRA_CELLS[spec.type] || EXTRA_CELLS.rocky;
     // Seed bit 0 already picks the rocky base cell, so the look is chosen from the bits above it.
     const k = (spec.seed >>> 1) % (1 + extras.length);
+    this._startLoad?.(k === 0 ? 'atlas' : 'atlas2');
     return k === 0 ? this.views[base] : this.extraViews[extras[k - 1]];
   }
 

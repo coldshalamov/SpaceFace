@@ -14,8 +14,8 @@ const EXPECTED_RECIPES = {
   seed: 'sfx_field_deploy_seed',
 };
 const EXPECTED_CAPTIONS = {
-  well: 'Gravity well',
-  repulsor: 'Repulsion ring deployed',
+  well: 'Pull deployed',
+  repulsor: 'Shove deployed',
   cone: 'Wedge deployed',
   skim: 'Skim sheet deployed',
   seed: 'Anchor deployed',
@@ -26,8 +26,6 @@ test('INST-24: primary cue table resolves all 5 field deploy kinds', () => {
     const expected = EXPECTED_RECIPES[kind];
     assert.equal(fieldDeployRecipe(kind), expected, `${kind} must resolve to ${expected}`);
     assert.equal(resolveAudioCueRecipeId(`fields:deployed:${kind}`), expected);
-    assert.equal(resolveAudioCueRecipeId(`fields.deployed.${kind}`), expected);
-    assert.equal(resolveAudioCueRecipeId(`field.deploy.${kind}`), expected);
     assert.equal(resolveAudioCueRecipeId(kind), expected);
   }
 });

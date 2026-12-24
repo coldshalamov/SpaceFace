@@ -21,6 +21,7 @@
 
 import { SEV_RANK } from './stageSeverity.js';
 import { cut, reducedMotion, settle } from './kit/motion.js';
+import { takeSeat } from './hudSeat.js';
 
 // Each slot names the container element that hosts it in index.html, the parent that container
 // mounts under, its visible capacity, and the kit settle edge its items enter from. A slot whose
@@ -32,7 +33,8 @@ export const STAGE_SLOTS = Object.freeze({
   dialog: Object.freeze({ id: 'sf-stage-dialog', parent: 'ui-root', maxVisible: 1, enter: 'bottom' }),
   banner: Object.freeze({ id: 'sf-stage-banner', parent: 'ui-root', maxVisible: 1, enter: 'top', lane: 'alerts' }),
   feed: Object.freeze({ id: 'sf-stage-feed', parent: 'hud', maxVisible: 3, enter: 'bottom', lane: 'toasts' }),
-  prompt: Object.freeze({ id: 'sf-stage-prompt', parent: 'ui-root', maxVisible: 1, enter: 'right' }),
+  // `seat`: the deck, the hail and the nemesis card all keep clear of the HUD's right dock (hudSeat.js).
+  prompt: Object.freeze({ id: 'sf-stage-prompt', parent: 'ui-root', maxVisible: 1, enter: 'right', seat: '--sf-rightdock-left' }),
   // OPENING-3: a named cast member's face card (speakerCard.js) — one at a time, the rest wait.
   speaker: Object.freeze({ id: 'sf-stage-speaker', parent: 'ui-root', maxVisible: 1, enter: 'left' }),
 });
@@ -114,6 +116,7 @@ export function createStage(ctx = {}) {
     const parent = parentFor(s.def);
     if (parent && el.parentNode !== parent) parent.appendChild(el);
     s.el = el;
+    if (s.def.seat) takeSeat(s.def.seat, el);
     return el;
   }
 

@@ -66,6 +66,8 @@ export const VFX_BUDGET = Object.freeze({
 // contact graze, and last the bolt bank/mirror bounce legs. Low seats at or below
 // CONTACT_VFX_MERGE_MAX_PRIORITY merge per screen cell instead of taking a slot.
 export const CONTACT_VFX_PRIORITY = Object.freeze({
+  'haul:burst': 5,
+  'haul:launched': 4,
   consequence: 4,
   'subsystem.disabled': 3,
   'subsystem.restored': 2,

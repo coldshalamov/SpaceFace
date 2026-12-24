@@ -86,7 +86,7 @@ export function reinforceScarSeat(slot, localX = 0, localY = 0, localZ = 0) {
   plan.height = slot.height;
   // Reheat: continued fire keeps the wound hot — its age is pulled back toward youth so the
   // blackbody ramp runs hot again, and a persistent mark holds its fade floor anyway.
-  const life = Math.max(0.001, finiteOr(slot.life, 1));
+  const life = Math.max(0.001, finiteOr(slot.heatLife || slot.life, 1));
   if (slot.age > life * SCAR_SEAT_REHEAT_FRACTION) {
     slot.age = life * SCAR_SEAT_REHEAT_FRACTION;
     plan.reheated = true;

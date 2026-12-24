@@ -253,16 +253,16 @@ test('a missing scenario asset classifies into a named-cause boot recovery spec'
   assert.equal(contract.headline, 'The opening scenario could not be loaded');
   assert.match(contract.fills, /missing|network/, 'the cause names the failed asset path');
   assert.match(contract.detail, /saved games are unaffected/i, 'saves are stated safe');
-  assert.equal(contract.verbLabel, 'Retry', 'the pane offers the exit');
+  assert.equal(contract.verbLabel, 'Try again', 'the pane offers the exit');
   assert.equal(contract.message, 'Unable to load scenario contract ./data/scenarios/47a.scenario.json: HTTP 404');
 
   const timeout = describeBootFailure(Object.assign(new Error('The operation was aborted'), { name: 'TimeoutError' }));
   assert.equal(timeout.code, 'BOOT_SERVICE_UNAVAILABLE');
-  assert.equal(timeout.verbLabel, 'Retry');
+  assert.equal(timeout.verbLabel, 'Try again');
 
   const generic = describeBootFailure(new Error('Cannot read properties of undefined'));
   assert.equal(generic.code, 'BOOT_FAILED');
-  assert.equal(generic.verbLabel, 'Retry');
+  assert.equal(generic.verbLabel, 'Try again');
   assert.match(generic.detail, /saved games are unaffected/i);
 });
 
@@ -296,7 +296,7 @@ test('the boot recovery pane shows cause + Retry through the shared presenter ow
   assert.match(pane.querySelector('.sf-state__fills').textContent, /missing|network/);
   assert.match(pane.querySelector('.sf-state__detail').textContent, /saved games are unaffected/i);
   const verb = pane.querySelector('.sf-state__verb');
-  assert.equal(verb.children[0].textContent, 'Retry', 'the verb label names the exit');
+  assert.equal(verb.children[0].textContent, 'Try again', 'the verb label names the exit');
   assert.equal(fixture.focused[0], verb, 'the retry verb takes focus');
 
   verb.click();

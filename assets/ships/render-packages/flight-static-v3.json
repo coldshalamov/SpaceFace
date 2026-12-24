@@ -16,6 +16,14 @@
     "aftermath-wreck-liner-drum--derelict",
     "aftermath-wreck-ore-freighter-bow--derelict",
     "wasp-frag-aft",
-    "wasp-frag-bow"
+    "wasp-frag-bow",
+    "dart-frag-bow",
+    "dart-frag-aft",
+    "lode-frag-bow",
+    "lode-frag-aft",
+    "rig-frag-bow",
+    "rig-frag-aft",
+    "hook-frag-bow",
+    "hook-frag-aft"
   ]
 }

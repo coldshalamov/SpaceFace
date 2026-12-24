@@ -37,6 +37,7 @@ import { isSwarmRuleset } from './survivalSwarm.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
+import { FREIGHT_SPACING_WU, FREIGHT_SPEED_WU_S, FREIGHT_STRING_COUNT } from './freightLane.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { carriedCryoLock } from '../combat/cryoLock.js';
 import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.js';
@@ -72,6 +73,9 @@ function simTime(state) {
   return state && Number.isFinite(state.simTime) ? state.simTime : 0;
 }
 
+/** A rider is never held longer than its timetable plus this. */
+const RIDE_OVERDUE_S = 5;
+
 /**
  * Round 12 — Delivery. Three Reavers ride the freight string seated on its containers:
  * the wave owner spawns them at member positions on `freight:departed` and receipts
@@ -86,7 +90,7 @@ function simTime(state) {
  * it can only be hit from the lane.
  */
 function createDeliveryModule(host, { keepRiding = false } = {}) {
-  const riders = new Map(); // riderId → { memberId, released, stillTicks }
+  const riders = new Map(); // riderId → { memberId, released, stillTicks, offTick }
   let lane = null; // { x0, z0, x1, z1, dir }
   const arena = !keepRiding && host.state.run?.arenaId === CRYO_ARENA_ID
     ? host.ctx.registry?.get?.('survivalArena') : null;
@@ -100,12 +104,15 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
     rec.released = true;
     const state = host.state;
     const rider = entityAt(state, riderId);
-    if (rider && rider.data) rider.data.swarmFreightRider = null;
     if (!rider) return;
+    rider.data.swarmFreightRider = null;
+    rider.data.transitCritical = false;
     if (reason === 'carried') {
       // Cut loose and hauled out of the room — the wave counts the rider as routed:
       // it flees rather than holding the round open from outside the fight.
-      rider.data.forceFlee = { reason: 'swarm_delivery_carried', atTick: finite(state && state.tick) };
+      rider.data.ai = rider.data.ai || {};
+      rider.data.ai.forceFlee = true;
+      rider.data.ai.swarmPanicked = true;
       setEntityDoctrine(rider, { activity: { kind: 'flee', reason: 'swarm_delivery_carried' } });
     } else {
       setEntityDoctrine(rider, {
@@ -153,14 +160,21 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
       if (!payload || payload.wave !== host.wave) return;
       lane = payload.lane && typeof payload.lane === 'object' ? { ...payload.lane } : null;
       const list = Array.isArray(payload.riders) ? payload.riders : [];
+      // The longest any seat lasts: the timetable to the step-off, and a little over. A box that
+      // is late, jammed or dragged about on a Rope still gives its rider up.
+      const run = Math.abs(finite(lane && lane.x1, 400) - finite(lane && lane.x0, -400)) * (keepRiding ? 1 : 0.5);
+      const offTick = finite(host.state.tick) + Math.ceil(60
+        * ((run + FREIGHT_STRING_COUNT * FREIGHT_SPACING_WU) / FREIGHT_SPEED_WU_S + RIDE_OVERDUE_S));
       for (const pair of list) {
         const rider = entityAt(host.state, pair && pair.id);
         const member = entityAt(host.state, pair && pair.memberId);
         if (!rider || !member) continue;
         rider.data.swarmFreightRider = { memberId: member.id, wave: host.wave };
+        // Awake with its box, however far off the pilot is.
+        rider.data.transitCritical = true;
         // The ride is the tell — a seated rider holds fire until it steps off the box.
         setEntityDoctrine(rider, { activity: { kind: 'hail_hold', reason: 'swarm_delivery' } });
-        riders.set(rider.id, { memberId: member.id, released: false, stillTicks: 0 });
+        riders.set(rider.id, { memberId: member.id, released: false, stillTicks: 0, offTick });
       }
     },
     update() {
@@ -179,6 +193,7 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         if (!rider) { rec.released = true; continue; }
         const member = entityAt(host.state, rec.memberId);
         if (!member) { release(riderId, rec, 'member_lost'); continue; }
+        if (finite(host.state.tick) >= rec.offTick) { release(riderId, rec, 'overdue'); continue; }
         // The seat: the rider is wherever its box is, sharing its motion.
         rider.pos.x = finite(member.pos && member.pos.x);
         rider.pos.z = finite(member.pos && member.pos.z);
@@ -215,8 +230,6 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
     teardown() {
       for (const [riderId, rec] of riders) {
         if (!rec.released) release(riderId, rec, 'wave_end');
-        const rider = entityAt(host.state, riderId);
-        if (rider && rider.data) rider.data.swarmFreightRider = null;
       }
       riders.clear();
       freight.clear();
@@ -316,7 +329,9 @@ function createLightsOutModule(host) {
  * `freight:rushRequested`; the lane owns its own schedule, warnings and bodies.
  */
 function createRushHourModule(host) {
+  let strings = 0;
   return {
+    onFreightDeparted() { host.fact('strings', ++strings); },
     activate() {
       if (host.bus && typeof host.bus.emit === 'function') {
         host.bus.emit('freight:rushRequested', {
@@ -378,7 +393,9 @@ function createChoirModule(host) {
       }
     },
     onEntityKilled(payload) {
-      if (payload && payload.id === singerId) singerId = null;
+      if (singerId == null || payload?.id !== singerId) return;
+      singerId = null;
+      host.turn();
     },
     onEntityRetired(payload) {
       if (payload && payload.id === singerId) singerId = null;
@@ -777,6 +794,7 @@ function createEverythingMustGoModule(host) {
       if (endsAt == null) return;
       if (simTimeOf(host.state) < endsAt) return;
       endsAt = null;
+      host.turn();
       saleRequest(1);
       chip(null);
     },
@@ -855,6 +873,7 @@ function createQuietModule(host) {
       if (endsAt == null) return;
       if (simTimeOf(host.state) < endsAt) return;
       endsAt = null;
+      host.turn();
       chip(null);
     },
     suspend() { chip(null); },
@@ -926,6 +945,7 @@ export const swarmCourseTwists = {
       this._ledger.onChargeDetonated(p, tick, this.state);
     });
     on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
+    on('lagrange:swallowed', (p) => { if (this._ledger) this._ledger.onSwallowed(p); });
     on('swarm:bossHp', (p) => this._onBossHpForTurn(p));
   },
   _onWavePlanned(payload) {

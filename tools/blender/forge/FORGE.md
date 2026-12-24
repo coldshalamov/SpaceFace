@@ -1,8 +1,8 @@
 # Forge — how every flyable hull in SpaceFace is built
 
-One kit, one surface language, one review loop. A ship differs from another ship by its **design**,
-never by which agent or pipeline made it. If you are about to build, remaster or fix a ship body,
-this is the page.
+Design the ship you would build today from its job and the player's camera. Keep the runtime identity,
+working sockets and damage behavior. Replace the entire body when the old shape is weak. The kit supplies
+materials and export tools. The existing mesh sets no limit on the new design.
 
 Around the kit: workflows (new places, interface art, merges, parallel agents), rules, budgets and
 the open backlog live in [`design/program/GRAPHICS_PROGRAM.md`](../../../design/program/GRAPHICS_PROGRAM.md);
@@ -134,10 +134,10 @@ node scripts/flight-look.mjs --ship=ship_<id>                         # the real
 files; `npc` = one file with LOD0/1/2). Publish runs the repo's own release tooling for exactly that
 ship and nothing else.
 
-Review is looking. Open the stills yourself at chase and close zoom, name every defect you see
-(floating part, clipped stripe, blown value, unreadable silhouette, part poking through), fix it,
-re-shoot. A ship is done when nothing obvious is left and it holds its own next to the best hulls
-already forged — not after a fixed number of cycles and not on a script's say-so.
+Open the chase view at play size. Can you tell what the ship does and which way it faces? For a tug,
+the winch should shape the ship. For a charging enemy, its dangerous end should be unmistakable.
+If the read fails, change the major masses, open space and moving parts before adding detail.
+Use the close view for finish problems. Skip review paperwork.
 
 ## Runtime
 

@@ -21,6 +21,7 @@
 //   retired oldest-first so the slate never grows unbounded.
 // - No economy mutation: gifts are physical pods; THANKS is an engraving stamp.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
@@ -131,15 +132,8 @@ export function createPl368ThankYouSlate() {
       this._pending = [];
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;

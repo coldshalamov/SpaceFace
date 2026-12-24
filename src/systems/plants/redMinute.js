@@ -15,6 +15,7 @@
 // - The hold is player-visible: each marked cutter carries a 'HOLDING' swarmFloorPad for
 //   the minute, swept when the hold expires (the pl259/pl267 chalk expiry discipline).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantPoiById, plantOwnsBody, plantStationById } from '../plantEntityViews.js';
@@ -124,16 +125,7 @@ export const redMinutePlant = {
     this._wasWindow = inWindow;
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._cleanup();
-     this.state = null;
-    this.bus = null;
-  },
+  destroy: encounter.destroyAfterCleanup,
 
   // ---- internals ----
 

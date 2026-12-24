@@ -25,14 +25,16 @@
 //
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
-// check on the same machine, close together. Flags: --jobs=N (parallel browsers, default 1), --delta, --threshold (% of
-// pixels). Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
+// check on the same machine, close together. Flags: --delta, --threshold (% of pixels).
+// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
 // A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
 // leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
 // design/program/engine/stills/ (kept untracked); diffs and actuals go to .devshots/world-stills/diff/.
+// One warm browser serves a whole run (STRUCT-PICTURES-IN-SECONDS): a fresh page per still, serial
+// always -- --jobs=N is accepted but ignored, because the laptop crashes under parallel boots.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { startBenchServer } from '../lib/benchServer.mjs';
@@ -61,10 +63,16 @@ export const STILLS = [
   { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
   { id: 'verb-gunhit-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'gunhit', covers: 'An ordinary gun hit: the struck hull holds, its flank lights and sparks leave on the reflection' },
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
+  { id: 'callin-bomb-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-bomb', covers: 'Smart Bomb: the fire at the hull and the front crossing the room' },
+  { id: 'callin-lance-paint-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-lance-paint', covers: 'Orbital Lance painted: the blades closing on the strike' },
+  { id: 'callin-lance-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-lance', covers: 'Orbital Lance landing' },
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
   // the live aftermath systems — the capped impact fan-out still has to read as a spray, not a gap.
+  { id: 'ship-halves', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves', covers: 'Dart, Rig, Lode and Rig Hook just parted by a thrown rock: bow, stern and white cuts' },
+  { id: 'ship-halves-late', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves-late', covers: 'The same halves a second and a half on, cuts cooling' },
   { id: 'wreck-pileup-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'wreck-pileup', covers: '60-chip wreck pile-up: two crushed hulls and a spray of tear-off chips ahead of the pilot' },
+  { id: 'haul-swing-foundry', replay: 'swarm-r1', tick: 100, stage: 'haul-swing', covers: 'The haul in mid swing at 15 pictures a second: a rock on the Rope with three broken Wasps jammed on it, its trail behind it, and a live Wasp to compare' },
   { id: 'verb-hull-accretion-foundry', replay: 'swarm-r1', tick: 100, stage: 'hull-accretion', covers: 'Hull Accretion: gathered rubble stuck on the pilot nose, riding the hull as rigid mass' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
   // Rank bolt strip (fh2-feel-swarm-curve-08): the same bolt storm at 0, 3 and 12 total held
@@ -84,7 +92,13 @@ export const STILLS = [
   { id: 'trick-shiv', replay: 'swarm-r1', hull: { hullId: 'ship_wasp', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Shiv burn: the ruled rail down the locked course' },
   { id: 'trick-hornet', replay: 'swarm-r1', hull: { hullId: 'ship_hornet', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hornet let-go: hazard chevrons left where it stood' },
   { id: 'trick-mule', replay: 'swarm-r1', hull: { hullId: 'ship_mule', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Mule bowl: plates sheared off the bow with the thrown ship' },
+  { id: 'trick-hawser', replay: 'swarm-r1', hull: { hullId: 'ship_hawser', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hawser trawl: barbs on the ships the line has picked up' },
+  { id: 'trick-ironback', replay: 'swarm-r1', hull: { hullId: 'ship_ironback', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ironback anchor: four flukes bitten in round the hull' },
+  { id: 'trick-atlas', replay: 'swarm-r1', hull: { hullId: 'ship_atlas', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Atlas broadside: the fan blown out behind the guns' },
+  { id: 'trick-ranger', replay: 'swarm-r1', hull: { hullId: 'ship_ranger', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ranger mark: cut corners on the ship it points at' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
+  { id: 'enemy-tells', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'enemy-tells', covers: 'Ten kinds of enemy, each two thirds through its own wind-up' },
+  { id: 'wasp-guns', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'wasp-guns', covers: 'Twelve Wasps firing in mid turn: side jets and gun light, no pods' },
   { id: 'ships-read-hornet-chase', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The same line-up in the chase view' },
   { id: 'ships-read-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', covers: 'Hitch, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'ships-read-hitch-chase', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The Hitch line-up in the chase view' },
@@ -106,18 +120,22 @@ export const STILLS = [
   { id: 'foundry-night-throw', replay: 'swarm-r1', tick: 300, covers: 'Foundry throw ground at the ordinary flight camera: the Escapement at the left edge, the crossed scrap panel upper right, the hearth grate below', look: { pilotAt: { hall: { x: -40, z: 100 } } } },
   { id: 'foundry-night-open', replay: 'swarm-r1', tick: 300, covers: 'Foundry start court at the ordinary flight camera: open deck under the gate arrow, the start press above', look: { pilotAt: { hall: { x: -45, z: 270 } } } },
   { id: 'foundry-night-wheel', replay: 'swarm-r1', tick: 300, covers: 'Foundry Escapement wheel at the ordinary flight camera, pilot just clear of its teeth', look: { pilotAt: { hall: { x: 245, z: 100 } } } },
+  ...[['lit', 'lit and waiting beside a Wasp pack'], ['spin', 'with the pilot wound up on it: the ring, the arrow, light up the Rope'], ['shot', 'and the pilot fired through the pack']]
+    .map(([id, what]) => ({ id: `foundry-launch-${id}`, replay: 'swarm-r1', tick: 300, stage: `launch-${id}`, covers: `The launch totem ${what}` })),
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
+  { id: 'helios-arrival', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 }, follow: 'station', arrival: true }, covers: 'The arrival look Adventure opens on: the whole Helios station from 390 back, before the camera settles on the pilot' },
+  { id: 'helios-opening', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 } }, covers: 'The first flying frame of Adventure: the pilot in the opening seat, Helios to port' },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
-  // Helios's own surfaces (fh2-x-art-skies-helios): the rescue rock a new pilot meets first, and the harbour's shallowest
-  // shuttle dock under the play plane (planHarbourUnderlay: dock at 1028,-520, 49 WU down; the pilot sits 80 WU short of
-  // it so the dock clears the ship in the 60-degree chase frame). stationOffset replays sector:enter, so both wear Helios's sky.
+  // The rescue rock a new pilot meets first. stationOffset replays sector:enter, so it wears Helios's sky.
   { id: 'helios-rescue-rock', place: 'sector_helios_prime', tick: 60, stage: 'rock-focus', look: { stationOffset: { id: 'station_helios', x: -1300, z: 357 } }, covers: 'Helios new-game opening under the Helios sky: camera on the rescue rock (the pilot sits 60 WU beside it)' },
-  { id: 'helios-harbour-dock', place: 'sector_helios_prime', tick: 60, look: { stationOffset: { id: 'station_helios', x: -252, z: -180 } }, covers: 'Helios harbour underlay: a shuttle dock below the play plane, its shoulders in hazard plate' },
+  { id: 'strange-cargo', replay: 'adv-sector-traffic', tick: 800, stage: 'strange-cargo', covers: 'Strange cargo: a heartstone leaning, a seed trailing roots, a seed rooted, a drum dark and a drum lit' },
   { id: 'station-fuel-tank', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank', covers: 'Helios fuel tank intact: upright steel drum with hazard stripe and gear-tick dots seated on the station flank, struts into the hull' },
   { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum at 0.9 scale on the station flank, peeled lid, hanging band, ember glints in the split' },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
+  ...[['quiet', 'unfed'], ['half', 'half full'], ['brim', 'one piece short of full'], ['swell', 'swelling'], ['burst', 'letting go']]
+    .map(([id, what]) => ({ id: `lagrange-star-${id}`, arenaStart: 'lagrange_crucible', tick: 300, stage: `star-${id}`, covers: `Lagrange's star ${what}` })),
   { id: 'totem-radiation-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation', covers: 'Lagrange Radiation Source dormant: its field pulsing to the reach' },
   { id: 'totem-radiation-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation-charged', covers: 'Lagrange Radiation Source on the Line: wider field dosing the hulls inside it' },
   { id: 'totem-bell-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-bell', covers: 'Lagrange Shield Bell: a hostile round stopped as a sheet on its bubble' },
@@ -232,19 +250,56 @@ const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-un
 const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--disable-lcd-text'];
 const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
 
-async function shootGroup(server, pw, replay, stills, log, flags = {}) {
+/** The WebGL renderer string a fresh page really gets (ANGLE/D3D11 hardware or SwiftShader). */
+async function probeWebglRenderer(browser) {
+  let page = null;
+  try {
+    page = await browser.newPage();
+    return await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      if (!gl) return 'no WebGL context';
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+    });
+  } catch {
+    return 'probe failed';
+  } finally {
+    if (page) await page.close().catch(() => {});
+  }
+}
+
+/**
+ * STRUCT-PICTURES-IN-SECONDS: the ANGLE/D3D11 flags are useless in Playwright's
+ * headless shell, which only ever brings SwiftShader — the stills came out on the
+ * software path while the header claimed the GPU. Print the renderer actually
+ * gotten; when it is software (and software was not asked for), relaunch the full
+ * Chromium build in new-headless mode, as scripts/lib/quietLaunch.mjs does.
+ */
+async function launchStillBrowser(pw, chromiumArgs) {
+  let browser = await pw.chromium.launch({ headless: true, args: chromiumArgs });
+  const renderer = await probeWebglRenderer(browser);
+  console.log(`world-stills: WebGL renderer: ${renderer}`);
+  if (!process.env.WS_SOFTWARE && /swiftshader|software/i.test(renderer)) {
+    console.log('world-stills: software renderer; relaunching full Chromium (new headless)');
+    await browser.close().catch(() => {});
+    browser = await pw.chromium.launch({ headless: true, channel: 'chromium', args: [...chromiumArgs, '--headless=new'] });
+    console.log(`world-stills: WebGL renderer (full Chromium): ${await probeWebglRenderer(browser)}`);
+  }
+  return browser;
+}
+
+async function shootGroup(context, server, replay, stills, log, flags = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   const spec = specForStill(stills[0], manifest);
-  // The frame bench asks for an explicit GC at its heap sample points; ordinary stills keep
-  // the plain launch flags so their pictures stay comparable with recorded ones.
-  const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
-  const browser = await pw.chromium.launch({ headless: true, args: chromiumArgs });
   const out = [];
+  // One warm browser serves the whole batch (STRUCT-PICTURES-IN-SECONDS): the context is created
+  // once per batch, so every still after the first loads the ~19 MB renderer module graph from the
+  // shared cache instead of re-downloading it in a cold browser. Each still still gets a fresh page
+  // — a cold JS realm, its own init scripts and its own flags — so the photographed picture is
+  // exactly what the old per-still browser produced.
+  const page = await context.newPage();
   try {
-    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
-    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
-    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
-    const page = await browser.newPage({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
@@ -306,17 +361,21 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
         return window.__programSources;
       }) : null;
 
-      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      const png = Buffer.from(cap.png.split(',')[1], 'base64');
+      // Save each still as it is drawn (STRUCT-PICTURES-IN-SECONDS): a killed or
+      // timed-out run keeps every picture already taken instead of losing the batch.
+      writeFileSync(join(WORK, `${still.id}.png`), png);
+      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png,
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
-  } finally { await browser.close(); }
+  } finally { await page.close(); }
   return out;
 }
 
 async function scan(replay, step) {
   const server = await startBenchServer(); const pw = await loadPlaywright();
   const spec = JSON.parse(readFileSync(MANIFEST, 'utf8')).replays.find((r) => r.id === replay);
-  const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
+  const browser = await launchStillBrowser(pw, CHROMIUM_ARGS);
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript(() => { window.__noRender = true; });
@@ -385,22 +444,52 @@ async function runAll(wanted, flags = {}) {
   const pw = await loadPlaywright();
   const groups = new Map();
   for (const s of wanted) groups.set(s.id, [s]);
-  const limit = flags.census ? 1 : Math.max(1, Number(argv.jobs) || 1);
+  // The laptop crashes under bursts of heavy processes, so captures are serial no matter what
+  // --jobs asks for: one browser process for the whole batch, one still at a time. A batch that
+  // used to pay N browser boots now pays one, and the shared context serves the module graph
+  // of every still after the first from cache. `time` (frame bench) and `gpu` already forced
+  // serial; this makes it the only mode.
+  const limit = 1;
+  if (flags.census) console.log('world-stills: census runs one opening at a time');
+  else if (Number(argv.jobs) > 1) console.log(`world-stills: --jobs=${argv.jobs} ignored; captures are serial (one warm browser, one still at a time)`);
   const queue = [...groups]; const results = [];
+  let browser = null, context = null;
+  const openBatch = async () => {
+    // The frame bench asks for an explicit GC at its heap sample points; ordinary stills keep
+    // the plain launch flags so their pictures stay comparable with recorded ones.
+    const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
+    browser = await launchStillBrowser(pw, chromiumArgs);
+    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
+    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
+    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
+    context = await browser.newContext({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
+    // WS_HOOK=file.mjs: a probe's own look at the page (its default export gets the browser context).
+    if (process.env.WS_HOOK) await (await import(pathToFileURL(resolve(process.env.WS_HOOK)).href)).default(context);
+  };
+  const closeBatch = async () => {
+    try { if (context) await context.close(); } catch { /* already gone */ }
+    try { if (browser) await browser.close(); } catch { /* already gone */ }
+    context = null; browser = null;
+  };
   const worker = async () => { while (queue.length) { const [, stills] = queue.shift();
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
     for (let attempt = 1; ; attempt++) {
       try {
-        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
+        const got = await shootGroup(context, server, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
         if (got.some((g) => g.settle?.settled === false)) {
           if (attempt < 2) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
-          results.push({ still: stills[0], error: 'scene still loading at the cap' });
+          // Keep the picture beside the good ones, and say what was still on its way.
+          for (const g of got) if (g.png) writeFileSync(join(WORK, g.still.id + '.loading.png'), g.png);
+          results.push({ still: stills[0], error: `scene still loading at the cap (${got.map((g) => g.settle?.scene?.waiting || g.settle?.scene?.text).join('; ')}); saved as .loading.png` });
           break;
         }
         results.push(...got); break;
       }
       catch (error) {
+        // A browser that died mid-batch (GPU process crash) must not poison the stills behind it:
+        // reopen a warm browser before the next attempt or the next still.
+        if (browser && !browser.isConnected()) { console.log('  the batch browser died; reopening'); await closeBatch(); await openBatch(); }
         const message = String(error.message || error).split('\n');
         const site = message.find((line) => /^\s+at https?:|^\s+at .* \(https?:/.test(line));
         const msg = [message[0].slice(0, 200), site?.trim()].filter(Boolean).join(' ');
@@ -409,7 +498,13 @@ async function runAll(wanted, flags = {}) {
         await new Promise((r) => setTimeout(r, 4000));
       }
     } } };
-  try { await Promise.all(Array.from({ length: limit }, worker)); } finally { await server.close(); }
+  try {
+    await openBatch();
+    await worker();
+  } finally {
+    await closeBatch();
+    await server.close();
+  }
   return results.sort((x, y) => STILLS.indexOf(x.still) - STILLS.indexOf(y.still));
 }
 
@@ -554,7 +649,7 @@ function recordProgramSources() {
 }
 
 async function flightCensus() {
-  const openings = STILLS.filter(s => ['foundry-r1-t100', 'helios-harbour-dock'].includes(s.id));
+  const openings = STILLS.filter(s => ['foundry-r1-t100', 'helios-opening'].includes(s.id));
   const bake = !!argv.bake;
   if (bake) {
     // Refresh the generated flight program collection and cooked place tables through

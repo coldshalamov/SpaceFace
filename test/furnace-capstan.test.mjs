@@ -364,7 +364,7 @@ test('the yard cable is admitted to the NPC service-cable renderer', () => {
   // The admitted service modes keep their endpoint/life exclusions.
   assert.equal(npcCableAdmits({ ...line, state: 'broken' }, f.s.playerId), false);
   assert.equal(npcCableAdmits({ ...line, ownerId: f.s.playerId }, f.s.playerId), false);
-  assert.equal(npcCableAdmits({ ...line, targetId: f.s.playerId }, f.s.playerId), false);
+  assert.equal(npcCableAdmits({ ...line, targetId: f.s.playerId }, f.s.playerId), true, 'a line on you is drawn');
   assert.equal(npcCableAdmits({ ...line, controllerId: f.s.playerId }, f.s.playerId), false);
   assert.equal(npcCableAdmits({ ...line, defId: 'attachment_transport_clamp' }, f.s.playerId), false,
     'a transport clamp without an admitted control mode stays out');

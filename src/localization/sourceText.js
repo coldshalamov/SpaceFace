@@ -20,6 +20,7 @@ import {
   ensureEnglishCatalogLoaded,
   englishCatalogInventoryDigest,
   isEnglishCatalogReady,
+  LOCALE_REVIEWED_GATE,
   localeReadiness,
   SHIPPED_LOCALES,
   translateMessage,
@@ -46,34 +47,91 @@ function keyByEnglishMessage() {
   return keyByEnglishMessageMap;
 }
 
-/** The five languages a player can pick. English is first: it is the default unless chosen.
- * FB-107: a machine-filled locale is labelled honestly — the "(machine preview)" suffix is
- * measured (pipeline.js localeReadiness), so a reviewed batch that passes the gate drops the
- * label with no code change. English, the source locale, never carries it. */
+/**
+ * STRUCT-LANGUAGES-HONEST: a player build offers only the languages it really
+ * speaks — English plus every locale whose readiness entry is not a machine
+ * preview. The developer list still shows all five with honest "(machine
+ * preview)" labels (FB-107, measured by pipeline.js localeReadiness) plus the
+ * layout pseudo-locale. When a locale passes LOCALE_REVIEWED_GATE its entry
+ * stops reading preview and it joins the player list by itself, no code change.
+ */
 const MACHINE_PREVIEW_LABEL_SUFFIX = ' (machine preview)';
 
-function honestLocaleLabel(localeId, label) {
-  if (localeId === DEFAULT_LOCALE) return label;
-  return READINESS.locales[localeId].preview ? `${label}${MACHINE_PREVIEW_LABEL_SUFFIX}` : label;
+const LANGUAGE_ROW_DEFS = Object.freeze([
+  Object.freeze({ id: 'es-ES', label: 'Español' }),
+  Object.freeze({ id: 'fr-FR', label: 'Français' }),
+  Object.freeze({ id: 'de-DE', label: 'Deutsch' }),
+  Object.freeze({ id: 'pt-BR', label: 'Português (Brasil)' }),
+]);
+
+function localeIsPreview(readiness, localeId) {
+  if (localeId === DEFAULT_LOCALE) return false;
+  const entry = readiness && readiness.locales && readiness.locales[localeId];
+  if (!entry) return true;
+  if (typeof entry.preview === 'boolean') return entry.preview;
+  return !(Number(entry.coverage) >= LOCALE_REVIEWED_GATE);
 }
 
-const SHIPPED_LANGUAGE_ROWS = deferredArray(() => Object.freeze([
-  Object.freeze({ id: DEFAULT_LOCALE, label: 'English' }),
-  Object.freeze({ id: 'es-ES', label: honestLocaleLabel('es-ES', 'Español') }),
-  Object.freeze({ id: 'fr-FR', label: honestLocaleLabel('fr-FR', 'Français') }),
-  Object.freeze({ id: 'de-DE', label: honestLocaleLabel('de-DE', 'Deutsch') }),
-  Object.freeze({ id: 'pt-BR', label: honestLocaleLabel('pt-BR', 'Português (Brasil)') }),
-]));
+function honestLocaleLabel(readiness, localeId, label) {
+  return localeIsPreview(readiness, localeId) ? `${label}${MACHINE_PREVIEW_LABEL_SUFFIX}` : label;
+}
+
+/** All five shipped rows, honestly labelled against the given readiness table. */
+function allLanguageRowsFor(readiness) {
+  return Object.freeze([
+    Object.freeze({ id: DEFAULT_LOCALE, label: 'English' }),
+    ...LANGUAGE_ROW_DEFS.map(({ id, label }) =>
+      Object.freeze({ id, label: honestLocaleLabel(readiness, id, label) })),
+  ]);
+}
+
+/** The rows a player is offered: English plus every non-preview locale. */
+function playerLanguageRowsFor(readiness) {
+  return Object.freeze(allLanguageRowsFor(readiness)
+    .filter((row) => !localeIsPreview(readiness, row.id)));
+}
+
+const ALL_LANGUAGE_ROWS = deferredArray(() => allLanguageRowsFor(READINESS));
 
 const PSEUDO_LANGUAGE_OPTION = Object.freeze({
   id: PSEUDO_LOCALE,
   label: 'Pseudo-locale (layout check)',
 });
 
-/** Picker rows for a dev flag. Only a strict true adds the layout pseudo-locale. */
-export function languageOptionsFor(isDev) {
-  if (isDev !== true) return SHIPPED_LANGUAGE_ROWS;
-  return deferredArray(() => Object.freeze([...SHIPPED_LANGUAGE_ROWS, PSEUDO_LANGUAGE_OPTION]));
+/**
+ * Picker rows for a dev flag. Only a strict true adds the layout pseudo-locale
+ * and shows every shipped language; any other value gets the player list —
+ * English plus the locales whose readiness entry is not preview. A readiness
+ * table may be passed (tests pin the gate with fixtures); the live table is
+ * the generated one.
+ */
+export function languageOptionsFor(isDev, readiness = READINESS) {
+  if (isDev !== true) {
+    return readiness === READINESS
+      ? deferredArray(() => playerLanguageRowsFor(READINESS))
+      : playerLanguageRowsFor(readiness);
+  }
+  return readiness === READINESS
+    ? deferredArray(() => Object.freeze([...ALL_LANGUAGE_ROWS, PSEUDO_LANGUAGE_OPTION]))
+    : Object.freeze([...allLanguageRowsFor(readiness), PSEUDO_LANGUAGE_OPTION]);
+}
+
+/**
+ * The locale to actually open with: the asked-for one when this process offers
+ * it, otherwise English. A saved choice for a language the player list does
+ * not offer yet stays saved in the profile untouched — it comes back by itself
+ * the day that language passes the gate. A bare language tag ('de') counts as
+ * offered when its full form is on the list.
+ */
+export function localeIfOffered(locale, options = LANGUAGE_OPTIONS) {
+  if (!locale || typeof locale !== 'string') return DEFAULT_LOCALE;
+  const rows = options || [];
+  for (const row of rows) if (row && row.id === locale) return locale;
+  const language = locale.split(/[-_]/)[0].toLowerCase();
+  for (const row of rows) {
+    if (row && row.id && row.id.split(/[-_]/)[0].toLowerCase() === language) return locale;
+  }
+  return DEFAULT_LOCALE;
 }
 
 /** The locales the Settings picker offers in this process. */
@@ -109,7 +167,7 @@ export const startupLocale = resolveStartupLocale(
 );
 
 export const gameLocalization = createLocalizationRuntime({
-  locale: startupLocale,
+  locale: localeIfOffered(startupLocale),
   catalogs: CATALOGS,
 });
 
@@ -159,16 +217,17 @@ function applyDocumentLocale(locale) {
 
 /** Switch the live locale and re-render every mounted screen without a reload. */
 export function setGameLocale(next) {
-  const locale = gameLocalization.setLocale(next);
+  const locale = gameLocalization.setLocale(localeIfOffered(next));
   return applyDocumentLocale(locale);
 }
 
 /** Preparation populates catalogs only; the accepted UI/restore owner commits the locale. */
 export async function ensureLocaleReady(locale = DEFAULT_LOCALE) {
-  if (!locale || locale === DEFAULT_LOCALE) return true;
+  const offered = localeIfOffered(locale);
+  if (!offered || offered === DEFAULT_LOCALE) return true;
   await ensureLocalizationReady();
-  if (SHIPPED_LOCALES.includes(locale)) {
-    while (!warmTranslatedCatalog(locale, 400)) await new Promise(resolve => setTimeout(resolve, 0));
+  if (SHIPPED_LOCALES.includes(offered)) {
+    while (!warmTranslatedCatalog(offered, 400)) await new Promise(resolve => setTimeout(resolve, 0));
   }
   return true;
 }
@@ -202,9 +261,10 @@ export function ensureLocalizationReady() {
       }
       keyByEnglishMessage();
       for (const locale of SHIPPED_LOCALES) localeReadiness(locale);
-      void SHIPPED_LANGUAGE_ROWS.length;
-      if (startupLocale !== DEFAULT_LOCALE) {
-        while (!warmTranslatedCatalog(startupLocale, 400)) {
+      void ALL_LANGUAGE_ROWS.length;
+      const activeLocale = localeIfOffered(startupLocale);
+      if (activeLocale !== DEFAULT_LOCALE) {
+        while (!warmTranslatedCatalog(activeLocale, 400)) {
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
       } else {

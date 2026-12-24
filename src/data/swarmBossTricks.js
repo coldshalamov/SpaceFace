@@ -89,21 +89,16 @@ export const REGENT_RETURN_HULL_FRACTION = 0.48;
 
 // ---- the five, by rotation row id -----------------------------------------------------------
 
-/**
- * `kilnLine` is Madame Kiln's one line at the boss card. Every line is eight words or fewer and
- * marked `// DRAFT copy` — the lead rewrites them; the trick text itself is final.
- */
 export const SWARM_BOSS_TRICKS = Object.freeze({
   corsair_wing: Object.freeze({
     version: SWARM_BOSS_TRICK_VERSION,
     id: 'corsair_wing',
+    phases: Object.freeze([{ at: 1, word: 'Rope one' }, { at: 0.2, word: 'Swing him home' }]),
     wave: 10,
     label: 'Corsair Wing',
     kind: 'formation',
     enemyIds: Object.freeze(['corsair_raider']),
     squadId: 'swarm:boss:corsair_wing',
-    // DRAFT copy
-    kilnLine: 'Five of them. One mind. How dull.',
     breakLine: 'Five minds. Now none.',
     line: 'Tie two together, or put a body through the formation.',
   }),
@@ -114,8 +109,6 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
     label: 'Mirrorjaw Foreman',
     kind: 'mirror',
     enemyIds: Object.freeze(['mirrorjaw_foreman']),
-    // DRAFT copy
-    kilnLine: 'It copies your gun. Throw a rock.',
     line: 'It cannot copy a rock. The prow reflects; the stern does not.',
   }),
   yardmaster: Object.freeze({
@@ -125,8 +118,6 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
     label: 'The Yardmaster',
     kind: 'crane',
     enemyIds: Object.freeze(['yardmaster']),
-    // DRAFT copy
-    kilnLine: 'My crane. My freight. My room.',
     line: 'The crane owns the lanes. A container at speed owns the crane.',
   }),
   the_anvil: Object.freeze({
@@ -136,8 +127,6 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
     label: 'The Anvil',
     kind: 'anvil',
     enemyIds: Object.freeze(['the_anvil']),
-    // DRAFT copy
-    kilnLine: 'Heavy, darling. Throw the whole room.',
     line: 'Guns barely scratch it. Everything else in the room is ammunition.',
   }),
   forge_regent: Object.freeze({
@@ -147,8 +136,6 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
     label: 'Forge Regent',
     kind: 'regent',
     enemyIds: Object.freeze(['forge_regent']),
-    // DRAFT copy
-    kilnLine: 'Feed the furnace. Then feed it slag.',
     line: 'Stage one feeds the room in; stage two pours it back; stage three walks out.',
   }),
 });
@@ -157,15 +144,6 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
 export function swarmBossTrickFor(bossId) {
   return typeof bossId === 'string' && Object.hasOwn(SWARM_BOSS_TRICKS, bossId)
     ? SWARM_BOSS_TRICKS[bossId] : null;
-}
-
-/** Kiln's boss-card line for a round, or null when the round is not one of the five tricks. */
-export function swarmBossKilnLineFor(wave) {
-  if (wave === 5) return 'Feed the Maw its own room.';
-  for (const trick of Object.values(SWARM_BOSS_TRICKS)) {
-    if (trick.wave === wave) return trick.kilnLine;
-  }
-  return null;
 }
 
 // ---- pure geometry / arithmetic -------------------------------------------------------------

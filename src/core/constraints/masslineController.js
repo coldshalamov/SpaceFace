@@ -22,9 +22,10 @@ export const LINE_ENVELOPE = Object.freeze({
   warnRatio: 0.75,
   // A warned line re-arms its warning only after the load falls well clear.
   rearmRatio: 0.375,
-  // Fifteen fixed ticks (250 ms at 60 Hz): every break is preceded by at least this
-  // much visible warning, however violent the load.
-  warningTicks: 15,
+  // Thirty-six fixed ticks (0.6 s at 60 Hz): every break is preceded by at least this
+  // much visible warning, however violent the load (03_COMBAT ruling: a break announces
+  // itself for 0.6 s first; overload otherwise pays out line instead of snapping).
+  warningTicks: 36,
   // A winch line may sit above its rating this long before it parts, unless its
   // definition authors its own grace. Plain ropes without a winch have none.
   winchGraceS: 0.22,
@@ -93,7 +94,7 @@ export function stepMassline(args = {}) {
   const overdriveMult = command.overdrive ? 1.45 : 1;
   const desiredReelVelocity = requestedReel * reelMax * overdriveMult;
   const reelVelocity = approach(prev.reelVelocity, desiredReelVelocity, def.reelAcceleration * dt);
-  const targetLength = clamp(prev.targetLength + reelVelocity * dt, def.minLength, def.maxLength);
+  let targetLength = clamp(prev.targetLength + reelVelocity * dt, def.minLength, def.maxLength);
 
   // The joint length is smoothed rather than teleported. Under high tension, the
   // winch also loses authority; this is what makes a heavy target feel heavy without
@@ -101,10 +102,20 @@ export function stepMassline(args = {}) {
   const tensionRatio = t.tension / Math.max(def.maxTension, 1);
   const stall = clamp(1 - Math.max(0, tensionRatio - 0.65) / 0.75, 0.08, 1);
   const lengthRate = Math.abs(reelVelocity) * stall;
-  const restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
+  let restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
+
+  // Overload slips: above rating the winch pays out line at its own pay-out rate instead of
+  // holding the load until something parts. The target follows the slipped length so the
+  // winch does not reel the slack straight back.
+  const slipping = tensionRatio > 1;
+  if (slipping) {
+    restLength = Math.min(def.maxLength, Math.max(restLength, prev.restLength + def.reelOutSpeed * dt));
+    targetLength = Math.max(targetLength, restLength);
+  }
 
   let state = 'holding';
-  if (requestedReel < -0.01) state = 'reeling-in';
+  if (slipping) state = 'paying-out';
+  else if (requestedReel < -0.01) state = 'reeling-in';
   else if (requestedReel > 0.01) state = 'paying-out';
   else if (t.distance < restLength - 0.2) state = 'slack';
 

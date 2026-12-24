@@ -18,6 +18,7 @@
 // - Bounded Maps with tuning.memoryCap; RESET on sector:exit / save:loaded / game:new /
 //   game:newGame; destroy() unsubscribes + despawns owned.
 
+import * as encounter from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { hash32 } from '../../core/rng.js';
@@ -71,15 +72,7 @@ export function createPl359EscortsGift() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       const rm = this.helpers && this.helpers.removeEntity;
@@ -91,10 +84,7 @@ export function createPl359EscortsGift() {
       this._grudgeUntil = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _entities() {
       const s = this.state;

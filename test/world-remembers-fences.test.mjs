@@ -1,6 +1,7 @@
 // THE WORLD REMEMBERS - U-B: fences with faces.
 //
-// Six authored fences, one per outlaw-friendly berth. Trust moves on the EXISTING deniable receipts
+// Seven authored fences, one per outlaw-friendly berth (Maren Vell at Helios appears only
+// after the 47-A slip is filed there). Trust moves on the EXISTING deniable receipts
 // (thanked +1, lost -1, burned -3 and the window); trust 0 posts the C11 job, trust >= 1 a bigger
 // haul over a longer leg, trust >= 2 the fence's three-leg ROUTE with a one-time reward; ambush odds
 // fall with trust; the fixer scrubs heat through heat.js by intent; a cold fence sells a hot pilot;
@@ -129,6 +130,13 @@ const board = (h, stationId) => ((h.state.missions.boards[stationId] || {}).slot
 const jobRows = (h, stationId) => board(h, stationId).filter((o) => o && o.cause
   && (o.cause.tag === DENIABLE_CAUSE_TAG || o.cause.tag === FENCE_ROUTE_CAUSE_TAG));
 
+/** Maren Vell only appears at Helios once the 47-A weight-audit slip is filed there. */
+function revealMaren47A(state, fence) {
+  if (fence.id !== 'fence_maren_vell') return;
+  state.economyContracts = { ...(state.economyContracts || {}),
+    massScale: { completed: { eco_mass_scale_weight_audit_station_helios: true } } };
+}
+
 /** Raise a fence to `trust` through the real receipts (thanked, +1 each). */
 function trustTo(h, fence, trust) {
   for (let i = 0; i < trust; i++) thank(h, fence);
@@ -146,17 +154,21 @@ function accept(h, offerId) {
 }
 
 // ── 1. the roster ─────────────────────────────────────────────────────────────────────────────
-test('six fences, each bound to a real outlaw-friendly station, with a face and five lines', () => {
-  assert.equal(FENCES.length, 6);
-  assert.equal(new Set(FENCES.map((f) => f.stationId)).size, 6, 'one station each');
-  assert.equal(new Set(FENCES.map((f) => f.id)).size, 6);
+test('seven fences, each bound to a real outlaw-friendly station, with a face and five lines', () => {
+  assert.equal(FENCES.length, 7);
+  assert.equal(new Set(FENCES.map((f) => f.stationId)).size, 7, 'one station each');
+  assert.equal(new Set(FENCES.map((f) => f.id)).size, 7);
   const faces = new Set();
   for (const fence of FENCES) {
     const st = STATION_INFO.get(fence.stationId);
     assert.ok(st, `${fence.id} binds a real station`);
-    assert.equal(fence.factionId, st.factionId || st.sector.factionId, 'the fence speaks for the station faction');
+    // Maren Vell is the authored exception: a Quiet fixer inside lawful Helios — her
+    // faction is the network's, not the station's, and hosting her is what makes the
+    // berth outlaw-friendly (economyContracts counts hostsFence the same way).
+    const maren = fence.id === 'fence_maren_vell';
+    assert.equal(fence.factionId, maren ? 'faction_quiet' : st.factionId || st.sector.factionId, 'the fence speaks for the station faction');
     const personality = FACTION_BY_ID.get(fence.factionId).personality;
-    assert.ok(st.type === 'blackmarket' || OUTLAW_FRIENDLY_PERSONALITIES.includes(personality), 'outlaw-friendly berth');
+    assert.ok(maren || st.type === 'blackmarket' || OUTLAW_FRIENDLY_PERSONALITIES.includes(personality), 'outlaw-friendly berth');
     for (const key of ['first', 'trusted', 'burned', 'lost', 'thanks', 'unknown']) {
       assert.ok(typeof fence.lines[key] === 'string' && fence.lines[key].length > 20, `${fence.id}.${key}`);
     }
@@ -178,8 +190,8 @@ test('six fences, each bound to a real outlaw-friendly station, with a face and 
     }
     if (fence.route.reward.kind === 'module') assert.ok(MODULES.some((m) => m.id === fence.route.reward.defId));
   }
-  assert.equal(faces.size, 6, 'six distinct faces');
-  assert.deepEqual(FENCES.map((f) => f.quirk.id).sort(), ['corridor', 'fixer', 'mercy', 'ransom', 'tinker', 'volatile']);
+  assert.equal(faces.size, 7, 'seven distinct faces');
+  assert.deepEqual(FENCES.map((f) => f.quirk.id).sort(), ['corridor', 'fixer', 'mercy', 'quiet_fix', 'ransom', 'tinker', 'volatile']);
 });
 
 // ── 2. trust ──────────────────────────────────────────────────────────────────────────────────
@@ -214,8 +226,9 @@ for (const seed of SEEDS) {
       assert.equal(r.fenceId, SMUGGLER.id);
       assert.equal(r.factionId, SMUGGLER.factionId);
     }
-    // A station with no fence is not the fence cast's business.
-    h.bus.emit('deniable:fenceThanked', { schemaVersion: 1, stationId: 'station_helios' });
+    // A station with no fence is not the fence cast's business (Helios has Maren Vell now).
+    const fenceless = [...STATION_INFO.keys()].find((id) => !FENCES.some((f) => f.stationId === id));
+    h.bus.emit('deniable:fenceThanked', { schemaVersion: 1, stationId: fenceless });
     assert.equal(Object.keys(h.state.encounterDirector.stats.fences.byId).length, 1);
   });
 
@@ -440,6 +453,9 @@ for (const seed of SEEDS) {
     for (const trust of [0, 1]) {
       const h = makeHarness({ seed, heat: 0.2 }); // level 1
       if (trust) trustTo(h, SMUGGLER, trust);
+      // A thanked delivery cools one heat level (heat.js owns that receipt): put the
+      // pilot back at wanted level 1 so the berth posts the job whose odds we read.
+      h.state.player.heat = 0.2;
       dock(h, SMUGGLER.stationId);
       const offer = jobRows(h, SMUGGLER.stationId)[0];
       assert.equal(offer.cause.deniable.ambushChance, fenceAmbushChance(h.state, SMUGGLER.stationId, 1, 0));
@@ -603,6 +619,9 @@ for (const seed of SEEDS) {
   test(`trust, the route and the scrub clock survive a save round-trip (seed ${seed})`, () => {
     const a = makeHarness({ seed, heat: 0.3 }); // level 2: below the nets floor, so a scrub lands
     trustTo(a, SMUGGLER, 2);
+    // The two thanked deliveries cooled both heat levels; restore level 2 so the
+    // route posts at this dock and the scrub below still lands.
+    a.state.player.heat = 0.3;
     dock(a, SMUGGLER.stationId);
     accept(a, `fenceroute_${SMUGGLER.id}_1`);
     ask(a);
@@ -643,6 +662,7 @@ test('the fence is at the bar when WANTED or trusted, with a line by state, a fa
     assert.equal(generateContacts(fence.stationId, calm.state).some((c) => c.fenceId), fence.id === 'fence_hesper_quill', 'clean + unknown: only the clinic welcomes carriers');
 
     const hot = makeHarness({ seed: 4242, heat: 0.3 });
+    revealMaren47A(hot.state, fence);
     const contact = generateContacts(fence.stationId, hot.state).find((c) => c.fenceId === fence.id);
     assert.ok(contact, `${fence.id} is at ${fence.stationId} when wanted`);
     assert.equal(contact.name, fence.name);
@@ -652,12 +672,14 @@ test('the fence is at the bar when WANTED or trusted, with a line by state, a fa
     assert.equal(contact.choices.some((c) => c.id === 'fence_scrub'), !!fence.quirk.fixer);
 
     const trusted = makeHarness({ seed: 4242, heat: 0 });
+    revealMaren47A(trusted.state, fence);
     trustTo(trusted, fence, 1);
     const again = generateContacts(fence.stationId, trusted.state).find((c) => c.fenceId === fence.id);
     assert.ok(again, 'trusted: there even when clean');
     assert.equal(again.line, fence.lines.thanks, 'the line follows the ledger');
 
     const burned = makeHarness({ seed: 4242, heat: 0.3 });
+    revealMaren47A(burned.state, fence);
     burned.bus.emit('deniable:fenceBurned', { schemaVersion: 1, stationId: fence.stationId });
     assert.equal(generateContacts(fence.stationId, burned.state).find((c) => c.fenceId === fence.id).line, fence.lines.burned);
   }

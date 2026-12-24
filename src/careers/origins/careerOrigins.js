@@ -4,6 +4,8 @@
 // candidate FSMs remain pure implementation modules; their system objects are never registered.
 // Durable state lives only at state.careers.origins.{hauler,hunter,prospector,__meta}.
 
+import { issuedProvenance } from '../../shipjack/componentProvenance.js';
+import { openDockVoice } from '../../missions/dockVoice.js';
 import { THRESHOLD as WANTED_THRESHOLD, isPlayerWanted } from '../../systems/heat.js';
 import {
   buildOriginContractOffer,
@@ -12,7 +14,7 @@ import {
   createOriginRouteState,
   normalizeOriginRouteState,
   ORIGIN_PHYSICAL_IDENTITIES,
-  ORIGIN_ROLE_KITS,
+  originRoleKitFor,
   ORIGIN_ROUTE_STATUS,
   CAREER_STARTER_DISPLACED_UTILITY,
 } from './careerOriginContracts.js';
@@ -207,11 +209,18 @@ function syncCareerFocus(origins) {
   return focused;
 }
 
+/** What the career paid, once it has; until then, what it would pay this pilot. */
+function paidKitFor(state, careerId) {
+  return state.careers?.origins?.[META_KEY]?.upgradeReceipts?.[careerId]
+    || originRoleKitFor(careerId, state.player);
+}
+
 function recordIdentityReceipt(state, careerId, mission = null) {
   const origins = ensureCareerOriginsState(state);
   const meta = origins && origins[META_KEY];
   const identity = ORIGIN_PHYSICAL_IDENTITIES[careerId];
   if (!meta || !identity) return null;
+  const kit = paidKitFor(state, careerId);
   const prior = meta.identityReceipts[careerId] || null;
   const missionId = mission && mission.missionId || null;
   const offer = mission && mission.offer || null;
@@ -229,8 +238,8 @@ function recordIdentityReceipt(state, careerId, mission = null) {
     markerId: offer && offer.markerId || null,
     cargo: identity.cargo ? { ...identity.cargo } : null,
     loadout: {
-      defId: identity.loadout.defId,
-      label: identity.loadout.label,
+      defId: kit.defId,
+      label: kit.label,
       slotType: 'utility',
       status: prior && prior.loadout && prior.loadout.status || 'earned_on_completion',
     },
@@ -308,7 +317,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: HAULER_CAREER_ID,
         title: 'Hauler',
-        line: step && step.acceptLine || 'Real bid and ask. The bond can burn.',
+        line: step && step.acceptLine || 'Check the price they’ll actually pay.',
         acceptLabel: own.stepIndex > 0 ? 'START FREIGHT CONTRACT' : HAULER_ORIGIN_OFFER_COPY.acceptLabel,
         declineLabel: 'Decline',
         status: own.status,
@@ -330,7 +339,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         })),
         nonBinding: true,
         rewardCredits: HAULER_COMPLETION_REWARD.credits,
-        upgradeKit: ORIGIN_ROLE_KITS.hauler,
+        upgradeKit: paidKitFor(state, 'hauler'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.hauler.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.hauler.verb,
       };
@@ -342,7 +351,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: HUNTER_ORIGIN_ID,
         title: 'Hunter',
-        line: routes.hunter.contractIndex > 0 ? 'Legal HOSTILE marks only. Heat voids the bag.'
+        line: routes.hunter.contractIndex > 0 ? 'Stick to hostiles. Get wanted and I can’t pay you.'
           : `Rook Nine · ${fee} cr dead, ${yardAliveFee(fee)} alive. Ease off for 1 s below 40% hull.`,
         acceptLabel: 'Take hunter path',
         declineLabel: 'Decline',
@@ -355,7 +364,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         nonBinding: true,
         rewardCredits: own.reward.credits,
         contractCount: CAREER_ORIGIN_CONTRACTS.hunter.length,
-        upgradeKit: ORIGIN_ROLE_KITS.hunter,
+        upgradeKit: paidKitFor(state, 'hunter'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.hunter.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.hunter.verb,
       };
@@ -365,7 +374,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: PROSPECTOR_ORIGIN_ID,
         title: 'Prospector',
-        line: 'Scan, crack, sell. A full hold jams you.',
+        line: 'Scan the rock. Cut the seam. Leave room for ore.',
         acceptLabel: view.acceptLabel || 'Take the kit',
         declineLabel: 'Decline',
         status: routes.prospector.status === ORIGIN_ROUTE_STATUS.IDLE
@@ -375,7 +384,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         nonBinding: true,
         rewardCredits: view.rewardPreview && view.rewardPreview.credits,
         contractCount: CAREER_ORIGIN_CONTRACTS.prospector.length,
-        upgradeKit: ORIGIN_ROLE_KITS.prospector,
+        upgradeKit: paidKitFor(state, 'prospector'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.prospector.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.prospector.verb,
       };
@@ -438,9 +447,9 @@ export function getCareerProgress(state, careerId = null) {
 // register (build_map voice): a person with a stamp or a scale, one concrete
 // object, under ten words, no instruction. The Mission Log keeps the offer.
 const CAREER_BAR_INTRODUCTIONS = Object.freeze({
-  [HAULER_CAREER_ID]: { sender: 'BOND BROKER — HELIOS BAR', text: 'Bonded freight. Lose the crate, the bond is yours.' },
-  [HUNTER_ORIGIN_ID]: { sender: 'BOUNTY CLERK — HELIOS BAR', text: 'Legal marks only. A Wanted pilot collects nothing.' },
-  [PROSPECTOR_ORIGIN_ID]: { sender: 'ASSAYER — HELIOS BAR', text: 'I pay for cracked rock. By weight, never by story.' },
+  [HAULER_CAREER_ID]: { sender: 'Freight broker', text: 'First load’s food. Coalition’s a short haul from Helios.' },
+  [HUNTER_ORIGIN_ID]: { sender: 'Bounty clerk', text: 'I pay for the mark. Leave the traders alone.' },
+  [PROSPECTOR_ORIGIN_ID]: { sender: 'Assayer', text: 'Bring me ore. I’ve got scales.' },
 });
 
 /**
@@ -504,7 +513,8 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null, opts =
   // Three people at the bar, one line each — not a menu. Keyed on their own
   // bundle so an earlier in-flight offer (which records lastBundleKey
   // without ever standing at this bar) cannot spend the introductions.
-  if (view.offers.some((offer) => offer.canAccept) && meta.barBundleKey !== key) {
+  // A dock that already has a voice of its own keeps them for the next one.
+  if (!opts.quiet && view.offers.some((offer) => offer.canAccept) && meta.barBundleKey !== key) {
     meta.barBundleKey = key;
     for (const offer of view.offers) {
       const intro = CAREER_BAR_INTRODUCTIONS[offer.careerId];
@@ -633,7 +643,8 @@ export function createCareerOriginsSystem() {
         offerCareerOriginsInFlight(this.state, { source: 'save_loaded' }, this.bus);
       });
       this._listen('dock:docked', (payload) => {
-        offerCareerOriginsAtDock(this.state, payload || {}, this.bus);
+        const voice = openDockVoice(this.state, payload?.stationId, this.registry);
+        offerCareerOriginsAtDock(this.state, payload || {}, this.bus, { quiet: voice === 'haul' || voice === 'claim' });
         this._resumeRoutesAtDock(payload || {});
       });
       this._listen(CAREER_ORIGINS_EVENTS.ACCEPT, (payload) => {
@@ -817,7 +828,7 @@ export function createCareerOriginsSystem() {
       if (route && route.status === ORIGIN_ROUTE_STATUS.RECOVERING && !route.activeMissionId) {
         const posted = this._postRouteContract(id);
         if (posted.ok) return posted;
-        emit(this.bus, 'toast', { text: 'Contract reissue unavailable. Try again shortly.', kind: 'info', ttl: 3 });
+        emit(this.bus, 'toast', { text: 'No fresh job yet. Try again shortly.', kind: 'info', ttl: 3 });
         return posted;
       }
 
@@ -840,7 +851,7 @@ export function createCareerOriginsSystem() {
         return { ok: true, offer: view };
       }
       const reason = result && result.reason || 'reoffer_cooldown';
-      emit(this.bus, 'toast', { text: 'That path is cooling down. Keep flying, then retry.', kind: 'info', ttl: 3 });
+      emit(this.bus, 'toast', { text: 'Give it a minute. They’re still hiring.', kind: 'info', ttl: 3 });
       return { ok: false, reason };
     },
 
@@ -1057,7 +1068,7 @@ export function createCareerOriginsSystem() {
         this._stampMissionMarker('hauler', hauler.activeContract.missionId, {
           markerId: `origin:hauler:${hauler.activeContract.stepId}`,
           originStepId: hauler.activeContract.stepId,
-          mapLabel: 'Complete the active freight contract',
+          mapLabel: 'Finish the freight run',
         });
       }
       for (const careerId of Object.keys(CAREER_ORIGIN_CONTRACTS)) {
@@ -1116,7 +1127,7 @@ export function createCareerOriginsSystem() {
           recovering: true,
           contractIndex: route.contractIndex,
           attempt: route.attempt,
-          recovery: 'Dock to reissue the writ.',
+          recovery: 'Dock for another shot at the mark.',
         });
         return true;
       }
@@ -1182,7 +1193,7 @@ export function createCareerOriginsSystem() {
         careerId,
         nonBinding: true,
         contractCount: route.completedContractIds.length,
-        upgradeKit: ORIGIN_ROLE_KITS[careerId],
+        upgradeKit: paidKitFor(this.state, careerId),
       });
       this._grantOriginUpgrade(careerId);
       return true;
@@ -1191,7 +1202,7 @@ export function createCareerOriginsSystem() {
     _grantOriginUpgrade(careerId) {
       const origins = ensureCareerOriginsState(this.state);
       const meta = origins && origins[META_KEY];
-      const kit = ORIGIN_ROLE_KITS[careerId];
+      const kit = originRoleKitFor(careerId, this.state.player);
       if (!meta || !kit || meta.upgradeReceipts[careerId]) return false;
       if (careerId === 'hauler') {
         if (ensureHaulerOriginState(this.state).status !== 'completed') return false;
@@ -1205,6 +1216,7 @@ export function createCareerOriginsSystem() {
       const granted = ships.grantModule({
         defId: kit.defId,
         reason: `career_origin:${careerId}:complete`,
+        ...(kit.issuedBy ? { provenance: issuedProvenance(kit.issuedBy) } : {}),
       });
       if (!granted) return false;
       meta.upgradeReceipts[careerId] = {
@@ -1219,7 +1231,7 @@ export function createCareerOriginsSystem() {
       }
       if (meta.routes[careerId]) meta.routes[careerId].upgradeGranted = true;
       emit(this.bus, 'toast', {
-        text: `${kit.label} issued. Fit it at Outfitting.`, kind: 'success', ttl: 5,
+        text: `${kit.label} is yours. Fit it in Shipworks.`, kind: 'success', ttl: 5,
       });
       return true;
     },
@@ -1227,7 +1239,7 @@ export function createCareerOriginsSystem() {
     _grantOriginStarterKit(careerId) {
       const origins = ensureCareerOriginsState(this.state);
       const meta = origins && origins[META_KEY];
-      const kit = ORIGIN_ROLE_KITS[careerId];
+      const kit = originRoleKitFor(careerId, this.state.player);
       if (!meta || meta.primaryCareerId !== careerId || !kit || meta.upgradeReceipts[careerId]) {
         return false;
       }
@@ -1237,6 +1249,7 @@ export function createCareerOriginsSystem() {
       const granted = ships.grantModule({
         defId: kit.defId,
         reason: `career_origin:${careerId}:starter`,
+        ...(kit.issuedBy ? { provenance: issuedProvenance(kit.issuedBy) } : {}),
       });
       if (!granted) return false;
       const fitted = this._fitStarterRoleKit(kit.defId);
@@ -1255,7 +1268,7 @@ export function createCareerOriginsSystem() {
       emit(this.bus, 'toast', {
         text: fitted
           ? `${kit.label} is on the hitch. The drill amp is in the hold.`
-          : `${kit.label} starter kit issued. Fit it when ready.`,
+          : `${kit.label} is yours. Fit it in Shipworks.`,
         kind: 'success',
         ttl: 5,
       });

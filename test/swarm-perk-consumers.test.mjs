@@ -104,10 +104,17 @@ function cardHarness(id) {
   assert.fail(`${id} was never dealt`);
 }
 
-/* ---- overclock: kills grant a burst of faster, cooler fire ------------------- */
+function rapidHarness() {
+  const h = fieldHarness({ seed: 7 });
+  runSession.init({ state: h.state, bus: h.bus, helpers: {}, registry: { get: () => null } });
+  h.state.run.pilot = { points: { gunner: 2 }, nodes: ['gunner_rapid_fire', 'gunner_rapid_fire'], banked: 0, offer: null };
+  return h;
+}
 
-test('overclock: a kill refreshes faster, cooler player fire for three seconds', () => {
-  const h = cardHarness('overclock');
+/* ---- Rapid Fire 2: kills grant a burst of faster fire ------------------- */
+
+test('Rapid Fire 2: a kill refreshes faster player fire for three seconds', () => {
+  const h = rapidHarness();
   const player = { id: h.state.playerId, alive: true, type: 'ship', team: 1,
     pos: { x: 0, z: 0 }, rot: 0, data: {} };
   h.state.entities.set(player.id, player);
@@ -190,12 +197,12 @@ test('chain_reactor: deferred hits retain the four-link limit across ticks', () 
   assert.deepEqual(enemies.map((e) => e.alive), [false, false, false, false, false, true, true]);
 });
 
-test('overclock: a saved active burst is cleared by resume', () => {
+test('Rapid Fire 2: a saved active burst is cleared by resume', () => {
   const bag = new Map();
   const storage = { getItem: (key) => bag.get(key) ?? null, setItem: (key, value) => bag.set(key, String(value)),
     removeItem: (key) => bag.delete(key) };
   useCrucibleMetaStorage(storage);
-  const h = cardHarness('overclock');
+  const h = rapidHarness();
   h.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [] }];
   h.state.player.activeShipIndex = 0;
   h.state.simTime = 10;
@@ -213,7 +220,7 @@ test('overclock: a saved active burst is cleared by resume', () => {
   const sys = Object.assign(Object.create(weapons), { bus: h.bus, _emitProjectileVolley: () => {} });
   const gun = { _cooldown: 0, _heat: 0, heat: 8, heatMax: 100, energyCost: 0, rof: 2 };
   sys._serviceProjectileWeapon(player, gun, { heatPerShot: 8, heatMax: 100, rof: 2 }, true, 50, 1 / 60, h.state, 0, null);
-  assert.equal(gun._heat, 8, 'resumed fire has no burst');
+  assert.ok(Math.abs(gun._cooldown - 1 / (2 * 1.24)) < 1e-9, 'resumed fire has no burst');
   survivalRun.destroy();
   useCrucibleMetaStorage(null);
 });

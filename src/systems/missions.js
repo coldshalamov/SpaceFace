@@ -15,11 +15,13 @@ export { JUNO_RIVAL_LEDGER_CAP, normalizeJunoRivalCreditedIds, normalizeJunoRiva
 import { driveRackBowl, rackBowlBonusCr, rackBowlOf } from '../missions/rackBowl.js';
 import {
   WORKS_CONTRACT_TYPE, driveWorksContract, grantWorksKit, isWorksContract, onWorksCourierDelivered, onWorksDefenseDeployed,
+  onWorksHaulSold, speakClaimOffer,
   onWorksYardChanged,
   onWorksDrillBreak, onWorksDrillYield, onWorksGasHit, onWorksLinkCreated, onWorksMachineInstalled,
   onWorksPlanetHarvest, onWorksRigHurt, worksContractDebrief, worksContractLossText,
   worksContractPreflight, worksContractWaypoint, worksObjectiveTarget,
 } from '../missions/worksContractRuntime.js';
+import { openDockVoice } from '../missions/dockVoice.js';
 import { authoredCinderRoute, initializeCinderRoute, retainCinderRetry, observeCinderMarker, observeCinderRetirement, cinderRouteFocus, driveCinderRoute } from '../missions/cinderRoute.js';
 // W-TENDER — the authored Tender run. The offer/tuning are data (missionsData.js); this module
 // owns the authorship guard, the rival-queue ledger, the drive adjudicator, the weigh stamps, and
@@ -1045,6 +1047,7 @@ export const missions = {
     this._unsubs.push(bus.on('dock:docked', (p) => {
       const stationId = p && p.stationId;
       if (!stationId) return;
+      const voice = openDockVoice(this.state, stationId, this.registry);
       this._lastDockedStation = stationId;
       this._flyOnUndock = null;
       // G05: first dock closes the corridor idle objective; priority falls through to shipped order.
@@ -1061,6 +1064,7 @@ export const missions = {
       // it refreshes an expired board — the single refresh seam, so the
       // scanner-hail path (which also calls ensureBoard) cannot bypass her.
       this.ensureBoard(stationId);
+      if (voice === 'claim') speakClaimOffer(this);
       // fh2-u-ore-purity: a refinery desk posts its standing supply order on the dock.
       this._syncRefinerySupplyOffer(stationId);
       // fh2-u-champion-bounties: Reach Station posts the Pit champion's bounty on the dock.
@@ -1251,6 +1255,7 @@ export const missions = {
     this._unsubs.push(bus.on('drill:backblast', (p) => onWorksRigHurt(this, p)));
     this._unsubs.push(bus.on('site:machineInstalled', (p) => onWorksMachineInstalled(this, p)));
     this._unsubs.push(bus.on('site:courierDelivered', (p) => onWorksCourierDelivered(this, p)));
+    this._unsubs.push(bus.on('haul:sold', (p) => onWorksHaulSold(this, p)));
     this._unsubs.push(bus.on('site:linkCreated', (p) => onWorksLinkCreated(this, p)));
     this._unsubs.push(bus.on('site:defenseDeployed', (p) => onWorksDefenseDeployed(this, p)));
     this._unsubs.push(bus.on('planet:harvest', (p) => onWorksPlanetHarvest(this, p)));
@@ -1880,7 +1885,7 @@ export const missions = {
         }
         this.bus.emit('mission:updated', { missionId: null, stationId: offer.stationId });
         this.bus.emit('toast', {
-          text: 'Those contract terms are no longer available', kind: 'warn', ttl: 4,
+          text: 'Those terms are gone.', kind: 'warn', ttl: 4,
         });
         return false;
       }
@@ -1897,7 +1902,7 @@ export const missions = {
         board.slots = board.slots.filter((candidate) => candidate && candidate.id !== offer.id);
       }
       this.bus.emit('mission:updated', { missionId: null, stationId: offer.stationId });
-      this.bus.emit('toast', { text: 'That contract offer has expired — choose current work from the board', kind: 'warn', ttl: 4 });
+      this.bus.emit('toast', { text: 'That job’s gone. Pick another.', kind: 'warn', ttl: 4 });
       return false;
     }
     if (offer.params && SET_PIECE_DISPOSITION_OBJECTIVES.has(offer.params.setPieceObjective)) {
@@ -1911,7 +1916,7 @@ export const missions = {
           board.slots = board.slots.filter((candidate) => candidate && candidate.id !== offer.id);
         }
         this.bus.emit('mission:updated', { missionId: null, stationId: offer.stationId });
-        this.bus.emit('toast', { text: 'That wreck already has a different disposition', kind: 'warn', ttl: 4 });
+        this.bus.emit('toast', { text: 'You’ve already settled that wreck.', kind: 'warn', ttl: 4 });
         return false;
       }
     }
@@ -1921,7 +1926,7 @@ export const missions = {
         board.slots = board.slots.filter((candidate) => candidate && candidate.id !== offer.id);
       }
       this.bus.emit('mission:updated', { missionId: null, stationId: offer.stationId });
-      this.bus.emit('toast', { text: 'That signal lead has gone cold — the board took it down', kind: 'warn', ttl: 4 });
+      this.bus.emit('toast', { text: 'That lead’s gone cold.', kind: 'warn', ttl: 4 });
       return false;
     }
     // NXI-169 — a shortage-backed offer is only as live as the starvation that posted it. A row
@@ -1963,7 +1968,7 @@ export const missions = {
       return true;
     }
     if (state.missions.active.length - (retiringActive ? 1 : 0) >= (cfg.maxActive || 8)) {
-      this.bus.emit('toast', { text: 'Too many active missions', kind: 'error', ttl: 3 });
+      this.bus.emit('toast', { text: 'You’ve got enough jobs. Finish one.', kind: 'error', ttl: 3 });
       return false;
     }
     const preflight = this._acceptPreflight(offer);
@@ -2015,7 +2020,7 @@ export const missions = {
         if (withdrawnSetPiece.length) this._restoreWithdrawnSetPieceOffers(withdrawnSetPiece);
         else if (withdrawnGambit.length) this._restoreWithdrawnBoardOffers(withdrawnGambit);
         else if (board && !board.slots.some((candidate) => candidate.id === offer.id)) board.slots.unshift(offer);
-        this.bus.emit('toast', { text: 'Cargo hold cannot receive the sealed manifest', kind: 'error', ttl: 3 });
+        this.bus.emit('toast', { text: 'No room in your hold for the crate.', kind: 'error', ttl: 3 });
         return false;
       }
     }
@@ -3374,6 +3379,13 @@ export const missions = {
     }
     if (PHYSICAL_TYPE_SET.has(m.type)) {
       const target = this._firstLivePhysicalTarget(m);
+      const pod = m.type === 'rescue_under_fire' && this.state.player?.tether?.active
+        && this._playerLatchedTo(m, PHYSICAL_ROLE.POD);
+      if (pod && base.stationId) {
+        const berth = this._liveStation(base.stationId);
+        return { ...base, ...(berth ? { pos: { x: berth.pos.x, z: berth.pos.z } } : {}),
+          reason: 'Pod on the Rope. Run it home, or clear the raiders and reel it in' };
+      }
       if (target) {
         const authored = authoredDefinitionOf(m);
         const reason = authored
@@ -3951,7 +3963,7 @@ export const missions = {
         const loc = getEmbodiedLocation(2), info = STATION_INFO.get(loc.stationId);
         const station = currentSectorId === loc.sectorId ? this._liveStation(loc.stationId) : null;
         return { ...base, label: done.has('cinder_board') ? 'Tethys board — Registry Writ' : 'Tethys board — Cinder marks',
-          reason: done.has('cinder_board') ? 'Dock at Tethys and read the next writ; scan before choosing force or custody.' : 'Dock at Tethys Junction and accept Cinder marks from the mission board before flying to Charon.',
+          reason: done.has('cinder_board') ? 'Take the writ at Tethys. Scan the ship before you do anything to it.' : 'Take the Cinder job at Tethys before you fly to Charon.',
           stationId: loc.stationId, sectorId: loc.sectorId, sectorName: info && SECTOR_BY_ID.get(info.sectorId)?.name || null,
           pos: station?.pos ? { ...station.pos } : null };
       }
@@ -4726,7 +4738,7 @@ export const missions = {
         if (Number.isFinite(m.deadline_s) && now >= m.deadline_s) this._expireMission(m, i);
         else {
           this._refreshTrackedMissionNav(m);
-          this.bus.emit('toast', { text: 'Seal still adrift. Track the job to recover its pod.', kind: 'warn', ttl: 4 });
+          this.bus.emit('toast', { text: 'Crate’s still drifting. Track the job and go and get it.', kind: 'warn', ttl: 4 });
         }
         continue;
       }
@@ -4832,7 +4844,7 @@ export const missions = {
         // Player reached the destination — complete only if the convoy survived AND arrived too.
         const ok = this._escorteeArrivedOk(m);
         if (ok) { this._settleEscortConvoyPay(m); this._completeMission(m, i); }
-        else this.bus.emit('toast', { text: 'Escort: wait for the convoy to dock', kind: 'warn', ttl: 3 });
+        else this.bus.emit('toast', { text: 'Wait for the convoy to dock.', kind: 'warn', ttl: 3 });
         continue;
       }
 
@@ -4892,7 +4904,7 @@ export const missions = {
                 : removeCargo(this.state, m.params.cmdtyId, deliverQty);
               if (removed <= 0) {
                 this.bus.emit('toast', {
-                  text: `Delivery: you are not carrying ${this._cmdtyName(m.params.cmdtyId)}`,
+                  text: `You’re not carrying any ${this._cmdtyName(m.params.cmdtyId)}.`,
                   kind: 'warn',
                   ttl: 3,
                 });
@@ -4908,7 +4920,7 @@ export const missions = {
               m.reward_cr = paid.payCr;
               m.params.completionMethod = 'partial_recovery';
               this.bus.emit('toast', {
-                text: `Partial recovery: ${removed}/${need}u brought home — settled for ${paid.payCr.toLocaleString('en-US')} cr.`,
+                text: `${removed} of ${need} home. ${paid.payCr.toLocaleString('en-US')} cr for those.`,
                 kind: 'warn',
                 ttl: 4,
               });
@@ -4923,7 +4935,7 @@ export const missions = {
             this._refreshTrackedMissionNav(m);
             this.bus.emit('mission:updated', { missionId: m.id, recovery: true });
             const originName = this._stationName(m.stationId) || 'Helios Station';
-            this.bus.emit('toast', { text: `Sealed cargo missing. Return to ${originName}.`, kind: 'warn', ttl: 4 });
+            this.bus.emit('toast', { text: `Crate’s gone. Go back to ${originName}.`, kind: 'warn', ttl: 4 });
             continue;
           }
           // NXB-028: a freight contract that arrives short settles the delivered fraction on its
@@ -4955,8 +4967,8 @@ export const missions = {
               });
               this.bus.emit('toast', {
                 text: m.source === 'custodyRecovery'
-                  ? `Restitution: ${removed}/${partial.needQty}u returned — ${paid.shortfallUnits}u still owed. The remaining obligation stays open.`
-                  : `Short delivery: ${removed}/${partial.needQty}u signed for — ${paid.shortfallUnits}u written off. Paid ${paid.payCr.toLocaleString('en-US')} cr on delivered units.`,
+                  ? `${removed} of ${partial.needQty} back. You still owe ${paid.shortfallUnits}.`
+                  : `${removed} of ${partial.needQty} got here. ${paid.payCr.toLocaleString('en-US')} cr for those.`,
                 kind: 'warn',
                 ttl: 4,
               });
@@ -4965,7 +4977,7 @@ export const missions = {
             }
           }
           const need = m.params && m.params.cmdtyId ? this._cmdtyName(m.params.cmdtyId) : 'the cargo';
-          this.bus.emit('toast', { text: `Delivery: you are not carrying ${need}`, kind: 'warn', ttl: 3 });
+          this.bus.emit('toast', { text: `You’re not carrying ${need}.`, kind: 'warn', ttl: 3 });
           continue;
         }
         if (m.storyTag === B1_ALLOY_RUN_TAG) this._settleAlloySeal(m);
@@ -5016,7 +5028,7 @@ export const missions = {
     m.reward_cr = Math.max(1, Math.round((base * alive) / total));
     m.params.completionMethod = 'convoy_short';
     this.bus.emit('toast', {
-      text: `Convoy arrived short (${alive}/${total} hulls) — pay settled at ${Math.round((100 * alive) / total)}%`,
+      text: `${alive} of ${total} made it. You get ${Math.round((100 * alive) / total)}% of the pay.`,
       kind: 'warn',
       ttl: 4,
     });
@@ -5202,10 +5214,10 @@ export const missions = {
         // Custody restitution is not written off: the unreturned units stay owed on the custody
         // ledger (custodyConsequences keeps the line open), matching the delivery toast.
         if (p.completionMethod === 'partial_delivery' && m.source === 'custodyRecovery') {
-          return `Partial restitution signed at ${dest} — ${p.deliveredUnits || 0}u returned, ${p.shortfallUnits || 0}u still owed.`;
+          return `${dest} got ${p.deliveredUnits || 0} back. You still owe ${p.shortfallUnits || 0}.`;
         }
         return p.completionMethod === 'partial_delivery'
-          ? `Short manifest signed at ${dest} — ${p.deliveredUnits || 0}u accepted, ${p.shortfallUnits || 0}u written off the bill. The client paid on what arrived.`
+          ? `${dest} got ${p.deliveredUnits || 0}. You were ${p.shortfallUnits || 0} short, so they paid for what turned up.`
           : 'Manifest sealed at ' + dest + '. ' + cargo + ' cleared the dock and the client released payment.';
       case 'bulk_trade':
         if (m && m.source === REFINERY_SUPPLY_SOURCE) {
@@ -5724,20 +5736,18 @@ export const missions = {
       state.story.flags = state.story.flags || {};
       state.story.flags.contract_47a_b0_delivered = m.params?.sampleRecovered === true;
       // The ticket pays on return (reward_cr at install; a lost tug at 60%):
-      // the settlement below grants it in this same completion. The
-      // withheld/pending flags stay as the story-stage marks the beat-1
-      // handoff reads — but the copy must not call arriving pay withheld.
+      // the settlement below grants it in this same completion.
       const tugSettled = m.params?.blackLineTug?.phase === 'won' || m.params?.blackLineTug?.phase === 'lost';
       state.story.flags.contract_47a_payment_withheld = !tugSettled;
       state.story.flags.contract_47a_pending = !tugSettled;
       this.bus.emit('toast', {
-        text: m.params?.blackLineTug?.phase === 'lost' ? "47-A settled at 60%. Follow the black ship's trail at Helios." : '47-A settled at full pay.',
+        text: m.params?.blackLineTug?.phase === 'lost' ? 'Paid 60%. No sample, no more.' : 'Paid in full.',
         kind: 'warn',
         ttl: 5,
       });
       if (m.params?.blackLineTug?.phase === 'lost') this.bus.emit('comms:popup', {
         id: 'b0_black_line_lead', sender: 'KESSLER', category: 'story', ttl: 10, persist: true,
-        text: "That black ship shed 47-A in the Ceres Belt. Check Jobs at Helios for the recovery ticket. Bring the sample to Ceres for the other 40%.",
+        text: 'That black ship dropped my sample in the Ceres Belt. The job’s on the board at Helios. Get it to Ceres and the other 40%’s yours.',
       });
       // §34.7 Book 0 — The Pit: the manifest reads zero on the delivered slot, and the
       // airlock says what the office will not. The Skim took exactly the mass it knew.
@@ -5940,7 +5950,7 @@ export const missions = {
     // 47-A pays on its ticket now (paid on return, 60% on a lost tug), so its
     // receipt is the ordinary paid line — no withheld/balance split.
     const completionText = isZeroPayLandmarkMission(m, displayRewardCr)
-      ? `Mission complete: ${m.title} — field record filed; no credits issued.${standingSuffix}`
+      ? `Mission complete: ${m.title}. No pay in it.${standingSuffix}`
       : `Mission complete: ${m.title} +${displayRewardCr} cr${rpSuffix}${standingSuffix}`;
     this.bus.emit('toast', { text: completionText, kind: 'success', silent: true,
       commsOutcome: 'complete', speaker: this._missionClientName(m) });
@@ -6066,7 +6076,7 @@ export const missions = {
       : MUTATION_TOAST[descriptor.tag];
     const toastText = toastFor
       ? toastFor(successor.title, m)
-      : `Contract broken — a follow-up is live: ${successor.title}.`;
+      : `You blew it. There’s still this: ${successor.title}.`;
     return { missionId: successor.id, offerId: posted.offerId, tag: descriptor.tag, toastText };
   },
 

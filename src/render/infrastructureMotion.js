@@ -19,6 +19,9 @@
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
+
+const DRIFT_RETURN_S = 0.4; // how long a wreck let go from the haul takes to drift as loose wreckage does
 
 // The packed lamp batch reads the same accepted work as the crane.
 const loadingByRoot = new WeakMap();
@@ -375,6 +378,7 @@ export function createInfrastructureMotionTracker() {
         driftRotX: phase * 0.4,
         driftRotY: phase * 0.7,
         driftRotZ: phase * 0.2,
+        driftShare: null,  // how much of its drift a wreck shows, 0..1; null until it is first drawn
         portalSwirl: 0,
         portalScale: 1.0,
         portalBase: -1,    // captured lazily — portal/hubGlow bases are R-scaled at build
@@ -670,12 +674,22 @@ export function createInfrastructureMotionTracker() {
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
-    const boundHulk = isPhysicsBoundWholeHulk(entity);
+    const boundHulk = isPhysicsBoundWholeHulk(entity), free = mesh.userData?.freeAttitude === true;
+    // A ship aboard the haul is as much part of a solid body as a bound hulk is. Its drift dies away as it lands
+    // there, and comes back slowly once it is let go.
+    const seated = wreckIsSeated(entity);
+    if (boundHulk) rec.driftShare = 0;
+    else if (rec.driftShare === null) rec.driftShare = seated || free ? 0 : 1;
+    else if (!free) {
+      rec.driftShare = seated ? Math.max(0, rec.driftShare - animDt / SEAT_LEVEL_S)
+        : Math.min(1, rec.driftShare + animDt / DRIFT_RETURN_S);
+    }
+    const drifts = rec.driftShare > 0 && !reducedMotion && !free;
     lastSimTime = simTime;
 
     // A qualified full hulk's child must stay in the solver's planar frame.
     // This also removes drift left by a late physics-binding handoff.
-    if (boundHulk) {
+    if (rec.driftShare === 0) {
       const body = (mesh.children && mesh.children[0]) || null;
       const hull = mesh.userData && mesh.userData.hull;
       if (body && body !== mesh && body.rotation
@@ -694,16 +708,16 @@ export function createInfrastructureMotionTracker() {
     // elongated capsule collider aligned with the spine, so the visual may only oscillate around
     // the sim-authored heading — an accumulating tumble would swing the drawn hulk through space
     // the collider doesn't occupy.
-    if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
+    if (drifts) {
       rec.driftRotX += rec.driftRate * 0.7 * animDt;
       rec.driftRotY += rec.driftRate * animDt;
       rec.driftRotZ += rec.driftRate * 0.5 * animDt;
 
       // Apply to first child or mesh root
       const body = (mesh.children && mesh.children[0]) || mesh;
-      body.rotation.x = Math.sin(rec.driftRotX) * 0.16;
-      body.rotation.y = Math.sin(rec.driftRotY) * 0.10;
-      body.rotation.z = Math.cos(rec.driftRotZ) * 0.12;
+      body.rotation.x = Math.sin(rec.driftRotX) * 0.16 * rec.driftShare;
+      body.rotation.y = Math.sin(rec.driftRotY) * 0.10 * rec.driftShare;
+      body.rotation.z = Math.cos(rec.driftRotZ) * 0.12 * rec.driftShare;
     }
 
     // Intermittent electrical arc discharge — deterministic schedule from the id hash (each
@@ -718,9 +732,9 @@ export function createInfrastructureMotionTracker() {
     }
     if (rec.arcIntensity > 0) {
       rec.arcIntensity = Math.max(0, rec.arcIntensity - animDt * 6.0);
-      if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
+      if (drifts) {
         const body = (mesh.children && mesh.children[0]) || mesh;
-        const jolt = rec.arcIntensity * rec.arcIntensity * 0.028;
+        const jolt = rec.arcIntensity * rec.arcIntensity * 0.028 * rec.driftShare;
         body.rotation.y += Math.sin(simTime * 71.0 + rec.phase) * jolt;
         body.rotation.z += Math.cos(simTime * 83.0 + rec.phase * 1.7) * jolt;
       }

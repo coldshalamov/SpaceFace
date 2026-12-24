@@ -63,7 +63,6 @@ the worker init payload), not a page global.
 - `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
 - `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
   `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
-- `src/core/flight/pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
 - `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
 - `src/core/flight/saucerControl.js`: the saucer's velocity command.
 
@@ -147,11 +146,10 @@ Input:
   never reels. `MASSLINE_INTENT_WINDOW_S` 0.22 remembers a reel or orbit axis briefly.
 - Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
   `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
-- Pursuit slot assist is off unless `settings.gameplay.pursuitSlotAssist === true`.
 
 Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
-X brake, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
-G mining beam, V cloak. Pad: LT is the Rope, RB boosts (tap plus direction dashes).
+X brake, Space roll, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
+G mining beam, V cloak. Pad: LT is the Rope, RB rolls, left-stick click boosts until the stick centres, D-pad right is full stop.
 
 Flight HUD right column above the minimap is one seat: a prompt-deck decision card owns it, and
 while one is shown the contacts roster yields (hides) and returns when the card closes. The

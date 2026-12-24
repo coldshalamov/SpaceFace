@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { stampOpeningReceipt } from '../src/render/openingScenePlan.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -969,8 +971,12 @@ test('production startup no longer invokes a hidden opening discovery render or 
   assert.match(prepare, /openingSubmissionPlan/);
   assert.match(readiness, /captureOpeningSubmissionPlan/);
   assert.match(renderer, /opening-submission-plan-owns-first-picture/);
-  assert.match(renderer, /picture\.hashes = producerCensus\.requiredContentHashes/);
-  assert.match(renderer, /picture\.resourceIdentitySets = producerCensus\.resourceIdentitySets/);
+  const state = { render: {} };
+  const producerCensus = { requiredContentHashes: ['content'], resourceIdentitySets: {} };
+  stampOpeningReceipt(state, { producerCensus });
+  const picture = getLoadSession(state).picture;
+  assert.equal(picture.hashes, producerCensus.requiredContentHashes);
+  assert.equal(picture.resourceIdentitySets, producerCensus.resourceIdentitySets);
   assert.doesNotMatch(renderer, /stampOpeningSubmissionPackage/);
   assert.match(partsLibrary, /stampOpeningSubmissionPackage\(root/);
   assert.match(spaceBackground, /_publishOpeningSubmissionPackage/);

@@ -116,8 +116,11 @@ test('mapping table: every row is the binding the packet decided', () => {
   // Flight rows.
   assert.equal(BINDING_OF('massline'), 'l2', 'LT is the Line');
   assert.equal(BINDING_OF('fire'), 'r2', 'RT fires');
-  assert.equal(BINDING_OF('boost'), 'r1', 'RB boosts');
-  assert.equal(BINDING_OF('rig'), 'l1', 'LB is the Plow');
+  assert.equal(BINDING_OF('breakRoll'), 'r1', 'RB rolls');
+  assert.equal(BINDING_OF('boost'), 'l3', 'the left stick click boosts');
+  assert.equal(BINDING_OF('brake'), 'dRight', 'D-pad right is full stop');
+  assert.equal(BINDING_OF('rig'), 'l1+action', 'LB+X is the Plow');
+  assert.equal(BINDING_OF('telekinesis'), 'l1', 'LB alone is telekinesis');
   assert.equal(BINDING_OF('pull'), 'accept', 'A is Pull');
   assert.equal(BINDING_OF('shove'), 'cancel', 'B is Shove');
   assert.equal(BINDING_OF('pin'), 'action', 'X is Pin');
@@ -140,6 +143,41 @@ test('left stick moves and right stick aims', () => {
     assert.ok(Math.hypot(state.input.moveX || 0, state.input.moveZ || 0) > 0.5, 'the ship gets a drive vector');
     assert.ok(gp.axes.rightY < -0.5, 'right stick publishes the aim axis');
     assert.equal(state.input.aimFromStick, true, 'the reticle rides the right stick');
+  });
+});
+
+test('Independent flies away while firing back, even across a camera turn and trigger swap', () => {
+  withPad((pad, gp, state) => {
+    state.settings.controls.gamepad.bindings = { fire: ['l2'], massline: ['r2'] };
+    state.player.targetId = 3;
+    state.camera = null;
+    pad.axes = [0, 1, 0, -0.55];
+    press(pad, BTN.l2);
+    press(pad, BTN.r2);
+  }, (state, gp, host, pad) => {
+    const inp = state.input;
+    assert.ok(inp.turnIntent < 0 && inp.moveX < 0 && inp.aimWorld.z > 0);
+    assert.equal(inp.turnIntentFromAim, false);
+    assert.equal(inp.fire, true);
+    assert.equal(inp.actions.tetherFire, true);
+    assert.equal(inp.tetherPointer.z, inp.aimWorld.z);
+    const close = inp.aimWorld.z;
+    state.camera = { quatX: 0, quatY: -Math.SQRT1_2, quatZ: 0, quatW: Math.SQRT1_2 };
+    pad.axes[3] = -1;
+    press(pad, BTN.r2, false);
+    state.tick++;
+    host.update(1 / 60, state);
+    assert.ok(inp.moveZ < -0.9 && inp.aimWorld.x > close);
+    assert.equal(inp.tetherPointer.x, inp.aimWorld.x);
+    assert.equal(state.player.targetId, 3);
+    Object.assign(state.player.tether, { active: true, targetId: 2 });
+    press(pad, BTN.r2);
+    pad.axes = [0, 0, 1, 0];
+    state.tick++;
+    host.update(1 / 60, state);
+    assert.equal(inp.actions.tetherCut, true, 'the same rebound trigger releases the line');
+    assert.ok(inp.aimWorld.z > 0);
+    assert.equal(inp.turnIntent, 0, 'right stick alone never turns the hull');
   });
 });
 
@@ -175,26 +213,88 @@ test('LT is the Line — tap latches, tap again lets go, a hold does nothing mor
   assert.equal(cmd.cut, false, 'letting LT up does nothing more');
 });
 
-test('RB boosts (a tap plus a direction is a dash)', () => {
-  withPad((pad) => press(pad, BTN.r1), (state) => {
-    assert.equal(state.input.boost, true, 'RB is boost');
+test('RB rolls the way the move stick is pushed, once a press', () => {
+  for (const [axis, side, other] of [[0.7, 'breakLeft', 'breakRight'], [-0.7, 'breakRight', 'breakLeft']]) {
+    withPad((pad) => { pad.axes = [0, axis, 0, 0]; press(pad, BTN.r1); }, (state, gp, host) => {
+      assert.equal(state.input[side], true, `stick ${axis} rolls ${side}`);
+      assert.equal(state.input[other], undefined);
+      assert.equal(Math.sign(state.input.moveX), side === 'breakRight' ? 1 : -1, 'the side the stick already pushes the ship');
+      assert.equal(state.input.boost, false, 'a roll is not a boost');
+      for (let i = 0; i < 5; i++) {
+        state.tick += 1;
+        host.update(1 / 60, state);
+        assert.equal(state.input[side], undefined, 'a held button asks once');
+      }
+    });
+  }
+});
+
+test('the left stick click boosts until the stick centres, a second click, the brake or an empty tank', () => {
+  const drive = (then) => withPad((pad) => { pad.axes = [0, -0.9, 0, 0]; press(pad, BTN.l3); }, (state, gp, host, pad) => {
+    const step = (n = 1) => { for (let i = 0; i < n; i++) { state.tick += 1; host.update(1 / 60, state); } return state.input.boost; };
+    assert.equal(state.input.boost, true, 'the click lights it at once');
+    press(pad, BTN.l3, false);
+    assert.equal(step(30), true, 'and it stays lit with the thumb only steering');
+    then({ state, pad, step });
+    assert.equal(step(30), false, 'and it stays out');
+  });
+  drive(({ pad, step }) => {
+    pad.axes = [0, 0, 0, 0];
+    assert.equal(step(4), true, 'crossing the centre is not letting go');
+    assert.equal(step(12), false, 'a stick at rest puts it out');
+  });
+  drive(({ pad, step }) => {
+    press(pad, BTN.l3);
+    assert.equal(step(), false, 'a second click puts it out');
+    press(pad, BTN.l3, false);
+  });
+  drive(({ pad, step }) => {
+    press(pad, BTN.dRight);
+    assert.equal(step(), false, 'full stop puts it out');
+    press(pad, BTN.dRight, false);
+  });
+  drive(({ state, step }) => {
+    state.entities.get(state.playerId).boost = { max: 100, energy: 0.5, _boostArmed: false };
+    assert.equal(step(), false, 'an empty tank puts it out');
   });
 });
 
-test('LB is the Plow — a tap fires on release so an LB chord never toggles it', () => {
+test('LB plus the left stick click picks an object and never boosts', () => {
   withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
-    assert.equal(gp.actions.rig.held, true, 'LB holds the Plow');
-    assert.equal(gp.actions.rig.pressed, false,
-      'the Plow edge waits: this press may become an LB chord');
+    press(pad, BTN.l3);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.cycleObject.pressed, true);
+    assert.equal(state.input.boost, false);
+  });
+});
+
+test('LB alone is telekinesis — a tap fires on release so an LB chord never opens a box; LB+X is the Plow', () => {
+  withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
+    assert.equal(gp.actions.telekinesis.held, true, 'LB holds telekinesis');
+    assert.equal(gp.actions.telekinesis.pressed, false,
+      'the box edge waits: this press may become an LB chord');
     assert.notEqual(state.input.actions.toggleClearingCone, true,
       'no clearing wedge on the LB press');
+    press(pad, BTN.action);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.rig.pressed, true, 'LB+X is the Plow edge');
+    assert.equal(state.input.actions.toggleClearingCone, true,
+      'LB+X toggles the clearing wedge');
+    assert.equal(gp.actions.telekinesis.pressed, false, 'the chord spends LB: no box opens');
+    press(pad, BTN.action, false); press(pad, BTN.l1, false);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.telekinesis.pressed, false,
+      'releasing LB after the chord stays quiet');
+  });
+  withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
     press(pad, BTN.l1, false);
     state.tick += 1;
     host.update(1 / 60, state);
-    assert.equal(gp.actions.rig.pressed, true,
-      'releasing a plain LB tap is the Plow edge');
-    assert.equal(state.input.actions.toggleClearingCone, true,
-      'LB toggles the clearing wedge');
+    assert.equal(gp.actions.telekinesis.pressed, true,
+      'releasing a plain LB tap is the telekinesis edge');
   });
 });
 
@@ -229,7 +329,7 @@ test('A pulls, B shoves, X pins, Y bombs and presses again to detonate', () => {
   });
 });
 
-test('D-pad up interacts, D-pad down holds More, D-pad left mines, D-pad right opens the bag', () => {
+test('D-pad up interacts, D-pad down holds More, D-pad left mines, D-pad right brakes', () => {
   withPad((pad) => press(pad, BTN.dUp), (state, gp) => {
     assert.equal(gp.actions.dock.pressed, true, 'D-pad up publishes the interact verb');
   });
@@ -240,7 +340,7 @@ test('D-pad up interacts, D-pad down holds More, D-pad left mines, D-pad right o
     assert.equal(gp.actions.mine.held, true, 'D-pad left runs the beam');
   });
   withPad((pad) => press(pad, BTN.dRight), (state, gp) => {
-    assert.equal(gp.actions.cargo.pressed, true, 'D-pad right opens the bag');
+    assert.equal(state.input.brake, true, 'D-pad right is full stop');
   });
 });
 
@@ -269,7 +369,8 @@ test('glyphs flip with the last-used device and never print a blank', () => {
   assert.equal(promptLabel('dock'), '[ ↑ ]', 'the dock prompt prints the D-pad arrow on a pad');
   assert.equal(gamepadGlyphForAction('pull'), 'A');
   assert.equal(gamepadGlyphForAction('bomb'), 'Y');
-  assert.equal(gamepadGlyphForAction('rig'), 'LB');
+  assert.equal(gamepadGlyphForAction('rig'), 'LB + X');
+  assert.equal(gamepadGlyphForAction('telekinesis'), 'LB');
   setPromptDevice('kbm');
   assert.equal(promptLabel('dock'), '[ E ]', 'a key flips the prompt back');
   setPromptDevice('gamepad');
@@ -299,7 +400,7 @@ test('HUD power tiles print the pad glyph and flip back with the keyboard', asyn
   assert.equal(pad[2].key, 'B', 'Shove prints B');
   assert.equal(pad[3].key, 'X', 'Pin prints X');
   assert.equal(pad[4].key, 'Y', 'Bomb prints Y');
-  assert.equal(pad[5].key, 'LB', 'Plow prints LB');
+  assert.equal(pad[5].key, 'LB + X', 'Plow prints LB + X');
   assert.equal(pad[6].key, 'LT', 'the Line prints LT');
   state.input = { promptDevice: 'kbm' };
   const kbm = readOrdnanceModel(state, null, bindings);
@@ -315,8 +416,8 @@ test('rumble: the four CONTROLLER-1 beats, the shake setting, and a silent off',
   assert.equal(HAPTIC_VERB_PULSES['kill:thrown'].ms, 80, 'a throw kill is 80 ms');
 
   // A boost press pulses the kick through the real poller.
-  withPad((pad) => press(pad, BTN.r1), (state, gp) => {
-    assert.equal(gp.haptics.pulse?.strong, HAPTIC_VERB_PULSES['boost:kick'].strong, 'RB press kicks');
+  withPad((pad) => press(pad, BTN.l3), (state, gp) => {
+    assert.equal(gp.haptics.pulse?.strong, HAPTIC_VERB_PULSES['boost:kick'].strong, 'the boost click kicks');
   });
 
   // A throw kill is the short crack, not the generic thud.

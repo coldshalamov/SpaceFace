@@ -13,11 +13,6 @@ import {
   doctrineTellGeometryKey,
   resolveDoctrineTellPlacement,
 } from '../src/ui/hud.js';
-import {
-  swarmJuiceHud,
-  swarmSlamBanner,
-  swarmRoundAnswer,
-} from '../src/ui/swarmJuiceHud.js';
 import { latchTargetWithinReach } from '../src/ui/line/model.js';
 import { lineReachForEntity } from '../src/ui/line/model.js';
 import { INPUT_WINDOWS } from '../src/data/inputWindows.js';
@@ -55,34 +50,6 @@ test('a chip seated from the final width stays inside the left safe margin', () 
   );
   assert.ok(finalSeat.x - finalWidth / 2 >= 8, 'the final-width seat holds the left margin');
   assert.ok(finalSeat.y - finalSeat.height / 2 >= 8);
-});
-
-// ── 3. One round plate, one Kiln line, and round one keeps its time ───────────────────────────
-
-test('the slam card carries the round words once — no ROUND/N under the Round Plate', () => {
-  const round1 = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
-  assert.equal(round1.kicker, '', 'the persistent plate already says ROUND 1');
-  assert.equal(round1.title, '', 'the persistent plate already says Ten Wasps');
-  // Rounds 1-5 are the one-verb ladder: the card says the wave table's own question (its verb sits under it).
-  assert.equal(round1.sub, swarmRoundAnswer(1, 'helios_core').question);
-  assert.equal(round1.kiln, null, 'the opener teaches and Kiln gets the clear');
-
-  const round2 = swarmSlamBanner({ wave: 2, arenaId: 'helios_core' });
-  assert.equal(round2.sub, swarmRoundAnswer(2, 'helios_core').question);
-  assert.equal(round2.kiln, null, 'a later ladder card is the question and its key — no second line');
-});
-
-test('run:waveStarted does not wipe the round-one plate', () => {
-  const hud = Object.create(swarmJuiceHud);
-  hud.state = { simTime: 0.5, run: { arenaId: 'helios_core' } };
-  hud._dom = null;
-  hud._onSlam({ wave: 1 });
-  assert.equal(hud._slam.wave, 1);
-  hud._onFight({ wave: 1 });
-  assert.ok(hud._slam, 'the same wave’s start leaves the plate on the glass');
-  assert.equal(hud._fightUntil, 0, 'and does not replace it with a bare FIGHT');
-  hud._onFight({ wave: 2 });
-  assert.equal(hud._slam, null, 'a stale plate from another wave is retired');
 });
 
 // ── 4a. The compass names the door the pack actually pours out of ────────────────────────────
@@ -210,11 +177,3 @@ test('the chain readout stays off until a real multiplier is on it', () => {
   assert.equal(swarmChainReadout(10).mult, '×2');
 });
 
-// ── 5e. The Cue Sight card uses the plain gun-family name ────────────────────────────────────
-
-test('Cue Sight names the Impact gun, never the internal “kick-gun”', () => {
-  const node = PILOT_NODES.find((n) => n.id === 'bruiser_cue_sight');
-  assert.ok(node, 'the node still exists');
-  assert.doesNotMatch(node.text, /kick-gun/i);
-  assert.match(node.text, /Impact gun/);
-});

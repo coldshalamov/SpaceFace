@@ -58,41 +58,6 @@ export const WRECK_PART_FILES = Object.freeze({
   place_aftermath_wreck_corvette_turret: 'places/place_aftermath_wreck_corvette_turret.glb',
 });
 
-// ANI-08: overkill-fractured hulls resolve authored fragment GLBs keyed by the victim's def —
-// a forward-canopy shear tears the authored nose shell off, the remainder is the aft mass —
-// instead of the whole-ship hulk or a generic aftermath piece. Entries are gated per seam id:
-// a 'Port Stabilizer Break' offcut is a lateral spar piece, and drawing a bow silhouette for
-// it reads as the wrong hull section; ungated seams fall back to generic resolution. Each
-// entry also carries its authored share of the victim's envelope so pieces fit by length,
-// not the mass-derived collision radius. Fragment files carry a sealed motion bank, so the
-// same resolution also opts the entity into the node-graph attach path.
-export const WRECK_FRAGMENT_FILES = Object.freeze({
-  ship_wasp: Object.freeze({
-    seam: Object.freeze({
-      light_forward_canopy: Object.freeze({
-        file: 'places/place_wasp_frag_bow.glb',
-        lengthShare: 0.453,
-      }),
-    }),
-    remainder: Object.freeze({
-      '*': Object.freeze({
-        file: 'places/place_wasp_frag_aft.glb',
-        lengthShare: 0.747,
-      }),
-    }),
-  }),
-});
-
-// Both the sector bank and the live wreck builder read this one table.
-const fractureFiles = new Map(Object.entries(WRECK_FRAGMENT_FILES).map(([defId, table]) => [
-  defId, Object.freeze([...new Set([...Object.values(table.seam || {}),
-    ...Object.values(table.remainder || {})].map(entry => entry.file))]),
-]));
-
-export function fractureFragmentFilesForDef(defId) {
-  return fractureFiles.get(defId) || null;
-}
-
 export function createBodyFamilyLedger() {
   let epoch = null;
   const admitted = new Set();

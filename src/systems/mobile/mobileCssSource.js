@@ -119,10 +119,9 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-beam { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; z-index:3; }
 #sf-touch-overlay .mf-beam-bloom { stroke:color-mix(in srgb, var(--mf-hand) 24%, transparent); stroke-width:9; stroke-linecap:round; }
 #sf-touch-overlay .mf-beam-core { stroke:var(--mf-hand-hot); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:3 8; }
-#sf-touch-overlay .mf-beam-tip { fill:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-beam[data-rope="1"] .mf-beam-core { stroke-dasharray:none; }
 #sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-bloom { stroke:rgb(var(--mf-ice) / .26); }
 #sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-core { stroke:rgb(var(--mf-ice)); stroke-dasharray:none; }
-#sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-tip { fill:rgb(var(--mf-ice)); }
 /* BOOST: a tap latch above the left stick's landing area (the left thumb must return to the stick) */
 #sf-touch-overlay .mf-boost { position:absolute; z-index:6; left:calc(16px + var(--sf-safe-left,0px)); top:48%; box-sizing:border-box; width:calc(64px * var(--mf-scale)); height:calc(64px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; }
 #sf-touch-overlay .mf-boost svg { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -485,13 +484,6 @@ export const SCREEN_CSS = `
  :root[data-sf-mobile="1"] .screen :is(.dp-copy,.dp-read,.sf-slot-name) { overflow-wrap:anywhere; }
  /* the ESC cue beside every Back is a pseudo-element set with !important in a dozen layouts; two ids outrank them all */
  :root[data-sf-mobile="1"] #screens#screens :is(.sf-back,.gm-close)::after { content:none!important; display:none!important; }
- /* New Game: the hull yard has no ring to stand on in a phone's width, so its three hulls become a row of choices */
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable { position:static!important; display:block!important; grid-column:1!important; pointer-events:auto!important; z-index:auto!important; height:auto!important; margin:14px 0 0!important; }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable::before { content:"Start as"; display:block; margin-bottom:4px; font:600 14px/1 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.18em; text-transform:uppercase; color:rgb(232 226 212 / .62); }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > svg, :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable .orr-turntable__art, :root[data-sf-mobile="1"] #screens .orr-newgame .orr-yard__model { display:none!important; }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > .orr-turntable__row { position:static!important; display:flex!important; gap:6px; justify-content:space-between; inset:auto!important; }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > .orr-turntable__row > li { position:static!important; transform:none!important; left:auto!important; top:auto!important; flex:1 1 0; min-width:0; text-align:center; opacity:1!important; }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable .k-word[aria-pressed="true"] { color:var(--dp-hand-hot,#ffd98c)!important; }
  /* The station: identity + vitals stay on glass; the tab body scrolls; destinations wrap above Undock.
     Two ids and html:root outrank the layout sheets, which pin these with !important. */
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station { display:flex!important; flex-direction:column; overflow:hidden!important; grid-template-rows:none!important; height:100%!important; max-height:100dvh!important; }
@@ -504,21 +496,6 @@ export const SCREEN_CSS = `
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .of-facility-rail .sx-dock { width:100%!important; flex-wrap:wrap!important; position:relative!important; }
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .sx-comms { order:2; margin-left:0!important; }
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .sxb-launch-seat { order:3; margin-left:auto; }
- /* Save/Load: a two-column grid with a fixed-height slot strip overran the footer in one column; it is a page here */
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] { display:flex!important; flex-direction:column; gap:18px; overflow-y:auto!important; overflow-x:hidden; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > * { grid-area:auto!important; flex:none; width:100%!important; max-width:100%!important; min-width:0; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > .sf-save-stage { display:none!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] .sf-save-ledger { order:1; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] .orr-film { order:2; min-height:210px!important; height:210px!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > footer.k-foot { order:3; }
- /* New Game is a page too: fields, then the hull row, with Back / Launch pinned at the foot while the rest scrolls */
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame { display:flex!important; flex-direction:column; gap:14px; overflow-y:auto!important; overflow-x:hidden; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > * { grid-area:auto!important; flex:none; width:100%!important; max-width:100%!important; min-width:0; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > :is(.k-stage,.orr-ng-pick) { display:none!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > .k-hang { height:auto!important; max-height:none!important; overflow:visible!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame .orr-turntable { position:static!important; min-height:84px!important; height:auto!important; order:3; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > footer.sf-ng-footer { order:4; position:sticky; bottom:0; z-index:5; background:linear-gradient(0deg,rgb(7 8 10 / .96) 80%,rgb(7 8 10 / 0)); padding-bottom:max(8px,env(safe-area-inset-bottom)); }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > .k-fine { order:5; }
  /* keyboard legends mean nothing under a thumb */
  :root[data-sf-mobile="1"] .screen :is(.dp-kbd,.sf-pause-foot__keys,.sf-pause-key,.sf-pause-key-verb,.of-title-fs__key) { display:none!important; }
  :root[data-sf-mobile="1"] .screen kbd { display:none!important; }

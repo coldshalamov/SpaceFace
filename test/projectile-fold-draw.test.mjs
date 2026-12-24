@@ -41,7 +41,11 @@ test('a folded bolt row draws fatter through the real draw-frame route; an unfol
     assert.equal(view.applyAccepted(accepted, 2), true);
     feedCombatTable(view, accepted);
   };
-  for (let tick = 10; tick <= 20; tick++) commit(tick);
+  for (let tick = 10; tick <= 19; tick++) commit(tick);
+  folded.data.goldThread = true;
+  commit(20);
+  assert.equal(view.presentOnClock(19 / 60), true);
+  assert.equal(view.projectiles.entities.find(p => p.id === 25).goldThread, false, 'no gold before the kill');
   assert.equal(view.presentOnClock(20 / 60), true);
 
   const byId = new Map(view.projectiles.entities.map((e) => [e.id, e]));
@@ -62,4 +66,10 @@ test('a folded bolt row draws fatter through the real draw-frame route; an unfol
   assert.ok(widths.has(24) && widths.has(25), 'both bolts were drawn');
   assert.ok(Math.abs(widths.get(25) / widths.get(24) - 1.3) < 1e-6, 'three folds draw 30% fatter');
   assert.ok(widths.get(25) > widths.get(24));
+  const pool = presenter.ribbons;
+  const slot = pool.byEntity.get(25);
+  assert.ok(slot != null, 'the continuing pulse gets a filament');
+  assert.ok(pool.colTail[slot * 3] > pool.colTail[slot * 3 + 1] && pool.colTail[slot * 3 + 1] > pool.colTail[slot * 3 + 2]);
+  assert.equal(byId.get(24).goldThread, false);
+  presenter.dispose();
 });

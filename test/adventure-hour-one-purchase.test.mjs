@@ -37,9 +37,10 @@ function openShipworks(t) {
   state.ui.dockedStationId = HELIOS;
 
   function settleFirstTicket() {
+    state.missions.starterJobStep = { starter_hitch: 1 }; // the rope job is behind them
     const board = registry.get('missions').ensureBoard(HELIOS);
-    const offer = board.slots.find(row => row.source === 'starterJob' && row.params.starterStep === 1);
-    assert.ok(offer, 'Helios posts the first Hitch ticket');
+    const offer = board.slots.find(row => row.source === 'starterJob' && row.params.starterStep === 2);
+    assert.ok(offer, 'Helios posts the Hitch iron ticket');
     bus.emit('ui:acceptMission', { missionId: offer.id });
     const ticket = state.missions.active.find(row => row.sourceOfferId === offer.id);
     assert.ok(ticket, 'the pilot accepts the live board offer');
@@ -69,7 +70,7 @@ function openShipworks(t) {
   return { state, ship, owned, utilitySlot, settleFirstTicket, quote, buyAndFit };
 }
 
-test('the first Hitch ticket pays for both a Coupler and one extra shot at Helios', (t) => {
+test('the Hitch iron ticket pays for both a Coupler and one extra shot at Helios', (t) => {
   const { state, ship, owned, utilitySlot, settleFirstTicket, quote, buyAndFit } = openShipworks(t);
   const coupler = quote(COUPLER);
   const twin = quote(TWIN_MOUNT);

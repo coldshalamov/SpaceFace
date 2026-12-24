@@ -10,7 +10,7 @@
 // aftermathWrecks and the mining beam consume; no sim state is created or written. Presentation
 // is deterministic off simTime and a per-wreck id hash; reduced motion stretches the breath and
 // never darkens the lamp below its floor (the beacon-lamp floor law: a dark beacon reads as a
-// dead one). Same buffer contract as dockApproachBeacons.js: typed arrays grown by the caller,
+// dead one). Same buffer contract as dockingCradle.js: typed arrays grown by the caller,
 // fixed Uint16 indices, draw count moves; the adapter binds one additive mesh.
 //
 // Lamp language: the hulk is still hot where it tore. A few ragged tears glow along its broken edge (the
@@ -113,7 +113,7 @@ export function salvageLampHalfWidthWu(radius) {
   return Math.max(2.5, (Number.isFinite(r) && r > 0 ? r : 7) * SALVAGE_LAMP_RADIUS_FRAC);
 }
 
-/** Scratch buffers for the shared lamp mesh — same contract as dockApproachBeacons. */
+/** Scratch buffers for the shared lamp mesh — same contract as dockingCradle.js. */
 export function createSalvageLampGeometry() {
   const quadCapacity = SALVAGE_LAMP_CAP * SALVAGE_LAMP_QUADS_PER_WRECK;
   const positions = new Float32Array(quadCapacity * 12);

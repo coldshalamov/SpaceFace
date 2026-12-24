@@ -1,718 +1,172 @@
-/* ============================================================================
-   SpaceFace · INTRO SEQUENCE — boot → cinematic title.
-
-   Concept: the Tessera wakes after 14 months impounded. The boot is a cold open
-   on the signal-field engine at full bleed — no window frame, no terminal
-   chrome — with one quiet registry line, one brand lockup, and one honest
-   progress bar. The title is "optics online": the gate-ring still bleeds in
-   from black and drifts like a slow approach, with an editorial film-title
-   lockup — off-white caps, one hairline rule, a letterspaced line
-   telemetry, and a single signal cyan used only for live marks. No glow-heavy
-   gamer chrome, no boxes.
-
-   Behavior hooks other code depends on (do not rename):
-     #boot-overlay (+ .hidden), #boot-terminal-canvas, [data-loading-clock],
-     [data-loading-label], [data-loading-detail], [data-loading-progress],
-     [data-loading-pct], .boot-error
-     #cinematic-splash, #cinematic-title, #cinematic-summary, #cinematic-signal
-   ============================================================================ */
-
-/* ---- 1. Boot — cold open -----------------------------------------------------
-   The signal-field engine IS the screen (design/LOADING_TERMINAL_HANDOFF.md):
-   it fills the frame edge to edge, and the UI sits on it as a quiet annotation
-   layer. What was removed from the old boot console, and why:
-     - the framed "terminal window" — a centred box floating over black is the
-       cheap-web-game read the instrument grammar bans (grammar §6, full-bleed);
-     - SYS_DIAGNOSTICS / HEAP_DUMP / SUBSYSTEM_STATUS / CARRIER_SIGNAL_WAVE —
-       flavour chrome and bracket punctuation, banned by grammar §9;
-     - the ASCII segment meter and phase-name prompt line — a second,
-       redundant progress encoding competing with the real one.
-   What remains is all real: the registry of the ship you're waking, the
-   elapsed clock, the live stage label, and one progress track. */
-
+/* The title and the cold start share the hangar, right edge to right edge.
+   A 320px WebP of hangar-x3 (quality 40) paints under both while the preload arrives. */
+:root { --hangar-preview:url("data:image/webp;base64,UklGRrAPAABXRUJQVlA4IKQPAACQTwCdASpAAbQAPu10sVKppySjprepkTAdiWNuaJ9/1chXb512rupq4WEgaN4vN2X0PLp/B76Pp+5uvqX57KxybXz9K6/dbNfP+l3NfZf8ppfO5Z2/kUJw38azWnlvBL+3ED4AqpGvv3nXERQCTwZ/ioIXiFKGE2ZXmMm//8en4/GRYFtKsrJ5k1QWlTescOoame0FPrdcQ1JrlY0faO5dXzmeATME0//nNEs70g5aE0qNEPnC6WqDOILdMv9di6+hwZOG0kocAf9RIW03Mz+2+ofDUEZoiXux16K8TvhYTJNiavMfd19+Xx1pyAOPlciY3MuYGOlCxe/460rSkIdR07q92K4Xu9OZF0ZXWrMOWdI3GlGj3n164kFew2I3IpkC3hl9EUFTw+F2IelfyEUSiAJQiIPg2tTHiRmQ/0Ee4UuA3w7YKAfmuiDsPQt48sOicmm/MRCzoCG/sVXWQO9oMmCyWcTcJs3tnreiJH0H9lNvK6JadUE7Wg//jbBdsZb/nNiuCYJIObm5jqbARqhQkZ5pfF+JS7Kxxm236NxrYMONHNfcEQwVJik8fqQgkxaG5nxln2iMkMRMH6nvWEKaAWf7x6l5QyVwSjudsBandeUSlvsLBFMdI5X7UVsxeZ1zR5Zew4f/5W6NvAGe0asFca75D48hHgSDbzzGej1HdZX4S2YOlo+Uo8LoRnp8WYTFzsQFb8CpbAeA+ghnqHoeLeyw2JNXaSikVrulYX7LBx8nWNQ4m38wZct8SHGbh2bUhV+0CxsFk463wqOL2xqM7Kq+wJRIanJ5tp4W20nix1pf3plTOCHfQRPlBhGpsB2B7EGd300dm1zg1ofXHplnxmJ2QpAA/srJHYzZWQzU0izq0cTmgLNyKVlZODS//0br/WSS01BEdKJI+3OdtNbxAKr31SaqsbMU0rNFhafM9n3rzuTHOe/T1AXx8s2rBNG1Ew2TFf7PdaiOmuYzpVzTrN6W5zKMmNiIKEvxwDKfawvmrq9/bQMV8P1xDkAu2bog3F+d6hGKVpEmJF8vsHZG8teoycQmuC87WkR+lP1noV86cDFiYbeFRYWfGJ1bVcE5cOiVnDJ3QCfbp0Rv34lkWfNaCxQqG/YpOR8uTA4jnYGoFdH4pqloHnjb1s9AP3RkAxixP7tHqy4jv4pB7POCsA+BmMRB+4QpImVy5E0hDDEyuHbNhBEq0hsEytdJs6d9/ylhH8H0JLMWvKxpIkcNHr8txk6U6Y201k5gfgUuAQGKUQdMWtUP9UgSc2zallJMIOVM6CG2xQ8bDvYhQ+5I2uQYM0mb2H2WiOMjoWtiEDgmn6fU7f/3jyl9RzqmviZt7cdQPxAhdvbriP3nVmIBMPeLxh1U+3KcUHquPMyr9LplnINElzYbE70sM+K9DvbkmicN1gcuYQHRmjuETqE9kcjN5yhaSVoSk7LNkl/8ZFPAGEZf+IAnqr3D/22SBBCIlaLUz8C7CECL9KUcbEadvBMqhoN1SsA0nzjY1iU7+VD0DkkHx763j9JZPU14+mKQaUKpcRKaNDRxOfoVTlx+87AF5FW5kX0J/Riq2kA/Kl/xawDH+cEUijx9N7zniUJnQMKj1hmn1umfHadA85OLFnxqKy9bEKQvJK52FpSFTUe3SwHktaUIa634vlou1T2rXDS5jtO9dVmd0uF4CYi2UtYDyYRFkQWmg62uQmKzLPeKGGBwBItazdPVnvmeK2XLoBNBFqqxQxJ04CG1hoLMUqleN/A13opDJc4G7AChisA409sQiJVOukKJBe5tYTPzFypEkZSwW/RlxjBT+z28Np4tTYsy31CENY/GtU+n1JnXvba2feaholPDoQQbL8QtIa3OSm628lz+C6gHVaDUfd49A4alXxJrGdOCywKkUVcXozWQm14Z/OtRlgeIM9iLgTk8c/LJBvp1l1z9zJxRndR+p82tMnPuIQWgeMg1bu9SgJZMc02unBGx3a5/1cjirP9+j/NGWVemJCZ6ZANFsAu8YnCAgb6wANIwn5v3mzt/hgc1WXS4G64YMojj+QIf953xTUM4XNnK4yH0MN14AEH5fChc9p4MvnEZ0ohveRoMWtmyMFd+93QFF/H84ihAR0zKnwjIQPTxojWO0axU3frQwefNDgDs7IKbGQL1wmpjHiwJE+hI+qYqPxKJrvs3daq7P4LX8yjGfVJZKKpN6OiFlO6Zvier14fVUKOZrRZLO6l9/T9OIvyG1vQk3xcalIqfuAuiQ7VEW5yhU7hjgz9cy1r4tnOKjhP75TieRdm67TitynEbGtXUOLJLDcFvtER/pjz4kVS236L7GEyVkn3THVCKh/4n6mTNWkBtdf818olVL4KVMQWeuvMpozdIivCwfMP3Pqdp2Dt4/yR1xGS4QnJ0k51VhHHkX1A5xeXbh97EDUoJGLqWxQklibwO/3JDif9qClpJx0UM3H4Bjgh0uV/YaFPSE0x3YJohzWl4txlqbtaU2SaJbOPKSe/sNzS0qhn83tluvr6bI1/NxXjDyGvkmPlgJJeAJX5VRNJI/+ePFZp15y5hiNPJUbY4qbwTn+rLBfIL6QCWQidc9IN7S5etr183/zbbHBCCjWRa2Mwf0eNnwyMaEeQNlTprNf45xdSjk13XPob5QlPzR51IN5YoIyqOikGn3U5zmy81qIp/0cwS8W0fuyh3tUS0793hnlQykaEDLeWaIrYpQLuUfFXxhfy6UNLhMIjEUuN1NM8mktx9pWL0Rqghn5kb6LsjLcq3zrfPvsV+VI8svQ6E6ICtT3N1zYmY0Pqixp9y8qc7IqbgLYxnoO7OjpEm37iB5F//5TVdrwtMN4UH/2yFJggbpHz6+qOru24jxNScO1sqMUtaQWyGBo/cy4fL0BRqOniSSl2nil69vkboFBoQASGXRmgyFLFuUvgLZ78dWDG6IplQmWcl8YC7ohFGMJPbwBhSx6S1P1NSgMJGrS5jTe0XZbWUfZ7DeDiDwCpCTfy/UL7JXYjMYv0OA3yrnonK57uIDuWNNdltkxLdhNCJpCzVrBWSf1lfHBNihvnw68rN1FqlLtuCRXTwHrw1XjVCOXd0OKRWKwdxDQFcE4jIvh79eKXSTtQaxpL5EVz+0I2VFibMGnJL++NEPWKmhz7/GCpxGl60NM472BVcF52/xAR1exUrKYJvSc00Z3ePDl8zjkTYHJXBu/OT6jSD8RkFkhbfRAQrnxAWWcyvqUQUJ3qR5sZ44zL6jwMVkoN1BlrozfRNSQyqNLZLbhx74wgygWwFg/mJ/v2XjEEWaL2TvoJ9OeHtL2izVonDqSN2+o+k0LuE9wANjsXrZfDUkNcpe2AlsypmvZct80QJGpKGrgAYpApRab8Hxbony9QS8ARK4EbTgeXt4+AzstA8CLfBnkSpgn3cy2jQuY6q942Z/aHgMPzLAJ880q94DQolGbWr1ADaEWAIt51e0NzKwwCLRTP4Kl4KVdXzsUNrwrFziDFV21SoFlYnX/znax3mkg4tCWRWTeZm/k/fbhKZnkDBnVpPYkf3MYfQriDgRK+LvABji5r2RkR3JzHzK9yzP33QTXAB9OTgDddSfEIcA/Xj0ptCw1X1+6djp+TILCjtpYCCLxOjAgRHtYuYeskAWV7miAgMulAywL/dzSYEJ+Lcx4kHrtwqLUknaJRYOyFsupS1V1ExZlvPy6Y2Dv857DVwJ5zsJrILDoRqbNV/nk22oWKjzSz09rlDXNVmiycCaNqbfTm1QuHked9qA7lodVy2PRIQA2ehyqeZu9yby2cqffz8Fv/J03VedF65DnWOPdxOmANvrqFQMilwBYDoF5QbjPOyGZttuWAsUhqnWS406cHeJCBuxFiDfy9Evvaf5nwDFZfBvjfNAWKeKhX+k7IgfMof61SCgbqhAhV+iyTP3G1cOdrNx2+CzOGt+9DQ0vd+ZGbcbZGwhPZ0K7gj60PjNj95cTCOzkIsOKzR4WIO95kVVNiEsO6WOtIcuNzk+3UOK7UTwD47M/+niJEcebm1loQvcjLn4v80wBQ3qzQsE0xqtbuAbnG54oQEaqISJLNYweYwbhovVIlmHrtFn3kZ0BW4ijIkZkkT2HKCJU+CaZp+dENRrYAr2uHDvh8mMpms3FGCJoF7TFJVfTvgtTNvbFSIAiyNCyCek+McdR+HqkANKnOhtgcJVBlixk2tI0lmRMqrdWD1VtogYvWbUpg6Y6ni69T7os89lbO5jw7RE+RN41yA3RVxz2t0tfyes6MwrzZTaxusfO41w/Acg0PJg8G5mg/20fJzka+y318tkhfrXd8ByfmWlFQ9Zs+pmYEbdajoM1aVH9hZIvO/vs9anTVIWwwsAm5ypWcWp0Au6dvEVJUu0dPiaEBCo+IR6GKK1MSnDlCe+RegKF8yfFo6bLPkbJmaJ4boGG3EgjTQlrIps65HQK+NR6LOncapXmiviEcffQZ6/IIZ+qJhbmrodzvpsCYhTpJKHL4fvmLy1OYBH0+DkJtszd0TMeSgnl6naHdqKbocjs6fCdrQXXFv2US5DucSC3+cmK8hiTje7qCoUbZtku6IE4aol8Kll7WJj4axtsj87id8hUMoPjdIK5+JKUOB2G4GQVUtaUyMPyHYxORQKEN52D8hzAsk3W/oUdudQ2Il68buo51vkh4l4E3kXOlpoZcSUhW3g1hjwGKSZj4URZ72FruPllSahlqR5N6ALqBJerQoYfSwwhoLaz6C2hy7dOwU4df82Z/IULumaA9CyPGSUpBYiLhiR1hU7HDxF0qRUxQxIk0bJF2CltJEVe2P6bRN1W2E0/Zram14MsxCuWa0iclQ9yWCJ/P6n3gnSOFYFi4A8rVul+xC9439l2DBCmZQtof7E8zNz1petJpXDC1ZSyK20XAV8XODe/VXtBEA//OJHJZDIAOqApyICD/qwetlhIG938MrYgY9KA0oExdX7f9sl3tqgBoZqkpsg25ofzoGqSj/0NUQxABY1/0Jkusyz0TAzhqtCFKF24dCAiO+YCHqtKLIXvZt6HW9IN05M0tVy2fn/VeOwXxN7Wp+nKA+EcjnA1pVbU5gydnaxsLetNBcyImR9t9UZYo5HaSywX9wf53Iy+rut8lxRW3Fik7sXd0TKTXrOMiTnldnwl9lsGpzzz3EOOErbh+I9IvjVa7i7B+v0pk5bHsYcwi53eh2qX6qtmcgBpW3lmTtyj359QjDDC9+GPMLMC7EOYZ//aAFVT2eC/VcOCrtzTxfZXqBI2lvG84PpE+rZYBqsY0UTpGSNzSI5oaLIvWk20YIbtjm4Sgj1SKpTqS0VVs1UHJH5PM1tHKK7JQJi1kqcQtgSXmhBAAAAA=="); }
 #boot-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-  transition: opacity .8s ease;
-  overflow: hidden;
-  contain: layout paint;
+  position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center;
+  background:#05070a; overflow:hidden; contain:layout paint; pointer-events:auto;
 }
-#boot-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-
-.boot-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
+#boot-overlay, #boot-overlay * { box-sizing:border-box; }
+#boot-overlay.hidden { opacity:0; visibility:hidden; pointer-events:none; }
+/* The step to the title: the same hangar stands behind, so only the words and the shade change. */
+#boot-overlay.hidden[data-dissolve] { transition:opacity .22s ease-out, visibility 0s .22s; }
+#boot-overlay.hidden[data-dissolve] > :is(.boot-lockup, .boot-flt) { opacity:0; transition:opacity .08s; }
+#boot-overlay:not([data-loading-scene]) {
+  background-image:linear-gradient(0deg,#05070ad9,transparent 23%),
+    url('../assets/ui/generated/title/hangar-x3.webp'), var(--hangar-preview);
+  background-size:cover; background-position:100% 50%; background-repeat:no-repeat;
 }
-
-/* Baked intro cinematic: hardware-decoded video sits over the live tableaux
-   canvas. While it's confirmed playable the canvas is hidden and the worker
-   artwork is never started — load screens cost a video decode, not a sim. */
-.boot-video { object-fit: cover; }
-#boot-overlay.boot-video-live #boot-terminal-canvas { visibility: hidden; }
-
-/* Legibility scrim: the edges fall to black so the meta line and the lockup
-   read over any phase of the field, brightest TEMPEST included. */
-.boot-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 78%, transparent) 0%, transparent 16%),
-    linear-gradient(0deg, color-mix(in srgb, var(--bg) 94%, transparent) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 24%, transparent 52%),
-    radial-gradient(120% 90% at 50% 46%, transparent 55%, color-mix(in srgb, var(--bg) 55%, transparent) 100%);
-}
-
-/* Top edge: the ship's registry tag + the one real instrument (elapsed clock). */
-.boot-meta {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: clamp(14px, 2.2vw, 26px) clamp(18px, 2.8vw, 38px);
-  pointer-events: none;
-}
-.boot-meta__registry {
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing:.06em;
-  text-transform: uppercase;
-  color: var(--ink-mute);
-}
-.boot-meta__clock {
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-size: 12px;
-  letter-spacing: .04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-mute);
-}
-
-/* Bottom-center lockup: the screen's one DISPLAY element (the wordmark), the
-   live stage sentence, and the progress track. The stack sits lifted into the
-   lower third (not pinned to the edge) so the enlarged logotype reads as the
-   hero of the boot, with the stage sentence and bar grouped under it. */
-.boot-lockup {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(48px, 10vh, 108px);
-  transform: translateX(-50%);
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: min(94vw, 680px);
-  text-align: center;
-  pointer-events: none;
-}
-.boot-wordmark {
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-weight: 700;
-  font-size: 40px;
-  letter-spacing: .05em;
-  text-indent: .26em;
-  color: var(--ink);
-}
-.boot-label {
-  margin-top: 10px;
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: .02em;
-  color: var(--ink);
-}
-.boot-detail {
-  margin-top: 3px;
-  min-height: 1.45em;
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-dim);
-}
-.boot-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  width: min(56vw, 380px);
-}
-/* WEB-FIRST-RUN-1: real bytes this page has received, not a timer. The counted stage work drives
-   the bar; this is the receipt beside it, and it is only shown on the cold boot. */
-.boot-bytes {
-  margin-top: 6px;
-  min-height: 1.2em;
-  font: 500 12px/1.3 var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace);
-  letter-spacing: .04em;
-  font-variant-numeric: tabular-nums;
-  color: rgb(236 230 216 / .45);
-}
-.boot-bytes:empty { display: none; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-bytes { display: none; }
-.boot-progress {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-}
-.boot-progress > span {
-  display: block;
-  height: 100%;
-  width: 100%;
-  transform: scaleX(0);
-  transform-origin: left center;
-  background: #4ec3e6;
-  box-shadow: 0 0 8px rgba(78, 195, 230, .55);
-  /* Motion is owned by loadingPresenter's rAF model — a CSS width transition here would
-     double-smooth every per-frame write into visible lag. */
-}
-.boot-progress-pct {
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: #4ec3e6;
-  min-width: 4ch;
-  text-align: left;
-}
-
-.boot-error {
-  max-width: 70ch;
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-size: 13px;
-  line-height: 1.6;
-  color: #e0665f;
-  white-space: pre-wrap;
-  text-align: left;
-  text-shadow: none;
-}
-
-/* ---- 2. Cinematic title ------------------------------------------------------
-   "Optics online." The still fades up from black and keeps a very slow approach
-   drift; the lockup choreographs in after it. All motion is transform/opacity
-   only, and every layer starts invisible so nothing ever snaps. */
-
-#cinematic-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-  overflow: hidden;
-  pointer-events: auto;
-  opacity: 1;
-  transition: opacity .65s ease;
-}
-#cinematic-splash.is-closing { opacity: 0; pointer-events: none; }
-
-.cine-bg {
-  position: absolute;
-  inset: -3%; /* bleed so the drift never exposes an edge */
-  background-image: url('../assets/cinematics/intro-visualizer.jpg');
-  background-size: cover;
-  background-position: center 34%;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation:
-    cine-bg-in 1.7s ease-out .1s forwards,
-    cine-drift 68s ease-in-out 1.9s infinite alternate;
-}
-@keyframes cine-bg-in { to { opacity: .94; } }
-@keyframes cine-drift {
-  from { transform: scale(1.02) translate3d(0, 0, 0); }
-  to   { transform: scale(1.09) translate3d(-.7%, .8%, 0); }
-}
-
-/* The baked intro clip plays inside .cine-bg; its poster jpg doubles as the
-   still under it (and the whole still alone when the video can't play or
-   reduced motion is on). */
-.cine-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cine-scrim {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--bg) 58%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 10%, transparent) 26%,
-      color-mix(in srgb, var(--bg) 4%, transparent) 52%,
-      color-mix(in srgb, var(--bg) 46%, transparent) 80%,
-      color-mix(in srgb, var(--bg) 86%, transparent) 100%);
-  pointer-events: none;
-}
-
-/* Fine film grain — static (no repaint cost), just enough to kill banding. */
-.cine-grain {
-  position: absolute;
-  inset: 0;
-  opacity: .05;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-
-/* Top-left registry tag — balances the signal card bottom-right. */
-.cine-tag {
-  position: absolute;
-  top: clamp(16px, 3vw, 36px);
-  left: clamp(18px, 3.4vw, 44px);
-  z-index: 1;
-  font: 500 12px/1.6 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: #61737f;
-  opacity: 0;
-  animation: cine-rise .7s ease-out 2.4s forwards;
-}
-
-.cine-lockup {
-  position: relative;
-  z-index: 1;
-  max-width: 92vw;
-  padding: 0 24px;
-  text-align: center;
-}
-.cine-eyebrow {
-  font: 500 12px/1.7 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  letter-spacing: .06em;
-  text-indent: .44em;
-  text-transform: uppercase;
-  color: #a7bac7;
-  text-shadow: 0 1px 10px color-mix(in srgb, var(--bg) 80%, transparent);
-  opacity: 0;
-  animation: cine-rise .7s ease-out .6s forwards;
-}
-.cine-title {
-  margin: 16px 0 0;
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: clamp(52px, 9.5vw, 96px);
-  line-height: 1.04;
-  letter-spacing: .05em;
-  text-indent: .3em;
-  color: #edf3f7;
-  text-shadow: 0 2px 26px color-mix(in srgb, var(--bg) 70%, transparent);
-  opacity: 0;
-  animation: cine-title-in 1.15s cubic-bezier(.2, .7, .2, 1) .85s forwards;
-}
-@keyframes cine-title-in {
-  from { opacity: 0; letter-spacing: .06em; transform: translateY(12px); }
-  to   { opacity: 1; letter-spacing: .05em; transform: translateY(0); }
-}
-.cine-rule {
-  width: min(46vw, 340px);
-  height: 1px;
-  margin: 24px auto 0;
-  background: linear-gradient(90deg,
-    transparent,
-    rgba(94, 205, 235, .7) 28%,
-    rgba(94, 205, 235, .7) 72%,
-    transparent);
-  transform: scaleX(0);
-  animation: cine-rule-in .85s cubic-bezier(.2, .8, .2, 1) 1.55s forwards;
-}
-@keyframes cine-rule-in { to { transform: scaleX(1); } }
-.cine-contract {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 11px;
-  margin-top: 18px;
-  font: 500 12px/1.7 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  letter-spacing: .05em;
-  text-indent: .3em;
-  text-transform: uppercase;
-  color: #b8c7d2;
-  opacity: 0;
-  animation: cine-rise .7s ease-out 1.85s forwards;
-}
-.cine-contract::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 5px;
-  height: 5px;
-  background: #4ec3e6;
-  box-shadow: 0 0 9px rgba(78, 195, 230, .8);
-  animation: sf-intro-blink 1.5s steps(2, end) infinite;
-}
-.cine-begin {
-  margin-top: clamp(38px, 7vh, 64px);
-  font: 500 12px/1.35 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  letter-spacing: .06em;
-  text-indent: .42em;
-  text-transform: uppercase;
-  color: #a9bfcd;
-  /* The prompt sits over the bright stargate art; without a scrim it vanished at the
-     dim end of its pulse. */
-  text-shadow: 0 1px 3px color-mix(in srgb, var(--bg) 95%, transparent), 0 0 10px color-mix(in srgb, var(--bg) 85%, transparent);
-  opacity: 0;
-  animation:
-    cine-rise .8s ease-out 2.35s forwards,
-    cine-begin-pulse 2.9s ease-in-out 3.3s infinite;
-}
-@keyframes cine-begin-pulse { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
-/* A phone: the wordmark is nine letters wide, so it is sized to the screen instead of a 52px floor that
-   overran 375px, and the small print wraps inside the lockup rather than past it. */
-@media (max-width: 520px) {
-  .cine-lockup { padding: 0 14px; }
-  .cine-title { font-size: clamp(32px, 10vw, 52px); letter-spacing: .03em; text-indent: .2em; }
-  .cine-eyebrow, .cine-contract { font-size: 12px; letter-spacing: .03em; text-indent: 0; }
-  .cine-tag { max-width: 64vw; font-size: 12px; }
-  .cine-begin { font-size: 13px; }
-}
-
-@keyframes cine-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-/* Inbound-signal readout — a quiet corner annotation, not a glowing card. */
-.cine-signal {
-  position: absolute;
-  right: clamp(18px, 3.4vw, 44px);
-  bottom: clamp(18px, 3.4vw, 40px);
-  z-index: 1;
-  padding: 12px 18px 13px 16px;
-  border-left: 1px solid rgba(94, 205, 235, .5);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 68%, transparent), color-mix(in srgb, var(--bg) 26%, transparent) 82%, transparent);
-  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  text-align: left;
-  opacity: 0;
-  animation: cine-rise .7s ease-out 2.6s forwards;
-}
-.cine-signal__k {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: #74879a;
-}
-.cine-signal__k::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  background: #4ec3e6;
-  box-shadow: 0 0 8px rgba(78, 195, 230, .8);
-  animation: sf-intro-blink 1.5s steps(2, end) infinite;
-}
-.cine-signal__t {
-  margin-top: 7px;
-  font-size: 14px;
-  letter-spacing: .05em;
-  color: #dce8ef;
-}
-.cine-signal__s {
-  margin-top: 6px;
-  font-size: 12px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: #61737f;
-}
-
-@keyframes sf-intro-blink { 50% { opacity: .12; } }
-
-/* ---- 3. Reduced motion ---------------------------------------------------------
-   The global a11y layer already compresses durations to ~0ms, which lands these
-   fill-forwards reveals on their end state. These rules make the resting state
-   explicit so nothing depends on animation timing, and stills the drift/blink. */
-
-
-  html.sf-reduce-motion #boot-overlay, html.sf-reduce-motion .boot-progress > span, html.sf-reduce-motion #cinematic-splash { transition: none; }
-  html.sf-reduce-motion .cine-contract::before, html.sf-reduce-motion .cine-signal__k::before { animation: none; }
-  html.sf-reduce-motion .cine-bg { animation: none; opacity: .94; transform: none; }
-  html.sf-reduce-motion .cine-tag, html.sf-reduce-motion .cine-eyebrow, html.sf-reduce-motion .cine-title, html.sf-reduce-motion .cine-rule, html.sf-reduce-motion .cine-contract, html.sf-reduce-motion .cine-begin, html.sf-reduce-motion .cine-signal { animation: none; opacity: 1; transform: none; }
-
-html.sf-reduce-motion .cine-contract::before,
-html.sf-reduce-motion .cine-signal__k::before { animation: none !important; }
-html.sf-reduce-motion .cine-bg { animation: none !important; opacity: .94; transform: none; }
-html.sf-reduce-motion .cine-video { display: none; }
- html.sf-reduce-motion .cine-video { display: none; } 
-html.sf-reduce-motion .cine-tag,
-html.sf-reduce-motion .cine-eyebrow,
-html.sf-reduce-motion .cine-title,
-html.sf-reduce-motion .cine-rule,
-html.sf-reduce-motion .cine-contract,
-html.sf-reduce-motion .cine-begin,
-html.sf-reduce-motion .cine-signal { animation: none !important; opacity: 1 !important; transform: none !important; }
-
-/* -- ORRERY loading (design/frontend/ORRERY.md section 6 Loading) --------------------------------
-   The name is the drawn logotype mark, not bold UI type; the progress is a ring of ice (data in
-   motion) round the slowly turning emblem, with a bone tick for every stage the boot reports; the
-   2 px bar stays in the DOM for the presenter and its checks, hidden. Stage sentences read below. */
-#boot-overlay.boot-overlay--orrery {
-  background:
-    radial-gradient(ellipse 1000px 520px at 50% 86%, rgb(18 24 35 / .85), transparent 75%),
-    radial-gradient(circle 1.5px at center, rgb(232 226 212 / .06) 1px, transparent 1px) 0 0 / 48px 48px,
-    var(--bg, #05070a);
-}
-#boot-overlay.boot-overlay--orrery .boot-meta__registry {
-  font-family: var(--dp-face-display, "Archivo", sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: .2em;
-  text-transform: uppercase;
-  color: rgb(232 226 212 / .75);
-}
-#boot-overlay.boot-overlay--orrery .boot-meta__clock {
-  font-family: var(--dp-face-numeral, "Space Grotesk", sans-serif);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: .08em;
-  font-variant-numeric: tabular-nums;
-  color: rgb(232 226 212 / .75);
-}
-#boot-overlay.boot-overlay--orrery .boot-meta__clock::before {
-  content: "ELAPSED ";
-  font-family: var(--dp-face-label, "Archivo", sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: .16em;
-  color: rgb(232 226 212 / .45);
-}
-/* The top edge stays clean: the wordmark under the ring already names the game, and an ELAPSED
-   stopwatch counting up on a boot screen reads as a profiler, not a finished game. The clock
-   element stays in the DOM (the terminal art and presenter still write it) but is never shown. */
-#boot-overlay .boot-meta { display:none; }
-/* The loading presenter keeps internal details available for startup diagnostics. */
-#boot-overlay.boot-overlay--orrery .boot-detail:not([data-loading-destination], .boot-error):empty { display:none; }
-/* the flight HUD and its toasts never draw over the intro splash (or its fade). uiRoot toggles
-   the body class beside the element — a document :has() here re-scanned every HUD mutation. */
-body.sf-cinematic-open :is(#hud, #toasts, #alerts) { visibility:hidden !important; }
+#boot-overlay[data-loading-scene] > .sf-mark, #boot-overlay .boot-detail,
+#boot-overlay[data-startup-failure] > :is(.sf-mark, .boot-flt),
+#boot-overlay[data-startup-failure] .boot-progress-row { display:none; }
 /* Nothing behind the veil renders or animates: the HUD, toasts and screens stand down while
    bootEntry mirrors the overlay's visibility into body.sf-boot-open. */
 body.sf-boot-open :is(#hud, #toasts, #alerts, #screens) { content-visibility:hidden; }
 body.sf-boot-open :is(#hud, #screens) * { animation-play-state:paused !important; }
-#boot-overlay.boot-overlay--orrery .boot-lockup {
-  width:min(94vw, 760px);
-  padding: 24px 32px;
-  border-radius: 4px;
-  background: radial-gradient(ellipse closest-side, rgb(16 22 30 / .65), transparent 95%);
-}
-/* The logotype is the game's hero mark on the loading screen: full-width at
-   620 px (the title screen's wordmark runs to 1180 px; the boot's 380 px read
-   as a caption) and grouped with the stage line beneath it. */
-#boot-overlay .boot-wordmark {
-  display:block; width:min(84vw, 620px); aspect-ratio:684.7 / 60; font-size:0; line-height:0; color:transparent; text-indent:0;
-  background:rgb(236 230 216); filter:drop-shadow(0 2px 14px rgb(0 0 0 / .6));
-  -webkit-mask:url("/assets/ui/kit/marks/logotype/spaceface-logotype.svg") left top / 100% 100% no-repeat;
-  mask:url("/assets/ui/kit/marks/logotype/spaceface-logotype.svg") left top / 100% 100% no-repeat; }
-#boot-overlay.boot-overlay--orrery .boot-progress-row { order:-1; position:relative; width:auto; justify-content:center; margin:0 0 18px; }
-#boot-overlay.boot-overlay--orrery .boot-progress { display:none; }
-#boot-overlay.boot-overlay--orrery .boot-progress-pct { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); min-width:0;
-  text-align:center; color:#dfeeff; font-size:17px; font-weight:600; letter-spacing:.02em; text-shadow:0 0 12px rgb(0 0 0 / .8); }
-#boot-overlay.boot-overlay--orrery .boot-label { margin-top:16px; font-size: 12px; font-weight:650; letter-spacing:.18em; text-transform:uppercase; color:rgb(232 226 212 / .85); }
-#boot-overlay.boot-overlay--orrery .boot-detail { font-size:13px; color:rgb(232 226 212 / .6); }
-.boot-ring { width:172px; height:172px; overflow:visible; }
-.boot-ring__emblem { opacity:.5; transform-box:fill-box; transform-origin:center; animation:boot-ring-turn 28s linear infinite; }
-/* 28s is a liveness floor, not decoration: the emblem is compositor-owned, so it is the one
-   motion source that survives a main-thread stall on every host. 60s read as a frozen frame. */
-/* The graduation's two weights are on its elements (the long cuts .9, the rest .5). */
-.boot-ring__grad path { fill:none; stroke:rgb(232 226 212 / .28); }
-.boot-ring__bezel { fill:none; stroke:rgb(232 226 212 / .28); }
-.boot-ring__track { fill:none; stroke:rgb(232 226 212 / .14); stroke-width:1.5; }
-.boot-ring__bloom { fill:none; stroke:rgb(143 203 255 / .28); stroke-width:6; stroke-linecap:round; }
-.boot-ring__fill { fill:none; stroke:#8fcbff; stroke-width:2; stroke-linecap:round; }
-.boot-ring__head { fill:#dfeeff; filter:drop-shadow(0 0 5px rgb(143 203 255 / .9)); }
-.boot-ring__marks path { stroke:rgb(236 230 216 / .8); stroke-width:1.4; }
-/* A phone: the registry tag wrapped to "SPACEFACE · FLIGHT / SYSTEMS" and the clock fell into a
-   ragged left-aligned stack beside it. The tag keeps one line at a tighter track, and the clock
-   reads as a small right-aligned stat (label over figure) seated on the same top edge. */
-@media (max-width: 520px) {
-  #boot-overlay.boot-overlay--orrery .boot-meta { align-items: flex-start; gap: 16px; }
-  #boot-overlay.boot-overlay--orrery .boot-meta__registry { white-space: nowrap; letter-spacing: .12em; }
-  #boot-overlay.boot-overlay--orrery .boot-meta__clock { text-align: right; white-space: nowrap; }
-  #boot-overlay.boot-overlay--orrery .boot-meta__clock::before { display: block; margin-bottom: 2px; }
-}
-@keyframes boot-ring-turn { to { transform:rotate(360deg); } }
-html.sf-reduce-motion .boot-ring__emblem { animation:none; }
- html.sf-reduce-motion .boot-ring__emblem { animation:none; } 
-@media (forced-colors: active) {
-  #boot-overlay .boot-wordmark { background:none; -webkit-mask:none; mask:none; width:auto; aspect-ratio:auto; font-size:32px; line-height:1; color:CanvasText; }
-  .boot-ring__emblem { display:none; }
-}
-
-/* -- LOADING-02 / UI-VEIL-1: a launch keeps its card over the owner's film (design/overhaul/08_INTERFACE §2) ----
-   New Game, Continue and a Swarm launch cover the load with the owner's boot movie full-screen, the
-   place's name, one progress line and one controls card. The film, its scrim and the logotype are the
-   same assets the cold boot has always shown (owner, 2026-12-14: the loading video belongs on every
-   loading screen); the ring, clock and terminal canvas stay cold-boot-only. The presenter sets
-   data-loading-scene for a launch and clears it for boot stages. */
-#boot-overlay .boot-dest__line { display:none; }
-#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-canvas:not(.boot-video), .boot-meta, .boot-instrument) { display:none !important; }
-/* The logotype rides every launch veil as a poster header — top-centre over the
-   film, clear of the destination title (bottom left) and the controls card
-   (bottom right). Fixed against the viewport because the lockup it lives in
-   is the bottom-left stack; the boot scrim's top gradient keeps it legible over
-   the picture. It fades and rises in once per launch. */
-#boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark {
-  display:block; position:fixed; left:50%; top:clamp(24px, 4.5vh, 48px); transform:translateX(-50%);
-  width:min(56vw, 520px); z-index:2; pointer-events:none;
-  animation:boot-wordmark-in .7s cubic-bezier(.2, .7, .2, 1) both; }
-@keyframes boot-wordmark-in {
-  from { opacity:0; transform:translateX(-50%) translateY(10px); }
-  to { opacity:1; transform:translateX(-50%) translateY(0); } }
-html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { animation:none; }
-/* the name, the line, the stage sentence and the progress line: lower left */
-#boot-overlay#boot-overlay[data-loading-scene] .boot-lockup {
-  left:48px; right:auto; bottom:clamp(40px, 8vh, 72px); transform:none; z-index:2;
-  width:min(560px, calc(100vw - 96px)); padding:0; border-radius:0; background:none;
-  align-items:flex-start; text-align:left; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-detail[data-loading-destination] {
-  display:block; order:1; margin:0; font:800 clamp(28px, 5vh, 44px)/1.05 var(--dp-face-display, "Archivo"), sans-serif;
-  letter-spacing:.01em; text-transform:uppercase; color:rgb(248 244 234); text-shadow:0 2px 14px rgb(0 0 0 / .6); }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line {
-  display:block; order:2; margin:8px 0 0; font:500 16px/1.4 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  color:rgb(236 230 216 / .88); text-shadow:0 1px 6px rgb(0 0 0 / .8); }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line:empty { display:none; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release {
-  display:block; width:min(36vw, 420px); height:auto; margin:0 auto 12px; }
-/* The stage line and the controls card's title read in the menus' voice: sentence case, untracked
-   (the scene title above them stays a display word). */
-#boot-overlay#boot-overlay[data-loading-scene] .boot-label {
-  order:3; margin:24px 0 0; font:500 13px/1.3 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:0;
-  text-transform:none; color:rgb(236 230 216 / .8); }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]) {
-  order:5; display:block; margin:6px 0 0; min-height:17px;
-  font:500 12px/1.4 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  color:rgb(236 230 216 / .66); text-shadow:0 1px 6px rgb(0 0 0 / .8);
-}
-#boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]):empty { opacity:0; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-progress-row {
-  order:4; position:static; display:flex; align-items:center; gap:12px; width:100%; min-width:0; height:auto; min-height:0; margin:8px 0 0; padding:0; justify-content:flex-start; }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-progress {
-  display:block; position:relative; flex:1; height:4px; border-radius:2px; overflow:hidden; background:rgb(236 230 216 / .18); }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-progress > span {
-  display:block; height:100%; width:100%; box-shadow:none;
-  background:var(--dp-hand, #f2b950) linear-gradient(90deg,transparent 0% 90%,#ffdb87 97%,#fff6d7); }
-#boot-overlay[data-loading-scene] .boot-progress::after {
-  content:""; position:absolute; inset:0; pointer-events:none;
-  background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgb(10 15 20 / .68) calc(5% - 1px) 5%); }
-#boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
-  display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
-  font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }
-/* UI-VEIL-1: a percent that has stood still for 3 s (the presenter sets data-stalled on the row)
-   reads as a hung game. The numeral dims but never hides, the filled part dims, and a 2 px
-   light runs along it; the stage word stays. Transform only. Under reduced motion there is no
-   light and the numeral stays. The cold boot's ring layout hides the bar and centres the numeral,
-   so it is left out: its numeral is its only readout. */
-
-  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress-pct { opacity:.6; }
-  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span { position:relative; overflow:hidden;
-    background-image:linear-gradient(rgb(10 12 16 / .55), rgb(10 12 16 / .55)); }
-  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span::after {
-    content:""; position:absolute; top:0; left:0; width:40%; height:2px; pointer-events:none;
-    background:linear-gradient(90deg, rgb(255 248 230 / 0), rgb(255 248 230 / .95), rgb(255 248 230 / 0));
-    transform:translateX(-100%); animation:boot-progress-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite; will-change:transform; }
-
-@keyframes boot-progress-sweep { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
-/* Three keys on the glass. Keep the film's centre free. */
-.boot-flt { position:absolute; right:4.4vw; bottom:8vh; z-index:2; color:#f6f1e4;
-  text-shadow:0 1px 3px #05070a, 0 1px 12px #05070a; }
-.boot-flt__list { display:grid; grid-template-columns:auto auto; align-items:baseline;
-  gap:.58em 1.3em; margin:0; padding:0; list-style:none; font-size:clamp(15px, 1.5vw, 26px); }
-.boot-flt__row { display:contents; }
-.boot-flt__verb { font:400 1em/1 var(--dp-face-stencil, "Archivo"), sans-serif; text-transform:uppercase; }
-.boot-flt__keys { color:#ffca59; font:700 1em/1.15 var(--dp-face-read, "Instrument Sans"), sans-serif; }
-@media (max-width:820px) {
-  #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { left:24px; width:calc(100vw - 48px); bottom:40px; }
-  #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { top:18px; width:min(80vw, 460px); }
-}
-@media (max-height:560px) {
-  .boot-flt { bottom:24px; }
-  #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { bottom:24px; }
-  #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { top:12px; width:min(48vw, 420px); }
-}
-
-/* The launch veil in the house voice, desktop: the film stays the picture; the place's name is stencilled
-   huge, the progress line is an amber rack, three bindings sit opposite. */
-@media (min-width:1100px) and (min-height:640px) {
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { width:min(24vw, 380px); left:48px; top:36px; transform:none; animation:none; opacity:.9; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-detail[data-loading-destination] {
-    font:900 clamp(72px, 8.4vw, 168px)/.84 var(--dp-face-stencil, "Archivo"), sans-serif; font-synthesis:none; letter-spacing:0; white-space:nowrap; color:#f6f1e4; text-shadow:0 4px 40px rgb(0 0 0 / .8); }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line { margin-top:14px; font-size:20px; font-weight:600; color:#f7b83d; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release { margin:0 0 14px; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-label { font-size:17px; font-weight:600; color:#f3ead6; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]) { font-size:14px; color:rgb(243 234 214 / .78); }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-progress { height:16px; border-radius:0; background:rgb(8 10 13 / .87); box-shadow:inset 0 0 0 2px rgb(243 234 214 / .3); }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-progress > span { background-color:#f7b83d; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct { min-width:74px; font:900 28px/1 var(--dp-face-stencil, "Archivo"), sans-serif; font-synthesis:none; color:#f7b83d; }
-  /* the spray tag moves off the giant name, to the empty wall above the controls */
-  :root:not([data-sf-mobile="1"]) #boot-overlay[data-loading-scene] .sf-mark--veil { --sf-mark-size:clamp(150px, 21vh, 230px); --sf-mark-tilt:9deg; left:auto; right:64px; bottom:auto; top:34px; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) .boot-progress > span { background:#f7b83d; }
-  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) .boot-progress-pct { color:#f7b83d; }
-}
-
-/* Same crop, lamps and sprayed mark as the door, already lit on the press. */
-#boot-overlay[data-pit-bay] { transition:none; }
-#boot-overlay[data-pit-bay] .sf-mark--spray { animation:none; }
-#boot-overlay[data-pit-bay] .sf-place__fit { opacity:1; transition:none; transform-origin:80% 32%; }
+#boot-overlay[data-loading-scene] .sf-place__fit { opacity:1; transition:none; transform-origin:74% 44%; }
+#boot-overlay[data-launch-room="pit-bay"] .sf-place__fit { transform-origin:80% 32%; --approach:1.24; }
 @media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion) #boot-overlay[data-pit-bay] .sf-place__fit { animation:pit-approach 22s ease-out both; }
+  html:not(.sf-reduce-motion) #boot-overlay[data-loading-scene] .sf-place__fit { animation:launch-approach 22s ease-out both; }
 }
 @media (prefers-reduced-motion:reduce) {
-  #boot-overlay[data-pit-bay] .sf-place * { animation:none !important; }
+  #boot-overlay[data-loading-scene] .sf-place * { animation:none !important; }
 }
-@keyframes pit-approach { to { transform:scale(1.24); } }
+/* Continue: your ship on the plinth, in the painting's own coordinates. */
+.boot-berth { position:absolute; left:54.5%; top:28%; width:40%; height:40%; object-fit:contain;
+  filter:brightness(.82) sepia(.18) drop-shadow(0 .5vw .5vw rgb(0 0 0 / .8)); animation:boot-berth-in .3s ease-out; }
+@keyframes boot-berth-in { from { opacity:0; } }
+html.sf-reduce-motion .boot-berth { animation:none; }
+@keyframes launch-approach { to { transform:scale(var(--approach, 1.045)); } }
+#boot-overlay .boot-lockup {
+  position:absolute; display:flex; flex-direction:column;
+  inset:auto auto 4% 4.4vw; transform:none; z-index:2; width:min(34vw, 490px);
+  padding:0; border-radius:0; background:none; align-items:flex-start; text-align:left; }
+#boot-overlay .boot-dest__line {
+  display:block; margin:0 0 6px; font:600 clamp(15px, 1.45vw, 24px)/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif;
+  color:#f7b83d; text-shadow:0 1px 6px #05070a; }
+#boot-overlay .boot-progress-row {
+  order:1; position:static; display:flex; width:100%; min-width:0; height:auto; min-height:0; margin:0; padding:0; }
+#boot-overlay .boot-progress {
+  display:block; position:relative; flex:1; height:4px; border-radius:2px; overflow:hidden; background:#ffffff36; }
+#boot-overlay .boot-progress > span {
+  display:block; height:100%; width:100%; transform:scaleX(0); transform-origin:left;
+  background:var(--dp-hand, #f2b950) linear-gradient(90deg,transparent 0% 90%,#ffdb87 97%,#fff6d7); }
+#boot-overlay .boot-progress::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgb(10 15 20 / .68) calc(5% - 1px) 5%); }
+
+/* Before the first receipt and during long waits, a glint travels along the track.
+   Only measured work moves the fill. */
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay:not([data-loading-stage]) .boot-progress::before,
+  html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay
+    :is(.boot-progress:not([aria-valuenow]), .boot-progress-row[data-stalled] .boot-progress)::before {
+    content:""; position:absolute; inset:0; width:40%;
+    background:linear-gradient(90deg,transparent,#ffdb87,transparent);
+    animation:boot-progress-sweep 1.6s ease-in-out infinite;
+  }
+}
+@media (forced-colors:active) {
+  #boot-overlay .boot-progress { outline:1px solid CanvasText; }
+  #boot-overlay .boot-progress > span { background:Highlight; forced-color-adjust:none; }
+}
+@keyframes boot-progress-sweep { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
+.boot-flt { position:absolute; inset:48% auto auto max(4.4vw, env(safe-area-inset-left)); transform:translateY(-50%); z-index:2; color:#f6f1e4;
+  text-shadow:0 1px 3px #05070a, 0 1px 12px #05070a; }
+.boot-flt__list { display:grid; grid-template-columns:auto auto; align-items:baseline;
+  gap:.54em 1em; margin:0; padding:0; list-style:none; font-size:clamp(16px, 2.3vw, 42px); }
+.boot-flt__row { display:contents; }
+.boot-flt__verb { font:400 1em/1 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo"), sans-serif; text-transform:uppercase; }
+.boot-flt__keys { color:#ffca59; font:700 1em/1.15 var(--dp-face-read, "Instrument Sans"), sans-serif; }
+.boot-flt__touch { display:none; }
+@media (pointer:coarse) {
+  .boot-flt:not([data-bound]) .boot-flt__keys:not(.boot-flt__touch) { display:none; }
+  .boot-flt .boot-flt__touch { display:inline; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  #boot-overlay .boot-lockup { left:max(4.4vw,env(safe-area-inset-left)); bottom:max(6%,env(safe-area-inset-bottom)); width:42vw; }
+}
+@media (min-aspect-ratio:19/10) {
+  #boot-overlay[data-loading-scene] .boot-lockup { bottom:27%; }
+}
+@media (max-aspect-ratio:1/1) {
+  #boot-overlay[data-loading-scene] .sf-place { --place-height:min(64vh, 118vw); }
+  #boot-overlay[data-loading-scene] .sf-place__fit { --at-x:.84 !important; }
+  #boot-overlay:is([data-launch-room="cell-door"], [data-launch-room="save-hall"]) .sf-place__fit { --at-x:.965 !important; }
+  #boot-overlay[data-loading-scene] .sf-place__shade { background:linear-gradient(transparent 76%, #05070a) !important; }
+  #boot-overlay[data-loading-scene] { background:#05070a; }
+  #boot-overlay .boot-flt { inset:32% auto auto 6vw; }
+  #boot-overlay[data-loading-scene] .boot-flt { top:73%; }
+  #boot-overlay .boot-flt__list { font-size:clamp(16px, 2.6vh, 26px); }
+  #boot-overlay .boot-lockup { left:6vw; bottom:max(7%,env(safe-area-inset-bottom)); width:88vw; }
+}
 .boot-escape { animation:boot-escape-in .2s 5s backwards; }
 @keyframes boot-escape-in { from { visibility:hidden; opacity:0; } }
 .boot-ship { position:absolute; object-fit:contain; filter:brightness(.94) contrast(1.06) saturate(.92); animation:boot-ship-away 760ms cubic-bezier(.6, 0, .9, .5) forwards; }
 @keyframes boot-ship-away { 16% { transform:translate(.5vw, -1.4vw); } to { transform:translate(-100vw, 66vw) scale(2.4); } }
-#boot-overlay[data-pit-bay] :is(.boot-canvas, .boot-scrim, .sf-mark--veil, .boot-detail, .boot-wordmark, .boot-label, .boot-progress-pct) { display:none !important; }
-#boot-overlay[data-pit-bay] .boot-flt { inset:48% auto auto 4.4vw; transform:translateY(-50%); }
-#boot-overlay[data-pit-bay] .boot-flt__list { font-size:clamp(18px, 2.3vw, 42px); gap:.54em 1em; }
-#boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup {
-  left:4.4vw; bottom:9%; width:min(34vw, 490px); }
-#boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-dest__line {
-  margin:0 0 6px; font:600 clamp(15px, 1.45vw, 24px)/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif; color:#f7b83d; }
-#boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-progress { height:4px; box-shadow:none; background:#ffffff36; }
-@media (max-width:700px) {
-  #boot-overlay .boot-flt { top:14%; bottom:auto; right:6vw; }
-  #boot-overlay[data-pit-bay] .sf-place__fit { --at-x:.84 !important; }
-  #boot-overlay[data-pit-bay][data-loading-scene] .boot-flt { inset:74% auto auto 6vw; }
-  #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup { width:86vw; }
+/* Failed before a presenter mounted. No flight to teach, so the key list stands down. */
+#boot-overlay#boot-overlay[data-startup-failure="failed"] {
+  align-items:center; justify-content:center; overflow:auto; padding:24px; box-sizing:border-box;
+}
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {
+  position:relative; inset:auto; transform:none; margin:0; flex:0 1 auto;
+}
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-lockup > :not(.boot-detail,.boot-label,.boot-reload) { display:none !important; }
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-detail:not([hidden]) {
+  display:block !important; width:auto; max-width:none; margin:10px 0 0; color:#ece6d8; white-space:pre-line;
+  font:500 17px/1.45 var(--dp-face-read, "Instrument Sans"), sans-serif; overflow-wrap:anywhere;
 }
 
-/* -- A launch that failed: one message over the dark, Try again under the thumb. The key card, the picture,
-   the paint and the loading rows all stand down while it is up (loadingPresenter.js showStartupFailure). */
-#boot-overlay:has(> .sf-launch-failed) > :not(.sf-launch-failed, .boot-scrim) { display:none !important; }
-#boot-overlay#boot-overlay > .sf-launch-failed {
-  position:relative; z-index:1; box-sizing:border-box; width:min(560px, calc(100vw - 48px)); max-width:none;
-  max-height:calc(100% - 48px); overflow-y:auto; margin:auto; padding:32px; text-align:left;
-  border:0; border-top:6px solid #f7b83d; border-radius:0; background:#0d1013; }
-.sf-launch-failed :is(.sf-state__glyph, .sf-state__word) { display:none; }
-.sf-launch-failed .sf-state__body { gap:10px; }
-.sf-launch-failed .sf-state__head { font:900 32px/1.05 var(--dp-face-display, "Archivo"), sans-serif; letter-spacing:0; color:#ece6d8; }
-.sf-launch-failed .sf-state__fills { font-size:18px; line-height:1.4; color:#ece6d8; }
+#boot-overlay .boot-reload:not([hidden]) {
+  display:block; width:fit-content; min-height:48px; margin:24px 0 0; padding:0 20px; border:2px solid #f7b83d; border-radius:0;
+  background:#f7b83d; color:#0d1013; cursor:pointer; pointer-events:auto;
+  font:700 17px/1 var(--dp-face-display, "Archivo"),sans-serif;
+}
+#boot-overlay .boot-reload:hover { border-color:#ece6d8; }
+#boot-overlay .boot-reload:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
+
+/* Launch and runtime failures own the surface until their existing actions run. */
+#boot-overlay#boot-overlay:has(> .sf-launch-failed) {
+  /* Reuse the bay without waiting on the loading presenter or image decode. */
+  background-color:#101417;
+  background-image:linear-gradient(#05060952,#05060980), url('../assets/ui/generated/places/pit-bay.webp');
+  background-size:cover;
+  background-position:center;
+}
+/* :has() sits on the hidden piece itself. On the overlay with a bare child after it, the browser restyles
+   the whole flight HUD each time a word changes inside anything a :has() rule watches. */
+#boot-overlay > :not(.sf-launch-failed):has(~ .sf-launch-failed),
+#boot-overlay > .sf-launch-failed ~ :not(.sf-launch-failed) { display:none !important; }
+#boot-overlay#boot-overlay > .sf-launch-failed,
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {
+  --rivet:radial-gradient(circle at 45% 38%, #e9dfc5 0 1px, #736f62 2px, #383833 3px, #090a0c 4px, transparent 5px);
+  position:relative; z-index:2; box-sizing:border-box; width:min(620px, 100%); max-width:none;
+  max-height:calc(100dvh - 48px); overflow-y:auto; padding:clamp(24px,4vw,40px); text-align:left; align-items:stretch;
+  border:1px solid #736f62; border-radius:0; box-shadow:0 12px 54px #0009, inset 0 1px #fff2;
+  background:
+    var(--rivet) left 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) right 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) left 7px bottom 6px / 12px 12px no-repeat,
+    var(--rivet) right 7px bottom 6px / 12px 12px no-repeat,
+    repeating-linear-gradient(115deg,#f7b83d 0 8px,transparent 8px 12px) center top / 104px 6px no-repeat,
+    linear-gradient(108deg,#252729,#101417 44%,#18191a);
+}
+#boot-overlay#boot-overlay > .sf-launch-failed { margin:auto; width:min(620px, calc(100vw - 32px)); }
+.sf-launch-failed :is(.sf-state__glyph, .sf-state__word,.sf-state__copy-status:empty) { display:none; }
+.sf-launch-failed .sf-state__body { gap:10px; max-width:none; }
+#boot-overlay .sf-launch-failed .sf-state__head,
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-label {
+  display:block !important; font:400 clamp(26px,3vw,36px)/1.05 var(--dp-face-stencil,"Archivo"),sans-serif;
+  letter-spacing:0; margin:0; color:#ffca59; text-transform:uppercase; text-wrap:balance;
+}
+#boot-overlay .sf-launch-failed :is(.sf-state__fills,.sf-state__detail) { font-size:18px; line-height:1.4; color:#ece6d8; margin:0; }
 .sf-launch-failed .sf-state__actions { gap:12px; margin-top:14px; }
-.sf-launch-failed .sf-state__verb {
-  min-height:48px; padding:0 24px; border:2px solid rgb(236 230 216 / .4); border-radius:0;
-  font:700 17px/1 var(--dp-face-display, "Archivo"), sans-serif; color:#ece6d8; background:transparent; }
-.sf-launch-failed .sf-state__verb:first-child { border-color:#f7b83d; background:#f7b83d; color:#0d1013; }
-.sf-launch-failed .sf-state__verb:hover { border-color:#ece6d8; }
-.sf-launch-failed .sf-state__verb:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
-.sf-launch-failed__ref { margin:8px 0 0; font-size:13px; line-height:1.4; color:#ece6d8; opacity:.6; overflow-wrap:anywhere; }
+#boot-overlay .sf-launch-failed .sf-state__verb {
+  min-height:48px; padding:0 20px; border:2px solid rgb(236 230 216 / .4); border-radius:0;
+  font:700 17px/1 var(--dp-face-display, "Archivo"),sans-serif; color:#ece6d8; background:transparent; }
+#boot-overlay .sf-launch-failed .sf-state__verb:first-child { border-color:#f7b83d; background:#f7b83d; color:#0d1013; }
+#boot-overlay .sf-launch-failed .sf-state__verb:hover { border-color:#ece6d8; }
+#boot-overlay .sf-launch-failed .sf-state__verb:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
 @media (max-width:520px) {
-  #boot-overlay#boot-overlay > .sf-launch-failed { padding:24px; }
   .sf-launch-failed .sf-state__actions { width:100%; flex-direction:column; align-items:stretch; }
   .sf-launch-failed .sf-state__verb { justify-content:center; }
 }

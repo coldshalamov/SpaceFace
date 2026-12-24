@@ -1,4 +1,4 @@
-// SFQ-B194 park — coast is silence. Pitch is not tied to world speed alone.
+// SFQ-B194 park — coast is silence. World speed alone never raises the pitch.
 // A fast coast (throttle 0, speed full) stays gain 0. Seed 4242.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -15,5 +15,5 @@ test('coasting fast does not sound like thrust (seed 4242)', () => {
   assert.equal(coast.gain, 0);
   assert.ok(thrust.gain > 0);
   assert.notEqual(thrust.kind, 'coast');
-  assert.equal(coast.hz, thrust.hz);
+  assert.ok(coast.hz < thrust.hz, 'and what is left of the pitch sinks with the stick');
 });

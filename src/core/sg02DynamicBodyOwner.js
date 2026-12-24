@@ -28,14 +28,11 @@ import {
   consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, anchoredPhysicsImpulseRevision,
   queuePhysicsImpulse, prepareExternalPhysicsImpulse,
   consumePhysicsCommand,
-  takeConsumedPhysicsControlReceipt,
   consumeProjectileContinuation,
   markPhysicsBodyNativeFailure,
   clearPhysicsBodyNativeFailure,
   physicsBodyNativeReady,
-  measureThrusterAuthority,
   resolvePhysicsBodySpec,
-  capturePhysicsTelemetry,
   capturePhysicsTelemetryLazy,
 } from './physicsAuthority.js';
 import {
@@ -656,24 +653,14 @@ export class Sg02DynamicBodyOwner {
       const id = entity.id;
       const record = this.records.get(id);
       let row = -1;
-      if (!orderedEntities && record !== undefined) {
-        const hint = byInput[index];
-        if (table.records[hint] === record && table.ids[hint] === id
-          && this._rosterRowSettled(table, hint, entity, id, body, type, poseReseed)) {
-          if (table.stamp[hint] !== serial && (!dynamicLive.size || !dynamicLive.has(id))) liveCount++;
-          table.stamp[hint] = serial;
-          dynamicCount++;
-          continue;
+      if (record !== undefined) {
+        row = byInput[index];
+        if (table.records[row] !== record || table.ids[row] !== id) {
+          rosterObjectVisits++;
+          row = table.owns(record._row, record) ? record._row : this._ensureRow(record);
         }
       }
-      if (record !== undefined) {
-        rosterObjectVisits++;
-        row = record._row;
-        // A member record that arrived without a row of its own (swapped in outside the owner)
-        // gets one now, its pose unknown until the next live read.
-        if (!table.owns(row, record)) row = this._ensureRow(record);
-      }
-      const live = (row >= 0 && table.stamp[row] === serial) || dynamicLive.has(id);
+      const live = (row >= 0 && table.stamp[row] === serial) || (dynamicLive.size !== 0 && dynamicLive.has(id));
       // `orderedEntities` preserves canonical cross-layer body creation order when a static
       // version changes. An existing dynamic encountered there has already consumed this tick's
       // authoritative entity object, so visiting it again here only repeats pose/WASM reads.
@@ -681,7 +668,7 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      if (this._playerNativeRebuildBackedOff(entity)) {
+      if (this._pendingNativeRebuilds.size && this._playerNativeRebuildBackedOff(entity)) {
         if (!live) liveCount++;
         dynamicLive.add(id);
         dynamicCount++;
@@ -690,7 +677,7 @@ export class Sg02DynamicBodyOwner {
       if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type, poseReseed)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
-        byInput[index] = row;
+        if (byInput[index] !== row) byInput[index] = row;
         dynamicCount++;
         continue;
       }
@@ -752,82 +739,51 @@ export class Sg02DynamicBodyOwner {
     if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
   }
 
-  _rosterRowSettled(table, row, entity, id, body, type, reseed = false) {
-    if (!this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
+  // Validate the binding once. Roster shuffles, live motion and CCD changes
+  // share the settled row's proxy lookup and only touch native state on change.
+  _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed) {
+    const table = this._bodyTable;
+    if (!body || table.entities[row] !== entity || table.rosterBody[row] !== body
+      || table.rosterLife[row] !== entity.occupantGeneration || table.rosterType[row] !== type
+      || table.rosterSpec[row].revision !== body.revision
+      || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
-    let proxyId = table.cachedProxyId(row, entity, body, spec);
-    if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
-    if (proxyId !== table.rosterProxyId[row]) return false;
-    const rowFlags = table.rosterFlags[row];
-    if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
-      && !table.workfleetSkippable(row, entity)) return false;
-    const flags = entity.flags;
-    // Tracked poses changed since the last drain were already fed to Rapier from the world
-    // change list before this sync. Only untracked positions and the cheap special-state
-    // guards reach the reference path here.
-    if (reseed || this._reboundEntityIds.has(id) || flags?.noInterp
-      || table.posePending[row] !== 0
-      || !table.poseKnown(row) || !this._isTrackedWorldPose(entity)) return false;
-    const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
-    if (spec.ccd && entity.physicsSleeping !== true
-      && this.contactResponse.ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) return false;
-    return true;
-  }
-
-  _rosterBindingMatches(table, row, entity, id, body, type) {
-    return !!body && table.entities[row] === entity && table.rosterBody[row] === body
-      && table.rosterLife[row] === entity.occupantGeneration && table.rosterType[row] === type
-      && table.rosterSpec[row].revision === body.revision
-      && !(this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id));
-  }
-
-  // A changed bound row may still keep its native body. Preserve the proxy, articulation,
-  // resync and CCD argument order for every row that reaches Rapier.
-  _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed = false) {
-    const table = this._bodyTable;
-    if (rec.entity !== entity || !this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
-    if (table.resting(row)) checkRestingInputs(table, row, entity);
-
-    // The ordinary body revision controls the native shape/material contract. Proxy
-    // selection can also change with live authored identity (for example a hull swap)
-    // without a body revision. The binding above proves entity, body, revision and type; the
-    // canonical selector runs again only when the row's key (the resolver's own fast-dynamic
-    // compare set) moved, or for bodies outside the resolver's fast-dynamic classes.
-    const spec = rec.spec;
     let proxyId = table.cachedProxyId(row, entity, body, spec);
     if (proxyId === undefined) {
       if (excludesImplicitRosterProxy(entity, body, type)) {
         proxyId = null;
-        table.captureProxy(row, entity, body, spec, 0, null);
       } else {
         proxyId = proxyIdForEntity(entity, spec);
-        // The resolver's slot was validated or recaptured by the call just made.
         const slot = Object.isExtensible(entity) ? entity._collisionProxyResolve : null;
         table.captureProxy(row, entity, body, spec, slot ? slot.fastDynamicKind : 0, proxyId);
       }
     }
-    if (proxyId !== rec.proxyId) return false;
-    if (this._bodyPlugins.needsSync(table, row, entity, body, rec)) this._syncBodyPlugins(rec);
+    if (proxyId !== table.rosterProxyId[row]) return false;
+    const rowFlags = table.rosterFlags[row];
+    if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
+      && this._bodyPlugins.needsSync(table, row, entity, body, rec)) this._syncBodyPlugins(rec);
 
     // Pose: tracked body displacements came from the world change list before sync. Keep the
     // reference path for untracked positions, an unknown mirror, noInterp and rebound bodies
     // while those writers still invalidate bindings through their own flags.
     const flags = entity.flags;
-    let sleeping = entity.physicsSleeping === true;
     const pendingPose = table.posePending[row] !== 0;
     if (this._reboundEntityIds.size !== 0 && this._reboundEntityIds.has(id)) {
       this._reboundEntityIds.delete(id);
       if (pendingPose) table.posePending[row] = 0;
       this._maybeResyncBodyPose(rec, entity, row);
-      sleeping = entity.physicsSleeping === true;
     } else if (reseed || pendingPose || flags?.noInterp
       || !table.poseKnown(row) || !this._isTrackedWorldPose(entity)) {
       if (pendingPose) { table.posePending[row] = 0; this._worldPoseResynced++; }
-      if (this._maybeResyncBodyPose(rec, entity, row)) sleeping = entity.physicsSleeping === true;
+      this._maybeResyncBodyPose(rec, entity, row);
     }
     // CCD gate from the velocity columns (the binding proved the spec dynamic).
-    if (spec.ccd && !sleeping) this.contactResponse.ccdGateDecide(rec, entity, type, flags);
+    if (spec.ccd && entity.physicsSleeping !== true) {
+      const enabled = (rowFlags & ROSTER_CCD) !== 0;
+      const wanted = this.contactResponse.ccdWanted(entity, type, flags, enabled, (rowFlags & ROSTER_FLOOR) !== 0);
+      if (wanted !== enabled) this.contactResponse.setCcd(rec, wanted);
+    }
     return true;
   }
 
@@ -1222,6 +1178,7 @@ export class Sg02DynamicBodyOwner {
     // Only a tow or the pilot's velocity override can change a second time
     // before the solver. Reuse the post-step candidate column until then.
     const deferred = table.giveRows;
+    const inputs = this._inputScratch ??= { continuation: null, receipt: null };
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
@@ -1290,11 +1247,10 @@ export class Sg02DynamicBodyOwner {
           for (const collider of rec.colliders) collider.setActiveHooks(hook);
           rec._carryHook = hook;
         }
-        const command = consumePhysicsCommand(rec.entity);
-        // PQ-133.04: a projectile bounce continuation queued during the previous hit emit lands
-        // here, at the start of the next step, before the expected-kinematics capture reads the
-        // body — so the bounce rewrite is authoritative motion, never "pure contact response".
-        const continuation = consumeProjectileContinuation(rec.entity);
+        // Drain once before prediction. Save both values locally across native calls.
+        const command = consumePhysicsCommand(entity, inputs);
+        const continuation = inputs.continuation;
+        const ownedReceipt = inputs.receipt;
         rec._hadCommand = !!command;
         const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
         if (!asleep) {
@@ -1302,8 +1258,7 @@ export class Sg02DynamicBodyOwner {
           rec._forcesDirty = false;
           this.contactResponse.applyBodyResponse(rec, command && command.bodyResponse);
           if (command) {
-            const ownedReceipt = takeConsumedPhysicsControlReceipt(rec.entity, command);
-            this._applyCommand(rec, command);
+            this._applyCommand(rec, command, row);
             // A receipt belongs to this exact native record/body. The future tick prevents
             // presentation if world.step fails before the force was actually integrated.
             rec._ownedControlReceipt = ownedReceipt;
@@ -1396,18 +1351,12 @@ export class Sg02DynamicBodyOwner {
     let sphT = sphOn ? nowNs() : 0;
     const recoilRecords = this._bodyIn(table);
     if (sphOn) { sph.record('sg02.preStep', nowNs() - sphT); sphT = nowNs(); }
-    let stepReceipts = [];
     this._pierceReceipts.length = 0;
     this._bodyPlugins.custody.beforeSolve(this);
-    if (this._eventQueue) {
-      this.world.step(this._eventQueue, this._contactHooks);
-      if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
-      stepReceipts = this.contactResponse.captureContactImpacts() || [];
-      if (sphOn) { sph.record('sg02.contacts', nowNs() - sphT); sphT = nowNs(); }
-    } else {
-      this.world.step(undefined, this._contactHooks);
-      if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
-    }
+    this.world.step(this._eventQueue || undefined, this._contactHooks);
+    if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
+    const stepReceipts = (this._eventQueue && this.contactResponse.captureContactImpacts()) || [];
+    if (sphOn && this._eventQueue) { sph.record('sg02.contacts', nowNs() - sphT); sphT = nowNs(); }
     this._restoredSleep = null;
     for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
@@ -1793,15 +1742,9 @@ export class Sg02DynamicBodyOwner {
     const pred = table.pred;
     this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
     let vx = pred[o + PLANAR_VX], vz = pred[o + PLANAR_VZ];
-    let wx, wy, wz;
-    if (!useAngularSample) {
-      wx = pred[o + PLANAR_WX]; wy = pred[o + PLANAR_WY]; wz = pred[o + PLANAR_WZ];
-    }
-    if (useAngularSample) {
-      wx = rec._preStepAngvelX;
-      wy = rec._preStepAngvelY;
-      wz = rec._preStepAngvelZ;
-    }
+    const wx = useAngularSample ? rec._preStepAngvelX : pred[o + PLANAR_WX];
+    let wy = useAngularSample ? rec._preStepAngvelY : pred[o + PLANAR_WY];
+    const wz = useAngularSample ? rec._preStepAngvelZ : pred[o + PLANAR_WZ];
     const dt = this.fixedDt;
     const yawClampedByWrite = !Number.isFinite(wy) || Math.abs(wy) > SANE_MAX_YAW_RATE;
     if (yawClampedByWrite || !Number.isFinite(wx) || !Number.isFinite(wz)
@@ -2222,7 +2165,6 @@ export class Sg02DynamicBodyOwner {
     if (candidateMaterial.ghost) return posX;
     const candidateGroups = computeCollisionGroups(candidateEntity, candidateSpec, candidateMaterial);
     if (candidateGroups === 0) return posX;
-    const candidateMember = (candidateGroups >>> 16) & 0xffff;
     const candidateFilter = candidateGroups & 0xffff;
     const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
     // Eligible partner windows, built from one full scan: every filter in _notePartner except the
@@ -3131,14 +3073,19 @@ export class Sg02DynamicBodyOwner {
     diag.syncStaticVersion = staticVersion;
   }
 
-  _applyCommand(rec, command) {
+  _applyCommand(rec, command, row) {
     if (command.control) {
       const force = planeForceInto(command.control.force, _planeForceScratch);
       const torque = yawTorqueInto(command.control.torque, _yawTorqueScratch);
       rec.body.addForce(force, true);
-      const angular = bodyAngvel(rec.body);
-      cachePreStepAngular(rec, angular.x, angular.y, angular.z);
-      const currentGameWy = boundedYawRate(-angular.y);
+      // Read the solver's current angular velocity into this body's prediction
+      // row, without resolving a second world or allocating a temporary vector.
+      const { handle, pred } = this._bodyTable;
+      const o = row * POST_STRIDE;
+      this._batchIO.readRow(this.world, handle, row, pred, BODY_ANGVEL);
+      const wy = pred[o + PLANAR_WY];
+      cachePreStepAngular(rec, pred[o + PLANAR_WX], wy, pred[o + PLANAR_WZ]);
+      const currentGameWy = boundedYawRate(-wy);
       const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
       const minTorque = (-SANE_MAX_YAW_RATE - currentGameWy) * inertiaY / this.fixedDt;
       const maxTorque = (SANE_MAX_YAW_RATE - currentGameWy) * inertiaY / this.fixedDt;
@@ -3343,16 +3290,6 @@ function declareSteppedRecordFields(record) {
 
 function worldPoint(source, fallback = zero3()) {
   return { x: finite(source && source.x, fallback.x), y: finite(source && source.y, 0), z: finite(source && source.z, fallback.z) };
-}
-
-function planeForce(value) {
-  const v = vector3(value);
-  return { x: v.x, y: 0, z: v.z };
-}
-
-function yawTorque(value) {
-  const v = vector3(value);
-  return { x: 0, y: v.y, z: 0 };
 }
 
 // Write-side scratches for the 60 Hz command/spring passes. Rapier setters copy fields into WASM

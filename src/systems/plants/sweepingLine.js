@@ -15,6 +15,7 @@
 //   a leased beat, aborted when refused. Pod nudges are physical pushes on spilled pods.
 // - Cooldowns per spill key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { findClearSpawnPoint, spawnClearanceRadius } from '../spawnClearance.js';
@@ -41,11 +42,6 @@ export const SWEEP_TUNING = Object.freeze({
 
 export const SWEEP_THANKS_LINE = 'Swept clean. Thank you.';
 export const SWEEP_STRAY_LINE = 'Everyone saw where that went.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 // A tug used to arrive due east of every spill, right across the Helios
 // departure lane from the station. Approach from the spill's own side of

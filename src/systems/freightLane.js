@@ -35,7 +35,7 @@ import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spa
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from './swarmArena.js';
+import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from '../data/swarmArenaLayout.js';
 import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------
@@ -209,6 +209,9 @@ export function createFreightLaneDirector(ctx) {
           freightString: id,
           freightIndex: i,
           masslineTetherable: true,
+          // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
+          // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
+          transitCritical: true,
           packagedPropFile: 'places/place_cargo_pod_standard.glb',
           packagedPropSlot: 'place',
           packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
@@ -280,6 +283,7 @@ export function createFreightLaneDirector(ctx) {
   function _releaseMember(state, member, rec, reason) {
     member.data.freightString = null;
     member.data.freightReleased = true;
+    member.data.transitCritical = false;
     writePhysicsControl(member, {
       mode: 'uncontrolled',
       force: { x: 0, z: 0 },

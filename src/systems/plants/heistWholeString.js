@@ -1,12 +1,13 @@
-// 13_JOBS_AND_HEISTS.md — Tethys, Heist: The Whole String (Line Class III).
+// 13_JOBS_AND_HEISTS.md — Tethys, Heist: The Whole String (wants Line Class III).
 // A coupled mega-string of freight containers sits on the border track between Customs and
-// the Pitborn. A thin line strains and holds; a Class III line hauls the whole string off
-// the track, and every alarm in the junction rings at once. Clear the yard and Kessler
+// the Pitborn. A thin line drags the string off the track at a crawl, a Class III line at full
+// pace, and every alarm in the junction rings at once. Clear the yard and Kessler
 // reads the scale: "Twelve point four. Again. Interesting."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat,
 // no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { heavyHaulPace } from '../../data/lineProgression.js';
 
 export const J13_STRING_COMPLETED = 'jobs13:wholeString:completed';
 
@@ -16,17 +17,12 @@ export const J13_STRING_TUNING = Object.freeze({
   activationRadiusWu: 640,
   trackBreakWu: 260,
   clearWu: 420,
-  requiredLineClass: 3,
+  wantsLineClass: 3,
   payoutCr: 5500,
 });
 
 function dist(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
-
-function playerLineClass(state) {
-  const lc = state.player && state.player.lineClass;
-  return Number.isFinite(lc) ? lc : 1;
 }
 
 export const heistWholeString = {
@@ -41,7 +37,7 @@ export const heistWholeString = {
     this.helpers = ctx.helpers || {};
     this._spawned = false;
     this._stringId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._pursuitRaised = false;
     this._done = false;
   },
@@ -85,25 +81,18 @@ export const heistWholeString = {
       return;
     }
 
-    const lineClass = playerLineClass(state);
-    if (lineClass < T.requiredLineClass) {
-      // The track lock holds. One dry strain warning per heist.
-      if (!this._underClassWarned) {
-        this._underClassWarned = true;
-        if (this.bus) {
-          this.bus.emit('jobs13:wholeString:underClass', { lineClass, t: now });
-          this.bus.emit('toast', { text: 'Coupling holds — needs a Class III Line to pull the whole string.', kind: 'warn', ttl: 3.6 });
-        }
-      }
-      return;
+    const pace = heavyHaulPace(state, T.wantsLineClass);
+    if (pace < 1 && !this._slowNoted) {
+      this._slowNoted = true;
+      this.bus?.emit('toast', { text: 'It moves. Slowly.', kind: 'info', ttl: 3 });
     }
 
-    // Class III: the line takes the strain and the whole string comes off the track.
+    // The line takes the strain and the whole string comes off the track.
     const dx = player.pos.x - string.pos.x;
     const dz = player.pos.z - string.pos.z;
     const d = Math.hypot(dx, dz) || 1;
-    string.vel.x = (dx / d) * 24;
-    string.vel.z = (dz / d) * 24;
+    string.vel.x = (dx / d) * 24 * pace;
+    string.vel.z = (dz / d) * 24 * pace;
     string.pos.x += string.vel.x * dt;
     string.pos.z += string.vel.z * dt;
 
@@ -135,7 +124,7 @@ export const heistWholeString = {
     this.helpers = null;
     this._spawned = false;
     this._stringId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._pursuitRaised = false;
     this._done = false;
   },

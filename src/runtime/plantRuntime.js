@@ -2,6 +2,7 @@
 // fork the definition, but cannot steal another live runtime's listeners.
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSwarmRun } from '../core/runState.js';
+import { ROADSIDE_PLANTS } from '../data/roadsideJobs.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 
 // Integer keys are canonical subscription ranks. Combining the two groups
@@ -119,6 +120,7 @@ export const plantLifecycle = {
     if (ownsContext(this)) return;
     this._ctx = ctx;
     this._boundPlants = [];
+    this._roadside = [];
     this._plantsByDoor = { flight: [], swarm: [] };
     // Multiplexed door-aware event hub: all 300+ plants share ONE ctx.bus subscription per
     // event name instead of ~90 individual closures on physics:impact and ~60 on entity:killed.
@@ -204,10 +206,19 @@ export const plantLifecycle = {
           );
         }
       }
+      const roadside = ROADSIDE_PLANTS.has(plant.name) ? [] : null;
+      if (roadside && ctx.helpers?.spawnEntity) {
+        plantHelpers.spawnEntity = (...args) => {
+          const body = ctx.helpers.spawnEntity(...args);
+          if (body?.id != null) roadside.push(body);
+          return body;
+        };
+      }
       const plantContext = { ...ctx, bus: makePlantBus(door, plant.name || 'plant'), helpers: plantHelpers };
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
+        if (roadside) this._roadside.push({ plant, plantContext, bodies: roadside });
         if (typeof plant.update === 'function') {
           if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
           if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
@@ -230,7 +241,10 @@ export const plantLifecycle = {
       if (this._flightPhaseAccumDt) this._flightPhaseAccumDt.fill(0);
       if (this._flightLast) this._flightLast.tick = -1;
     };
-    this._flightResetOffs = [...RESET_EVENTS].map((event) => ctx.bus.on(event, resetFlightClock));
+    this._flightResetOffs = [...RESET_EVENTS].map((event) => ctx.bus.on(event, () => {
+      resetFlightClock();
+      this._rearmRoadside(!WORLD_REPLACEMENT_RESET_EVENTS.has(event) && event !== 'save:restoring');
+    }));
   },
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
@@ -280,6 +294,20 @@ export const plantLifecycle = {
     }
     if (phases) this._flightPhaseAccumDt[slot] = 0;
   },
+  // A roadside job left half done, or left behind by a load, waits at its mark again. Its bodies go with
+  // the sector; a replaced world already dropped them, and their ids may belong to somebody else by now.
+  _rearmRoadside(clearBodies) {
+    for (const { plant, plantContext, bodies } of this._roadside) {
+      if (!bodies.length) continue;
+      if (clearBodies) {
+        for (const body of bodies) {
+          if (this._ctx.state.entities?.get(body.id) === body) this._ctx.helpers.removeEntity?.(body.id);
+        }
+      }
+      bodies.length = 0;
+      safeRun(plant.name, () => plant.init(plantContext));
+    }
+  },
   _advanceFlightClock(dt, state, world, sectorId) {
     const STRIDE = FLIGHT_PLANT_STRIDE;
     const owed = this._flightPhaseAccumDt;
@@ -319,6 +347,7 @@ export const plantLifecycle = {
       this._eventHub = null;
     }
     this._boundPlants = [];
+    this._roadside = [];
     this._initBoundPlants = null;
     this._plantsByDoor = null;
     this._sectorLists = null;

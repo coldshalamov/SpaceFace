@@ -128,6 +128,14 @@ export function createStaticWorldCells(root, meshes) {
     colors.flush();
   }
 
+  // Decorations such as lenses must disappear with their supporting machinery,
+  // even when the camera hasn't crossed a cell boundary.
+  function setHiddenRows(mesh, hidden) {
+    const batch = batches.find(b => b.mesh === mesh);
+    batch.hidden = hidden;
+    pack(batch);
+  }
+
   function pack(batch) {
     const { mesh, active, residentRows, matrices, colors } = batch;
     batch.dirty = false;
@@ -136,6 +144,7 @@ export function createStaticWorldCells(root, meshes) {
     for (let word = 0; word < active.length; word++) {
       for (let bits = active[word]; bits; bits &= bits - 1) {
         const i = word * 32 + 31 - Math.clz32(bits & -bits);
+        if (batch.hidden?.[i]) continue;
         const moved = residentRows[count] !== i;
         if (moved) {
           matrices.copy(count, i);
@@ -187,5 +196,5 @@ export function createStaticWorldCells(root, meshes) {
     if (changed) for (const batch of batches) if (batch.dirty) pack(batch);
     return changed;
   }
-  return { publish, refreshColors, refreshBounds };
+  return { publish, refreshColors, refreshBounds, setHiddenRows };
 }

@@ -2,11 +2,13 @@
 // stand. Tracks live in swarmDoorMoves.js. Everything is drawn on one 2D canvas from the produced plan
 // renders, each cut and tinted once, so a frame is a dozen blits.
 import { hullPosterUrl } from '../hullPosters.js';
+import { pictureSound } from '../kit/sound.js';
 import { onUiAnimation } from '../uiFrameClock.js';
 import { reducedMotion } from './motion.js';
 import { DOOR_MOVES } from './swarmDoorMoves.js';
 
 const REST = 2, MOVE = 4, STAND = 2;
+const HIT_STOP = .085;
 const WIDE = 900, TALL = 460;
 const TILT = .86; // the deck is seen from a little in front, as the game's camera sees it
 const WASP = 122;
@@ -85,6 +87,24 @@ function cut(doc, size, px, paint, tint, rim) {
   return { lit, shade, size: size * pad };
 }
 
+const contacts = move => [...new Set(move.wasps.map(w => w[2]).filter(Boolean))].sort((a, b) => a - b);
+
+/**
+ * What the move sounds like: the Rope taking the load, the let-go, each hit heavier than the last, the guns.
+ * Rows are [seconds into the loop, recipe, gain, rate], late by every hit-stop the picture has held.
+ */
+export function doorSounds(move) {
+  const hits = contacts(move);
+  const at = t => t + HIT_STOP * hits.filter(hit => hit < t).length;
+  const rows = hits.map((hit, i) => [at(hit), 'sfx_throw_impact_medium', .32 + .04 * i, 1.08 - .1 * i]);
+  if (move.rope) {
+    const [start, release] = move.rope;
+    rows.push([at(lerp(start, release, .46)), 'sfx_tether_strain_creak', .16, .85], [at(release), 'sfx_rope_release_snap', .12, 1]);
+  }
+  for (const shot of move.shots || []) rows.push([at(shot[0] ?? shot), 'sfx_wpn_autocannon', .1, 1]);
+  return rows.sort((a, b) => a[0] - b[0]);
+}
+
 function hangMove(yard, hull, move) {
   const doc = yard.ownerDocument;
   const canvas = doc.createElement('canvas');
@@ -97,7 +117,8 @@ function hangMove(yard, hull, move) {
   const hero = yard.querySelector('.sf-play-ship__hero');
   const flash = doc.documentElement.classList.contains('sf-reduce-flash') ? .3 : 1;
   const images = [picture(doc, hull), picture(doc, 'ship_wasp')];
-  const impacts = [...new Set(move.wasps.map(w => w[2]).filter(Boolean))].sort((a, b) => a - b);
+  const impacts = contacts(move);
+  const side = move.side || 1; // which way the pack comes from
   let scale = 0, at = null, sprites = {};
   const blit = img => (g, s) => g.drawImage(img, -s / 2, -s / 2, s, s);
 
@@ -159,8 +180,8 @@ function hangMove(yard, hull, move) {
     const age = hit ? Math.max(0, t - hit) : 0;
     const approach = 1 - clamp(t / (hit || MOVE));
     const drift = age / (1 + .31 * age);
-    const yaw = hull === 'ship_wasp' ? 270 + 180 * clamp((t - 1) / .79) : 270;
-    return { age, at: [wx + 149 * approach + vx * drift, wy + (index - 1) * 38 * approach + vy * drift,
+    const yaw = hull === 'ship_wasp' ? 270 + 180 * clamp((t - 1) / .79) : 180 + 90 * side;
+    return { age, at: [wx + 149 * side * approach + vx * drift, wy + (index - 1) * 38 * approach + vy * drift,
       yaw + (index === 1 ? -430 : 380) * drift] };
   }
   function cable(t, [x, y], [cx, cy]) {
@@ -205,6 +226,17 @@ function hangMove(yard, hull, move) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // Four cut corners closing on the marked ship, one click at a time.
+  function brackets({ at: [x, y] }, age, left) {
+    if (age < 0 || left < 0) return;
+    const r = 52 + 46 * Math.exp(-age * 9) + 5 * (1 - (age * 2 % 1)), arm = 19;
+    ctx.strokeStyle = 'rgba(255,194,74,.95)'; ctx.lineWidth = 6;
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(x + dx * r, y + dy * (r - arm)); ctx.lineTo(x + dx * r, y + dy * r);
+      ctx.lineTo(x + dx * (r - arm), y + dy * r); ctx.stroke();
+    }
+  }
+
   function draw(seconds) {
     at = seconds;
     const phase = seconds % (MOVE + STAND);
@@ -220,7 +252,7 @@ function hangMove(yard, hull, move) {
       const since = t - hit;
       if (since < 0) break;
       kick = Math.max(kick, 11 * Math.exp(-since * 11));
-      t -= Math.min(.085, since);
+      t -= Math.min(HIT_STOP, since);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -236,7 +268,7 @@ function hangMove(yard, hull, move) {
     ribbon(trail, lit ? 62 : 30, '32,140,255', lit ? .85 : .5);
     ribbon(trail, lit ? 22 : 9, '190,248,255', lit ? 1 : .6);
     pack.forEach(({ age, at: [x, y] }, i) => {
-      if (!age) ribbon([[x + 34, y], [x + 62, y], [x + 92 + 9 * Math.sin(t * 50 + i), y]], hull === 'ship_wasp' ? 0 : 15, '255,120,40', .8);
+      if (!age) ribbon([[x + 34 * side, y], [x + 62 * side, y], [x + (92 + 9 * Math.sin(t * 50 + i)) * side, y]], hull === 'ship_wasp' ? 0 : 15, '255,120,40', .8);
       else ribbon(Array.from({ length: 6 }, (_, k) => wasp(move.wasps[i], i, Math.max(move.wasps[i][2], t - k * .05)).at),
         30, '255,96,24', .8 * clamp(1.3 - age));
     });
@@ -248,11 +280,12 @@ function hangMove(yard, hull, move) {
     put('pilot', ship);
     move.wasps.forEach(w => burst(w, t));
     ctx.globalCompositeOperation = 'lighter';
-    for (const fire of move.shots || []) {
-      const from = pose(move.pilot, fire)[0] - 70;
-      const x = lerp(from, 372, (t - fire) / (move.wasps[0][2] - fire));
-      if (t < fire || x < 372) continue;
-      ribbon([[x, ship[1]], [x + 40, ship[1]], [x + 96, ship[1]]], 15, '255,190,80', 1);
+    if (move.mark) brackets(pack[move.mark[0]], t - move.mark[1], move.wasps[move.mark[0]][2] - t);
+    for (const [fire, land] of move.shots || []) {
+      const way = Math.sign(move.aim - ship[0]), from = pose(move.pilot, fire)[0] + 70 * way;
+      if (t < fire || t > land) continue;
+      const x = lerp(from, move.aim, (t - fire) / (land - fire));
+      ribbon([[x, ship[1]], [x - 40 * way, ship[1]], [x - 96 * way, ship[1]]], 15, '255,190,80', 1);
       if (t - fire < .07) glow(from, ship[1], 46, ['rgba(255,250,220,1)', 'rgba(255,170,60,0)'], flash);
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -276,13 +309,22 @@ export function createDoorDemo(yard) {
     const move = DOOR_MOVES[id];
     if (!active || !move || doc.hidden || reducedMotion()) return;
     picture(doc, id); picture(doc, 'ship_wasp');
-    let elapsed = 0;
+    let elapsed = 0, heard = 0;
+    const sounds = doorSounds(move);
     off = onUiAnimation((_, dt) => {
       if (reducedMotion() || doc.hidden) { stop(); return false; }
       elapsed += dt;
       if (elapsed < REST) return;
       scene ??= hangMove(yard, id, move);
       scene.draw(elapsed - REST);
+      // Under the door music, and quieter each time round, so it never nags whoever is reading the hulls.
+      const loop = Math.floor((elapsed - REST) / (MOVE + STAND)), phase = (elapsed - REST) % (MOVE + STAND);
+      for (; heard < sounds.length * (loop + 1); heard++) {
+        const [when, id, gain, rate] = sounds[heard % sounds.length];
+        const round = Math.floor(heard / sounds.length);
+        if (round === loop && when > phase) break;
+        if (round === loop) pictureSound(id, gain * Math.max(.35, .7 ** loop), rate);
+      }
     });
   }
   return {

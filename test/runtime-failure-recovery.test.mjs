@@ -563,12 +563,12 @@ test('the failure pane mounts once over the boot overlay with the authored copy'
   const detail = pane.querySelector('.sf-state__detail');
   assert.equal(head.textContent, 'Flight interrupted');
   assert.equal(detail.textContent,
-    'Restart from the main menu to recover. Progress since your last save may be lost.');
+    'Restart from the main menu.');
   assert.equal(pane.getAttribute('aria-labelledby'), head.id);
   assert.equal(pane.getAttribute('aria-describedby'), detail.id);
   assert.equal(pane.querySelector('.sf-state__word').textContent, 'FLIGHT INTERRUPTED');
   assert.equal(pane.querySelector('.sf-state__fills').textContent,
-    'The simulation stopped before another frame could be completed.');
+    'Unsaved progress may be lost.');
   assert.equal(fixture.focused[0], pane.sfStateVerb,
     'the real restart button takes focus when the pane opens');
 
@@ -762,7 +762,7 @@ test('Copy details sits beside Retry and copies the report with the failure code
   assert.match(copied[0], /Mode: flight/, 'live game state is in the report');
   assert.match(copied[0], /Code: FLIGHT_INTERRUPTED/);
   assert.match(copied[0], /What: Flight interrupted/);
-  assert.match(copied[0], /Next step: Restart from the main menu to recover\./);
+  assert.match(copied[0], /Next step: Restart from the main menu\./);
   assert.match(copied[0], /Message: fault-injection: broken component/);
   assert.match(copied[0], /Site: at registry\.step/);
   assert.match(copied[0], /Tick: 12/);
@@ -791,7 +791,7 @@ test('a stalled model census gives the boot Retry pane its own diagnosis', () =>
   const spec = describeBootFailure(new Error(message));
   assert.equal(spec.code, 'BOOT_MODEL_DATA_UNAVAILABLE');
   assert.equal(spec.headline, 'Model data could not load');
-  assert.equal(spec.verbLabel, 'Retry');
+  assert.equal(spec.verbLabel, 'Try again');
   assert.equal(spec.message, message);
 });
 

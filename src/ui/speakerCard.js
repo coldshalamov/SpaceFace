@@ -138,6 +138,11 @@ export function createSpeakerCard(ctx = {}) {
         button.textContent = 'Skip · ' + promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '') + ' ×2';
         hint.hidden = true;
       }
+      // In flight Space is the roll, so the card names no key for Skip there.
+      if (action === 'commsSkip' && docked !== true && getPromptDevice() === 'kbm') {
+        hint.hidden = true;
+        button.removeAttribute('aria-keyshortcuts');
+      }
       button.appendChild(hint);
       button.addEventListener('click', act);
       controls.appendChild(button);

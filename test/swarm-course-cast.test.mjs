@@ -31,7 +31,6 @@ import {
   swarmCastFor,
   swarmCastIdsFor,
   swarmCourseCastIssues,
-  swarmDealLessonFrom,
 } from '../src/data/swarmCourseCast.js';
 import { swarmCharacterFor } from '../src/data/swarmCharacter.js';
 import {
@@ -46,7 +45,6 @@ import {
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
 import { SWARM_COURSE } from '../src/data/swarmCourse.js';
-import { pilotCardFace } from '../src/ui/pilotCards.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -231,46 +229,18 @@ test('boss rounds keep their champions — cadence, flag and bodies intact', () 
   }
 });
 
-test('Foundry round 1 routes only the owed river through the start-press throat', () => {
+test('Foundry round 1: the seven that follow come straight for the pilot, by no set route', () => {
   const h = room(SEED, 1);
   h.state.run.arenaId = ARENA;
-  const hall = ensureFoundryHall(h.state);
-  const press = hall.presses.find((row) => row.id === 'foundry_start_press');
+  ensureFoundryHall(h.state);
   beginWave(h, 1, SEED);
   tick(h);
-
-  const opening = liveHostiles(h).filter((entity) => entity.type === 'ship');
-  assert.equal(opening.length, 3, 'the calm opening count is unchanged');
-  const firstWaypoint = {};
-  assert.equal(foundryPressApproachPoint(h.state, opening[0], firstWaypoint), false,
-    'the held opening trio does not take the press route');
-
-  kill(h, opening[0]);
+  const ships = () => liveHostiles(h).filter((entity) => entity.type === 'ship');
+  assert.equal(ships().length, 3, 'three open the round');
+  kill(h, ships()[0]);
   tick(h);
-  const follow = materialized(h).at(-1).payload;
-  assert.equal(follow.admitted, 7, 'the opening beat still releases all seven owed Wasps');
-  const river = liveHostiles(h).filter((entity) => {
-    const out = {};
-    return entity.type === 'ship' && foundryPressApproachPoint(h.state, entity, out);
-  });
-  assert.equal(river.length, 7, 'only the seven newly owed Wasps receive the press approach');
-
-  const first = {};
-  assert.equal(foundryPressApproachPoint(h.state, river[0], first), true,
-    'the owed group has a live AI approach destination');
-  const waypoints = [{ ...first }];
-  river[0].pos = { ...first };
-  while (foundryPressApproachPoint(h.state, river[0], first)) {
-    waypoints.push({ ...first });
-    river[0].pos = { ...first };
-  }
-  assert.deepEqual(waypoints, [
-    { x: hall.at.x - 150, z: hall.at.z + 280 },
-    { x: hall.at.x, z: hall.at.z + 350 },
-    { x: press.pos.x, z: press.pos.z + 170 },
-  ], 'the gatehouse river is routed around the start and through the throat to beyond the press');
-  assert.ok(press.pos.z > waypoints[1].z && press.pos.z < waypoints[2].z,
-    'the final route leg crosses the press throat');
+  assert.equal(materialized(h).at(-1).payload.admitted, 7, 'the first kill brings all seven');
+  for (const ship of ships()) assert.equal(foundryPressApproachPoint(h.state, ship, {}), false);
 });
 
 test('the materialization path fields exactly the cast — scheduled and stream alike', () => {
@@ -289,6 +259,11 @@ test('the materialization path fields exactly the cast — scheduled and stream 
       }
     }
     const events = materialized(h);
+    if (w === 6) {
+      const wasps = events.filter(e => e.payload.enemyId === 'wasp_swarmer')
+        .reduce((n, e) => n + e.payload.admitted, 0);
+      assert.ok(wasps >= 12, `round six needs ammunition, saw ${wasps} Wasps`);
+    }
     // Round 1 owes exactly its authored cast (design/game/12 "ten Wasps"): two arrivals, no stream.
     const exact = swarmCastQuota(w, swarmCastFor(w)) > 0;
     assert.ok(events.length >= (exact ? 2 : 3), `round ${w} materialized a real wave (${events.length} receipts)`);
@@ -335,8 +310,8 @@ test('the named formations resolve through the gate seam', () => {
     assert.equal(wasps.reduce((sum, pkg) => sum + pkg.count, 0), 10, 'round 1 fields ten wasps');
     assert.equal(new Set(wasps.map((pkg) => pkg.gateGroup)).size, 1, 'round 1 wasps come through one gate');
   }
-  // Round 2 — Wasps from two gates.
-  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['front', 'rear'], 'round 2 fields wasps on two gates');
+  // Round 2 — two packs of five, front and rear.
+  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['front', 'rear'], 'round 2 opens with a pack in front and a pack behind');
   // Round 5's counter has its own approach beside the unchanged opening pack.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 5, ruleset: 'swarm' });
@@ -348,19 +323,17 @@ test('the named formations resolve through the gate seam', () => {
       'the reserve uses an unoccupied approach');
     assert.equal(reserve.distance, 335);
   }
-  // Round 7 — Lancers at the edges: the first sighting steps out alone on its own
+  // Round 7 — Lancers at the edges: the run's first Lancer steps out alone on its own
   // bearing, then the packs hold the literal side doors behind it.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 7, ruleset: 'swarm' });
     const lancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper' && !pkg.atOwedLeft);
-    // SWARM-ONE-ROUND-AUTHORITY-1 — the Lancer debuts on round 2 now, so round 7's solo is a
-    // staged body, not a first sighting.
     const packs = lancers.filter((pkg) => pkg.debut !== true && pkg.staged !== true);
     assert.deepEqual(packs.map((pkg) => pkg.gateGroup).sort(), ['diagonal_a', 'diagonal_b'],
       'round 7 lancer packs hold the edge bearings');
-    const solo = lancers.find((pkg) => pkg.staged === true);
+    const solo = lancers.find((pkg) => pkg.debut === true);
     assert.ok(solo && !packs.some((pkg) => pkg.gateGroup === solo.gateGroup),
-      'round 7\'s staged Lancer takes its own bearing');
+      'round 7\'s first Lancer takes its own bearing');
   }
   assert.deepEqual(gatesFor(7, 'wasp_swarmer').sort(), ['front', 'rear'],
     'round 7 wasps hold the middle bearings');
@@ -408,34 +381,18 @@ test('the named formations resolve through the gate seam', () => {
   }
 });
 
-test('the Bounce and Strong Mind cards each name their own answer to the next round that splits them', () => {
-  const face = (wave, id, arenaId = ARENA) => {
-    const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
-    return pilotCardFace({ run: Object.assign(run, { wave, arenaId, phase: 'draft' }) }, id);
-  };
-  // `run.wave` at a break is the round just cleared.
-  for (const [cleared, round] of [[1, 4], [3, 4], [4, 5], [5, 6]]) {
-    const bank = face(cleared, 'gunner_bounce').payoff;
-    const grip = face(cleared, 'conjurer_strong_mind').payoff;
-    assert.ok(bank.startsWith(`Round ${round} `) && /bounce/i.test(bank), bank);
-    assert.ok(grip.startsWith(`Round ${round} `) && /throw/i.test(grip), grip);
-  }
-  assert.equal(face(6, 'gunner_bounce').payoff, null, 'no promise once round six is behind you');
-  assert.equal(face(1, 'gunner_plus_shot').payoff, null, 'other cards make no such promise');
-  assert.equal(swarmDealLessonFrom(5, 'cryo_drift').round, 6, 'the Cryo champion has no jaw to throw into');
-});
-
 test('rounds 4 and 6 field the bodies those cards describe', () => {
   const plated = swarmCastPackages(4).filter((pkg) => pkg.enemyId === 'bruiser_brawler');
   assert.equal(plated.length, 1);
   assert.equal(plated[0].atOwedLeft, 10, 'the heaviest ship comes last');
   assert.ok(plated[0].weaponDamageMult < 1, 'the round-four Bruiser sheds guns on its plate');
-  const files = swarmCastFor(6).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
-  for (const gate of ['se', 'diagonal_b']) {
-    const depths = files.filter((pkg) => pkg.gate === gate).map((pkg) => pkg.distance);
-    assert.equal(depths.length, 2, `${gate} sends a lead and a trailing Bruiser`);
-    assert.ok(depths[1] > depths[0], `${gate}'s second Bruiser trails the first`);
-  }
+  const { packages } = swarmCastFor(6);
+  const count = id => packages.reduce((n, p) => n + (p.enemyId === id ? p.count : 0), 0);
+  assert.deepEqual(['bruiser_brawler', 'wasp_swarmer', 'choir_zealot'].map(count), [3, 6, 1]);
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 6, ruleset: 'swarm' });
+  assert.equal(plan.swarm.killTarget, 26);
+  assert.deepEqual(plan.swarm.roster.map(r => [r.enemyId, r.weight]),
+    [['wasp_swarmer', 6], ['bruiser_brawler', 2], ['choir_zealot', 2]]);
 });
 
 test('the open ladder past the course is the generated wave it always was', () => {

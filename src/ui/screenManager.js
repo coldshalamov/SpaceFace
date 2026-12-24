@@ -41,6 +41,13 @@ function clearInlineDisplay(style) {
   if (typeof style.removeProperty === 'function') style.removeProperty('display');
 }
 
+/** The inline display every open screen gets. A kit screen (styles/kit.css `.k-screen`) and the
+ * deckplate frame (`.dp-frame`) are grid shells; every other screen keeps the legacy flex root. */
+export function screenShellDisplay(el) {
+  return typeof el.classList?.contains === 'function'
+    && (el.classList.contains('k-screen') || el.classList.contains('dp-frame')) ? 'grid' : 'flex';
+}
+
 export function createScreenManager(ctx) {
   const { state, bus } = ctx;
   const timeEffects = ctx.timeEffects || createTimeEffects(state);
@@ -393,10 +400,7 @@ export function createScreenManager(ctx) {
     rec.painted = true;
     const el = rec.el;
     clearInlineDisplay(el.style);
-    // Mirror the display choice syncVisibility makes for a real open — a kit
-    // screen's grid shell must not be clobbered by a flex write.
-    el.style.display = (typeof el.classList?.contains === 'function'
-      && (el.classList.contains('k-screen') || el.classList.contains('dp-frame'))) ? 'grid' : 'flex';
+    el.style.display = screenShellDisplay(el);
     // position:fixed keeps the warmed root out of #screens' flex flow — an
     // in-flow sibling would reflow the visible screen for exactly one frame.
     el.style.position = 'fixed';
@@ -436,16 +440,11 @@ export function createScreenManager(ctx) {
         // A cached screen may be reopened before its previous 200ms exit transition settles.
         // Cancel that stale callback so it cannot hide the newly active screen.
         cancelPendingExit(rec);
-        // A kit screen (styles/kit.css `.k-screen`) lays out as a grid; an inline `flex` here
-        // would override it. The deckplate frame (.dp-frame, src/ui/deckplate/layout.js) is the
-        // same head/body/foot grid — the station dropped k-screen but still is a grid shell.
-        // Every other screen keeps the legacy flex root.
         // Injected screen layouts (e.g. orrery constellation screens) pin `display` with
         // !important on the root; that rule outranks the hide path's important none only if the
         // none is still sitting on the element — clear the property so the fresh value applies.
         clearInlineDisplay(rec.el.style);
-        rec.el.style.display = (typeof rec.el.classList?.contains === 'function'
-          && (rec.el.classList.contains('k-screen') || rec.el.classList.contains('dp-frame'))) ? 'grid' : 'flex';
+        rec.el.style.display = screenShellDisplay(rec.el);
         // The top screen is always visibility-clean — a paintWarm frame that
         // raced this open must not leave its hidden write behind.
         rec.el.style.visibility = '';

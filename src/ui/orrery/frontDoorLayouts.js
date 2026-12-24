@@ -1,5 +1,5 @@
 // The front-door screens, desktop: New Game in the release yard, the lost ship in the wreck dock, the saves
-// in their garage bays: each stands in its painted place (placeBackdrop.js). Pause stands over the stopped fight.
+// in their garage bays: each stands in its painted place (placeBackdrop.js). Pause shares the release yard.
 //
 // One voice for the four: the screen's word is stencilled huge on the wall, the one press that matters is a
 // big amber key, everything else is bone on dark steel. Phones and short windows keep their own sheets.
@@ -13,10 +13,13 @@ const L = '.k-screen.orr-saveload';
 const Z = '.orr-pause.of-pause';
 
 const CSS = `
-@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, ${G}, ${L}) > .sf-place { display:none !important; } }
+@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
 /* what a screen hides stays hidden, whatever a layout rule below says about its display */
 @layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
 @layer base {
+  /* Same amber selection plate on touch, keyboard and pad. */
+  ${Z} .sf-pause-words > li::before { background:#f7b83d !important; clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%) !important; }
+  html[data-sf-mobile="1"] ${Z} .sf-pause-words .dp-lit__item { ${STENCIL} }
 ${WIDE} {
   :is(${N}, ${G}, ${L}, ${Z}) { --gut:clamp(32px, 4.4vw, 104px); }
   :is(${N}, ${G}, ${L}) { background:#07090c !important; }
@@ -74,20 +77,14 @@ ${WIDE} {
   /* ── SHIP LOST: the wreck on the winch ── */
   ${G} { padding:clamp(30px, 5.4vh, 72px) var(--gut) clamp(16px, 2.6vh, 34px) !important; display:grid !important; grid-template-columns:minmax(0, 1fr) !important; align-content:stretch !important; row-gap:0 !important;
     grid-template-rows:auto auto auto minmax(0, 1fr) auto auto !important; grid-template-areas:"title" "stage" "foot" "." "recap" "tape" !important; }
-  ${G} > .orr-go-rays { display:none !important; }
-  ${G} > .k-title { grid-area:title !important; position:relative !important; inset:auto !important; width:auto !important; max-width:min(64vw, 1180px) !important; padding:0 !important; margin:0 !important; border:0 !important; }
+  ${G} > .k-title { grid-area:title !important; position:relative !important; inset:auto !important; width:auto !important; max-width:min(48vw, 940px) !important; padding:0 !important; margin:0 !important; border:0 !important; }
   ${G} > .k-title > .k-caps { ${STENCIL} font-size:clamp(17px, 1.5vw, 26px) !important; line-height:1 !important; color:#ff5a43 !important; gap:12px !important; }
   ${G} > .k-title > .k-caps::before { background:#ff5a43 !important; height:4px !important; box-shadow:none !important; }
-  ${G} #sf-gameover-title { ${STENCIL} font-size:clamp(44px, 5vw, 98px) !important; line-height:.86 !important; color:#f6f1e4 !important; margin:clamp(8px, 1.5vh, 18px) 0 clamp(10px, 1.7vh, 20px) !important; max-width:none !important; text-wrap:balance !important; text-shadow:0 3px 34px rgb(4 6 9 / .8) !important; }
+  ${G} #sf-gameover-title { ${STENCIL} font-size:clamp(42px, 4.25vw, 84px) !important; line-height:.86 !important; color:#f6f1e4 !important; margin:clamp(8px, 1.5vh, 18px) 0 clamp(10px, 1.7vh, 20px) !important; max-width:none !important; text-wrap:balance !important; text-shadow:0 3px 34px rgb(4 6 9 / .8) !important; }
   ${G} #sf-gameover-title .sf-entity-link { font:inherit !important; color:inherit !important; text-transform:inherit !important; }
   ${G} > .k-title > .k-sentence { font-size:clamp(15px, 1.15vw, 19px) !important; line-height:1.45 !important; max-width:56ch !important; color:rgb(243 234 214 / .88) !important; }
   ${G} > .k-stage { grid-area:stage !important; position:relative !important; inset:auto !important; width:fit-content !important; max-width:min(60vw, 1100px) !important; min-height:0 !important; height:auto !important; padding:0 !important; margin:clamp(12px, 2.2vh, 26px) 0 0 !important; gap:clamp(8px, 1.3vh, 14px) !important; background:none !important; border:0 !important; }
-  ${G} .sf-go-grid { gap:clamp(20px, 2.4vw, 44px) !important; width:auto !important; }
-  ${G} .sf-go-grid > .k-hero * { white-space:nowrap !important; }
-  ${G} .sf-go-grid > .k-hero { flex:none !important; width:auto !important; min-width:0 !important; padding:0 0 0 14px !important; background:none !important; border:0 !important; border-left:5px solid #f7b83d !important; border-radius:0 !important; box-shadow:none !important; }
-  ${G} .sf-go-grid .k-hero__w { font-size:15px !important; text-transform:none !important; letter-spacing:0 !important; color:rgb(243 234 214 / .78) !important; }
-  ${G} .sf-go-grid .k-hero__w::first-letter { text-transform:uppercase !important; }
-  ${G} .sf-go-grid .k-hero__n { ${STENCIL} font-size:clamp(20px, 1.8vw, 32px) !important; line-height:1.1 !important; color:#f6f1e4 !important; padding:0 !important; }
+  ${G} .sf-go-recovery { font:700 clamp(17px,1.45vw,26px)/1.4 var(--dp-face-read) !important; color:#f6f1e4 !important; }
   ${G} > .k-stage > .k-sentence:not(.sf-go-recovery) { font-size:15px !important; color:rgb(243 234 214 / .76) !important; }
   ${G} > .sf-go-foot { grid-area:foot !important; position:relative !important; inset:auto !important; padding:0 !important; margin:clamp(12px, 2.2vh, 26px) 0 0 !important; height:auto !important; }
   ${G} .sf-go-foot .k-words { gap:12px !important; align-items:stretch !important; flex-wrap:nowrap !important; width:auto !important; }
@@ -186,23 +183,13 @@ ${WIDE} {
   @media (max-height:800px) { ${L} .orr-film__list .sf-slot-badge { display:none !important; } ${L} .orr-film__list > .k-row.sf-slot { margin:0 clamp(9px, .9vw, 16px) !important; }
     ${L} .sf-ledger-facts .sf-ledger-fact:not(.sf-ledger-fact--figure) dd { font-size:14px !important; } ${L} .sf-slot-detail { font-size:15px !important; } ${L} .sf-save-actions .k-word { height:42px !important; } ${L} > .sf-save-ledger { padding-block:11px !important; } }
 
-  /* ── PAUSED: the fight stands still behind the words ── */
-  ${Z} { background:linear-gradient(90deg, rgb(5 7 10 / .95) 0%, rgb(5 7 10 / .86) 34%, rgb(5 7 10 / .42) 60%, rgb(5 7 10 / .3) 100%) !important; padding:clamp(28px, 5vh, 66px) var(--gut) clamp(18px, 3vh, 40px) !important; }
   ${Z} .dp-frame__head { padding:0 !important; margin:0 !important; border:0 !important; background:none !important; }
-  ${Z} .dp-title__name { ${STENCIL} font-size:clamp(74px, 9vw, 172px) !important; line-height:.82 !important; color:#f6f1e4 !important; text-shadow:0 3px 34px rgb(4 6 9 / .8) !important; }
-  ${Z} { row-gap:clamp(6px, 1.4vh, 22px) !important; }
-  ${Z} .dp-frame__body { margin-top:clamp(4px, 1.2vh, 20px) !important; padding:0 !important; }
+  ${Z} .dp-title__name { ${STENCIL} font-size:min(8vw,13vh) !important; line-height:.9 !important; color:#f6f1e4 !important; }
+  ${Z} .dp-frame__body { padding:0 !important; }
   ${Z} .dp-frame__col.dp-frame__scroll { padding:0 !important; }
-  ${Z}[data-pause-mode="swarm"] { --pause-row:clamp(44px, 6.9vh, 80px); --pause-word:clamp(23px, 2.15vw, 42px); }
-  ${Z}[data-pause-mode="adventure"] .dp-title__name { font-size:clamp(54px, 5.8vw, 112px) !important; }
-  ${Z}[data-pause-mode="adventure"] .sf-pause-words { --pause-row:clamp(32px, calc((72vh - 40px) / var(--pause-actions)), 62px); --pause-word:clamp(17px, min(1.6vw, 2.7vh), 30px); }
-  ${Z} .dp-frame__col { width:clamp(400px, 34vw, 660px) !important; }
-  /* the chosen row is an amber plate: pauseLayouts' --paint drives it, so mouse, keys and pad agree */
-  ${Z} .sf-pause-words > li::before { background:#f7b83d !important; clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%) !important; }
   ${Z} .sf-pause-words > li .dp-lit__item { ${STENCIL} font-size:var(--pause-word) !important; line-height:1 !important; letter-spacing:.005em !important; white-space:nowrap !important; padding:0 30px 0 calc(16px + 14px * var(--paint, 0)) !important; }
   ${Z} .sf-pause-words > li .dp-lit__item:not([aria-disabled="true"]) { color:color-mix(in srgb, var(--rest, #f3ead6), #110f0a calc(100% * var(--paint, 0))) !important; text-shadow:none !important; }
-  ${Z} .sf-pause-words > li .dp-lit__item[data-hint]::after { min-width:32px !important; min-height:28px !important; padding:0 8px !important; font:700 15px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; }
-  ${Z} .sf-pause-brief { ${PLATE} padding:clamp(18px, 2.6vh, 30px) clamp(20px, 2vw, 36px) !important; border-left:6px solid #f7b83d !important; box-sizing:border-box !important; }
+  ${Z} .sf-pause-words > li .dp-lit__item[data-hint]::after, ${Z} .sf-pause-words > li .dp-kbd { min-width:32px !important; min-height:28px !important; padding:0 8px !important; font:700 15px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; }
   ${Z} .sf-pause-brief > .dp-etch { ${STENCIL} font-size:16px !important; color:#f7b83d !important; }
   ${Z} .sf-journal-strip__now { ${STENCIL} font-size:clamp(24px, 2.2vw, 42px) !important; line-height:1 !important; color:#f6f1e4 !important; }
   ${Z} .sf-journal-strip__next { font-size:17px !important; color:#f7b83d !important; }

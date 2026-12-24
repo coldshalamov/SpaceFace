@@ -198,15 +198,15 @@ test('gamepad: chords print button names, verb aliases reach their pad route', (
 test('glyph sets: face buttons spell xb / ds / fh, shoulders are stable', () => {
   const state = makeState();
   assert.equal(gamepadGlyphSetFor(state), 'xb', 'unset defaults to xb');
-  // gyreSnare = r1+alt: RB + <face alt>. (The skim collector's old seat went to RIG's LB
+  // gyreSnare = l1+alt: LB + <face alt>. (The skim collector's old seat went to RIG's LB
   // in the five-power merge, so the face-button spelling is pinned on the snare and Pull.)
-  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + Y');
+  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'LB + Y');
   assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB');
   state.settings.controls.gamepad = { glyphSet: 'ds' };
-  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + △');
+  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'LB + △');
   assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), '✕');
   state.settings.controls.gamepad.glyphSet = 'fh';
-  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + Ⓨ');
+  assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'LB + Ⓨ');
   assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), 'Ⓐ');
   state.settings.controls.gamepad.glyphSet = 'nonsense';
   assert.equal(gamepadGlyphSetFor(state), 'xb', 'unknown set falls back to xb');

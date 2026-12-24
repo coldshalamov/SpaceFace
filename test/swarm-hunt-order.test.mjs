@@ -107,6 +107,21 @@ test('the hunt order waits for the quiet window, exempts the boss, and fires onc
     'the arrow pulse is a single receipt per round');
 });
 
+test('the last of the Corsair Wing comes to the pilot like any other tail', () => {
+  const state = createGameState(SEED);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const wing = [0, 1, 2, 3].map((i) => rosterEntity(state, state.nextEntityId++, { x: 420, z: i * 60, boss: true }));
+  for (const ship of wing) ship.data.swarmBossWing = 'corsair_wing';
+  const owner = huntOwner(state, createBus(), wing);
+  const quiet = () => { for (let t = 0; t < 7 * 60; t++) { owner._cursor = ++state.tick; owner._commitHunt(); } };
+  quiet();
+  assert.ok(wing.every((ship) => ship.data.ai.swarmHunt !== true), 'four still fly as a wing');
+  owner._cohort.delete(wing[0].id);
+  quiet();
+  assert.ok(wing.slice(1).every((ship) => ship.data.ai.swarmHunt === true), 'the last three hunt');
+});
+
 test('the doctrine snapshot and maneuver carry the hunt flag for stack-driven specialists', () => {
   const self = {
     id: 2, team: 2, pos: { x: 2400, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI, radius: 12,

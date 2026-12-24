@@ -126,7 +126,7 @@ test('the third dealt +1 Shot pick fires four parallel bolts and leaves the next
   clearRound(2, 5);
   const face = pilotCardFace(state, SWARM_RANK_SHOT_ID);
   assert.equal(face.tag, 'Rank 3 of 3');
-  assert.equal(face.text, 'Fire four bolts at once, side by side.');
+  assert.equal(face.text, 'Fire four bolts side by side.');
   takeShot();
   const nextHand = state.run.pilot.offer.cards;
   assert.equal(nextHand.length, 3, 'another card takes the slot after the final +1 Shot pick');

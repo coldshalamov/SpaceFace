@@ -97,7 +97,6 @@ export const plantOrder = [
   ['jobColdSideFurnace', 'jobColdSideFurnace'],
   ['heistWarshipPourPlate', 'heistWarshipPourPlate'],
   ['jobSecondOwnerHull', 'jobSecondOwnerHull'],
-  ['jobVanesFavor', 'jobVanesFavor'],
   ['heistVanesOwnHull', 'heistVanesOwnHull'],
   ['afterHoursCoach', 'afterHoursCoachPlant'],
   ['anselsDish', 'anselsDishPlant'],

@@ -293,16 +293,14 @@ test('high-security jurisdiction suppresses contested escalation and never autho
   assert.equal(rows.some((row) => row.spawnIntent || row.fireIntent || row.hostileOnEntry), false);
 });
 
-test('entry is one voice with verb, risk, reward; repeated entry is quiet; readout names the affordance', () => {
+test('entry is one voice saying what to do there; repeated entry is quiet; readout names the affordance', () => {
   const { bus, spoken, emitted } = makeSystem();
   bus.emit('world:zoneEntered', { zoneId: 'yard-a', name: 'Licensed Yard', type: 'civilian_core', threat: 0 });
   bus.emit('world:zoneEntered', { zoneId: 'yard-a', name: 'Licensed Yard', type: 'civilian_core', threat: 0 });
   assert.equal(spoken.length, 1);
   assert.equal(spoken[0].channel, 'objective');
   assert.equal(spoken[0].id, 'poi:poib:sector_test:lawful_station_yard:yard-a');
-  assert.match(spoken[0].text, /DOCK 0\/1/);
-  assert.match(spoken[0].text, /LAWFUL INSPECTION/);
-  assert.match(spoken[0].text, /LOCAL TRUST/);
+  assert.equal(spoken[0].text, 'YARD CONTROL · Dock cleanly inside local traffic control.');
   const read = emitted.find((row) => row.event === 'poi:behaviorReadout');
   assert.ok(read);
   assert.equal(read.payload.mapLabel, 'YARD CONTROL');
@@ -332,7 +330,7 @@ test('staged onboarding defers automatic place guidance without losing entry tru
   bus.emit('tutorial:finished', {});
   await Promise.resolve();
   assert.equal(spoken.length, 1, 'the current place surfaces once at the tutorial handoff');
-  assert.match(spoken[0].text, /FREIGHT ROUTE.*ESCORT 0\/1.*CONVOY EXPOSURE.*ROUTE LIQUIDITY/);
+  assert.match(spoken[0].text, /^FREIGHT ROUTE · See one convoy through the lane\.$/);
 
   bus.emit('tutorial:finished', {});
   await Promise.resolve();
@@ -355,7 +353,7 @@ test('player-triggered place progress stays immediate and retires deferred appro
     pos: { ...row.zoneCenter },
   });
   assert.equal(spoken.length, 1, 'feedback caused by the player is never hidden behind onboarding');
-  assert.match(spoken[0].text, /MINE 1\/3/);
+  assert.match(spoken[0].text, /1\/3 · Recover three registered yields/);
 
   state.onboarding.active = false;
   state.onboarding.finished = true;
@@ -375,9 +373,7 @@ test('approach, progress, outcome, and returned aftermath reach the standard one
   assert.equal(approach?.payload.objective, row.contract.objective);
   assert.ok(spoken.some((cue) => cue.id === `poi:${row.behaviorId}`
     && cue.text.includes(row.mapLabel)
-    && cue.text.includes('MINE 0/3')
-    && cue.text.includes('ACTIVE CUTTING LANE')
-    && cue.text.includes('LOCAL ORE DEMAND')), 'approach has one compact action/risk/reward line');
+    && cue.text.includes(row.contract.objective)), 'the approach names the place and says what to do');
 
   for (let index = 0; index < row.contract.required; index++) {
     bus.emit('mining:yield', {
@@ -549,16 +545,14 @@ test('a gated yard reroutes its dock contract to the berth that admits', () => {
     'the rerouted yard resolves through the ordinary dock path');
 });
 
-test('all seven visible contracts expose a distinct verb, risk, and reward through one arbiter slot each', () => {
+test('all seven visible contracts say plainly what to do through one arbiter slot each', () => {
   const { bus, state, spoken } = makeSystem(97);
   for (const row of Object.values(state.livingPoiBehaviors.activeByZone)) {
     bus.emit('world:zoneEntered', { zoneId: row.zoneId, type: row.zoneType, threat: row.threat });
     const family = POI_BEHAVIOR_FAMILIES[row.familyId];
     const cue = spoken.find((candidate) => candidate.id === `poi:${row.behaviorId}`);
     assert.ok(cue, row.familyId);
-    assert.ok(cue.text.includes(family.contract.verb.toUpperCase()), `${row.familyId} exposes its verb`);
-    assert.ok(cue.text.includes(family.riskLabel), `${row.familyId} exposes its risk`);
-    assert.ok(cue.text.includes(family.rewardLabel), `${row.familyId} exposes its reward`);
+    assert.ok(cue.text.endsWith(family.contract.objective), `${row.familyId} says what to do`);
   }
   assert.equal(new Set(spoken.map((cue) => cue.text)).size, 7);
 });

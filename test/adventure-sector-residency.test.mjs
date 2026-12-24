@@ -10,6 +10,7 @@ import { packagedDecodeFileForEntity } from '../src/render/load/warmShared.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { render } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import { adventureRequestKey, adventureSectorRequests, prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
 
 test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station cast until Helios is ready', async () => {
@@ -480,4 +481,151 @@ test('an adopted Adventure approach that rejects is retired once by the arrival 
   assert.deepEqual(retry.released, []);
   assert.deepEqual(approach.released, ['sector-preparation-failed'],
     'the retry handoff does not release the adopted lease a second time');
+});
+
+// LOAD-ADVENTURE-HOLE: the title prepares the first sector in the approach slot and stops at a
+// door press keeping its lease, so the launch adopts the part that is ready and asks only for
+// the rest. A lost context is the opposite: its lease belongs to a dead device and goes.
+test('a title sector warm stopped by an Adventure press is adopted for the remainder only', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: { properties: {} }, _renderGraph: {} };
+  const asset = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() };
+  const title = recordingLease(asset);
+  let titleUp = true;
+  const titlePrepared = [];
+  const titleReport = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    approach: true, lease: title.lease, sliceMs: 4, keepLeaseWhenSuperseded: true,
+    isActive: () => titleUp, yieldToMain: async () => {},
+    prepare: async (_, [root]) => {
+      if (root.userData.openingWarmExemplar || root.userData.solstice) return;
+      titlePrepared.push(root.children[0].name);
+      if (titlePrepared.length === 2) titleUp = false; // the Adventure door press
+    },
+  });
+  assert.equal(titleReport.superseded, true, 'the title warm stops at the door press');
+  assert.equal(titleReport.pending, false);
+  assert.ok(titleReport.prepared > 0 && titleReport.prepared < titleReport.requested,
+    `title warm carried a part (${titleReport.prepared}/${titleReport.requested})`);
+  assert.deepEqual(title.released, [], 'an Adventure press keeps the title lease');
+  assert.equal(owner._nextAdventureSector.report, titleReport);
+
+  state.mode = 'loading';
+  const arrivalPrepared = [];
+  const arrivalReport = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    yieldToMain: async () => {},
+    prepare: async (_, [root]) => { arrivalPrepared.push(root.children[0].name); },
+  });
+  assert.equal(arrivalReport.carried, titleReport.prepared,
+    'the launch carries exactly what the title finished');
+  assert.equal(arrivalReport.prepared, arrivalReport.requested);
+  assert.equal(arrivalPrepared.length, arrivalReport.requested - arrivalReport.carried,
+    'the launch asks only for the other half');
+  // The title's last prepare call is the one the press interrupted, so it never entered the
+  // prepared set; the counted carried urls are the title reports' prepared prefix.
+  const titleCarried = titlePrepared.slice(0, titleReport.prepared);
+  assert.ok(arrivalPrepared.every(url => !titleCarried.includes(url)),
+    'nothing the title prepared is prepared again');
+  assert.deepEqual(title.released, [], 'adoption does not retire the kept lease');
+});
+
+test('a lost graphics context drops the lease a title sector warm kept', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene(), renderer: { properties: {} }, _renderGraph: {} };
+  const asset = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() };
+  const title = recordingLease(asset);
+  let staged = 0;
+  const report = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    approach: true, lease: title.lease, keepLeaseWhenSuperseded: true,
+    yieldToMain: async () => {},
+    prepare: async (_, [root]) => {
+      if (root.userData.openingWarmExemplar || root.userData.solstice) return;
+      if (++staged === 1) owner._contextLost = true;
+    },
+  });
+  assert.equal(report.superseded, true);
+  assert.deepEqual(title.released, ['sector-superseded'],
+    'a context-bound lease retires even when a stopped warm would keep it');
+});
+
+test('choosing Swarm releases the title sector lease and leaves an approach lease alone', () => {
+  const title = recordingLease({});
+  const titled = {
+    titleWarm: true, report: { sectorId: 'sector_helios_prime' }, lease: title.lease,
+  };
+  const owner = { _nextAdventureSector: titled };
+  assert.equal(render._releaseTitleAdventureSector.call(owner), true);
+  assert.equal(owner._nextAdventureSector, null);
+  assert.deepEqual(title.released, ['title-swarm-chosen']);
+
+  const approach = recordingLease({});
+  const approachSector = { report: { sectorId: 'sector_ceres_belt' }, lease: approach.lease };
+  const jumping = { _nextAdventureSector: approachSector };
+  assert.equal(render._releaseTitleAdventureSector.call(jumping), false,
+    'a jump approach is not the title warm and stays put');
+  assert.equal(jumping._nextAdventureSector, approachSector);
+  assert.deepEqual(approach.released, []);
+});
+
+test('the title sector warm starts nothing with a save, off the menu, or under Swarm warm', () => {
+  const base = (overrides = {}) => Object.assign(Object.create(render), {
+    state: { mode: 'menu', render: {} }, renderer: { properties: {} }, _renderGraph: {},
+    _nextAdventureSector: null,
+  }, overrides);
+  const withSave = base({ state: { mode: 'menu', menuContinueSavePresent: true, render: {} } });
+  assert.equal(withSave._beginTitleAdventureSector(), null, 'a saved game starts nothing');
+  assert.equal(withSave._nextAdventureSector, null);
+
+  const loading = base({ state: { mode: 'loading', render: {} } });
+  assert.equal(loading._beginTitleAdventureSector(), null, 'only the menu title warms sectors');
+
+  const swarmBusy = base({ state: { mode: 'menu', render: { titleSwarmWarm: { outcome: 'running' } } } });
+  assert.equal(swarmBusy._beginTitleAdventureSector(), null, 'never before Swarm title work is done');
+  assert.equal(swarmBusy._nextAdventureSector, null);
+
+  const ready = Promise.resolve({ sectorId: 'sector_helios_prime' });
+  const heldSector = {
+    report: { sectorId: 'sector_helios_prime', pending: true },
+    lease: { isActive: () => true }, ready,
+  };
+  const held = base({ _nextAdventureSector: heldSector });
+  assert.equal(held._beginTitleAdventureSector(), ready, 'a running title warm is joined, not duplicated');
+  assert.equal(held._nextAdventureSector, heldSector);
+});
+
+test('the launch logs its adventureSector step with counts and the 12 ms slice', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  state.run = { kind: 'adventure' };
+  state.mode = 'loading';
+  const report = {
+    sectorId: 'sector_helios_prime', requested: 5, prepared: 5, carried: 2, ms: 42,
+    superseded: false, failed: false,
+  };
+  const seen = [];
+  const owner = Object.assign(Object.create(render), {
+    state,
+    _adventureSector: { report, hulls: { stock: new Map() } },
+    _prepareAdventureSector: async (_isActive, _yield, options) => { seen.push(options); return report; },
+    _prepareFlightStockReserve: async () => ({ target: 3, staged: 3, missing: null }),
+  });
+  await owner._admitAdventureFlightStock(() => true, async () => {}, 'exact', { sliceMs: 12 });
+  assert.equal(seen[0].sliceMs, 12, 'the launch raises the slice behind the loading picture');
+  const ledger = getLoadSession(state.render).census.cookLedger;
+  const row = ledger.find(entry => entry.step === 'exact.adventureSector');
+  assert.ok(row, `the .adventureSector step is logged (${ledger.map(e => e.step).join(', ')})`);
+  assert.equal(row.outcome, 'resolved');
+  assert.equal(row.sectorId, 'sector_helios_prime');
+  assert.equal(row.requested, 5);
+  assert.equal(row.prepared, 5);
+  assert.equal(row.carried, 2);
+  // `ms` from the report is offered as a detail, but the ledger keeps its own measured
+  // elapsed in that column; the report's own 42 is not overwritten onto it.
+  assert.ok(Number.isFinite(row.ms) && row.ms >= 0);
 });

@@ -18,6 +18,24 @@ export function roomSolidId(wave, toyId) {
  */
 export const SWARM_DEBRIS_MAX = 20;
 
+/** The far edge of the band the rocks are laid in (swarmArena.js owns the layout). */
+export const SWARM_DEBRIS_OUTER = 340;
+
+/**
+ * The radius the FIELD IS COUNTED IN, which is deliberately much tighter than the radius rocks are
+ * kept in.
+ *
+ * These used to be the same number, and a live walk found the consequence: by wave five the fight
+ * had drifted and there were eleven monoliths within 500 units instead of fourteen — the missing
+ * ones were sitting 600-900 away, still "kept", still counted, and completely useless. Counting in
+ * the band the fight actually happens in means the field stays dense where the player is, while
+ * the wider keep radius stops rocks being churned every time they fall a little behind.
+ */
+export const SWARM_DEBRIS_FIGHT_RADIUS = SWARM_DEBRIS_OUTER + 60;
+
+/** Released bodies inside this radius of the pilot (the normal camera's view plus a margin) wait. */
+export const SWARM_VIEW_KEEP_RADIUS = 760;
+
 // Eight distinct bearings, 45 degrees apart, for the eight gate ids in survivalWaves.js.
 // Bearings are player-relative at dispatch time: the arena follows the player, so a plan
 // reproduces the same fight from the same seed without pinning world coordinates.

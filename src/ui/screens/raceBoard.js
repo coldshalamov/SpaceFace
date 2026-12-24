@@ -153,7 +153,7 @@ export const raceBoardScreen={
     const back=el('button','k-word','Back');back.type='button';back.addEventListener('click',()=>{cue('close');pop(ctx);});
     tools.append(view,back);rootEl.appendChild(tools);
     rootEl.appendChild(el('p','k-sentence',trialsTab
-      ? 'Solo timed runs. Plant a Pin at each marked anchor, swing the turn on the Line, and release into the next leg. The medal pace is set for swung turns — brake through every turn and the gold is gone. Instant retry after every finish.'
+      ? 'Solo timed runs. Plant a Pin at each marked anchor, swing the turn on the Line, and release into the next leg. The medal pace is set for swung turns — brake through every turn and the gold is gone. Try again after any finish.'
       : RACING_MODES.find(row=>row.id===fit.raceMode).description+' Temporary flights lend your selected fit. Sprint accelerates harder; Endurance favors long straights. Solo runs in your campaign sector use your current ship.'));
     let cupProgress = null;
     const nextHeat = continuing ? CUP_HEATS[cup.nextHeat] : null;
@@ -217,7 +217,7 @@ export const raceBoardScreen={
       if(result.precisionBest>1)receipt.appendChild(el('p','k-sentence',`Best precision chain: ${result.precisionBest} gates.`));
       for(const pilot of result.raceStandings||[])receipt.appendChild(el('p','k-sentence',
         `${pilot.position}. ${pilot.name} · ${pilot.status==='finished'?formatRaceTime(pilot.elapsedS):pilot.status==='dnf'?'Did not finish':'Still on course when you finished'}`));
-      if(result.status==='dnf')receipt.appendChild(el('p','k-sentence','The run ended without a finish. Select the course to retry; your clean best is safe.'));
+      if(result.status==='dnf')receipt.appendChild(el('p','k-sentence','The run ended without a finish. Select the course to try again; your clean best is safe.'));
       const contract=raceContractById(result.racingContractId),level=contract&&raceLevelById(contract.levelId);
       const cupResult = result.raceMode === 'cup';
       const retryableHeat = cupResult && result.status === 'dnf' && cup?.status === 'ready'
@@ -233,12 +233,9 @@ export const raceBoardScreen={
           starter: retryableHeat ? cup.starter : fit.starter,
         };
         const rerunsInFlight=retryFit.raceMode==='time-trial'&&level.temporaryOnly!==true&&!isRacingCorridorSession(ctx.state);
-        const retryLabel = retryableHeat ? 'Retry this heat'
-          : result.raceMode === 'time-trial' ? 'Retry Time Trial' : 'Retry circuit';
-        const retry=el('button','k-word race-board-retry',rerunsInFlight?'Retry in this flight':
-          retryLabel);retry.type='button';
+        const retry=el('button','k-word race-board-retry','Try again');retry.type='button';
         retry.disabled=!!current||!!this._launching||!inFlight(ctx)||!!ctx.state.ui?.docked||ctx.state.world?.currentSectorId!==level.sectorId;
-        retry.title=rerunsInFlight?`Retry ${level.name} with your current ship.`:`Start ${level.name} in a new circuit flight.`;
+        retry.title=rerunsInFlight?`Try again with your current ship.`:`Start ${level.name} in a new circuit flight.`;
         retry.addEventListener('click',()=>launch(contract.id,level,'.race-board-retry',retryFit));receipt.appendChild(retry);
       }
       rootEl.appendChild(receipt);

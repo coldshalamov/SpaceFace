@@ -11,7 +11,8 @@
 //                     'ram_fuse' (close to a hold ring, light the fuse, commit straight in),
 //                     'gun_hold' (hold a firing post and burst),
 //                     'wake_pass' (sweep across a flank while laying a trail),
-//                     'flyby' (cross the flared lane and extend past the target)
+//                     'flyby' (cross the flared lane and extend past the target),
+//                     'screen' (stand between the pilot and the ship it guards)
 //   speed           — cruise WU/s (the character sheet's number; the archetype owns its pace)
 //   strikeSpeedMult — committed-run speed as a fraction of cruise
 //   ringWU          — the radius it presses at around the player before a strike
@@ -77,6 +78,14 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 1.25, flow: 0.1, cohesion: 0.1, side: 0.12 },
     danger: { hazard: 1, body: 0.85 },
   }),
+  // The Ghost is the same gunner under the stalker's clock: after each shot it slides to the other flank.
+  quiet_ghost: row({
+    doctrineId: 'ranged_stalker', useDoctrine: true,
+    attack: 'gun_hold', speed: 85, strikeSpeedMult: 1, ringWU: 280,
+    separationWU: 90, dodgeTier: 'light',
+    interest: { goal: 1.25, flow: 0.1, cohesion: 0.1, side: 0.12 },
+    danger: { hazard: 1, body: 0.85 },
+  }),
   // The existing brawler doctrine owns the warning, limited firing arc,
   // fixed charge point and breakaway. Only the hull's handling lives here.
   bruiser_brawler: row({
@@ -101,6 +110,29 @@ export const PACK_ARCHETYPES = Object.freeze({
     separationWU: 70, dodgeTier: 'medium', anchorToFlight: 'centroid',
     interest: { goal: 0.7, flow: 0.4, cohesion: 1, side: 0.2 },
     danger: { hazard: 1, body: 0.9 },
+  }),
+  // The two guards stand between the pilot and their ward; the doctrine owns the tell and the shove.
+  pd_screen_escort: row({
+    doctrineId: 'escort_screen', useDoctrine: true,
+    attack: 'screen', speed: 55, strikeSpeedMult: 0.45, ringWU: 120,
+    separationWU: 70, dodgeTier: 'medium', anchorToFlight: 'ward',
+    interest: { goal: 0.7, flow: 0.4, cohesion: 1, side: 0.2 },
+    danger: { hazard: 1, body: 0.9 },
+  }),
+  warden_escort: row({
+    doctrineId: 'escort_screen', useDoctrine: true,
+    attack: 'screen', speed: 60, strikeSpeedMult: 0.45, ringWU: 120,
+    separationWU: 80, dodgeTier: 'heavy', anchorToFlight: 'ward',
+    interest: { goal: 0.9, flow: 0.2, cohesion: 0.4, side: 0.15 },
+    danger: { hazard: 1, body: 0 },
+  }),
+  // It plants to spool its field (strikeSpeedMult 0): its own drift must never break the field, a shove must.
+  field_anchor_controller: row({
+    doctrineId: 'field_anchor_controller', useDoctrine: true,
+    attack: 'gun_hold', speed: 65, strikeSpeedMult: 0, ringWU: 240,
+    separationWU: 90, dodgeTier: 'heavy',
+    interest: { goal: 1.2, flow: 0.1, cohesion: 0.1, side: 0.12 },
+    danger: { hazard: 1, body: 0 },
   }),
   // Unarmed (attack 'tow'): it never dives. It stands behind its load; src/ai/kinds/tug.js works that.
   load_tug: row({
@@ -143,8 +175,8 @@ export const PACK_FIRE_PHASE_BY_DOCTRINE = Object.freeze({
 });
 
 // ---- the Swarm fights on the glass --------------------------------------------------------
-// The fight camera shows about 166 WU to each side, 112 up and 86 down, so every distance a small
-// Swarm ship keeps is a pair: to the side (world x) and above or below (world z). Fixed numbers;
+// The fight camera shows about 166 WU to each side, 112 up and 86 down, so every distance a
+// Swarm ship here keeps is a pair: to the side (world x) and above or below (world z). Fixed numbers;
 // the simulation never reads the camera.
 //   waitFirst/wait — where the front rank stands (rounds one and two: inside a crate's first swing)
 //   dive           — how near a run may start      fire  — how near a gun may fire
@@ -174,6 +206,21 @@ export const SWARM_PACK_ARCHETYPES = Object.freeze({
   detonator_dart: onTheGlass('detonator_dart', { windupSpeedMult: 0.15 }),
   choir_zealot: onTheGlass('choir_zealot'),
   load_tug: onTheGlass('load_tug'),
+  // A ram stops dead and rocks back on its heels while the blade heats.
+  bruiser_brawler: onTheGlass('bruiser_brawler', { windupSpeedMult: -0.35, separationWU: 50 }),
+  // Gunners post at the rim of the picture; a Jackal sweeps across it and drops its mines where they show.
+  lancer_sniper: onTheGlass('lancer_sniper', { separationWU: 50 }),
+  quiet_ghost: onTheGlass('quiet_ghost', { separationWU: 50 }),
+  mine_layer_jackal: onTheGlass('mine_layer_jackal', { separationWU: 50 }),
+  // The guards meet the pilot in front of their ward; the Anchor spools at the rim, where it can be shoved.
+  pd_screen_escort: onTheGlass('pd_screen_escort', { speed: 80, separationWU: 45 }),
+  warden_escort: onTheGlass('warden_escort', { speed: 80, separationWU: 50 }),
+  field_anchor_controller: onTheGlass('field_anchor_controller', { speed: 60, separationWU: 50 }),
+  // The raiders and the law hang in the picture long enough to be read.
+  reaver_pirate: onTheGlass('reaver_pirate', { windupSpeedMult: 0.35, separationWU: 40 }),
+  corsair_raider: onTheGlass('corsair_raider', { windupSpeedMult: 0.45, separationWU: 50 }),
+  patrol_lawman: onTheGlass('patrol_lawman', { windupSpeedMult: 0.25, separationWU: 45 }),
+  customs_cutter: onTheGlass('customs_cutter', { separationWU: 45 }),
 });
 
 export function packArchetypeFor(enemyId, swarm = false) {
@@ -189,8 +236,6 @@ const wing = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
   doctrineId: 'brawler_commit', flankCover: false, separationWU: 50 });
 const breaker = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
   doctrineId: 'shield_breaker' });
-const screen = row({ ...PACK_ARCHETYPES.choir_zealot, attack: 'screen', useDoctrine: true,
-  anchorToFlight: 'ward', speed: 55, ringWU: 120 });
 
 export function swarmCommandRole(data, kind) {
   if (!data.boss && data.runRole !== 'elite') return null;
@@ -198,7 +243,6 @@ export function swarmCommandRole(data, kind) {
   const doctrine = data.ai.combatDoctrineId;
   if (data.missionTag === 'capital_boss') return capital;
   if (data.missionTag || (data.swarmBossWing && data.swarmBossWing !== 'corsair_wing')) return null;
-  if (kind === 'pd_screen_escort' && doctrine === 'escort_screen') return screen;
   if (kind === 'corsair_raider') {
     if (data.swarmBossWing === 'corsair_wing' && doctrine === 'brawler_commit') return wing;
     if (doctrine === 'shield_breaker') return breaker;

@@ -108,7 +108,7 @@
       "id": "made_contact",
       "apiName": "SF_MADE_CONTACT",
       "name": "Made Contact",
-      "description": "Latch the Line onto another body.",
+      "description": "Rope another body.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -116,7 +116,7 @@
         "key": "latches",
         "target": 1
       },
-      "ruleText": "latches >= 1 (tether:latched: the Massline latches a body)",
+      "ruleText": "latches >= 1 (tether:latched: the Rope latches a body)",
       "icon": "icon-line",
       "iconFiles": {
         "achieved": "build/store/steam/achievements/SF_MADE_CONTACT_achieved.jpg",
@@ -128,7 +128,7 @@
       "id": "light_ships_are_ammunition",
       "apiName": "SF_LIGHT_SHIPS_ARE_AMMUNITION",
       "name": "Light Ships Are Ammunition",
-      "description": "Throw a body with the Line.",
+      "description": "Throw a body with the Rope.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -136,7 +136,7 @@
         "key": "throws",
         "target": 1
       },
-      "ruleText": "throws >= 1 (massline:throw: an armed Massline throw releases its payload)",
+      "ruleText": "throws >= 1 (massline:throw: the Rope lets go of a body swinging fast enough to fly on its own)",
       "icon": "icon-fighter",
       "iconFiles": {
         "achieved": "build/store/steam/achievements/SF_LIGHT_SHIPS_ARE_AMMUNITION_achieved.jpg",
@@ -168,7 +168,7 @@
       "id": "keep_the_speed",
       "apiName": "SF_KEEP_THE_SPEED",
       "name": "Keep the Speed",
-      "description": "Whip a tethered mass into something at crushing speed.",
+      "description": "Whip a roped mass into something at crushing speed.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -207,8 +207,8 @@
       "order": 11,
       "id": "tenth_wave",
       "apiName": "SF_TENTH_WAVE",
-      "name": "Tenth Wave",
-      "description": "Reach wave 10 in the Swarm.",
+      "name": "Ten Rounds",
+      "description": "Reach round ten in the Swarm.",
       "hidden": false,
       "category": "crucible",
       "rule": {
@@ -268,7 +268,7 @@
       "id": "walked_out",
       "apiName": "SF_WALKED_OUT",
       "name": "Walked Out",
-      "description": "Extract from a Swarm run at the refit bench instead of dying in it.",
+      "description": "Leave the Pit through the door, with your deposit so far.",
       "hidden": false,
       "category": "crucible",
       "rule": {
@@ -428,7 +428,7 @@
       "id": "salvage_crew",
       "apiName": "SF_SALVAGE_CREW",
       "name": "Salvage Crew",
-      "description": "Throw fifty bodies with the Line.",
+      "description": "Throw fifty bodies with the Rope.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -436,7 +436,7 @@
         "key": "throws",
         "target": 50
       },
-      "ruleText": "throws >= 50 (massline:throw: an armed Massline throw releases its payload)",
+      "ruleText": "throws >= 50 (massline:throw: the Rope lets go of a body swinging fast enough to fly on its own)",
       "icon": "icon-tow",
       "iconFiles": {
         "achieved": "build/store/steam/achievements/SF_SALVAGE_CREW_achieved.jpg",
@@ -486,7 +486,7 @@
       "id": "watch_the_cable",
       "apiName": "SF_WATCH_THE_CABLE",
       "name": "Watch the Cable",
-      "description": "Kill a hull that crosses a loaded tether.",
+      "description": "Kill a hull that crosses your loaded line.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -581,7 +581,7 @@
       "id": "out_the_other_side",
       "apiName": "SF_OUT_THE_OTHER_SIDE",
       "name": "Out the Other Side",
-      "description": "Let a gravity well carry a body into a kill.",
+      "description": "Let Pull carry a body into a kill.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -638,7 +638,7 @@
       "id": "back_with_your_name",
       "apiName": "SF_BACK_WITH_YOUR_NAME",
       "name": "Back With Your Name On It",
-      "description": "Return hostile ordnance to kill its owner.",
+      "description": "Throw an enemy's shot back and kill the ship that fired it.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -713,7 +713,7 @@
       "order": 37,
       "id": "rope_well_wreck",
       "apiName": "SF_ROPE_WELL_WRECK",
-      "name": "Rope, Well, Wreck",
+      "name": "Rope, Pull, Wreck",
       "description": "Pass a body from a rope through a well into a wreck.",
       "hidden": true,
       "category": "massline",

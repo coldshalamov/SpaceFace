@@ -28,7 +28,7 @@ const GAME = {
     + '  Object.freeze({ id: "src/systems/flight.js", load: () => import("../systems/flight.js") }),\n'
     + '  Object.freeze({ id: "src/main.js", load: () => import("../main.js") }),\n'
     + ']);\n',
-  'src/ui/loadingTerminalArt.js': "import { lang } from './kit.js';\nexport const art = '>_ ' + lang;\n",
+  'src/ui/titleEntry.js': "import { lang } from './kit.js';\nexport const title = 'Menu ' + lang;\n",
   'src/ui/kit.js': 'export const lang = document.documentElement.lang;\n',
   // Lazy screens and decoders become chunks named after their files, a dot included (the real meshopt decoder).
   'src/main.js': "import { thrust } from './systems/flight.js';\nglobalThis.sfShip = thrust({ speed: 0 });\n"
@@ -40,7 +40,7 @@ const GAME = {
   'src/workers/simWorker.js': "import { thrust } from '../systems/flight.js';\n"
     + 'self.onmessage = (e) => self.postMessage(thrust(e.data));\n',
 };
-const ENTRIES = { main: 'src/ui/bootEntry.js', 'ui/loadingTerminalArt': 'src/ui/loadingTerminalArt.js',
+const ENTRIES = { main: 'src/ui/bootEntry.js', 'ui/titleEntry': 'src/ui/titleEntry.js',
   'workers/simWorker': 'src/workers/simWorker.js' };
 
 /** The file names the retail linker emits for GAME, relative to the bundle root. */
@@ -64,9 +64,23 @@ async function linkedFileNames(entryNames = ENTRIES) {
   }
 }
 
+test('a release chunk holds no character that would double it in memory, and still means the same', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-chunk-ascii-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'main.js'), 'export const words = "a \u2014 b \u00b7 c".split(/[\u2014\u00b7]/);\n');
+  const outdir = join(root, 'out'), entries = { main: join(root, 'main.js') };
+  const result = await esbuild.build({ absWorkingDir: root, entryPoints: entries, outdir, write: false, bundle: true,
+    format: 'esm', splitting: true, minify: true, metafile: true, logLevel: 'silent' });
+  assert.match(result.outputFiles[0].text, /[^\x00-\x7f]/, 'esbuild leaves a pattern as it was written');
+  await linkFlightChunks(result, { root, outdir, entries, write: true });
+  const code = readFileSync(join(outdir, 'main.js'), 'utf8');
+  assert.match(code, /^[\x00-\x7f]*$/);
+  assert.deepEqual((await import('data:text/javascript,' + encodeURIComponent(code))).words, ['a ', ' b ', ' c']);
+});
+
 test('every chunk the linker names is long-cached on the web and the desktop server; no stable-named file is', async () => {
   const names = await linkedFileNames();
-  const entries = ['main.js', 'ui/loadingTerminalArt.js', 'workers/simWorker.js'];
+  const entries = ['main.js', 'ui/titleEntry.js', 'workers/simWorker.js'];
   for (const entry of entries) assert.ok(names.includes(entry), `entry ${entry} keeps its stable name: ${names}`);
   const chunks = names.filter(name => !entries.includes(name));
   assert.ok(chunks.some(name => /^wave-\d+-/.test(name)), `the launch waves are chunks: ${chunks}`);
@@ -80,7 +94,7 @@ test('every chunk the linker names is long-cached on the web and the desktop ser
     assert.equal(resolveStaticCacheControl(name), IMMUTABLE, `the desktop server long-caches ${name}`);
   }
   // What a player must re-fetch after an update: the page, the build receipt, every entry and worker, the copied root files.
-  const stable = [...entries, 'index.html', RELEASE_RECEIPT_FILE, 'ui/introSignalRemixBoot.js',
+  const stable = [...entries, 'index.html', RELEASE_RECEIPT_FILE, 'ui/bootEntry.js',
     ...RUNTIME_WORKERS.map(spec => spec.output),
     ...RELEASE_COPY_MAPPINGS.map(mapping => mapping.destination).filter(path => !path.includes('/') && /\.\w+$/.test(path))];
   assert.ok(stable.includes('crowd_core.wasm') && stable.some(path => path.startsWith('workers/')), String(stable));

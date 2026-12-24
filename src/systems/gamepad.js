@@ -31,30 +31,31 @@ import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/gamepa
 //   2  X / Square      -> PIN (3)
 //   3  Y / Triangle    -> BOMB (4), press again to detonate
 //   4  LB / L1         -> RIG / the Plow (5); station tab previous
-//   5  RB / R1         -> boost (held; tap + direction = dash); station tab next
+//   5  RB / R1         -> roll; station tab next
 //   6  LT / L2         -> the Line — tap to latch, tap again to let go (same as F)
 //   7  RT / R2         -> fire (analog)
 //   8  View / Select   -> map (Adventure), scoreboard (Swarm)
 //   9  Menu / Start    -> pause
-//  10  L3              -> brake (full stop)
+//  10  L3              -> boost (until the stick centres or a second click)
 //  11  R3              -> chase / overhead camera
 //  12  D-pad up        -> interact: dock, pads, the depot; UI focus up
 //  13  D-pad down      -> More: hold for the context wheel; UI focus down
 //  14  D-pad left      -> UI focus left; hold for the mining beam in flight
-//  15  D-pad right     -> UI focus right; tap for the cargo bag in flight
+//  15  D-pad right     -> UI focus right; full stop in flight
 //  16  Home / Guide    -> codex / journal
 //
 // The five powers sit on the right thumb and the left bumper, in rank order: A Pull,
-// B Shove, X Pin, Y Bomb, LB Plow. A and B keep their screen jobs (confirm / back), which
-// is the designed flight-vs-modal arbitration. Less-used verbs ride chords so every
-// keyboard verb stays reachable without a radial: LB+X countermeasure, LB+B scanner pulse,
-// LB+D-pad-up auto-target, LB+R3 cycle target, RB+Y the Gyre Snare. Everything else (reel,
-// site beam, deploys, bullet time, cloak, cruise, travel burn, cargo dump, bomb-bay
-// cycling) lives on the context wheel — exactly like Q on the keyboard. Chord names
-// ('<modifier>+<button>') remain fully supported for player remaps: a chorded button's
-// solo verb is suppressed while the modifier holds it. A modifier's toggle verb (the Plow on
-// LB) waits for the release and fires only if no chord key was pressed during the hold; a
-// held level such as boost keeps starting on the press.
+// B Shove, X Pin, Y Bomb, LB+X Plow — and LB alone is telekinesis, the box. A and B keep
+// their screen jobs (confirm / back), which is the designed flight-vs-modal arbitration.
+// Less-used verbs ride chords so every keyboard verb stays reachable without a radial:
+// LB+A countermeasure, LB+B scanner pulse, LB+D-pad-up auto-target, LB+R3 cycle target,
+// LB+Y the Gyre Snare. Everything else (reel, site beam, deploys, bullet time, cloak,
+// cruise, travel burn, cargo dump, bomb-bay cycling) lives on the context wheel —
+// exactly like Q on the keyboard. Chord names ('<modifier>+<button>') remain fully
+// supported for player remaps: a chorded button's solo verb is suppressed while the
+// modifier holds it. A modifier's solo verb (the telekinesis box on LB) waits for the
+// release and fires only if no chord key was pressed during the hold; a held level such
+// as boost keeps starting on the press.
 
 const STD = {
   accept: 0,
@@ -101,19 +102,19 @@ export function isGamepadButtonName(name) {
 // This is the default map; Settings may overlay player remaps (PQ-164.01) stored at
 // settings.controls.gamepad.bindings — resolved per tick by resolveGamepadBindings().
 export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
-  // CONTROLLER-1 — the pad a shipped game expects. Twin-stick is the default scheme
-  // (left stick drives in screen space, right stick aims the reticle and the nose).
+  // Independent twin-stick is the default. The left stick flies, the right aims.
   // The five powers sit in rank order under the right thumb and the left bumper.
   fire: Object.freeze(['r2']),
   massline: Object.freeze(['l2']),     // LT is the Line — tap latch, tap again to let go
-  boost: Object.freeze(['r1']),        // RB boosts (held); a tap + direction dashes
-  brake: Object.freeze(['l3']),        // click the drive stick for a full stop
+  breakRoll: Object.freeze(['r1']),    // RB rolls: one press, one dodge (a double flick does it too)
+  boost: Object.freeze(['l3']),        // click the drive stick: boost until it centres or a second click
+  brake: Object.freeze(['dRight']),    // D-pad right is full stop
   // The five powers (owner 2026-10-22, powerVerbs.js) in rank order.
   pull: Object.freeze(['accept']),     // A drops the well at the reticle
   shove: Object.freeze(['cancel']),    // B shoves — the repulsor plus ordnance detonation
   pin: Object.freeze(['action']),      // X fires the anchor seed
   bomb: Object.freeze(['alt']),        // Y throws/detonates; press again to detonate
-  rig: Object.freeze(['l1']),          // LB toggles the Plow
+  rig: Object.freeze(['l1+action']),   // LB+X toggles the Plow
   cycleTarget: Object.freeze(['l1+r3']), // LB+R3 is Tab: pick the nearest enemy, again to walk them (R3 alone is the camera)
   cycleObject: Object.freeze(['l1+l3']), // LB+L3 is Shift-Tab: pick a rock, wreck or crate
   autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles the G combat stick (auto-target)
@@ -133,27 +134,23 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // The LB shift layer's spare combat seats — verbs a fight still wants a press for.
   countermeasure: Object.freeze(['l1+accept']), // LB+A pops the flare
   scanPulse: Object.freeze(['l1+cancel']),      // LB+B pings the scanner
-  // Telekinesis (right mouse on the keyboard): LB+X opens a single 160 WU box at the reticle in slow
-  // time; RT then throws along the aim; LB+X again cancels.
-  telekinesis: Object.freeze(['l1+action']),
+  // Telekinesis (right mouse on the keyboard): LB alone opens a single 160 WU box at the reticle
+  // in slow time as the button comes up; RT then throws along the aim; LB again cancels.
+  telekinesis: Object.freeze(['l1']),
   // The mining beam has a real key on the keyboard (G) — it gets a real held seat here too,
   // not a wheel slice; hold D-pad left to run the beam.
   mine: Object.freeze(['dLeft']),
-  // The cargo bag is the one free D-pad seat: tap right to open it, tap again
-  // (or B) to close — the keyboard's B row parity, rebindable like every verb.
-  cargo: Object.freeze(['dRight']),
+  // The cargo bag is a wheel slice on a pad; a player can still give it a button.
+  cargo: Object.freeze([]),
   // The winch: LB shifts the D-pad's two sideways seats into reel in and pay out, both held.
   reelIn: Object.freeze(['l1+dLeft']),
   reelOut: Object.freeze(['l1+dRight']),
-  // The Gyre Snare keeps its shipped seat: a hold-to-lash beam needs a button that can
-  // express both edges — RB+Y holds the beam open and letting Y go bowls the clump.
-  gyreSnare: Object.freeze(['r1+alt']),
+  // The Gyre Snare: hold LB+Y to run the beam and let Y go to bowl the clump.
+  gyreSnare: Object.freeze(['l1+alt']),
   // Everything off the table answers to the wheel instead of a dedicated seat; each of
   // these remains rebindable in Settings → Controls.
   travelBurn: Object.freeze([]),
-  // BREAK ROLL (FND-PLAY-BREAK-ROLL): no default button — the shipped pad default is the
-  // double-flick of the move stick past 0.9 (input.breakStickX); assign a button here for a
-  // direct breakLeft/breakRight trigger. Rebindable like every flight verb.
+  // One-sided rolls: optional extra buttons for a player who wants to name the side.
   breakLeft: Object.freeze([]),
   breakRight: Object.freeze([]),
   cycleBomb: Object.freeze([]),        // the bay's cycle verb is a wheel tap (BOMB still throws)
@@ -169,10 +166,11 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
 });
 const ACTION_MAP = GAMEPAD_DEFAULT_BINDINGS;
 
-// A toggle owns persistent state and cannot be undone, so its solo seat waits for the release
-// when the button also shifts a chord: LB must not flip the Plow on the way into LB+R3. Held
-// levels (boost) and every other solo verb start on the press, exactly as before.
-const CHORD_DEFERRED_SOLO_ACTIONS = new Set(['rig']);
+// The box opens persistent slow-time state and cannot be undone by the same press, so its solo
+// seat waits for the release when the button also shifts a chord: LB must not open a box on the
+// way into LB+X (the Plow) or LB+R3. Held levels (boost) and every other solo verb start on the
+// press, exactly as before.
+const CHORD_DEFERRED_SOLO_ACTIONS = new Set(['telekinesis']);
 
 // Quiet keyboard/mouse flight has no pad. Historically every disconnected poll rebuilt the
 // action map (21 fresh sample objects). Skip once the idle zero-state is already published.
@@ -353,7 +351,7 @@ export const GAMEPAD_VERB_ALIASES = Object.freeze({
 // A button may serve two actions only when their contexts are disjoint — a modal-only verb
 // (cancel, station tab cycling) is inert in flight, and flight verbs are neutralized while a
 // modal owns input — or when the pair is a designed arbitration (A/Cross is the Massline and
-// also UI accept; B is dock in flight and cancel on a screen; brake/boost share LB/RB with
+// also UI accept; B is dock in flight and cancel on a screen; Plow/roll share LB/RB with
 // station tab cycling).
 const PAD_ACTION_CONTEXT = Object.freeze({
   accept: 'both',
@@ -366,6 +364,7 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   cargo: 'flight',
   boost: 'flight',
   brake: 'flight',
+  breakRoll: 'flight',
   breakLeft: 'flight',
   breakRight: 'flight',
   cycleTarget: 'flight',
@@ -539,6 +538,15 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // The Mule's ram blade: a crack for each ship it throws, one long dead slam when it is stopped.
   'blade:struck':           { strong: 0.85, weak: 0.55, ms: 90 },
   'blade:stopped':          { strong: 1.00, weak: 0.20, ms: 200 },
+  // The haul: each wreck slams on harder than the last, one knocked off rattles, the burst is the biggest
+  // thump there is. These are the floors; the subscriptions grade them by how many ships are aboard.
+  'haul:grew':              { strong: 0.45, weak: 0.25, ms: 80 },
+  'haul:shed':              { strong: 0.30, weak: 0.80, ms: 130 },
+  'haul:burst':             { strong: 0.80, weak: 0.60, ms: 180 },
+  // The heavy hulls: the anchor bites, the broadside kicks, the line picks something up.
+  'trick:brace':            { strong: 1.00, weak: 0.30, ms: 160 },
+  'trick:broadside':        { strong: 0.90, weak: 0.40, ms: 110 },
+  'trick:trawl':            { strong: 0.45, weak: 0.55, ms: 70 },
   'telekinesis:cast':       { strong: 0.50, weak: 0.50, ms: 140 },
   // Gyre Snare: the wake is a soft hum (the lash switching on), the snag a solid bite,
   // the bowl the hard crack, an absorb a small tap, a dropped clump a mid thud.
@@ -582,6 +590,13 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   'entity:killed':          { strong: 0.70, weak: 0.45, ms: 130 },
   'combat:baseDestroyed':   { strong: 0.95, weak: 0.80, ms: 220 },
 });
+
+/** The rumble row a heavy hull's trick earns, or null: a held broadside is an engine, not a hundred kicks. */
+export function hullTrickPulse(p) {
+  if (p?.trick === 'broadside' && !(p.charge > 0.5)) return null;
+  const row = `trick:${p?.trick}`;
+  return HAPTIC_VERB_PULSES[row] ? row : null;
+}
 // Release grading band → pulse. A razor release is a whipcrack; a messy one a low thud.
 export const HAPTIC_RELEASE_PULSES = Object.freeze({
   razor: { strong: 0.50, weak: 1.00, ms: 180 },
@@ -1151,6 +1166,16 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     gp._lastVerbPulse = event;
     return true;
   };
+  // The kill that made a wreck always pulses just before the haul does, so inside the gap a haul lifts the
+  // live pulse to the larger of the two instead of being refused. A live moment pulse is left alone.
+  const liftPulse = (event, strong, weak, ms) => {
+    if (!hapticsAcceptingFeedback() || momentLiveTicks > 0) return;
+    if (pulseGapTicks <= 0 || !pulseSpec || pulseTicks <= 0) { startPulse({ strong, weak, ms }, event, true); return; }
+    pulseSpec.strong = Math.max(pulseSpec.strong, strong);
+    pulseSpec.weak = Math.max(pulseSpec.weak, weak);
+    pulseTicks = Math.max(pulseTicks, Math.round(ms * 60 / 1000));
+    gp._lastVerbPulse = event;
+  };
   const CHARGE_PLAYER_TRIGGERS = new Set(['manual', 'proximity']);
   if (!laneHaptics && bus && typeof bus.on === 'function') {
     unsubs.push(bus.on('physics:impact', onImpact, { presentation: true }));
@@ -1163,18 +1188,37 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // the motors in computeHapticFrame. hero:beat already carries heroBeat's 0.8 s
     // rearm, so no second gate lives here. massline:throw is the player's own Line
     // letting go of a fast body by construction (masslineThrow emits it only for the player).
-    unsubs.push(bus.on('hero:beat', () => {
-      if (!hapticsAcceptingFeedback()) return;
+    unsubs.push(bus.on('hero:beat', (payload) => {
+      // The burst itself has just given the bigger one.
+      if (payload?.cause === 'haulBurst' || !hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['hero:beat'], 'hero:beat');
     }));
     unsubs.push(bus.on('massline:throw', () => {
       if (!hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
     }));
+    unsubs.push(bus.on('haul:grew', (payload) => {
+      const base = HAPTIC_VERB_PULSES['haul:grew'], t = clamp01(((payload?.count || 1) - 1) / 7);
+      liftPulse('haul:grew', base.strong + 0.45 * t, base.weak, base.ms + 60 * t);
+    }));
+    unsubs.push(bus.on('haul:shed', () => {
+      const base = HAPTIC_VERB_PULSES['haul:shed'];
+      liftPulse('haul:shed', base.strong, base.weak, base.ms);
+    }));
+    for (const event of ['haul:burst', 'haul:landed']) unsubs.push(bus.on(event, (payload) => {
+      const count = payload?.count || 0;
+      if (count < 3 || !(payload.struck > 0 || payload.reason === 'wall' || payload.reason === 'machine')) return;
+      const base = HAPTIC_VERB_PULSES['haul:burst'], t = clamp01((count - 3) / 5);
+      liftPulse('haul:burst', base.strong + 0.2 * t, base.weak + 0.3 * t, base.ms + 100 * t);
+    }));
     unsubs.push(bus.on('blade:struck', (payload) => {
       if (!hapticsAcceptingFeedback()) return;
       const row = payload?.stopped ? 'blade:stopped' : 'blade:struck';
       startPulse(HAPTIC_VERB_PULSES[row], row);
+    }));
+    unsubs.push(bus.on('hull:trick', (payload) => {
+      const row = hullTrickPulse(payload);
+      if (row && hapticsAcceptingFeedback()) startPulse(HAPTIC_VERB_PULSES[row], row);
     }));
     unsubs.push(bus.on('telekinesis:cast', (payload) => {
       if (!hapticsAcceptingFeedback()) return;
@@ -1691,7 +1735,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
           gpSettings.schemeSuggested = true;
           if (bus && bus.emit) {
             bus.emit('toast', {
-              text: 'Controller connected — twin-stick flight (left stick drives, right stick aims) is the default in Settings › Controls › Gamepad.',
+              text: 'For independent twin-stick aim, choose Independent in Settings › Controls › Gamepad.',
               kind: 'info',
               ttl: 6,
             });
@@ -1787,7 +1831,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         if (complete) {
           consumed[c.key] = true;
           // A cast uses both hands of its binding through their individual ups, even
-          // if remapped over boost. Gyre is the intentional boost-and-lash chord.
+          // if remapped over another held verb.
           if (actionMap.telekinesis?.includes(name)) consumed[c.mod] = true;
           modUsed[c.mod] = true;
         }
@@ -2106,7 +2150,9 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         momentum: speed,
         lineActive: !!(tether && tether.active),
         lineLoad: tether ? tether.load : 0,
-        boost: !!(this.actions.boost && this.actions.boost.held),
+        // A stick-click boost runs on after the click, so the hum follows the ship's own boost.
+        boost: !!(this.actions.boost && this.actions.boost.held)
+          || (live?.input?.boost === true && live.input.promptDevice === 'gamepad'),
         slam,
         gyreStrain: gyre && gyre.phase === 'holding'
           ? Math.max(clamp01(Number(gyre.strain01) || 0),

@@ -1560,10 +1560,10 @@ export const BRANCH_CHAIN_COUNT = { traders: 3, patrol: 2, free: 2 };
 
 // Direction hints shown when a beat becomes current (Captain's Log north star).
 export const BEAT_HINT = {
-  0: 'Cold Start: Contract 47-A — sample the 12.4t mass discrepancy, then dock at Helios. Payment is withheld; status pending.',
-  1: 'Honest Work: the book posts the alloy run first — the Scale 4 weigh and the furnace detail follow.',
-  2: 'First Blood: dock at Tethys Junction and accept Cinder marks from the mission board. Then fly to Charon; the Compost Run, the Nest, and the register follow in order.',
-  3: 'Bigger Boat: take delivery of VARIANCE ADJUSTMENT at Slate\u2019s berth — the maw and the Foreman follow.',
+  0: 'Cold Start: Rope the sample off the marker rock. Tow it to Helios.',
+  1: 'Honest Work: Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
+  2: 'First Blood: Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
+  3: 'Bigger Boat: Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
   4: 'Pick a Side: accept an intro contract, then run the door\u2019s operation on the board.',
   5: 'Proving Ground: complete your faction\'s mission chain.',
   6: 'Empire Seed: deploy your first passive asset (drone, trader, or outpost).',

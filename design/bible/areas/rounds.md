@@ -45,7 +45,7 @@
 
 **Check.** Someone can describe round 6 without its name.
 
-**Now.** Partly — names live. Rows CONTENT-ROUNDS-FOUNDRY-1-15 and CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL open.
+**Now.** Partly — names live. Rounds 2 and 4 feed the haul: Wasps in packs of five, then the Corsair; Wasps, then the Bruiser. Row CONTENT-ROUNDS-FOUNDRY-1-15 open.
 
 **Picture.** No
 

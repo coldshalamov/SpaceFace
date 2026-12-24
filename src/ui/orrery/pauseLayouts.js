@@ -1,7 +1,5 @@
-// The pilot's pause sheet. One list in DOM order at every size. The actual held flight
-// shows between two ink washes. The brief never sits over a button, even if it grows.
 import { ensureStyle } from '../kit/style.js';
-import { menuHatch } from './menuPrint.js';
+import { menuHatch, MENU_PRINT_TOKENS } from './menuPrint.js';
 import { injectOrrery } from './tokens.js';
 
 const P = '#screens > .of-pause.orr-pause';
@@ -17,7 +15,7 @@ const icons = Object.entries({
   ledger: 'M3 21V10h4v11m3 0V4h4v17m3 0v-8h4v8',
   scan: 'M2 7h5l2-3h6l2 3h5v13H2zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
   install: 'M12 3v12m-6-6 6 6 6-6M3 15v6h18v-6',
-  remove: 'M12 15V3m-6 6 6-6 6 6M3 15v6h18v-6',
+  back: 'M21 12H4m7-7-7 7 7 7',
   missions: 'M6 4H4v17h16V4h-2M9 3h6v4H9zm-1 9h8m-8 4h5',
   shipworks: 'M12 2 3 19l9-3 9 3zM12 11v8',
   route: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
@@ -38,24 +36,25 @@ body.k-photo #screens > .sf-photo-bar {
 body.k-photo .sf-photo-control { display:inline-flex; align-items:center; gap:8px; margin:0; white-space:nowrap; }
 body.k-photo .sf-photo-control input { width:clamp(90px, 12vw, 144px); margin:0; }
 
+${P} { ${MENU_PRINT_TOKENS} }
 @layer screens {
 ${P} {
-  --pause-title:clamp(44px, min(6vw, 10vh), 112px);
-  --pause-row:clamp(42px, 8.6vh, 96px);
-  --pause-word:clamp(20px, min(2vw, 3.2vh), 36px);
-  --pause-space:clamp(16px, 4vh, 48px);
+  --pause-title:min(8vw,12vh);
+  --pause-row:clamp(44px,8vh,90px);
+  --pause-word:clamp(17px,min(2vw,3.5vh),36px);
+  --pause-space:3vh;
   display:grid !important; grid-template-areas:"head brief" "body brief" "foot foot" !important;
-  grid-template-columns:minmax(0, 1fr) minmax(0, 38%) !important;
+  grid-template-columns:minmax(0, 1fr) minmax(0, 48%) !important;
   grid-template-rows:auto minmax(0, 1fr) auto !important;
-  gap:var(--pause-space) 4vw !important; padding:7vh 5.6vw 4vh !important; overflow:hidden !important;
-  background:linear-gradient(90deg, #060a0df7, #060b10db 27%, #070a0c44 56%, transparent 80%),
-    linear-gradient(0deg, #02060bf5, transparent 21%), rgb(3 7 11 / .18) !important;
-  font-variant-numeric:tabular-nums; }
-${P}[data-pause-mode="adventure"] {
-  --pause-title:clamp(40px, min(5vw, 8vh), 86px);
-  --pause-space:clamp(10px, 2vh, 24px);
-  --pause-word:clamp(16px, min(1.7vw, 2.45vh), 28px);
-  padding-top:4vh !important; }
+  gap:var(--pause-space) 4vw !important; padding:6vh 5vw 3vh !important; overflow:hidden !important;
+  isolation:isolate; background:#070a0c !important; font-variant-numeric:tabular-nums; }
+${P} .sf-pause-hull {
+  position:absolute; left:42%; top:27%; width:54%; height:54%; object-fit:contain;
+  pointer-events:none; filter:drop-shadow(0 3vh 1.3vh #000c); }
+${P}[data-pause-mode="swarm"] .sf-pause-brief { align-self:end; }
+${P}[data-pause-mode="swarm"] .sf-pause-hull { top:18%; }
+${P}[data-pause-mode="swarm"][data-pause-page="home"] { --pause-row:clamp(52px,10vh,100px); }
+${P}[data-pause-page="more"] { --pause-word:clamp(16px,2.6vh,26px); --pause-row:clamp(44px,6vh,68px); }
 ${P} > .dp-frame__head { overflow:visible !important; max-height:none !important; }
 ${P} .dp-title { display:block !important; margin:0 !important; padding:0 !important; }
 ${P} .dp-title__rule { display:none !important; }
@@ -63,7 +62,7 @@ ${P} .dp-title__name {
   display:flex !important; align-items:center; gap:.23em; width:fit-content; margin:0 !important;
   font:800 var(--pause-title)/1 var(--menu-stamp) !important; letter-spacing:-.015em !important;
   color:var(--menu-bone) !important; text-shadow:none !important; text-transform:uppercase !important; }
-${P} .dp-title__name::after {
+html[data-sf-mobile="1"] ${P} .dp-title__name::after {
   content:""; width:1.12em; height:1.12em; margin-block:-.06em; flex:none;
   mask:var(--menu-tag) center / contain no-repeat; background:var(--menu-yellow); transform:rotate(13deg); }
 ${P} .sf-pause-berth:not([hidden]) { margin:6px 0 0 !important; color:var(--menu-faint); }
@@ -75,9 +74,6 @@ ${P} [role="navigation"] { flex:none !important; width:100%; padding:0; gap:0; }
 ${L} {
   display:flex !important; flex-direction:column !important; flex-wrap:nowrap !important;
   width:100% !important; gap:0 !important; padding:0 !important; margin:0 !important; list-style:none; }
-${P}[data-pause-mode="adventure"] .sf-pause-words {
-  /* sixteen rows under the tall stencil title: the second term keeps Main menu on a 720p screen */
-  --pause-row:clamp(29px, calc(min(74vh - 28px, 100vh - 240px) / var(--pause-actions)), 64px); }
 ${L} > li:has(> button[hidden]) { display:none !important; }
 ${L} > li { display:block !important; width:100% !important; flex:none !important; position:relative; margin:0; isolation:isolate; }
 ${L} > li:has(.dp-lit__item--danger):not(:has(.dp-lit__item--danger) + li) {
@@ -135,12 +131,10 @@ html:not(.sf-reduce-motion) ${L} > li::before { transition:transform 140ms ease-
 
 /* A live flight brief set like the stencilled manifest on a ship's hull. */
 ${B} {
-  grid-area:brief; position:relative !important; align-self:start; justify-self:end; width:min(100%, 600px);
-  max-width:none !important; max-height:100%; overflow:auto; display:flex !important; flex-direction:column; gap:0 !important;
-  margin:0 !important; padding:0 !important; isolation:isolate; border:0 !important; background:none !important;
+  grid-area:brief; position:relative !important; align-self:start; justify-self:end; width:100%;
+  max-width:none !important; max-height:39vh; overflow:auto; display:flex !important; flex-direction:column; gap:0 !important;
+  margin:0 !important; padding:1.8vh 2vw !important; box-sizing:border-box; isolation:isolate; border:0 !important; background:linear-gradient(100deg,#060a0ef5,#060a0ed6 72%,transparent) !important;
   box-shadow:none !important; text-align:left; }
-${P}::before { content:"" !important; position:absolute; pointer-events:none; inset:0; z-index:-1;
-  background:radial-gradient(ellipse 48% 65% at 87% 9%, #05090cf7 0%, #060a0fe3 42%, transparent 88%) !important; }
 ${B} > * { flex:none; margin:0 !important; padding:0 !important; background:none !important; border:none !important; }
 ${B} > .dp-etch:first-child {
   display:flex; align-items:center; gap:14px; color:var(--menu-yellow) !important;
@@ -148,7 +142,7 @@ ${B} > .dp-etch:first-child {
   letter-spacing:.11em !important; margin-bottom:1.5vh !important; }
 ${B} > .dp-etch:first-child::after { content:""; flex:1; height:8px; background:${menuHatch('var(--menu-yellow)')}; }
 ${B} .sf-journal-strip { display:grid !important; gap:6px; margin:0; text-align:left; text-wrap:pretty; }
-${B} .sf-journal-strip__now { color:var(--menu-bone) !important; font:780 clamp(22px, 3.4vh, 42px)/1.12 var(--dp-face-display) !important; }
+${B} .sf-journal-strip__now { text-wrap:balance; color:var(--menu-bone) !important; font:780 clamp(22px, 3.4vh, 42px)/1.12 var(--dp-face-display) !important; }
 ${B} .sf-journal-strip__now::after { content:none !important; }
 ${B} .sf-journal-strip__next, ${B} .dp-copy {
   font:550 clamp(16px,2vh,23px)/1.35 var(--menu-type) !important; color:var(--menu-bone) !important; }
@@ -178,15 +172,29 @@ ${F} [data-role="version"] { margin:0 0 0 auto !important; font:500 clamp(12px,1
 }
 @media (min-width:681px) and (max-height:520px) {
   ${P} { --pause-title:34px; --pause-space:1vh; --pause-row:44px; padding:2vh 4vw !important; }
-  ${P}::before { background:linear-gradient(270deg,#05090cd9,transparent 65%) !important; }
+  ${B} { max-height:46vh; }
+  ${P} .sf-pause-hull { top:38%; }
+  ${P}[data-pause-mode="swarm"] .sf-pause-hull { top:3%; }
+  ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:6vh !important; }
   ${B} .sf-held-ranks:not([hidden]) { grid-template-columns:1fr 1fr; gap:8px 16px !important; }
   ${B} .sf-held-ranks__pip { width:6px !important; }
-  html[data-sf-mobile="1"] ${F} { position:absolute !important; right:4vw; bottom:3vh; border:none !important; }
+  html[data-sf-mobile="1"] ${P} { grid-template-areas:"head brief" "body brief" !important; grid-template-rows:auto minmax(0,1fr) !important; --pause-title:36px; }
+  html[data-sf-mobile="1"] ${F} { display:none !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .dp-frame__body { grid-column:1 / -1 !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .dp-frame__col { width:100%; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-brief,
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-hull { display:none !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-words {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); background:#070b10cc; }
+  html[data-sf-mobile="1"] ${L} > li { margin:0 !important; }
+  html[data-sf-mobile="1"] ${L} > li::after { display:none; }
+  html[data-sf-mobile="1"] ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:0 !important; }
 }
 @media (max-width:680px) {
   ${P} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"head" "brief" "body" "foot" !important;
     grid-template-rows:auto minmax(0,max-content) minmax(0,1fr) auto !important; padding:4vh 5vw 2vh !important;
     background:linear-gradient(100deg,#070b10f7,#070b10bd) !important; }
+  ${P} .sf-pause-hull { display:none; }
   ${B} { max-height:29vh; justify-self:start; }
   ${B} .sf-held-ranks:not([hidden]) { grid-template-columns:1fr 1fr; gap:6px 14px !important; }
   ${B} .sf-held-ranks__item { gap:5px !important; }

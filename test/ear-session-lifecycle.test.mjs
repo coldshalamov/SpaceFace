@@ -589,18 +589,11 @@ test('a continuing silence window extends admission without replaying its hush',
   assert.equal(admitAftermathHush({}, 1, 2), false);
 });
 
-test('a quick menu restart drops interim voices and can wake an idle music stem', () => {
+test('a quick menu restart drops interim voices', () => {
   const { bus, host } = wire();
   const rt = host.rt;
-  let resumed = 0;
-  rt.stems = { A: { resumeScheduler() { resumed++; } } };
-  rt._stemIdle = { A: true };
   bus.emit('game:exitToMenu', {});
   const interim = audioSessionGeneration(rt);
   bus.emit('game:newGame', {});
   assert.notEqual(audioSessionGeneration(rt), interim);
-  rt.ctx = { currentTime: 1 };
-  rt.stemGains = { A: { gain: { value: 0 } } };
-  host._applyStemTargets({ A: 1 }, 0.1, 0);
-  assert.equal(resumed, 1);
 });

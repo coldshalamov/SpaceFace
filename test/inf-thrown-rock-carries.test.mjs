@@ -19,6 +19,8 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { SWARM_DEBRIS_TAG, swarmArena } from '../src/systems/swarmArena.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
+import { markLagrangeShoved } from '../src/systems/lagrangeCrucible.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
@@ -109,6 +111,26 @@ test('the carry is rare: at most three bodies keep going, the slowest of the pac
   assert.equal(carriedIds.size, 3, 'the carry cap holds');
   assert.ok(!carriedIds.has(picks[3].id), 'the slowest throw settles');
   assert.ok(!h.settledIds.includes(picks[0].id), 'the fastest throw keeps going');
+});
+
+test('what the pilot threw a moment ago keeps its speed however much it is, but not the room a star blew out', () => {
+  for (const [name, age, star, stay] of [['just thrown', 1.5, false, 6], ['five seconds ago', 5, false, 3], ['by the star', 1.5, true, 3]]) {
+    const h = boot();
+    const picks = rocks(h).slice(0, 6);
+    h.state.tick = 100;
+    picks.forEach((rock, i) => {
+      thrown(rock, h, { actorId: h.player.id, appliedTick: 100, speed: 40 - i });
+      stampPlayerThrow(h.state, rock);
+      if (star) markLagrangeShoved(rock, h.state.simTime);
+    });
+    h.state.simTime += age;
+    h.state.tick += age * 60;
+
+    crossWave(h, 2);
+
+    assert.equal(picks.filter((rock) => !h.settledIds.includes(rock.id)).length, stay, name);
+    assert.equal(h.receipts.carried[0].count, stay, name);
+  }
 });
 
 test('equal-speed ties break on id, never on insertion order', () => {

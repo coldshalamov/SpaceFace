@@ -22,7 +22,7 @@ test('profile watcher captures the production game:startFailed payload for fast 
     code: 'GPU_RESIDENCY_UNAVAILABLE',
     stage: 'gpu-resources',
     retryable: true,
-    text: 'The opening flight materials did not finish preparing. Retry Launch; saved games are unchanged.',
+    text: 'The opening flight materials did not finish preparing. Try again. Your saves are unchanged.',
   };
   bus.emit('game:startFailed', payload);
 

@@ -85,11 +85,10 @@ import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanC
 import {
   createMapCamera, levelForSpan, zoomForSpan, spanForZoom, setSpan, setFocus, panBy, zoomAt, cameraLevel, pixelsPerWU, screenToGlobal, MAP_SCREEN_AXIS, framePreset, MAP_PRESET_SPAN_WU, MAP_SPAN_MIN_WU, MAP_SPAN_MAX_WU, LEVEL_SYSTEM_AT_SPAN_WU, LEVEL_LOCAL_AT_SPAN_WU,
 } from './chartInput.js';
-import { executorForPlottedRoute, resolveMapNavContext, resolveMapFramingActions, formatDistanceWU, NAV_ROW_TONE } from '../mapAuthority.js';
+import { executorForPlottedRoute, resolveMapNavContext, resolveMapFramingActions, formatDistanceWU } from '../mapAuthority.js';
 import { formatSpeed } from '../units.js';
 import { resolveRouteRibbon, RIBBON_LEG_STATE, RIBBON_ACTION_IDS } from './chartObjective.js';
 import { counted } from '../numberFormat.js';
-import { createJournalStrip } from '../kit/journalStrip.js';
 import { flightObjectiveWords } from '../hud.js';
 import { objectiveText } from '../sim/missionRecap.js';
 import { onUiAnimation, uiAnimationNow, uiFrameNow } from '../uiFrameClock.js';
@@ -142,7 +141,6 @@ export { buildCargoDeckTradeLanesModel as buildTradeLanesModel };
 // Static catalogs (pure — safe at import time).
 // ---------------------------------------------------------------------------------------------
 
-const FONT_DISPLAY = (weight, px) => `${weight} ${floorPx(px)}px "Bricolage Grotesque", "SpaceFace Symbols", "Instrument Sans", system-ui, sans-serif`;
 
 // Continuous zoom is a single scalar; these thresholds pick which "level" the model builder emits.
 // Zoom grows as you zoom IN (LOCAL is the most zoomed-in). Kept exported so the screen + tests agree.
@@ -3192,7 +3190,7 @@ export function resolveRouteEngageAction(state) {
         payload: { targetSectorId: dest.sectorId, mode: 'fuel' },
       };
     }
-    return { visible: true, enabled: false, label: mapControlLabel('engage'), reason: 'Plot a route to a distant sector to engage it here.', event: null };
+    return hidden;
   }
   const fuelBlock = driveFuelBlock(state, nav.route.legs?.[0]);
   if (fuelBlock) return { ...hidden, visible: true, reason: fuelBlock };
@@ -3400,13 +3398,6 @@ const PLACE_SERVICE_TERMS = Object.freeze({
   shipyard: 'shipyard ships outfit upgrades', refine: 'refine refinery smelter',
   ore_buy: 'ore buyer sell ore mining', missions: 'jobs missions contracts bounty',
 });
-const MAP_QUICK_KEY = Object.freeze([
-  { tone: 'station', name: 'Station', svg: strokeSvg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.8"/><path d="M1 10h4m-4 4h4m14-4h4m-4 4h4"/>') },
-  { tone: 'gate', name: 'Jump gate', svg: strokeSvg('<path d="M9 4C4 6 4 18 9 20m6-16c5 2 5 14 0 16M10 12h4"/>') },
-  { tone: 'goal', name: 'Destination', svg: glyphSvg('guns_lock', 18) },
-  { tone: 'hostile', name: 'Hostile ship', svg: glyphSvg('fighter', 18) },
-]);
-
 // Chart marks that are not service pictograms. Anything the canvas invents a silhouette for should
 // be readable off the rail without a manual — otherwise the shape is decoration, not language.
 const LEGEND_MARKS = Object.freeze([
@@ -3926,7 +3917,7 @@ export function mapSearchItemHtml(target, index = 0) {
     : t.kind === 'sector' ? 'iff_target' : t.kind === 'gate' ? 'component' : 'info';
   const services = t.services || [];
   return `
-    <button class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
+    <button ${mapControlAttrs('place')} class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
       <span class="gm-search-symbol" aria-hidden="true">${glyphSvg(symbol, 21)}</span>
       <span class="gm-search-place">
         <strong class="gm-search-item-name k-row__name">${escapeMapHtml(t.name)}</strong>
@@ -4377,8 +4368,6 @@ export const chartScreen = {
   _weatherEl: null,
   _lastWeatherKey: null,
   _deckEl: null,
-  _navFootEl: null,
-  _lastNavFootKey: null,
   _chromeRectCache: null,
   _deckTableEl: null,
   _deckSortBtn: null,
@@ -4781,15 +4770,13 @@ export const chartScreen = {
             </div>`).join('');
     const hintRowsHtml = HINT_ROWS.map(([label, keys]) => `
           <div class="gm-hint-row k-row k-row--static"><span>${label}</span><kbd>${keys}</kbd></div>`).join('');
-    const quickKeyHtml = MAP_QUICK_KEY.map(({ tone, name, svg }) =>
-      `<span data-map-symbol="${tone}">${svg}${name}</span>`).join('');
     const lensChipsHtml = MAP_LENSES.map((lens) => {
       const on = lens.layers.every((id) => this._layers[id]);
       return `<button ${mapControlAttrs('lens')} class="gm-lens-chip k-word fh-key" type="button" data-lens="${lens.id}" aria-pressed="${on}" title="${lens.label} layer">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${lens.icon}</svg>
         <span>${lens.label}</span></button>`;
     }).join('');
-    rootEl.innerHTML = bindMapMarkup(navigationFrameHtml({ lensChipsHtml, hintRowsHtml, layerButtonsHtml, legendHtml, markLegendHtml, quickKeyHtml }));
+    rootEl.innerHTML = bindMapMarkup(navigationFrameHtml({ lensChipsHtml, hintRowsHtml, layerButtonsHtml, legendHtml, markLegendHtml }));
 
     this._body = rootEl.querySelector('.gm-viewport');
     this._canvas = rootEl.querySelector('canvas');
@@ -4798,9 +4785,10 @@ export const chartScreen = {
     this._inspectorDetails = rootEl.querySelector('.gm-inspector-details');
     this._setCourseButton = rootEl.querySelector('#gm-set-course-btn');
     this._locateGoalButton = rootEl.querySelector('.gm-locate-goal');
-    // what you are doing and the next step, the same strip Pause and the concourse show
-    this._journalStrip = createJournalStrip({ surface: 'chart' });
-    rootEl.querySelector('#gm-crest-weather')?.insertAdjacentElement('afterend', this._journalStrip.el);
+    this._detailsToggle = rootEl.querySelector('.gm-details-toggle');
+    this._detailsToggle?.addEventListener('click', () => {
+      this._showDetails(this._detailsToggle.getAttribute('aria-expanded') !== 'true');
+    });
     this._locateGoalButton?.addEventListener('click', () => {
       const state = this._ctx?.state;
       if (!state) return;
@@ -4998,8 +4986,6 @@ export const chartScreen = {
     }
     this._weatherEl = rootEl.querySelector('#gm-crest-weather');
     this._deckEl = rootEl.querySelector('#gm-cargo-deck');
-    this._navFootEl = rootEl.querySelector('#gm-navfoot');
-    this._lastNavFootKey = null;
     this._chromeRectCache = null;
     this._deckTableEl = rootEl.querySelector('#gm-deck-table');
     this._deckSortBtn = rootEl.querySelector('#gm-deck-sort');
@@ -5403,6 +5389,8 @@ export const chartScreen = {
     // X5 #7: the input context reads this latch; the map owner is its only writer.
     setMapOpen(ctx && ctx.state, true);
     this._visible = true;
+    this._detailTarget = null;
+    this._showDetails(!!this._ctx?.state?.nav?.route);
     this._selectedTarget = null;
     this._hoverTarget = null;
     this._scanRings = [];
@@ -5802,6 +5790,8 @@ export const chartScreen = {
       const rec = sectorId ? sectorRecordById(state, sectorId) : null;
       if (rec && rec.factionId) bits.push(factionNameOf(rec.factionId));
       bits.push(sectorId === curSector ? 'you are here' : 'other sector');
+      const lane = sectorId === curSector && (this._lastNavContext = this._navContext(state)).address?.transit;
+      if (lane) bits.splice(0, bits.length, `Between ${lane.from.name} and ${lane.to.name}`);
     }
     if (identity) bits.push(identity);
     const text = bits.join(' · ');
@@ -6195,6 +6185,16 @@ _stepAnimation(now, dtSec = 0) {
     });
   },
 
+  _showDetails(open) {
+    if (!this._detailsToggle) return;
+    this._detailsToggle.setAttribute('aria-expanded', String(open));
+    const panel = this._root.querySelector('.gm-right-inspector');
+    panel.hidden = !open;
+    if (open && document.documentElement?.dataset?.sfMobile === '1') panel.scrollIntoView?.({ block: 'nearest' });
+    this._clearFieldCache = null;
+    this._drawPending = true;
+  },
+
   _updateInspector() {
     if (!HAS_DOC || !this._root) return;
     // A retired tab id (saved state, another screen's intent, a fixture) lands on its new home.
@@ -6209,6 +6209,10 @@ _stepAnimation(now, dtSec = 0) {
     // when nothing is selected — a route stays engaged while you browse the chart. The secondary
     // plot control is the opposite: it tracks the selection, and must clear itself when the
     // selection goes away rather than stranding a button aimed at nothing.
+    if (this._detailTarget !== this._selectedTarget) {
+      this._detailTarget = this._selectedTarget;
+      this._showDetails(!!this._selectedTarget || !!state?.nav?.route);
+    }
     this._updateEngageControl();
     this._updatePlotControl();
     if (!detailsEl || !btn) return;
@@ -6928,16 +6932,6 @@ _stepAnimation(now, dtSec = 0) {
     return items.slice(0, 6);
   },
 
-  /**
-   * OVERVIEW — never empty, and never a wall.
-   *
-   * With a selection it shows that selection's detail. With NO selection it shows a 3-part
-   * Pilot Situational Briefing:
-   *   1. Current Sector & Ship Telemetry (where you are, local zone, heading/speed, nearest berth)
-   *   2. Active Contract & Waypoint (what mission you are on, progress, and what your active waypoint pin is)
-   *   3. Markers in Range & Symbol Key (clickable list of markers on the chart + symbol legend)
-   * The four navigation answers stay in `#gm-navfoot` and are not duplicated as `.gm-nav-row` items.
-   */
   _overviewTabHtml(state, selectionHtml) {
     if (selectionHtml) return selectionHtml;
     if (!state) {
@@ -6972,13 +6966,6 @@ _stepAnimation(now, dtSec = 0) {
     const hereChatterHtml = hereChatter && hereChatter.live && hereChatter.lines.length
       ? `<div class="gm-ins-note" data-lane-chatter-here style="color:${INK.red}">${escapeMapHtml(hereChatter.lines[0])}</div>`
       : '';
-    const speed = player && player.vel
-      ? Math.round(Math.hypot(Number(player.vel.x) || 0, Number(player.vel.z) || 0))
-      : 0;
-    const headingX = player && player.vel && speed > 1 ? player.vel.x : Math.cos((player && player.rot) || 0);
-    const headingZ = player && player.vel && speed > 1 ? player.vel.z : Math.sin((player && player.rot) || 0);
-    const headingBrg = compassOctant(headingX, headingZ) || 'N';
-
     const rawCareers = careersOverviewLineHtml(state, sectorId);
     const careersInner = rawCareers
       ? rawCareers
@@ -6986,63 +6973,16 @@ _stepAnimation(now, dtSec = 0) {
         .replace(/<\/div>\s*$/, '</div>')
       : '';
 
-    // Section 2: the goal. ONE line, read from the flight HUD's resolver (chartGoal), so the Chart
-    // and the HUD never name the current goal two ways; the job it serves and where that job ends
-    // sit under it as facts, not as a second wording of the objective.
-    const wp = state.nav && state.nav.waypoint;
-    const goal = chartGoal(state);
     const activeMissions = ((state.missions && state.missions.active) || []).filter((m) => m && m.status === 'active');
     const tracked = trackedMissionOf(state);
     const primaryMission = tracked || activeMissions[0] || null;
-    let goalHtml = '';
-    if (goal) {
-      const remoteSector = wp ? mapWaypointSector(state, wp) : null;
-      const remoteNote = wp && !localMapWaypointPosition(state, wp) && remoteSector && remoteSector !== sectorId
-        // the reading already names the route step ("Plot route to …", "Next jump: …")
-        && !/^(?:Plot route|Next)\b/i.test(goal.reading)
-        ? `<div class="gm-ins-note">In ${escapeMapHtml(sectorNameOf(state, remoteSector))} — plot a route to reach it.</div>`
-        : '';
-      goalHtml = `
-        <div class="gm-ov-wp-box" data-chart-goal>
-          <div class="gm-ov-goal-line"><b aria-hidden="true">◆</b> ${escapeMapHtml(goal.line)}</div>
-          ${goal.reading ? `<div class="gm-ov-goal-reading">${escapeMapHtml(goal.reading)}</div>` : ''}
-          ${remoteNote}
-        </div>`;
-    } else {
-      goalHtml = '<div class="gm-ins-note">Nowhere marked yet. Click a place below, or drag from your ship to set a course.</div>';
-    }
-
-    let missionHtml = '';
-    if (primaryMission) {
-      const progress = Math.max(0, Number(primaryMission.objectiveProgress) || 0);
-      const target = Math.max(0, Number(primaryMission.objectiveTarget) || 0);
-      const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((progress / target) * 100))) : null;
-      const destSec = primaryMission.destSectorId || (primaryMission.params && primaryMission.params.sectorId) || null;
-      const destStation = primaryMission.destStationId ? stationNameById(state, primaryMission.destStationId) : null;
-      const whereStr = destStation
-        ? `${destStation}${destSec ? ` (${sectorNameOf(state, destSec)})` : ''}`
-        : destSec
-          ? sectorNameOf(state, destSec)
-          : 'Current sector';
-      const geo = missionMapGeometry(state, primaryMission);
-      const switchers = activeMissions.length > 1
-        ? `<div class="gm-ov-mission-switch">${activeMissions.map((m) => {
+    const switchers = activeMissions.length > 1
+      ? `<div class="gm-ov-mission-switch">${activeMissions.map((m) => {
           const isCur = m.id === primaryMission.id;
-          return `<button ${mapControlAttrs('rail-mission')} class="gm-ov-mission-pill${isCur ? ' is-active' : ''}" type="button" data-overview-mission="${escapeMapHtml(m.id)}" aria-pressed="${isCur}">${isCur ? '◆ ' : ''}${escapeMapHtml(missionChartTitle(m))}</button>`;
+          return `<button ${mapControlAttrs('rail-mission')} class="gm-ov-mission-pill${isCur ? ' is-active' : ''}" type="button" data-overview-mission="${escapeMapHtml(m.id)}" aria-pressed="${isCur}">${escapeMapHtml(missionChartTitle(m))}</button>`;
         }).join('')}</div>`
-        : '';
-      missionHtml = `
-        <div class="gm-ov-contract">
-          <div class="gm-ins-row"><span>Job</span><span class="gm-ins-row-val">${escapeMapHtml(missionChartTitle(primaryMission))}${pct != null ? ` · ${pct}%` : ''}</span></div>
-          ${pct != null ? `<div class="gm-mission-meter" role="img" aria-label="Job ${pct} percent complete"><span class="gm-mission-meter-fill" style="width:${pct}%"></span></div>` : ''}
-          <div class="gm-ins-row"><span>Ends at</span><span class="gm-ins-row-val">${escapeMapHtml(whereStr)}${geo.length > 1 ? ` · ${geo.length} marks` : ''}</span></div>
-          ${switchers}
-        </div>`;
-    } else {
-      missionHtml = '<div class="gm-ins-note">No jobs yet. Dock at a station and open Jobs to take work.</div>';
-    }
+      : '';
 
-    // Section 3: Markers in Range & Symbol Key
     const markerEntries = this._overviewMarkersForState(state);
     const remote = this._activeLevel() === 'system' && this._surveyedSectorId(state) !== sectorId;
     this._overviewTargets = markerEntries.map((entry) => entry.target);
@@ -7063,15 +7003,7 @@ _stepAnimation(now, dtSec = 0) {
       }).join('')}</div>`
       : '<div class="gm-ins-note">No contacts or stations in immediate range.</div>';
 
-    // The Here tab reads in the order a pilot asks: the goal, what is near, then the place's facts.
-    // The chart's own title already names the sector "you are here", so the facts carry no second
-    // heading of it; on a short column they are what moves below the fold, never a Nearby row.
-    const out = `
-      <div class="gm-ins-section">
-        <div class="gm-ins-title" style="color:${INK.amberHot};">Your goal</div>
-        ${goalHtml}
-        ${missionHtml}
-      </div>
+    return `${switchers}
       <div class="gm-ins-section gm-ov-near">
         <div class="gm-ins-title">${remote ? 'In this system' : 'Nearby'}${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
         ${markersHtml}
@@ -7082,17 +7014,8 @@ _stepAnimation(now, dtSec = 0) {
         <div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
         <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneName)}${zoneKind ? `<span class="gm-ins-row-sub">${escapeMapHtml(zoneKind)}</span>` : ''}</span></div>
         ${hereChatterHtml}
-        <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${speed > 1 ? `${speed} m/s` : 'Holding still'}</span></div>
         ${careersInner}
       </div>`;
-
-    // Guard against dynamic text colliding with foot-band reserved uppercase tokens in map-one-answer.test.mjs
-    return out
-      .replace(/POSITION/g, 'Position')
-      .replace(/TRACKING/g, 'Tracking')
-      .replace(/DESTINATION/g, 'Destination')
-      .replace(/NEXT LEG/g, 'Next leg')
-      .replace(/Arrive /g, 'Reach ');
   },
 
   /** TRAVEL — the ribbon's detail view. Same model object, so the two cannot disagree. */
@@ -7736,7 +7659,7 @@ _stepAnimation(now, dtSec = 0) {
     this._renderTabs(state);
     // `defer` is the screen-open path: the DOM state still has to be pushed, but the inspector
     // is an expensive read and the first cadence frame will do it a few milliseconds later.
-    if (!defer) this._updateInspector();
+    if (!defer) { this._showDetails(true); this._updateInspector(); }
     if (focus && HAS_DOC && this._root) {
       const btn = this._root.querySelector(`#gm-tab-${id}`);
       if (btn && typeof btn.focus === 'function') btn.focus();
@@ -7873,47 +7796,6 @@ _stepAnimation(now, dtSec = 0) {
       </div>
       ${termText ? `<div class="gm-weather-terms">${escapeMapHtml(termText)}</div>` : ''}
     `;
-  },
-
-  /**
-   * The four navigation answers as the foot band: POSITION / TRACKING / DESTINATION / NEXT LEG,
-   * each a key-value readout (label, value, detail) in `resolveMapNavContext` order. Change-keyed,
-   * because `_draw` runs at display refresh at LOCAL scale and the rows only change when the answer
-   * does. The row classes (`gm-nav-row`, `-k`, `-v`, `-d`, `data-tone`) are the contract the
-   * journey steps read the answers from, so they stay the same names the inspector fallback used.
-   */
-  _updateNavFoot(nav) {
-    if (!HAS_DOC || !this._navFootEl) return;
-    let rows = (nav && Array.isArray(nav.rows)) ? nav.rows : [];
-    // While a laid line locks in, DESTINATION already names the course being set.
-    if (this._lock && this._lock.dest) {
-      const tracked = NAV_ROW_TONE && NAV_ROW_TONE.TRACKED ? NAV_ROW_TONE.TRACKED : 'tracked';
-      rows = rows.map((row) => (row.key === 'destination'
-        ? { ...row, value: this._lock.dest, detail: 'Course set', tone: tracked }
-        : (row.key === 'leg' && this._lock.next
-          ? { ...row, value: this._lock.next, detail: this._lock.nextDetail || '', tone: tracked }
-          : row)));
-    }
-    const key = rows.map((row) => `${row.key}|${row.value}|${row.detail || ''}|${row.tone || ''}`).join('#');
-    if (this._lastNavFootKey === key) return;
-    this._lastNavFootKey = key;
-    this._navFootEl.innerHTML = rows.map((row) => {
-      const detail = row.detail
-        ? `<span class="gm-nav-row-d">${escapeMapHtml(row.detail)}</span>`
-        : '';
-      // A leg "A → B" keeps its origin in its own span, so a short screen can drop it deliberately
-      // (the destination is the part a pilot reads) instead of cutting the words with an ellipsis.
-      const value = String(row.value == null ? '' : row.value);
-      const arrow = value.indexOf(' → ');
-      const valueHtml = arrow > 0
-        ? `<span class="gm-nav-from">${escapeMapHtml(value.slice(0, arrow))} </span>→ ${escapeMapHtml(value.slice(arrow + 3))}`
-        : escapeMapHtml(value);
-      return `<div class="gm-nav-row" data-nav-row="${escapeMapHtml(row.key || '')}" data-tone="${escapeMapHtml(row.tone || '')}">
-          <span class="gm-nav-row-k">${escapeMapHtml(row.label)}</span>
-          <span class="gm-nav-row-v">${valueHtml}</span>
-          ${detail}
-        </div>`;
-    }).join('');
   },
 
   _updateCargoDeck(state) {
@@ -8158,7 +8040,6 @@ _stepAnimation(now, dtSec = 0) {
    *  collapsed section costs nothing, which is what makes disclosure cheap enough to default to. */
   _updateRailSections(state) {
     if (!HAS_DOC || !this._root || !state) return;
-    this._journalStrip?.update(state, null, { guideShowing: !!chartGoal(state) });
     const goal = activeMapGoal(state);
     if (this._locateGoalButton) {
       const button = this._locateGoalButton;
@@ -8167,7 +8048,6 @@ _stepAnimation(now, dtSec = 0) {
         ? isSectorCharted(state, sectorRecordById(state, goal.sectorId)) : !!goal?.pos;
       if (button.hidden === canLocate) button.hidden = !canLocate;
       if (canLocate) {
-        // the words live in the journal strip; the key only finds the place and keeps its name for a screen reader
         const label = `Find ${goal.label} on chart`;
         if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
@@ -8770,11 +8650,6 @@ _stepAnimation(now, dtSec = 0) {
       // of what you can.
       if (!action.available && !reason) reason = action.reason;
     }
-    if (!reason) {
-      reason = actions.frameShipAndDestination.available
-        ? actions.frameShipAndDestination.reason
-        : actions.returnToShip.reason;
-    }
     if (this._frameReason && this._frameReason.textContent !== reason) {
       this._frameReason.textContent = reason;
     }
@@ -9334,31 +9209,13 @@ _onCanvasDblClick(ev) {
         pts: pts.map((pt) => ({ x: pt.x, y: pt.y })),
         trim: level === 'galaxy' ? (this._galaxyTokenR || 20) + 3 : 13,
       };
-      // The Lamp Key lights and the foot's DESTINATION rolls to the course being locked in.
       if (this._engageButton && this._engageButton.classList) this._engageButton.classList.add('is-locking');
-      this._lock.dest = payload.label || 'Course';
-      if (payload.type === 'sector' && payload.sectorId) {
-        const plan = this._previewPathTo(payload.sectorId);
-        const ids = plan && Array.isArray(plan.ids) ? plan.ids : null;
-        if (ids && ids.length > 1) {
-          const st = this._ctx && this._ctx.state;
-          this._lock.next = `${sectorNameOf(st, ids[0])} → ${sectorNameOf(st, ids[1])}`;
-          this._lock.nextDetail = `leg 1/${ids.length - 1}`;
-        }
-      }
-      this._lastNavFootKey = null;
-      if (this._navFootEl && this._navFootEl.classList) {
-        this._navFootEl.classList.remove('is-locking');
-        void this._navFootEl.offsetWidth;
-        this._navFootEl.classList.add('is-locking');
-      }
       this.refresh();
       const ctx = this._ctx;
       if (this._lockTimer) clearTimeout(this._lockTimer);
       this._lockTimer = setTimeout(() => {
         this._lockTimer = null;
         this._lock = null;
-        if (this._navFootEl && this._navFootEl.classList) this._navFootEl.classList.remove('is-locking');
         if (this._engageButton && this._engageButton.classList) this._engageButton.classList.remove('is-locking');
         if (keepOpen) { this.refresh(); return; }
         if (this._visible) popCurrentScreen(ctx);
@@ -9496,9 +9353,6 @@ _draw() {
     const marks = this._markStage();
     marks.paintLevel(g, state, w, h, level);
 
-    // THE NAVIGATION FOOT — refreshed on the SHARED path, after the level, so the four answers are
-    // present at every scale by construction. It is DOM in the layout's foot row, not a plate.
-    this._updateNavFoot(navContext);
     this._syncFramingControls(navContext);
 
     // SLICE C: the ribbon rides the shared draw path so it cannot stop tracking the executor at one scale.
@@ -9545,7 +9399,6 @@ _draw() {
     let left = 16, right = w - 16, top = 16, bottom = h - 16;
     const rail = rectOf('.gm-left-rail');
     const insp = rectOf('.gm-right-inspector');
-    const apron = rectOf('.gm-navfoot');
     const ribbon = rectOf('#gm-route-ribbon');
     const lever = rectOf('.gm-rail');
     // The header plate holds the lever, the weather line and the tracked-job strip under it: the
@@ -9564,9 +9417,7 @@ _draw() {
     if (rail && rail.width < w * 0.5 && rail.left < w * 0.3) left = Math.max(left, railRight + 18);
     if (insp && insp.width < w * 0.5 && insp.left > w * 0.5) right = Math.min(right, insp.left - 18);
     if (lever && lever.bottom < h * 0.5) top = Math.max(top, lever.bottom + 12);
-    if (apron && apron.top > h * 0.5) bottom = Math.min(bottom, apron.top - (h < 820 ? 16 : 30));
-    // Before the first frame fills the foot its tape has no height yet: reserve what it will take.
-    else if (!apron) bottom = Math.min(bottom, h - Math.max(150, h * 0.17));
+    bottom = Math.min(bottom, h - 62);
     if (ribbon && ribbon.top > h * 0.5 && ribbon.left < (left + right) / 2) bottom = Math.min(bottom, ribbon.top - 14);
     // ...where that still leaves a working field (a short phone keeps the lever's line instead)
     if (head && head.top < h * 0.25 && head.bottom < h * 0.5 && head.width > w * 0.5

@@ -33,8 +33,8 @@ const att = (state, id, row, bump = true) => {
 };
 
 // Reference: the old per-tick walk, uncached.
-function referenceRating(state, links) {
-  const out = []; const seen = new Set();
+function referenceRating(state) {
+  const out = [];
   for (const a of Object.values(state.combat.attachments.byId)) {
     if (a.state !== 'active') continue;
     const o = a.ownerId === 1 ? a.targetId : a.targetId === 1 ? a.ownerId : null;
@@ -42,8 +42,6 @@ function referenceRating(state, links) {
     const b = state.entities.get(o);
     if (b && b.alive !== false && b.pos) out.push(b);
   }
-  for (const b of out) seen.add(b.id);
-  for (const l of links) { const b = state.entities.get(l.id); if (b && b.alive !== false && !seen.has(b.id)) { out.push(b); seen.add(b.id); } }
   let t = 0; for (const b of out) t += b.mass || 0;
   return { ratingT: Math.round(t * 10) / 10, count: out.length };
 }
@@ -63,9 +61,6 @@ test('cached rope rating and protected plating equal the uncached answer over a 
   for (let tick = 0; tick < 600; tick++) {
     if (tick === 20) att(state, 'a', { ownerId: 1, targetId: 10 });
     if (tick === 60) att(state, 'b', { ownerId: 11, targetId: 1 });
-    if (tick === 100) sys.state.rockCore.tier = 5; // let flail accept
-    if (tick === 120) sys.chainFlailLink(12);
-    if (tick === 130) sys.chainFlailLink(10); // already on a line: must not double count
     if (tick >= 140 && tick < 200) state.combat.attachments.byId.a.restLength = 3 + tick; // reel: no bump
     if (tick === 200) { state.combat.attachments.byId.a.state = 'cut'; noteAttachmentRosterChanged(state.combat.attachments); }
     if (tick === 230) att(state, 'c', { ownerId: 1, targetId: 13 });
@@ -79,7 +74,7 @@ test('cached rope rating and protected plating equal the uncached answer over a 
     if (tick === 450) att(state, 'd', { ownerId: 1, targetId: 19 });
     if (tick === 500) state.player.remoteMassline = null;
     sys.update(1 / 60, state);
-    const ref = referenceRating(state, state.rockCore.flail.links);
+    const ref = referenceRating(state);
     assert.equal(state.rockCore.ratingT, ref.ratingT, `rating at tick ${tick}`);
     assert.equal(state.rockCore.lineBodies, ref.count, `bodies at tick ${tick}`);
     const ttlBefore = new Map([...state.entities].map(([id, e]) => [id, e.ttl]));
@@ -153,7 +148,7 @@ test('rebind and transfer keep the cached rope rating and plating set correct', 
   assert.equal(made.ok, true);
   const check = (label) => {
     sys.update(1 / 60, state);
-    const ref = referenceRating(state, state.rockCore.flail.links);
+    const ref = referenceRating(state);
     assert.equal(state.rockCore.ratingT, ref.ratingT, `rating ${label}`);
     assert.equal(state.rockCore.lineBodies, ref.count, `bodies ${label}`);
     const before = new Map([...state.entities].map(([id, e]) => [id, e.ttl]));

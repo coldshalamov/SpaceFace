@@ -4,7 +4,7 @@ import { starterJobForShip, shipCarriesModule } from '../data/starterJobs.js';
 // Read the same first ticket as the ordinary Helios board. This is a preview,
 // never an offer, acceptance, payout, or a replacement for the current board.
 const ROUTE = Object.freeze({
-  starter_hitch: 'Cut iron at Helios',
+  starter_hitch: 'Rope the claim boulder',
   starter_pelican: 'Tow the 44-C buoy',
   starter_wasp: 'Ram the gate runner',
   starter_mule: 'Ram the gate dodger',

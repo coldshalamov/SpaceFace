@@ -17,6 +17,7 @@
 // - Session state on `this`; destroy() unsubscribes, removes owned props, clears Maps.
 // - One active mark and one tag at a time; J.C.'s position is authored sim motion.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -81,13 +82,7 @@ export function createPl175First() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       const rm = this.helpers?.removeEntity;
@@ -102,10 +97,7 @@ export function createPl175First() {
       this._plusHoldS = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _entity(state, id) {
       return id != null && state?.entities?.get ? state.entities.get(id) : null;

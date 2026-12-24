@@ -51,19 +51,19 @@ test('expanse: the writ clerk answers all three hunter choices in register', () 
   assert.deepEqual(choices, ['bounties', 'action', 'low']);
 
   const noBoard = buildReply('bounty_hunter', 'bounties', { state: {} }, STATION, { canonicalKey: 'ferrow' });
-  assert.match(noBoard.text, /Wall is bare/);
+  assert.match(noBoard.text, /No names up yet/);
   assert.equal(noBoard.missionOffer, undefined);
 
   const withBoard = buildReply('bounty_hunter', 'bounties', {
     state: { missions: { boards: { [STATION]: { slots: [{ id: 'm1', type: 'bounty_hunt', title: 'Test Tag', reward: 900 }] } } } },
   }, STATION, { canonicalKey: 'ferrow' });
-  assert.match(withBoard.text, /Filed and stamped/);
+  assert.match(withBoard.text, /Test Tag\. I’ve got 900 cr on it/);
   assert.ok(withBoard.missionOffer, 'a live bounty rides the reply as a mission offer');
 
   const action = buildReply('bounty_hunter', 'action', { state: {} }, STATION, { canonicalKey: 'ferrow' });
-  assert.match(action.text, /radiation lane/);
+  assert.match(action.text, /Raiders sit east of the intake/);
   assert.match(action.text, /Lung/);
 
   const low = buildReply('bounty_hunter', 'low', { state: {} }, STATION, { canonicalKey: 'ferrow' });
-  assert.match(low.text, /wall remembers/);
+  assert.match(low.text, /left off the wall/);
 });

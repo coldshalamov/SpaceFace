@@ -17,10 +17,11 @@
 // dismissed or expires, focus moves to the nearest remaining toast, else a valid previous
 // control / active-screen fallback — never silently to body when a restorable target exists.
 
+import { takeSeat } from './hudSeat.js';
 import { setReceiptPresenter } from '../core/receiptPresenter.js';
 import { validCharonApproachReceipt } from '../world/charonSupplyReadout.js';
 import { isVoiceOwnedAlertToast } from './alerts.js';
-import { admitReceipt, markFirstUseHint, RECEIPT_MAX, shouldShowFirstUseHint, stuntDetectionReceipt } from './hudAttention.js';
+import { admitReceipt, markFirstUseHint, RECEIPT_MAX, RECEIPT_MAX_FIGHT, resolveHudAttention, shouldShowFirstUseHint, stuntDetectionReceipt } from './hudAttention.js';
 import { jumpAbortReceipt } from './jumpNotice.js';
 import { resolveObjectiveHudLayout } from './hud.js';
 import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
@@ -67,6 +68,7 @@ function bindProgressSavedReceipt(bus, getState) {
 export function createToasts(ctx) {
   const { bus } = ctx;
   const root = document.getElementById('toasts');
+  takeSeat('--sf-swarm-receipt-top', root);
   const hud = typeof document !== 'undefined' ? document.getElementById('hud') : null;
   // G16-01 the Stage: the feed slot owns the receipt lane's mount point. It lives inside #hud
   // (index.html), so the mobile seats' `#hud #toasts` rules keep binding; #hud stays the
@@ -362,6 +364,14 @@ export function createToasts(ctx) {
 
   // Returns true when the receipt was drawn (or folded into a live card) and false when it was
   // refused, so a once-only notice sent through the presenter can tell it was never seen.
+  // STRUCT-ONE-VOICE-TALLY: in a fight ordinary receipts collapse to one counting row.
+  // Warn/danger/errors and the glass voices with their own burst rules (kill, stunt) keep
+  // their paths; only plain receipts replace/bump the one live receipt card.
+  const FIGHT_EXEMPT_KINDS = new Set(['warn', 'danger', 'error', 'kill', 'stunt']);
+  function fightReceiptNow() {
+    try { return resolveHudAttention(ctx.state) === 'fight'; } catch { return false; }
+  }
+
   function receiptCombatQuiet() {
     const data = typeof document !== 'undefined' && document.body && document.body.dataset
       ? document.body.dataset
@@ -414,6 +424,36 @@ export function createToasts(ctx) {
       }
     }
     const identicalLive = live.some((r) => r.text === text && r.kind === kind);
+    // In a fight at most RECEIPT_MAX_FIGHT ordinary receipt shows: a new one replaces the live
+    // card's text in place (an identical one folds into its count below, as everywhere).
+    if (fightReceiptNow() && !FIGHT_EXEMPT_KINDS.has(kind)) {
+      const receiptCards = live.filter((r) => !FIGHT_EXEMPT_KINDS.has(r.kind));
+      const existing = receiptCards.length >= RECEIPT_MAX_FIGHT ? receiptCards[0] : null;
+      if (existing && !(existing.text === text && existing.kind === kind)) {
+        existing.text = text;
+        existing.kind = kind;
+        existing.count = 1;
+        if (existing._node?.body) existing._node.body.textContent = text;
+        if (existing._node?.icon) existing._node.icon.innerHTML = glyphSvg(KIND_ICON[kind] || 'info', 14);
+        if (existing.badge && existing.badge.parentNode === existing.el) existing.el.removeChild(existing.badge);
+        existing.badge = null;
+        existing.el.className = `sf-toast sf-toast--${kind} sf-toast--in`;
+        if (!existing.action) existing.el.setAttribute('aria-label', text + ' (dismiss)');
+        existing.born = now;
+        existing.ttl = normalizeTtlMs(ttl);
+        if (existing.el.style && typeof existing.el.style.setProperty === 'function') {
+          existing.el.style.opacity = '';
+          existing.el.style.setProperty('--sf-toast-ttl', `${(existing.ttl / 1000).toFixed(2)}s`);
+        }
+        existing._sfOpacity = null;
+        existing.el.classList.remove('sf-toast--jsfade');
+        announceStatus(text, 1);
+        recentShown.set(text, now);
+        recomputeNextWake();
+        syncToastFlag();
+        return true;
+      }
+    }
     // Swarm's short queue keeps the lane to one voice at a time. Kills are the exception that
     // proves the rule: a kill burst may hold two cards, but only turns over at KILL_GAP_MS so a
     // fast wave cannot flash six lines past the eye. Identical lines always fold first.
@@ -906,7 +946,7 @@ function disabledActionHint(reason) {
  * Pure helper — newest receipt rises first; grouped repeats carry their count
  * so a burst (mining yields, rep ticks) reads as one line, not a stack.
  */
-export function planReceiptArrival(items) {
+export function planReceiptArrival(items, max = RECEIPT_MAX) {
   const list = Array.isArray(items) ? items : [];
   const seen = new Map();
   const ordered = [];
@@ -923,7 +963,7 @@ export function planReceiptArrival(items) {
       ordered.push(rec);
     }
   }
-  return ordered.slice(0, RECEIPT_MAX);
+  return ordered.slice(0, Math.max(1, Math.floor(Number(max)) || RECEIPT_MAX));
 }
 
 function isPlayerCombatActor(state, payload) {

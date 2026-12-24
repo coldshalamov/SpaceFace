@@ -105,8 +105,21 @@ function ifNoneMatchSatisfied(requestEtag, etag) {
   return raw.split(',').map((part) => part.trim()).includes(etag);
 }
 
+/**
+ * Game code without a character outside ASCII. The browser holds a file's text for as long as its code
+ * lives, in every thread that runs it, and one dash or arrow doubles all of it to two bytes a character.
+ * \uXXXX means the same character in a string, a template, a pattern or a comment (not in String.raw).
+ * esbuild's own ASCII mode leaves patterns as they are.
+ */
+function asciiSource(text) {
+  return text.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 function resolveStaticCacheHeaders(relativePath, stats, requestHeaders = {}, options = {}) {
-  const etag = makeWeakEtag(stats);
+  // Modules are rewritten as they are served (gameServer.cjs asciiModuleSource). The mark keeps a profile
+  // that cached the plain text of an unchanged file from being told it is still current.
+  const plain = makeWeakEtag(stats);
+  const etag = plain && /^\.m?js$/.test(extname(relativePath)) ? plain.replace('W/"', 'W/"ascii-') : plain;
   const appSourceImmutable = options && options.appSourceImmutable === true;
   const cacheControl = appSourceImmutable && isImmutableAppSource(relativePath)
     ? 'public, max-age=31536000, immutable'
@@ -130,6 +143,7 @@ module.exports = {
   isSaveOrMutableDocument,
   resolveStaticCacheControl,
   makeWeakEtag,
+  asciiSource,
   ifNoneMatchSatisfied,
   resolveStaticCacheHeaders,
 };

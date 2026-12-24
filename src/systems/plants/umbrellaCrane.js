@@ -25,6 +25,8 @@
 // - No economy mutations. Bounded Maps capped by tuning.memoryCap; caps: one gantry live,
 //   one acknowledgment per weather; TTL despawns; nothing runs while docked.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 
 export const UMBRELLA_CRANE_EVENT = 'plants:umbrellaCrane';
@@ -48,11 +50,6 @@ export const UMBRELLA_CRANE_CALLSIGN = 'CRANE OPERATOR';
 export const UMBRELLA_CRANE_WORK_LINE = 'Crane has you. Stand easy.';
 export const UMBRELLA_CRANE_GANTRY_LABEL = 'CRANE GANTRY — SHADOWING';
 export const UMBRELLA_CRANE_GANTRY_AWAY_LABEL = 'CRANE GANTRY — ANGLED AWAY';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is the player inside a real falling-debris hazard zone (authored debris zones)? */
 export function isDebrisWeather(state, pos) {
@@ -168,40 +165,15 @@ export const umbrellaCranePlant = {
     }
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= UMBRELLA_CRANE_TUNING.memoryCap) {
@@ -337,11 +309,7 @@ export const umbrellaCranePlant = {
     this.bus.emit(UMBRELLA_CRANE_EVENT, { kind: 'crane_remembers', stationId: p.stationId, t: now });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     for (const [id, row] of this._owned) {
@@ -355,12 +323,7 @@ export const umbrellaCranePlant = {
     }
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -388,7 +351,5 @@ export const umbrellaCranePlant = {
     this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
   },
 
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _cue: encounter.spatialCue,
 };

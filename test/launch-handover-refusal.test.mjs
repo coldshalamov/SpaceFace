@@ -57,7 +57,7 @@ test('a refused new-game hand-over names the clause that refused it', t => {
   assert.equal(error.stage, 'first-picture');
   assert.match(error.message, /picture:unprepared/);
   assert.match(error.message, /ship:9:pending/);
-  assert.match(describeGameStartFailure(error).text, /Retry Launch/);
+  assert.match(describeGameStartFailure(error).text, /Try again/);
 
   picture.completeUnit(`ship:${pilot.id}`);
   picture.completeUnit(`sector:${sectorId}`, key);

@@ -42,8 +42,9 @@ export const STRONG_MIND_NODE_ID = SWARM_RANK_MIND_ID;
 export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
 /** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
 export const TELEKINESIS_COLD_GRIP_S = 2;
-/** Strong Mind rank at which Cold Grip engages and thrown bodies leave frozen (fh2 tk-fire-freeze). */
-export const TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK = 3;
+/** Strong Mind ranks at which boxed ships freeze in the grip, and at which they are thrown frozen. */
+export const TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK = 2;
+export const TELEKINESIS_FROZEN_THROW_STRONG_MIND_RANK = 3;
 /** The burning status a Flame-held box lights: the same id a Flame gun hit schedules. */
 export const TELEKINESIS_BURNING_STATUS_ID = 'status_burning';
 /** Seconds a boxed body burns at Flame rank 1; each rank above adds two (3, 5, 7 s). */
@@ -167,7 +168,7 @@ export function telekinesisFlameBurnTicks(state) {
 
 /**
  * Does this pilot hold boxed bodies still (Cold Grip)? The Adventure Cold Grip node, or Strong
- * Mind at rank 3 (telekinesis level 4): a maxed Mind build grabs cold without the node card.
+ * Mind at rank 2.
  */
 export function telekinesisHasColdGrip(state) {
   return pilotHas(state, COLD_GRIP_NODE_ID)
@@ -176,7 +177,7 @@ export function telekinesisHasColdGrip(state) {
 
 /** Does this pilot leave thrown bodies frozen (cryo-locked through their flight)? Strong Mind 3. */
 export function telekinesisReleasesFrozen(state) {
-  return telekinesisStrongMindRank(state) >= TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK;
+  return telekinesisStrongMindRank(state) >= TELEKINESIS_FROZEN_THROW_STRONG_MIND_RANK;
 }
 
 /**

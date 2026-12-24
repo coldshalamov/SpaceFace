@@ -17,6 +17,7 @@
 // - Session state on `this`; destroy() unsubscribes, removes owned entities, clears Maps.
 // - One open buy window at a time; posted pods tracked in a bounded Map (tuning.memoryCap).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PL_151_HAIL_EVENT = 'plants:pl151:hail';
@@ -77,13 +78,7 @@ export function createPl151NoPapers() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._closeWindow(true);
@@ -93,15 +88,8 @@ export function createPl151NoPapers() {
       this._hails = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
-
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
+    _now: encounter.simulationTime,
+    _flags: encounter.storyFlags,
 
     _closeWindow(hard) {
       const rm = this.helpers?.removeEntity;

@@ -26,11 +26,11 @@ import { SWARM_DEFAULT_GUN_ID, crucibleHullChoices, swarmOpeningGuns } from './c
 export const SWARM_DOOR_HULLS = Object.freeze([
   Object.freeze({ shipId: 'ship_hornet', name: 'Hornet', role: 'Gunship', summary: 'Light and quick. Three gun mounts to fill.' }),
   Object.freeze({ shipId: 'ship_drifter', name: 'Drifter', role: 'Middleweight', summary: 'Two gun mounts. Swings light ships, tows heavy ones.' }),
-  Object.freeze({ shipId: 'ship_hawser', name: 'Hawser', role: 'Tug', summary: 'One gun mount. Built to tow what it catches.' }),
-  Object.freeze({ shipId: 'ship_ironback', name: 'Ironback', role: 'Brawler', summary: 'One gun mount, thick plate. Hits like a dropped crate.' }),
-  Object.freeze({ shipId: 'ship_atlas', name: 'Atlas', role: 'Hauler', summary: 'Two gun mounts. Drags whatever it catches.' }),
+  Object.freeze({ shipId: 'ship_hawser', name: 'Hawser', role: 'Tug', summary: 'The taut line drags everything it crosses.' }),
+  Object.freeze({ shipId: 'ship_ironback', name: 'Ironback', role: 'Brawler', summary: 'Let off the throttle to drop anchor.' }),
+  Object.freeze({ shipId: 'ship_atlas', name: 'Atlas', role: 'Hauler', summary: 'Every shot shoves the ship backwards.' }),
   Object.freeze({ shipId: 'ship_pelican', name: 'Pelican', role: 'Carrier', summary: 'One gun mount. Wide hold, steady in a crowd.' }),
-  Object.freeze({ shipId: 'ship_ranger', name: 'Ranger', role: 'Long gun', summary: 'Three gun mounts. Heavy enough to stand its ground.' }),
+  Object.freeze({ shipId: 'ship_ranger', name: 'Ranger', role: 'Long gun', summary: 'Your throws curve to what you mark.' }),
 ]);
 
 const DISC = { shipId: 'ship_saucer', name: 'Saucer', role: 'Exotic', summary: 'Turns square. Stops dead.' };

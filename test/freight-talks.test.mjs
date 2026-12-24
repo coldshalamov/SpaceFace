@@ -37,10 +37,11 @@ function boot({ kind = 'survival' } = {}) {
     for (let left = seconds; left > 1e-9; left -= 0.1) { state.simTime += 0.1; swarmJuiceHud.update(0.1, state); }
   };
   const find = (node) => node && (node.className === 'sf-freight' ? node : node.children.map(find).find(Boolean));
-  const shown = () => { const n = find(swarmJuiceHud._dom?.root); return !!n && !n.hidden; };
+  const tape = () => find(swarmJuiceHud._dom?.root);
+  const shown = () => { const n = tape(); return !!n && !n.hidden; };
   const grew = (count) => bus.emit('haul:grew', { count, coreId: 9, lumpRadius: 20 });
   tick();
-  return { bus, state, said, tick, shown, grew };
+  return { bus, state, said, tick, tape, shown, grew };
 }
 const linesOf = (moment) => FREIGHT_SAYINGS[moment].flat();
 const done = () => swarmJuiceHud.destroy();
@@ -166,6 +167,25 @@ test('the pilots on the Rope go on talking when the haul in the air ends, and st
   h.bus.emit('tether:rebound', { ownerId: 1, previousTargetId: 12, targetId: 20 });
   h.bus.emit('haul:dropped', { count: 1, coreId: 20 });
   assert.equal(heard(), false);
+});
+
+test('the tape changes sides when the haul\'s own word has to stand under the lump', (t) => {
+  t.after(done);
+  const h = boot();
+  swarmJuiceHud._dom.root.ownerDocument = { defaultView: { innerWidth: 500, innerHeight: 600 } };
+  h.state.entities.get(9).pos.z = -10;
+  h.grew(1);
+  h.tick();
+  const tape = () => Number.parseFloat(h.tape().style.top);
+  const under = tape();
+  assert.ok(under > 290, 'under the lump');
+  h.bus.emit('haul:grew', { count: 3, coreId: 9, lumpRadius: 20, word: 'LITTERING' });
+  h.tick();
+  const word = swarmJuiceHud._haul;
+  assert.ok(word.y > 290, 'no room beside a lump this near the edge: the word is under it');
+  assert.ok(h.shown());
+  assert.ok(tape() + 26 <= word.y || tape() >= word.y + word.height, 'and the tape is not on it');
+  assert.notEqual(tape(), under);
 });
 
 test('a round card keeps it empty, and Adventure never hears it', (t) => {

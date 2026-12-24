@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { watchReplayCaptures } from '../scripts/lib/replayCapture.mjs';
-import { checkPaceFloor, checkRestart, replayCheckpoint } from '../scripts/engine/behaviour-lock.mjs';
+import { checkRestart, replayCheckpoint } from '../scripts/engine/behaviour-lock.mjs';
 import { createGameState } from '../src/core/gameState.js';
-import { paceAssistTarget } from '../src/core/flightPacing.js';
 
 test('a clean Adventure save passes and a live write names the replay, tick and first path', async t => {
   const host = await bootSimHost({ seed: 73311 });
@@ -129,19 +128,4 @@ test('Again rejects a stale timer and checks population and ordered events indep
   assert.throws(() => compare(replayCheckpoint(retry, 700, 456, 4)), /\(events\)/);
   retry.entityList.push({ id: 1, type: 'ship', team: 1, alive: true });
   assert.throws(() => compare(replayCheckpoint(retry, 700, 123, 4)), /pop/);
-});
-
-test('the replay samples 1 below three hostiles and 0.88 at 900 units without a clock write', () => {
-  const player = { id: 1, alive: true, team: 0, pos: { x: 0, z: 0 } };
-  const foes = [100, 200, 901].map((x, i) => ({
-    id: i + 2, alive: true, type: 'ship', team: 1, data: { encounter: true }, pos: { x, z: 0 },
-  }));
-  const state = Object.freeze({ playerId: 1, entities: new Map([[1, player]]), entityIndex: { shipLike: [player, ...foes] } });
-  const rule = { hostiles: 3, radius: 900, target: 0.88 };
-  assert.equal(paceAssistTarget(state), 1);
-  assert.equal(checkPaceFloor(state, rule, 'swarm-r1', 100), false);
-  foes[2].pos.x = 900;
-  assert.equal(paceAssistTarget(state), 0.88);
-  assert.equal(checkPaceFloor(state, rule, 'swarm-r1', 200), true);
-  assert.throws(() => checkPaceFloor(state, { ...rule, target: 1 }, 'swarm-r1', 200), /swarm-r1 tick 200: 3 nearby hostiles/);
 });

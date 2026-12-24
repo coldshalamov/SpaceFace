@@ -172,7 +172,7 @@ test('public station-news isolation and unrelated replies survive the new local 
   assert.equal(localEconEvent(state,'station_helios'),null);
   assert.equal(localEconEvent(state,C.stationId),state.economy.econEvents[0]);
   assert.equal(buildReply('barkeep','drink',{state},C.stationId,barkeep(state)).text,
-    'Coming right up. Best synthale this side of the belt.');
+    'One synthale. Mind the rim.');
   assert.equal(getChoices('barkeep',barkeep(state,'station_helios')).some(c=>c.id==='ilex_greenhouse'),false);
   assert.doesNotMatch(buildReply('barkeep','ilex_greenhouse',{state},'station_helios',barkeep(state,'station_helios')).text,/Ilex|harvest|credited you/);
 });

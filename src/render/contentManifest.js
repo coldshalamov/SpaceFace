@@ -56,6 +56,7 @@ import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationR
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
+import { STRANGE_KINDS, STRANGE_SPOTS } from '../data/strangeCargo.js';
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
@@ -282,12 +283,11 @@ function levelRows(levels, ctx) {
   return levels.flatMap(level => index.levels.get(level) || []);
 }
 
-// The wall and the doors are painted plates. The spray tag ships in two pixel densities.
+// The wall and the doors are painted plates. The spray tag is one file.
 // These are UI textures, so they never enter a level's GLB file list.
 registerManifestSource('title.shell', () => [
   ...['hangar', 'swarm', 'adventure'].map(id => [id, 'assets/ui/generated/title/' + id + '-x3.webp']),
   ['mark', 'assets/ui/brand/punk-mark.webp'],
-  ['mark-2x', 'assets/ui/brand/punk-mark-1024.webp'],
 ].map(([id, texture]) => makeRow({
   tier: 'title', level: LEVEL_TITLE_SHELL, family: 'title-plate', id, texture,
 })));
@@ -558,6 +558,12 @@ registerManifestSource('adventure.lastShift', () => [
     files: ['wholeships/thimble_recorder.glb'],
   }),
 ]);
+
+// Strange cargo and the wreck or rack it lies beside, in the sector it is found in.
+registerManifestSource('adventure.strangeCargo', () => STRANGE_SPOTS.map((spot) => makeRow({
+  family: 'sector-place', id: `strange:${spot.id}`, tier: 'sector', level: sectorLevelId(spot.sectorId),
+  files: [STRANGE_KINDS[spot.kind].file, ...(spot.host ? placeFiles(spot.host.placeId) : [])],
+})));
 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {

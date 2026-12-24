@@ -32,8 +32,10 @@ test('all solid batches share one lit shader and release the shared atlas and bu
   const next = createGpuParticlePool(scene, { fragments: true });
   assert.notEqual(next.fragments.atlas, atlas);
   next.fragments.spawnMuzzle(1, 2, 3, 1, 0, 0, 2, false);
-  next.advance(0.1);
+  next.advance(0.04);
   assert.ok(next.liveCount('shard') > 0);
+  next.advance(0.07);
+  assert.equal(next.liveCount('shard'), 0, 'muzzle sparks are gone a tenth of a second after the shot');
   assert.equal(next.liveCount('casing'), 1);
   next.dispose();
   disposeDynamicBufferCoordinator(coordinator);

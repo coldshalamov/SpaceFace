@@ -17,6 +17,7 @@
 // - Bounded ledgers (tuning.memoryCap); one item per day; one buy per item.
 // - Items come from a fixed lost-things table keyed by day hash.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -119,13 +120,8 @@ export const pl215SomebodysStall = {
     this._stockedDay = -1;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, STALL_TUNING.stationId);

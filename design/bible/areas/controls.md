@@ -20,7 +20,7 @@
 
 **Check.** Hits at 0.08, 0.20 and 0.37 s: hurt, safe, hurt. Nobody rolls by mistake in ten minutes.
 
-**Now.** Partly — the roll landed on a double tap (STRUCT-LAND-ROLL, 001a31a8ed). Row PLAY-BREAK-ROLL open.
+**Now.** Yes — Space and RB (`_sampleRoll` in `src/systems/input.js`, the safe window in `combat.js`).
 
 **Picture.** No
 
@@ -32,7 +32,7 @@
 
 **Check.** The pad stranger swings a haul of three and rolls once without being told twice.
 
-**Now.** Partly — `src/systems/gamepad.js` has RB boost, LB Plow and L3 full stop. Rows PLAY-PAD-TELEKINESIS and PLAY-BREAK-ROLL open.
+**Now.** Partly — `src/systems/gamepad.js` has the roll, boost, full stop and cargo as above. LB is still the Plow; row PLAY-PAD-TELEKINESIS open.
 
 **Picture.** No
 

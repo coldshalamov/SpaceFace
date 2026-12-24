@@ -16,6 +16,8 @@
 // - Bounded Maps with tuning.memoryCap; per-station day cooldowns; RESET on sector:exit /
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns owned.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 
 export const PLANTS_TANK_EVENT = 'plants:pl261:tank';
@@ -33,11 +35,6 @@ export const OPEN_TANK_TUNING = Object.freeze({
 });
 
 export const PL_261_LOCKED_STAMP = 'plantsPl261LockedUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: is this station a dark waystation (small, or no refuel service)? */
 export function isDarkWaystation(station) {
@@ -73,15 +70,7 @@ export function createPl261OpenTank() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._tanks) this._tanks.clear();
@@ -92,10 +81,7 @@ export function createPl261OpenTank() {
       // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _fuelBag() {
       // The fuel bag is state-level (gameState.js); some harnesses mirror it on player.

@@ -46,18 +46,20 @@ test('the preset pools are the authored 48/32/24 tables', () => {
   assert.equal(MAX_AUDIO_VOICES, VOICE_POOLS.medium.oneShot);
 });
 
-test('class shares are the authored shots 10, hits 8, blasts 4', () => {
-  assert.equal(VOICE_CAPS.fire, 10);
-  assert.equal(VOICE_CAPS.hit, 8);
-  assert.equal(VOICE_CAPS.explosion, 4);
+test('class shares are the authored shots 5, hits 4, blasts 3', () => {
+  assert.equal(VOICE_CAPS.fire, 5);
+  assert.equal(VOICE_CAPS.hit, 4);
+  assert.equal(VOICE_CAPS.explosion, 3);
   const fire = { category: 'weapon' };
   const voices = [];
-  for (let i = 0; i < 10; i++) {
-    voices.push({ recipeId: i % 2 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', recipe: fire, loop: false });
+  for (let i = 0; i < 5; i++) {
+    voices.push({ dist: 300 + i, recipeId: i % 2 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', recipe: fire, loop: false });
   }
-  assert.equal(countClassVoices(voices, 'fire'), 10);
-  assert.equal(admitOneShot(voices, 'sfx_wpn_flak', fire, {}).admit, false,
-    'an eleventh unprotected shot waits: the class share is full even across different guns');
+  assert.equal(countClassVoices(voices, 'fire'), 5);
+  assert.equal(admitOneShot(voices, 'sfx_wpn_flak', fire, { dist: 290 }).admit, false,
+    'a sixth unprotected shot waits: the class share is full even across different guns');
+  assert.deepEqual(admitOneShot(voices, 'sfx_wpn_flak', fire, { dist: 60 }),
+    { admit: true, stealIndex: 4, cap: 5, klass: 'fire' }, 'a gun at your elbow takes the farthest seat');
   const protectedVerdict = admitOneShot(voices, 'sfx_wpn_flak', fire, { primary: true });
   assert.equal(protectedVerdict.admit, true, 'the player\'s own shot always finds a slot');
   assert.ok(protectedVerdict.stealIndex >= 0);
@@ -183,10 +185,10 @@ test('High caps repeated UI cues at six, steals the oldest and keeps a separate 
   assert.equal(h.rt.voices.length, MIX_VOICE_CAPS.other);
   assert.ok(!h.rt.voices.includes(first));
   for (let i = 0; i < 16; i++) {
-    assert.ok(audio._startLoopVoice('sfx_mining_beam', null, 0.6), `loop ${i} admitted`);
+    assert.ok(audio._startLoopVoice(i < 8 ? 'sfx_mining_beam' : 'sfx_station_hum', null, 0.6), `loop ${i} admitted`);
   }
   assert.equal(h.rt.loopVoices.length, 16, 'High holds 16 loops');
-  assert.equal(audio._startLoopVoice('sfx_mining_beam', null, 0.6), null);
+  assert.equal(audio._startLoopVoice('sfx_station_hum', null, 0.6), null);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -199,16 +201,17 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
   assert.equal(worldLimit, 18);
 
   // The world mix saturates before the hardware ceiling.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < VOICE_CAPS.fire; i++) {
     h.ctx.currentTime += 1 / 60;
     assert.ok(audio.play('sfx_wpn_autocannon', { position: { x: 5, z: 0 }, gain: 0.75 }), `shot ${i} admitted`);
   }
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < VOICE_CAPS.hit; i++) {
     h.ctx.currentTime += 1 / 60;
     assert.ok(audio.play('sfx.hullHit', { position: { x: 5, z: 0 }, gain: 0.7 }), `hit ${i} admitted`);
   }
   const worldLive = h.rt.voices.filter((v) => !v.loop).length;
-  assert.equal(worldLive, MIX_VOICE_CAPS.hits, 'mixed shots and hits stop at the shared cap');
+  assert.equal(worldLive, VOICE_CAPS.fire + VOICE_CAPS.hit);
+  assert.ok(worldLive <= MIX_VOICE_CAPS.hits, 'mixed shots and hits stop at the shared cap');
   assert.ok(worldLive < worldLimit, 'the rest remain available to the pilot');
   h.ctx.currentTime += 1 / 60;
   assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'UI still answers while the world share is full');
@@ -221,17 +224,17 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
 
 test('500 bolt and impact cues cannot steal the hands, warnings or player response', () => {
   const { bus, rt } = boot('high');
-  assert.equal(Object.values(MIX_VOICE_CAPS).reduce((a, b) => a + b), 48);
+  assert.equal(Object.values(MIX_VOICE_CAPS).reduce((a, b) => a + b), 42);
   for (let i = 0; i < 8; ++i) bus.emit('run:pilotOffered', { cards: ['wide'] });
   for (let i = 0; i < 500; ++i) {
     audio.play(i % 2 ? 'sfx_wpn_autocannon' : 'sfx.hullHit', { position: { x: i + 5, z: 0 } });
   }
   assert.equal(rt.voices.filter(v => v.mixFamily === 'hero').length, 8);
-  assert.equal(rt.voices.filter(v => v.mixFamily === 'hits').length, 16);
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'hits').length, VOICE_CAPS.fire + VOICE_CAPS.hit);
   const alert = audio.play('sfx_ui_click', { warning: true });
   assert.ok(alert && rt.voices.includes(alert));
   for (let i = 0; i < 12; ++i) assert.ok(audio.play('sfx_wpn_pulse_laser', { primary: true }));
-  assert.equal(rt.voices.filter(v => v.mixFamily === 'player').length, 10);
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'player').length, VOICE_CAPS.fire);
   assert.ok(rt.voices.includes(alert));
   for (let i = 0; i < 20; i++) audio.play('sfx_ui_click', { gain: 0.8 });
   assert.equal(rt.voices.filter(v => v.mixFamily === 'other').length, MIX_VOICE_CAPS.other);
@@ -437,6 +440,32 @@ test('a 500-cue burst: old refused 9 loops and dropped player shots; now both ar
     `loop pool ${h.rt.loopVoices.length} must stay inside ${VOICE_POOLS.medium.loop}`);
 });
 
+test('forty ships fighting stay a handful of voices, and the ear keeps the nearest', () => {
+  const h = boot();
+  const ships = Array.from({ length: 40 }, (_, i) => ({ x: 30 + i * 22, next: (i % 11) / 24 }));
+  let peak = 0, sum = 0, frames = 0, nearShots = 0, nearHeard = 0, mine = 0;
+  for (let frame = 0; frame < 240; ++frame) {
+    const now = h.ctx.currentTime = 1 + frame / 60;
+    audio._gcVoices(now);
+    for (const [i, ship] of ships.entries()) {
+      if (frame / 60 < ship.next) continue;
+      ship.next += 1 / 2.2;
+      const position = { x: ship.x, z: 0 };
+      const heard = audio.play(i % 3 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', { position, gain: 0.7 });
+      if (i < 3) { nearShots++; if (heard) nearHeard++; }
+      if (i % 3 === 0) audio.play('sfx.hullHit', { position, gain: 0.7 });
+    }
+    if (frame % 15 === 0) audio.play('sfx.killSmall', { position: { x: 60 + frame, z: 0 }, gain: 0.8 });
+    if (frame % 20 === 0) audio.play('sfx_explosion_small', { position: { x: 80 + frame, z: 0 }, gain: 0.8 });
+    if (frame % 8 === 0) { assert.ok(audio.play('sfx_wpn_pulse_laser', { primary: true, gain: 0.8 })); mine++; }
+    const live = h.rt.voices.filter(v => !v._stopped).length;
+    peak = Math.max(peak, live); sum += live; frames++;
+  }
+  console.log(`[forty ships] peak=${peak} mean=${(sum / frames).toFixed(1)} near=${nearHeard}/${nearShots} mine=${mine}`);
+  assert.ok(peak <= 12, `${peak} voices at once`);
+  assert.ok(nearHeard >= nearShots * 0.75, `the three nearest guns are heard ${nearHeard}/${nearShots}`);
+});
+
 test('steal fades are the authored 10 ms', () => {
   assert.equal(STEAL_FADE_S, 0.01);
 });
@@ -561,7 +590,6 @@ test('a close flak intercept can replace a distant thump, preserving the player 
   }
   const intercept = (shipId, x) => bus.emit('pds:intercept', { shipId, weaponId: 'wpn_flak_turret_s', pos: { x, z: 0 } });
   const flak = () => rt.voices.filter(v => v.recipeId === 'sfx_wpn_flak');
-  intercept(1, 70);
   intercept(2, 250);
   assert.equal(flak().length, 0);
   intercept(2, 70);
@@ -603,33 +631,49 @@ test('one phrase per Swarm hand, quiet lesson tick, plate, stamp, horn and ledge
   play('swarm:teachRetired', {verb: 'line'}, 'sfx_card_retire');
   play('audio:cue', {id: 'swarm.slamThud'}, 'sfx_swarm_slam_thud');
   play('audio:cue', {id: 'sfx_feat_stamp'}, 'sfx_feat_stamp');
-  play('audio:cue', {id: 'swarm.bossIntro', duck: true}, 'sfx_champion_arrive');
   play('mission:accepted', {id: 'tow'}, 'sfx_mission_accept');
 });
 
-test('screen and run events conduct one score, with a fixed hero hold and release', () => {
-  const {bus, state, rt, ctx} = boot('high');
+test('screen and run events conduct one band, with a fixed hero hold and release', () => {
+  const { bus, state, rt, ctx } = boot('high');
+  const { band } = rt;
+  const scene = () => { band.tick(); return band.facts.mode; };
   const top = id => {
     state.ui.screenStack = id ? [id] : [];
     bus.emit('ui:screenTop', { id });
   };
   top('mainMenu');
-  assert.equal(rt._pitRow.phase, 'title');
+  assert.equal(scene(), 'title');
+  assert.match(band.place, /^helios_core:/, 'the Foundry is the game\'s tune');
   top('crucible');
-  assert.equal(rt._pitRow.phase, 'foundry_idle');
+  assert.equal(scene(), 'door');
   top(null);
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
-  bus.emit('swarm:roundSlam', { wave: 1 });
-  assert.equal(rt._pitRow.phase, 'round');
-  const quiet = rt._pitRow.weights.C;
-  bus.emit('run:primitiveRanked', { total: 12 });
-  assert.equal(rt._pitRow.band, 3);
-  assert.ok(rt._pitRow.weights.C > quiet);
+  bus.emit('swarm:roundSlam', { wave: 2 });
+  assert.equal(scene(), 'round');
+  assert.equal(band.target.bass, 0, 'an empty Rope is the clock and the room');
+  bus.emit('haul:grew', { count: 1 });
+  scene();
+  assert.deepEqual([band.target.bass, band.target.drums], [1, 0], 'the first wreck is the bass');
+  bus.emit('haul:grew', { count: 6 });
+  scene();
+  assert.ok(band.target.drums && band.target.harmony && band.target.weight > 0.5);
+  bus.emit('haul:shed', { count: 4 });
+  scene();
+  assert.deepEqual([band.target.harmony, band.target.bassHeft], [0, 2], 'a knock that takes four off takes their players too');
+  bus.emit('haul:grew', { count: 6 });
+  const clear = { wave: 2, remaining: 3, total: 24 };
+  bus.emit('run:waveProgress', clear);
+  scene();
+  assert.ok(band.target.wind > 0.5, 'the last few wind the works up');
+  bus.emit('haul:burst', { count: 6, struck: 4 });
+  assert.ok(band.stopping, 'the whole band stops for it');
+  scene();
+  assert.equal(band.facts.haul, 0);
   bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
-  assert.equal(rt._pitRow.phase, 'boss');
-  assert.equal(rt._stemTargets.E, 1);
+  assert.equal(scene(), 'boss');
   bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
-  assert.equal(rt._pitRow.phase, 'round');
+  assert.equal(scene(), 'round');
   const at = ctx.currentTime;
   const gain = 10 ** (-9 / 20);
   assert.ok(Math.abs(audio._stepMusicDuck(at + 0.59, 590) - gain) < 1e-6);
@@ -638,14 +682,23 @@ test('screen and run events conduct one score, with a fixed hero hold and releas
   bus.emit('run:ended', { outcome: 'defeat' });
   top('crucibleResults');
   bus.emit('sim:pause');
-  assert.equal(rt._pitRow.phase, 'run_over');
   assert.equal(audio._refreshMineIntent().musicSilenced, false);
+  assert.equal(scene(), 'over');
   top('settings');
   assert.equal(audio._refreshMineIntent().musicSilenced, true);
+  assert.equal(scene(), 'silent');
   top(null);
   bus.emit('sim:resume');
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
-  assert.equal(rt._pitRow.phase, 'round');
+  audio._refreshMineIntent();
+  assert.equal(scene(), 'round');
+  bus.emit('run:transitioned', { phase: 'victory' });
+  top('crucibleResults');
+  assert.equal(scene(), 'encore', 'round thirty is won by a change of phase, and the song is finished');
+  bus.emit('audio:cue', { id: 'swarm.clearResolve' });
+  assert.equal(scene(), 'encore', 'a late sign-off does not cut it short');
+  top('mainMenu');
+  assert.equal(scene(), 'title');
 });
 
 test('a suspicious ship fades on repeat, but a hostile lock reaches the pilot without panning', () => {
@@ -690,24 +743,27 @@ test('a living champion changes voice once per act, a warning or death always ta
   assert.equal(calls().length, 0);
 });
 
-test('the boss fall finishes before the round chord, and trading deaths cancels the chord', () => {
+test('the boss fall finishes before the round is played out, and trading deaths cancels the tune', () => {
   for (const outcome of ['survive', 'trade', 'dieFirst']) {
     const { bus, ctx, rt } = boot('high');
     bus.emit('run:started', {kind: 'survival', ruleset: 'swarm'});
+    let won = 0;
+    const { sting } = rt.band;
+    rt.band.sting = (name, ...rest) => { won += Number(name === 'won'); return sting(name, ...rest); };
     bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
     if (outcome === 'dieFirst') bus.emit('player:death', {});
     bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
     bus.emit('audio:cue', {id: 'swarm.clearResolve'});
     const has = recipe => rt.voices.some(v => v.recipeId === recipe);
     assert.equal(has('sfx_boss_down'), outcome !== 'dieFirst');
-    assert.equal(has('sfx_round_clear'), false);
+    assert.equal(won, 0);
     if (outcome === 'trade') bus.emit('player:death', {});
     if (outcome !== 'survive') {
       assert.ok(has('sfx_death_sting') && !has('sfx_boss_down'));
     }
     ctx.currentTime = Math.max(1, rt._bossClearAt + 0.01);
     audio._frame();
-    assert.equal(has('sfx_round_clear'), outcome === 'survive');
+    assert.equal(won, outcome === 'survive' ? 1 : 0);
   }
 });
 

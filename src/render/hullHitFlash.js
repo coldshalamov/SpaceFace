@@ -13,10 +13,11 @@
 // power card flares the player's hull in the card family's colour for RANK_UP_FLARE_S (250 ms),
 // faded linearly and dimmed under reduced flash. The sim announces the pick (`swarm:rankUp` from
 // swarmJuice); the VFX owner notes it here (`noteRankUpFlash`); this pass paints it.
-import { createHitFlashBook } from './vfx/bodyHitRead.js';
+import { createHitFlashBook, STRIKE_COLORS } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
   createAppearance, isInstanceFlashable, setSurfaceFlash, hasSurfaceRow } from './instanceLayer/instanceAppearance.js';
+import { SEAM_HURT, SEAM_WOUND_UP, packSeam } from './hullSeam.js';
 import { setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
@@ -25,6 +26,8 @@ export const hullHitFlashBook = createHitFlashBook(64);
 export { HULL_FLASH_INTENSITY };
 
 const records = new WeakMap();
+// Seam light lives on the instance rows only. A flash also borrows a private finish for parts that have none.
+const OFF = 0, SEAMS = 1, FLASH = 2;
 const directSources = new WeakMap();
 
 export function isDirectHullFlash(material, source) {
@@ -74,7 +77,7 @@ export function rankUpFlareState(entityId, now, reducedFlash = false, generation
 function recordFor(group) {
   let rec = records.get(group);
   if (!rec) {
-    rec = { paints: new Map(), active: false, heat: null, appearance: createAppearance(),
+    rec = { paints: new Map(), active: OFF, heat: null, appearance: createAppearance(),
       generation: group.userData?.presentationOccupantGeneration };
     records.set(group, rec);
   } else if (rec.generation !== group.userData?.presentationOccupantGeneration) {
@@ -97,13 +100,13 @@ function collectFlashMesh(node) {
   const base = node.material;
   let paint = collecting.get(base);
   if (!paint) {
-    paint = { clone: null, privateFinish, parts: [], band: (collecting.size % 4) / 3, r: 0, g: 0, b: 0 };
+    paint = { clone: null, privateFinish, parts: [], band: (collecting.size % 4) / 3, r: 0, g: 0, b: 0, seam: 0, seamX: 0, seamZ: 0 };
     collecting.set(base, paint);
   }
   paint.parts.push(node);
 }
 
-function prepare(group, rec, activate) {
+function prepare(group, rec, mode) {
   const paints = rec.paints;
   for (const paint of paints.values()) paint.parts.length = 0;
   collecting = paints;
@@ -117,12 +120,13 @@ function prepare(group, rec, activate) {
     }
     count += paint.parts.length;
     for (const part of paint.parts) {
-      if (activate ? setSurfaceFlash(part, paint) : hasSurfaceRow(part)) continue;
+      if (mode ? setSurfaceFlash(part, paint) : hasSurfaceRow(part)) continue;
+      if (mode === SEAMS) continue;
       const finish = paint.privateFinish(base);
-      if (activate) part.material = finish;
+      if (mode) part.material = finish;
     }
   }
-  rec.active = activate;
+  rec.active = mode;
   return count;
 }
 
@@ -130,12 +134,12 @@ function swapOut(rec) {
   for (const [base, paint] of rec.paints) {
     for (const mesh of paint.parts) {
       setSurfaceFlash(mesh, null);
-      if (paint.clone && mesh.material === paint.clone) {
+      if (mesh.material?.userData?.sfHitFlashClone) {
         mesh.material = base;
       }
     }
   }
-  rec.active = false;
+  rec.active = OFF;
 }
 
 // Strip only our own paint before classification. Refit reuses the sampled
@@ -154,7 +158,7 @@ export function detachHullFlash(group, refit = false) {
 }
 
 export function rebindHullFlash(group, rec) {
-  prepare(group, rec, true);
+  prepare(group, rec, rec.wants || FLASH);
   rec.paints.forEach(paintMaterial, rec.appearance);
 }
 
@@ -168,8 +172,14 @@ export function bindHullRupture(group, wreck, trail) {
   rec.heat = trail;
 }
 
-function paint(rec, level, rgb, now, reducedFlash) {
+const struck = { x: 0, z: 0, r: 0, tone: 0, power: 0 };
+
+function paint(rec, level, rgb, now, reducedFlash, spot, group, seam) {
   const a = rec.appearance;
+  a.spot = spot;
+  a.seam = seam;
+  a.seamBits = packSeam(seam);
+  if (seam) { a.seamX = group.position.x; a.seamZ = group.position.z; }
   a.flash = level * HULL_FLASH_INTENSITY;
   a.r = rgb[0]; a.g = rgb[1]; a.b = rgb[2];
   const heat = rec.heat;
@@ -186,6 +196,15 @@ function paintMaterial(paint, base) {
   paint.r = a.r * a.flash + molten;
   paint.g = a.g * a.flash + molten * .21;
   paint.b = a.b * a.flash + molten * .035;
+  const spot = a.spot;
+  paint.power = spot ? spot.power : 0;
+  if (spot) { paint.x = spot.x; paint.z = spot.z; paint.reach = spot.r; paint.tone = spot.tone; }
+  paint.seam = a.seamBits;
+  paint.seamX = a.seamX;
+  paint.seamZ = a.seamZ;
+  // A part drawn on its own has no seams to light, so the whole part takes a little of them.
+  paint.hurt = paint.seam ? a.seam.level * 0.15 : 0;
+  paint.wound = paint.seam ? a.seam.charge * (a.seam.dim ? 0.12 : 0.25) : 0;
   if (clone) writePrivateFinish(clone, base, paint);
 }
 
@@ -202,9 +221,12 @@ function privateFinish(base) {
 
 function writePrivateFinish(clone, base, paint) {
   const e = base.emissive, intensity = base.emissiveIntensity;
-  const r = e.r * intensity + paint.r;
-  const g = e.g * intensity + paint.g;
-  const b = e.b * intensity + paint.b;
+  // A part drawn on its own has no spot to light, so the whole part takes some of it.
+  const tone = STRIKE_COLORS[paint.tone] || STRIKE_COLORS[0];
+  const whole = (paint.power || 0) * 0.3, hurt = paint.hurt || 0, wound = paint.wound || 0;
+  const r = e.r * intensity + paint.r + tone[0] * whole + SEAM_HURT[0] * hurt + SEAM_WOUND_UP[0] * wound;
+  const g = e.g * intensity + paint.g + tone[1] * whole + SEAM_HURT[1] * hurt + SEAM_WOUND_UP[1] * wound;
+  const b = e.b * intensity + paint.b + tone[2] * whole + SEAM_HURT[2] * hurt + SEAM_WOUND_UP[2] * wound;
   // Skip the rewrite only when the clone already holds exactly these values
   // (held frame, saturated heat): an unchanged flash must not repaint colours
   // another driver touched since the last write.
@@ -219,16 +241,17 @@ function writePrivateFinish(clone, base, paint) {
 export const HULL_COOLING_S = 0.35;
 
 /**
- * Per-entity renderer pass. `group` is the entity's mesh group, `now` is sim seconds.
- * Returns the flash level applied (0 when idle) so callers/tests can read it.
+ * Per-entity renderer pass. `group` is the entity's mesh group, `now` is sim seconds and `seam` what
+ * its seams show (hullSeam.js), or null. Returns the flash level applied (0 when idle) so callers/tests can read it.
  */
-export function syncHullHitFlash(entityId, group, now, reducedFlash = false, book = hullHitFlashBook) {
+export function syncHullHitFlash(entityId, group, now, reducedFlash = false, book = hullHitFlashBook, seam = null) {
   if (!group || entityId == null) return 0;
   // The rank-up flare rides the same pass: while it lives, the brighter of the two levels
   // paints in the flare's family colour; otherwise the warm combat colour stands.
   const generation = group.userData?.presentationOccupantGeneration;
   const rank = rankFlares.size ? rankUpFlareState(entityId, now, reducedFlash, generation) : null;
-  const level = Math.max(book.level(entityId, now, reducedFlash, generation), rank ? rank.level : 0);
+  const hit = book.level(entityId, now, reducedFlash, generation);
+  const level = Math.max(hit, rank ? rank.level : 0);
   let rec = records.get(group);
   if (rec && rec.generation !== generation) rec = recordFor(group);
   const heat = rec?.heat;
@@ -239,13 +262,20 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
     setRockHitFlash(group, level);
     return level;
   }
-  if (level <= 0 && !rec?.heat) {
+  const wants = level > 0 || rec?.heat ? FLASH : seam ? SEAMS : OFF;
+  if (!wants) {
     if (rec?.active) swapOut(rec);
     return 0;
   }
   const current = rec || recordFor(group);
-  if (!current.active) prepare(group, current, true);
-  paint(current, level, rank?.rgb || INSTANCE_FLASH_COLOR, now, reducedFlash);
+  current.wants = wants;
+  if (current.active !== wants) {
+    if (current.active) swapOut(current);
+    prepare(group, current, wants);
+  }
+  const spot = book.strike?.(entityId, hit, reducedFlash, struck) ? struck : null;
+  if (spot) { spot.x += group.position.x; spot.z += group.position.z; }
+  paint(current, level, rank?.rgb || INSTANCE_FLASH_COLOR, now, reducedFlash, spot, group, seam);
   return level;
 }
 
@@ -255,7 +285,7 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
 export function warmHullHitFlash(group) {
   if (!group || group.userData?.asteroidInstanceBody?.userData?.asteroidInstanceAdopted) return 0;
   const rec = recordFor(group);
-  if (!rec.active) return prepare(group, rec, false);
+  if (!rec.active) return prepare(group, rec, OFF);
   let count = 0;
   for (const paint of rec.paints.values()) count += paint.parts.length;
   return count;

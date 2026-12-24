@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Focused probe: new game → flight → accept the Yard Perimeter Writ → Track Nav → local map →
+// Focused probe: new game → flight → accept the Rook Nine at the yard → Track Nav → local map →
 // search 'Rook Nine' → Enter → click the inspector's primary action. Reproduces the public
 // hunt-acquire leg of check-m3-player-facing-public-route.mjs without the ~10 min preamble,
 // and dumps the click chain (button state, elementFromPoint, ui:setCourse emissions, resulting

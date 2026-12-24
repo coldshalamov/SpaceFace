@@ -48,7 +48,7 @@ test('acquireProgram resolves final-source duplicates before creating GL shader 
   const constructor = three.indexOf('function WebGLProgram(');
   const key = three.indexOf('spacefaceProgramSourceKey( vertexGlsl, fragmentGlsl', constructor);
   const lookup = three.indexOf('spacefaceDedupe.lookup( shaderSourceKey )', key);
-  const compile = three.indexOf('const glVertexShader = WebGLShader', lookup);
+  const compile = three.indexOf('let glVertexShader = WebGLShader', lookup);
   assert.ok(key > constructor && lookup > key && compile > lookup,
     'the canonical lookup runs before shader creation, so a duplicate costs no GL program at all');
   const acquire = three.indexOf('function acquireProgram(', constructor);

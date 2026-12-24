@@ -2885,10 +2885,10 @@
       "kind": "part:places",
       "source": "assets/ships/parts/places/place_station_trade_hub.glb",
       "release": "assets/ships/release/parts/places/place_station_trade_hub.glb",
-      "sourceSha256": "048f29c4eefb02c4b3201a7ddfc8b48e7cbf480864321072d80e9168f833b48e",
-      "releaseSha256": "871bb0afbf5ebd8572fcac98d3a29746fc12ba928c41ffb1c0c8c5166affc10b",
-      "sourceBytes": 10789548,
-      "releaseBytes": 2997184,
+      "sourceSha256": "3d4ee40b8eaf69d343a45356a164c72c21ff81a5ad00bd1c13b717c7a342074e",
+      "releaseSha256": "9145520681b7d1d9db6c5b1c3d2e76e2ea133092ef7e6307814239295434fdc8",
+      "sourceBytes": 8992812,
+      "releaseBytes": 2564276,
       "textures": 6,
       "ktx2Textures": 6,
       "meshoptBufferViews": 308,
@@ -2937,14 +2937,14 @@
       "kind": "part:places",
       "source": "assets/ships/parts/places/var_station_trade_hub_scn_overlay_v01.glb",
       "release": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb",
-      "sourceSha256": "54e9e05f75c185a0348339807e4be64f90739c2d2e7dcd0c3a785c72c8021363",
-      "releaseSha256": "d329b3ee3f4ed1de0d5ceacb40cfd70b0f44637de9e51742b0d1384fd40cefe1",
-      "sourceBytes": 3078212,
-      "releaseBytes": 909464,
+      "sourceSha256": "8a3469271f77a8c5a0c9dece4a962d3ec01cd1809ecd7140b1fd1a0adbcf80d0",
+      "releaseSha256": "db5eb4fdf13bc994f175c159c6b825861e53d33241595daa835c4188229c1206",
+      "sourceBytes": 3604372,
+      "releaseBytes": 1096484,
       "textures": 6,
       "ktx2Textures": 6,
-      "meshoptBufferViews": 113,
-      "contractNodeCount": 30,
+      "meshoptBufferViews": 172,
+      "contractNodeCount": 45,
       "textureProfiles": {
         "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
         "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
@@ -7264,6 +7264,186 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 50,
       "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_ashline_rig_hook",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ashline_rig_hook.glb",
+      "release": "assets/ships/release/parts/wholeships/ashline_rig_hook.glb",
+      "sourceSha256": "a42eae2673899fd34042fc13c66c43bc5ae178548a06e2bcd09fe1ff59b7036c",
+      "releaseSha256": "ce0028791ab87486f98f9f27684e5a98f3bd34bc4fbddace747463759bd5bcdb",
+      "sourceBytes": 2218528,
+      "releaseBytes": 907404,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 133,
+      "contractNodeCount": 51
+    },
+    {
+      "id": "place_dart_frag_bow",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_dart_frag_bow.glb",
+      "release": "assets/ships/release/parts/places/place_dart_frag_bow.glb",
+      "sourceSha256": "1e0657b3cd6a848ca1832f1670ebe1064e6d3d08322f51c9847edb3265ab0069",
+      "releaseSha256": "2afac42d8dd6f77cf5383ae92d0c700ae646caa7731287fbe6a382281cfa97a1",
+      "sourceBytes": 1224080,
+      "releaseBytes": 455428,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 111,
+      "contractNodeCount": 42,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_dart_frag_aft",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_dart_frag_aft.glb",
+      "release": "assets/ships/release/parts/places/place_dart_frag_aft.glb",
+      "sourceSha256": "c4b89810e2a7e7f61d4be62faa84f9ffbce1a005f704722e8b6d2e8ff17d0d24",
+      "releaseSha256": "8a3dd77937e38e25f1eff122d69733af7b9e8ceb81770327749810d71573959b",
+      "sourceBytes": 2287696,
+      "releaseBytes": 741652,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 134,
+      "contractNodeCount": 50,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_lode_frag_bow",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_lode_frag_bow.glb",
+      "release": "assets/ships/release/parts/places/place_lode_frag_bow.glb",
+      "sourceSha256": "71c56307298942ae35eb72b86110efd2ea9313c0ff22c8aa7b04a148d1a1af0c",
+      "releaseSha256": "6c7ccc34b1040128a7cc6ca78330023d109cd8383e4373cef451bf7296a1f47c",
+      "sourceBytes": 1252248,
+      "releaseBytes": 463600,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 114,
+      "contractNodeCount": 45,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_lode_frag_aft",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_lode_frag_aft.glb",
+      "release": "assets/ships/release/parts/places/place_lode_frag_aft.glb",
+      "sourceSha256": "2bd924320b5ff17fdfca702015f0cfdd83a550cd8424a9785aa63bb5df3f0fed",
+      "releaseSha256": "619ab8c03af7f6b7a16c9244f76fa842bd55fc40cb5b3a6d69f09ddc26a53f6a",
+      "sourceBytes": 2227076,
+      "releaseBytes": 744492,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 139,
+      "contractNodeCount": 53,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_rig_frag_bow",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_rig_frag_bow.glb",
+      "release": "assets/ships/release/parts/places/place_rig_frag_bow.glb",
+      "sourceSha256": "13a690561edf5afa6d3984d7c34516cd263ac3e12daf483ae7786c77a38add38",
+      "releaseSha256": "e9badfbc784c55611b92a360f196645de0d0995259f9b58c9de6cab998227a6c",
+      "sourceBytes": 1500216,
+      "releaseBytes": 551664,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 144,
+      "contractNodeCount": 52,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_rig_frag_aft",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_rig_frag_aft.glb",
+      "release": "assets/ships/release/parts/places/place_rig_frag_aft.glb",
+      "sourceSha256": "746ce685726ac1f303117d2978a1e7edd7e3b6fbd273f969e14f55bcdcead64c",
+      "releaseSha256": "329dcc85267bb851a80f5a72edc62dd741667e9771d10941cb3c5e0038550493",
+      "sourceBytes": 2124304,
+      "releaseBytes": 711016,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 135,
+      "contractNodeCount": 52,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_hook_frag_bow",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_hook_frag_bow.glb",
+      "release": "assets/ships/release/parts/places/place_hook_frag_bow.glb",
+      "sourceSha256": "c39534619e1c387dc84cd2a7950c1c59adfed0e4589b0adcc2b61a676c94b63a",
+      "releaseSha256": "7bc22211fddadd67008db71d5b4a3fdc84e8c56119dea836a6c1c7d805263d47",
+      "sourceBytes": 1136696,
+      "releaseBytes": 439220,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 119,
+      "contractNodeCount": 48,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "place_hook_frag_aft",
+      "kind": "part:places",
+      "source": "assets/ships/parts/places/place_hook_frag_aft.glb",
+      "release": "assets/ships/release/parts/places/place_hook_frag_aft.glb",
+      "sourceSha256": "d83b076de39ce0c07012e7ba363018f033abd42c47084f07f45bf994ba3c8108",
+      "releaseSha256": "fbd044a9d68ce84754e69a9b679643896f091b6b1253d2e4b125f804f6505e4c",
+      "sourceBytes": 2280288,
+      "releaseBytes": 761448,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 140,
+      "contractNodeCount": 49,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
+    },
+    {
+      "id": "wholeship_ashline_choir_bell",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ashline_choir_bell.glb",
+      "release": "assets/ships/release/parts/wholeships/ashline_choir_bell.glb",
+      "sourceSha256": "392acab934b4b97e8eb88b72af5933ed148ee23d20dc653fcfe8e7b1ff0e5460",
+      "releaseSha256": "e1d05e991dd3be6ea58fbe70a6a42400c9c00bac6cd4e93bc8c897ee17e0d6a2",
+      "sourceBytes": 3085576,
+      "releaseBytes": 989664,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 90,
+      "contractNodeCount": 38
     }
   ]
 }

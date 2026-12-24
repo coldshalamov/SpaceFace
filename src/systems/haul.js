@@ -1,4 +1,5 @@
-// The haul: dead ships stick to the body on the pilot's Rope, and letting go throws the lot (Swarm only).
+// The haul: dead ships stick to the body on the pilot's Rope, and letting go throws the lot. Swarm and
+// Adventure share all of it. Adventure says none of the words, and there docking sells the dead ships.
 //
 // It is ONE physical body, with no springs and no joints between its parts. The core (whatever the
 // Rope holds) keeps its native body and gains one round collider for each wreck aboard. A wreck
@@ -9,7 +10,8 @@
 // out. The pilot lets go: the lump flies on as one body (`_launch`) until it bursts (`_burst`), or until
 // the Rope catches it again (`_catch`). The Rope ends in any other way: every wreck is put down where it
 // is. And meeting a wall, a machine, a boss or a ship too big to break knocks the outermost off a haul on
-// the Rope (`_shed`). From round HAUL.lostFromRound a wall or a machine takes those for good.
+// the Rope (`_shed`). From round HAUL.lostFromRound a wall or a machine takes those for good. The next round
+// is not a way out: the Rope holds on through it (`_onSwarmRoundBoundary` in tetherGameplay.js).
 //
 // This is the only writer of `state.haul` (on the Rope) and `state.haulFlying` (in the air, else null),
 // which are never saved, hashed or sent to the page, and of the body, collider and clock of everything
@@ -19,22 +21,30 @@
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  canBeHauled, clearHaulStamp, haulCarriedBy, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
-  haulVelocityBefore, noteHaulLeft, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
+  canBeHauled, clearHaulStamp, haulCarriedBy, haulForSale, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
+  haulVelocityBefore, noteHaulLeft, ownBody, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { spendPloughCarry } from '../combat/ploughFlight.js';
+import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
-import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
+import { COLLISION_PROXY_SCHEMA_VERSION, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import {
-  HAUL, haulCap, haulFeltMass, haulLeavesGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
+  HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSale,
+  haulSaleLine, haulSeat, haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
+import { MODULES } from '../data/modules.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
+import { isPlayerWanted } from './heat.js';
+import { isLagrangeRide } from './lagrangeCrucible.js';
 import { closingSpeedFromImpact } from './hullFracture.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
+import { stationShopOffer } from './ships.js';
 
 const PUBLISHED = Object.freeze({ physicsPublication: true });
 // What comes off a haul gets a body of its own on the next step. It starts at the ships' height and flies
@@ -43,8 +53,17 @@ const FREED_TICKS = 2;
 
 // Asked for every loose wreck against every hull aboard, each step.
 const REACH = { gap: 0, closing: 0, dt: 0, climbRange: 0 };
+const FOES = [];
+// A piece of the way of one circle of a throw past one enemy, and where it meets his hull.
+const FROM = { x: 0, z: 0 }, TO = { x: 0, z: 0 }, MET = { hit: false, t: 0, x: 0, z: 0, nx: 0, nz: 0 };
+const LOOK_S = HAUL.fuseTicks / 60;
+// A ship with no measured hull is as round as its radius.
+const ROUND = Object.freeze({ id: 'haul:round', primitives: Object.freeze([Object.freeze({ kind: 'circle', id: 'hull', x: 0, z: 0, r: 1 })]) });
 
 const lifeOf = entity => entity.occupantGeneration ?? null;
+
+// The first thing worth buying with what a haul pays, and where it is on the rack.
+const FIRST_BUY = MODULES.find(def => def.id === 'mod_veil_step');
 
 /**
  * Nothing carries anything. `coreMass`, `coreBody` and `coreDespawnLeft` are what the carrier had before.
@@ -58,6 +77,20 @@ const noHaul = () => ({
 function living(state, id, generation) {
   const entity = id == null ? null : state.entities.get(id);
   return entity && entity.alive !== false && lifeOf(entity) === generation ? entity : null;
+}
+
+/** Every living enemy ship, in the order the world keeps them. Read it before it is asked for again. */
+function enemies(state) {
+  const team = state.entities.get(state.playerId)?.team ?? 0;
+  FOES.length = 0;
+  for (const kind of ['ships', 'drones']) {
+    const list = indexedTypeScan(state, kind);
+    for (let i = 0; i < list.length; i++) {
+      const ship = list[i];
+      if (ship && ship.alive !== false && ship.id !== state.playerId && ship._haul == null && isHostileToPlayer(ship, team, state)) FOES.push(ship);
+    }
+  }
+  return FOES;
 }
 
 /** Tell the solver, the indexes and the activity tiers that this body is not what it was. */
@@ -89,25 +122,8 @@ function stopClock(state, entity) {
   return at == null ? null : at - state.simTime;
 }
 
-/** Cut what is left of a carrier on the Rope, weighed with its haul aboard, to its own share of that weight. */
-function lighten(body, share) {
-  body.mass *= share;
-  body.physicsBody = ownBody(body, body.physicsBody, share);
-}
-
 function startClock(state, entity, left) {
   if (left != null && entity.data) entity.data.despawnAt = state.simTime + left;
-}
-
-/** The body an entity had before the haul took it, scaled when salvage has made it lighter since. */
-function ownBody(entity, saved, share) {
-  const revision = Math.max(saved.revision || 0, (entity.physicsBody && entity.physicsBody.revision) || 0) + 1;
-  const body = { ...saved, revision };
-  if (share !== 1) {
-    body.mass = saved.mass * share;
-    if (Number.isFinite(saved.inertiaY)) body.inertiaY = saved.inertiaY * share;
-  }
-  return body;
 }
 
 export const haul = {
@@ -128,11 +144,25 @@ export const haul = {
     on('physics:impact', p => this._onImpact(p));
     on('haul:machine', p => this._onMachine(p));
     on('entity:killed', p => this._onKilled(p));
+    on('telekinesis:haulThrown', p => {
+      const flying = this.state.haulFlying;
+      if (p && flying && flying.coreId === p.coreId && flying.coreGen === p.coreGeneration) {
+        flying.launchTick = this.state.tick;
+      }
+    });
     // The pilot's own release. A new round cutting the Rope is not one, and neither is a snapped one.
     on('tether:releaseRated', p => {
       this._release = p.deliberate === true && p.roundCut !== true ? { id: p.targetId, gen: p.targetGeneration ?? null } : null;
     });
-    for (const name of ['run:ended', 'sector:enter']) on(name, () => { this._endBoth(); this._lost.length = 0; });
+    on('haul:swallowed', p => this._onSwallowed(p));
+    // A save is loaded over the living game: let go of the old bodies before the new ones take their ids.
+    for (const name of ['run:ended', 'sector:enter', 'dock:docked', 'save:restoring']) {
+      on(name, p => {
+        if (name === 'dock:docked') this._sellAtDock(p);
+        this._endBoth();
+        this._lost.length = 0;
+      });
+    }
     for (const name of ['run:started', 'game:new']) on(name, () => this.newGame());
   },
 
@@ -154,6 +184,7 @@ export const haul = {
     this._freed = [];
     // Ships a wall or a machine took, breaking up a moment later.
     this._lost = [];
+    this._spray = null;
     this._knock = null;
     this._knockedAt = this._pressedAt = -Infinity;
     this._rebound = null;
@@ -168,16 +199,14 @@ export const haul = {
   /** Where a dead ship's wreck stands. The heaviest piece may stick; a haul's own kill climbs on. */
   _onSettled(p) {
     const state = this.state;
-    if (!p || p.sticks !== true || !isSwarmRun(state.run)) return;
+    if (!p || p.sticks !== true) return;
     let wreck = null;
     for (const id of p.pieceIds) {
       const piece = state.entities.get(id);
       if (piece && piece.alive !== false && !(wreck && wreck.mass >= piece.mass)) wreck = piece;
     }
     if (!wreck) return;
-    // A core that died was weighing in as the whole haul. Its wreck counts as the ship it was.
-    const was = this._rebound && this._rebound.from === p.victimId ? this._rebound.coreMass : null;
-    stampHaulWreck(state, wreck, { mass: was ?? p.mass, victimId: p.victimId });
+    stampHaulWreck(state, wreck, { mass: p.mass, victimId: p.victimId });
     if (!this._takeBroken(p, wreck)) this._loose.push(wreck);
   },
 
@@ -197,14 +226,9 @@ export const haul = {
 
   /** The Rope moved to another body, usually the wreck of the ship it held. */
   _onRebound(p) {
-    const { haul: now, entities, playerId } = this.state;
+    const { haul: now, playerId } = this.state;
     if (!p || p.ownerId !== playerId || now.coreId == null || p.previousTargetId !== now.coreId) return;
-    const old = entities.get(now.coreId);
-    // The remainder was weighed from a core that carried the whole haul's weight.
-    this._rebound = {
-      from: now.coreId, to: p.targetId, coreMass: now.coreMass,
-      share: old && old.mass > 0 ? now.coreMass / old.mass : 1,
-    };
+    this._rebound = { from: now.coreId, to: p.targetId };
   },
 
   /** The haul with something aboard that this body carries, on the Rope or in the air, or null. */
@@ -246,6 +270,15 @@ export const haul = {
     else if (this._remember('machine', p.x, p.z)) this._pressedAt = state.tick;
   },
 
+  /** Lagrange's star takes all of it, so there is nothing to burst or put down: only the core, for it to eat. */
+  _onSwallowed(p) {
+    const haul = this._carriedBy(p.coreId, p.coreGeneration);
+    if (!haul) return;
+    haul.ships.length = 0;
+    if (haul === this.state.haulFlying) this._endFlight(this.state);
+    else this._letGo();
+  },
+
   /** The first hard thing met in a step is what a haul in the air bursts on, at the speed it came in with. */
   _noteHit(haul, cause, x, z, met = null) {
     const { state } = this;
@@ -259,6 +292,7 @@ export const haul = {
   /** A hostile ship that the haul in the air has broken, by its own rule or by weight alone, while it still stands. */
   _onKilled(p) {
     const { state } = this;
+    this._onSprayKill(p);
     const flying = state.haulFlying;
     const victim = flying && p.targetHostileToPlayer === true && state.entities.get(p.id);
     if (!victim || (victim.type !== 'ship' && victim.type !== 'drone')) return;
@@ -266,6 +300,16 @@ export const haul = {
     if (!(note && note.coreId === flying.coreId && note.coreGen === flying.coreGen)
       && !(p.impactorId === flying.coreId && (p.impactorGeneration ?? null) === flying.coreGen)) return;
     flying.broke.set(victim.id, lifeOf(victim));
+  },
+
+  /** The first enemy that a ship of the last burst breaks: that throw hit after all, and is told so once. */
+  _onSprayKill(p) {
+    const spray = this._spray;
+    if (!spray || p.targetHostileToPlayer !== true || spray.ships.get(p.impactorId) !== (p.impactorGeneration ?? null)) return;
+    this._spray = null;
+    const { state } = this, victim = state.entities.get(p.id);
+    if (state.tick > spray.until || !victim) return;
+    this.bus.emit('haul:landed', { ...spray.told, x: victim.pos.x, z: victim.pos.z, struck: 1 });
   },
 
   _remember(cause, x, z, met = null) {
@@ -281,10 +325,6 @@ export const haul = {
     this._breakLost(state);
     const release = this._release, now = state.haul;
     this._release = null;
-    if (!isSwarmRun(state.run)) {
-      if (now.coreId != null || state.haulFlying || this._waiting.length) this._endBoth();
-      return;
-    }
     this._followRope(state);
     if (state.haulFlying) this._fly(state);
     if (now.coreId != null && !this._keepBodies(state, now)) this._letGo();
@@ -413,7 +453,7 @@ export const haul = {
     if (old && old.alive !== false && lifeOf(old) === now.coreGen) {
       this._keepAskedSpeed(state, old, now.coreBody.mass);
       this._freeCore(state, now, old);
-    } else if (hop.share !== 1) lighten(next, hop.share);
+    }
     const ships = now.ships;
     now.ships = [];
     this._begin(state, next);
@@ -545,7 +585,7 @@ export const haul = {
     const bearing = core.rot + seat.angle;
     this.bus.emit('haul:grew', {
       count, coreId: core.id, memberId: wreck.id, x, z, dirX: Math.cos(bearing), dirZ: Math.sin(bearing),
-      radius: wreck.radius, lumpRadius: now.shape.reach, word: haulWordAt(count),
+      radius: wreck.radius, lumpRadius: now.shape.reach, word: isSwarmRun(state.run) ? haulWordAt(count) : '',
       victimId: broken ? readHaulStamp(wreck).victimId : null,
     });
     return true;
@@ -603,6 +643,7 @@ export const haul = {
     this._weigh(state, flying, core);
     this._follow(state, flying, core);
     const speed = Math.hypot(flying.last.vx, flying.last.vz);
+    flying.launchSpeed = speed;
     this._throw(state, core, speed);
     this.bus.emit('haul:launched', {
       count: flying.ships.length, coreId: flying.coreId, coreGeneration: flying.coreGen, speed,
@@ -644,15 +685,61 @@ export const haul = {
       const pilot = state.entities.get(state.playerId) || core, { last } = flying;
       // The speed it went into this step with: a break stops it for the rest of the step it happens in.
       const into = haulVelocityBefore(state, core, state.tick);
-      if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
+      // Going round Lagrange's core is not leaving, and its clock starts again when it comes off the curve.
+      if (isLagrangeRide(core, state.tick)) flying.launchTick = state.tick;
+      else if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
-      else if (flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
+      if (state.haulFlying === flying && flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
+      if (state.haulFlying === flying && this._bestHere(state, flying, core, pilot)) this._burst(state, 'near');
     }
+  },
+
+  /** True where its ships reach the most enemies, with nobody left ahead for the whole of it to run into. */
+  _bestHere(state, flying, core, pilot) {
+    const { ships, last, launchTick } = flying, flown = state.tick - launchTick;
+    if (ships.length < this.law.fuseFrom || flown < HAUL.fuseTicks) return false;
+    const foes = enemies(state);
+    // Still flying, and still in the picture, in `t` seconds.
+    const lasts = t => flown + t * 60 < HAUL.flightTicks && !haulOffGlass(
+      last.x + last.vx * t - pilot.pos.x - pilot.vel.x * t, last.z + last.vz * t - pilot.pos.z - pilot.vel.z * t);
+    if (foes.some(foe => this._runsInto(flying, core, foe, lasts))) return false;
+    const here = this._aimBurst(state, flying, foes, 0).worth;
+    if (!(here > 0)) return false;
+    for (let i = 1; i <= HAUL.fuseLooks; i++) {
+      const t = i * HAUL.fuseTicks / 60;
+      if (!lasts(t)) break;
+      if (this._aimBurst(state, flying, foes, t).worth > here) return false;
+    }
+    return true;
+  },
+
+  /**
+   * Whether it will run into this ship: what the haul is made of, against the hull the solver has for him. Hulls are
+   * long and narrow. One it would hit must not make it go off early beside him, and one it would only fly past must
+   * not hold back the burst that would reach him.
+   */
+  _runsInto({ last, shape }, core, foe, lasts) {
+    const vx = last.vx - foe.vel.x, vz = last.vz - foe.vel.z, near = shape.reach + foe.radius;
+    const from = haulMeets(foe.pos.x - last.x, foe.pos.z - last.z, -vx, -vz, near), past = from + 2 * near / Math.hypot(vx, vz);
+    const hull = resolveCollisionProxyManifest(foe) || ROUND;
+    const place = (out, { x, z }, t) => {
+      const rot = last.rot + core.angVel * t, c = Math.cos(rot) * core.radius, s = Math.sin(rot) * core.radius;
+      out.x = last.x + vx * t + x * c - z * s;
+      out.z = last.z + vz * t + x * s + z * c;
+      return out;
+    };
+    // It turns as it goes, so follow it by a fifth of a second at a time until it is past him.
+    for (let t = from; t < past && lasts(t); t += LOOK_S) {
+      for (const part of shape.manifest.primitives) {
+        if (sweepCollisionProxyInto(MET, foe, hull, place(FROM, part, t), place(TO, part, t + LOOK_S), part.r * core.radius)) return true;
+      }
+    }
+    return false;
   },
 
   /** The Rope has caught the haul in the air: it is on the Rope again, all of it. */
   _catch(state, core) {
-    const { launchTick, broke, last, ...carried } = state.haulFlying;
+    const { launchTick, launchSpeed, broke, last, ...carried } = state.haulFlying;
     state.haulFlying = null;
     Object.assign(state.haul, carried);
     this._weigh(state, state.haul, core);
@@ -675,13 +762,20 @@ export const haul = {
     // A boss or a ship is there to be hit, and gets every one of them.
     const steel = reason === 'wall' || reason === 'machine' ? hit : null;
     state.haulFlying = null;
+    const aims = steel ? null : this._aimBurst(state, flying, enemies(state), 0).aims;
     let count = 0;
     for (const ship of ships) {
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
-      wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
-      wreck.vel.z = vz + (ship.x * s + ship.z * c) * push;
+      const aim = aims?.get(ship);
+      if (aim) {
+        wreck.vel.x = vx + aim.x * HAUL.burstAimPush;
+        wreck.vel.z = vz + aim.z * HAUL.burstAimPush;
+      } else {
+        const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
+        wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
+        wreck.vel.z = vz + (ship.x * s + ship.z * c) * push;
+      }
       this._letShipGo(state, flying, wreck, ship, steel);
       this._throw(state, wreck, Math.hypot(wreck.vel.x, wreck.vel.z));
       count++;
@@ -694,10 +788,105 @@ export const haul = {
     }
     state.haul.best = Math.max(state.haul.best, count);
     const stopped = (reason === 'boss' || reason === 'ship') && broke.get(hit.byId) !== hit.byGen;
-    this.bus.emit('haul:burst', {
+    const told = {
       count, coreId: flying.coreId, x, z, radius: flying.shape.reach, speed: Math.hypot(vx, vz),
-      word: haulWordFor(count), onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
+      word: isSwarmRun(state.run) ? haulWordFor(count) : '', onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
+    };
+    this._spray = told.struck > 0 || count === 0 ? null
+      : { told, until: state.tick + HAUL.landTicks, ships: new Map(ships.map(ship => [ship.id, ship.gen])) };
+    this.bus.emit('haul:burst', told);
+  },
+
+  /**
+   * Which enemy each ship goes for, and which way, if it bursts `later` seconds from now with everybody
+   * going straight on: the soonest meetings first, one each. `worth` is one for each of them, and up to one more
+   * the sooner it meets.
+   */
+  _aimBurst(state, flying, foes, later) {
+    const { ships, last } = flying, { vx, vz } = last, c = Math.cos(last.rot), s = Math.sin(last.rot);
+    const far = HAUL.burstAimS, ways = [];
+    for (const foe of foes) {
+      const rvx = foe.vel.x - vx, rvz = foe.vel.z - vz;
+      const x = foe.pos.x + rvx * later - last.x, z = foe.pos.z + rvz * later - last.z;
+      if (Math.hypot(x, z) > flying.shape.reach + (HAUL.burstAimPush + Math.hypot(rvx, rvz)) * far) continue;
+      for (const ship of ships) {
+        if (!living(state, ship.id, ship.gen)) continue;
+        const sx = ship.x * c - ship.z * s, sz = ship.x * s + ship.z * c, out = Math.hypot(sx, sz);
+        const aim = haulBurstAim(x - sx, z - sz, rvx, rvz, sx / out, sz / out);
+        if (aim) ways.push({ ship, foe, aim });
+      }
+    }
+    ways.sort((a, b) => a.aim.t - b.aim.t); // a stable sort: equal times keep the world's own order
+    const aims = new Map(), taken = new Set();
+    let worth = 0;
+    for (const { ship, foe, aim } of ways) {
+      if (aims.has(ship) || taken.has(foe)) continue;
+      aims.set(ship, aim);
+      taken.add(foe);
+      worth += 2 - aim.t / far;
+    }
+    return { aims, worth };
+  },
+
+  // ---- the sale -------------------------------------------------------------
+
+  /** The dead ships on the Rope that a dock would buy now, or null. */
+  _forSale() {
+    if (isSwarmRun(this.state.run)) return null;
+    const wrecks = this.ctx.registry?.get('aftermathWrecks');
+    const sale = haulForSale(this.state, body => wrecks?._markerById?.(body.data?.markerId || body.data?.provenance?.markerId) || null);
+    return sale && sale.ships.length > 0 ? sale : null;
+  },
+
+  /** Has the pilot brought something to sell? This hears dock:docked last, so whoever hears it before asks. */
+  willSell() {
+    return this._forSale() !== null;
+  },
+
+  /** The dock buys every dead ship on the Rope. The world does not step while he is docked, so it all happens here. */
+  _sellAtDock(p) {
+    const { state, ctx } = this;
+    const stationId = p && p.stationId, sale = stationId ? this._forSale() : null;
+    if (!sale) return;
+    const { line, sellsCore, ships } = sale, wanted = isPlayerWanted(state);
+    const { count, mass, credits } = haulSale(ships.map(ship => ship.mass), wanted);
+    // Out of the haul first, or whoever hears that the Rope let go would put them down again.
+    const sold = new Set(ships.map(ship => ship.entity.id));
+    state.haul.ships = state.haul.ships.filter(ship => !sold.has(ship.id));
+    this._letGo();
+    if (sellsCore) getCombatKernel(ctx).attachments.cut(line.id, state.playerId, 'haul_sold');
+    for (const { entity, markerId } of ships) {
+      // Its marker goes with it, or the same wreck is back on the next visit.
+      if (markerId) {
+        this.bus.emit('salvage:completed', {
+          wreckId: entity.id, markerId, loot: {}, pos: { x: entity.pos.x, z: entity.pos.z }, radius: entity.radius, source: 'haul:sold',
+        });
+      }
+      ctx.helpers.removeEntity(entity.id, { immediate: true });
+    }
+    this.bus.emit('economy:grantCredits', { amount: credits, reason: 'haul:sold' });
+    const told = { count, mass, credits, stationId, wanted };
+    let text = haulSaleLine(told);
+    const offer = this._firstBuy(stationId, wanted);
+    if (offer) {
+      told.pointsAt = FIRST_BUY.id;
+      text += ` ${FIRST_BUY.name}'s on the rack. ${offer.price.toLocaleString('en-US')} cr.`;
+    }
+    this.bus.emit('haul:sold', told);
+    this.bus.emit('comms:popup', {
+      id: 'haul_sale', sender: stationId === 'station_helios' ? 'HELIOS DOCKMASTER' : 'SCRAP DESK', text, category: 'personal', ttl: 8,
     });
+  },
+
+  /** The offer to point a pilot at who can now afford it, once. */
+  _firstBuy(stationId, wanted) {
+    const { player } = this.state;
+    if (stationId !== 'station_helios' || wanted || player.hints?.fitOffer) return null;
+    const idOf = item => (item && typeof item === 'object' ? item.defId : item);
+    const owns = (player.moduleInventory || []).some(item => idOf(item) === FIRST_BUY.id)
+      || (player.ownedShips || []).some(ship => (ship?.fittings || []).some(item => idOf(item) === FIRST_BUY.id));
+    const offer = owns ? null : stationShopOffer(FIRST_BUY, stationId, this.state);
+    return offer && player.credits >= offer.price ? offer : null;
   },
 
   // ---- letting go -----------------------------------------------------------
@@ -712,6 +901,16 @@ export const haul = {
     const flying = state.haulFlying;
     state.haulFlying = null;
     this._putDown(state, flying);
+  },
+
+  /** A claim's hook has caught the haul in the air, so nothing bursts. Everyone it carried, the furthest out first. */
+  landHaul() {
+    const { state } = this, { ships, coreId } = state.haulFlying, core = state.entities.get(coreId);
+    const out = [...ships].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))
+      .map(ship => living(state, ship.id, ship.gen)).filter(Boolean);
+    this._endFlight(state);
+    for (const wreck of out) { wreck.vel.x = core.vel.x; wreck.vel.z = core.vel.z; wreck.angVel = 0; }
+    return [...out, core];
   },
 
   /** Take the haul off the Rope and put it down. */
@@ -761,9 +960,11 @@ export const haul = {
     const now = state.haul;
     const core = living(state, now.coreId, now.coreGen);
     if (!core) return;
-    const lost = (cause === 'wall' || cause === 'machine') && state.run.wave >= HAUL.lostFromRound;
+    const takes = haulKnockTakes(cause, now.ships.length);
+    if (!takes) return;
+    const lost = (cause === 'wall' || cause === 'machine') && isSwarmRun(state.run) && state.run.wave >= HAUL.lostFromRound;
     let count = 0;
-    while (count < HAUL.knockCount && now.ships.length > 0) {
+    while (count < takes && now.ships.length > 0) {
       let far = 0, reach = 0;
       for (let i = 0; i < now.ships.length; i++) {
         const out = Math.hypot(now.ships[i].x, now.ships[i].z);

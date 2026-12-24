@@ -9,6 +9,7 @@
 import { COLLISION_CONSEQUENCE_LIMITS } from '../combat/impulseKernel.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag } from '../combat/killCausality.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
 import { isSwarmRankCardId, swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID,
@@ -26,6 +27,7 @@ import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/s
 import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
+import { haulWordFor } from '../data/haul.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
@@ -43,7 +45,8 @@ const RECENT_KILLER_LABEL_MAX = 96;
 
 function killerAnswer(data) {
   const affix = SWARM_AFFIX_BY_ID[data?.swarmAffix];
-  return affix ? affix.name + ' · ' + affix.blurb : ENEMY_JOB_WORDS[enemyTellJobFor(data)]?.answer || null;
+  if (affix) return affix.answer || affix.name + ' · ' + affix.blurb;
+  return ENEMY_JOB_WORDS[enemyTellJobFor(data)]?.answer || null;
 }
 
 function relayLabel(state, id, fallback) {
@@ -127,16 +130,17 @@ export function stopReasonFor(outcome, reason, fallback = null) {
 
 /** The one-line reason a run ended when nothing killed the player. */
 export function outcomeSentence(outcome, context = {}) {
+  const unit = context.rounds ? 'round' : 'wave';
   const wave = Number.isInteger(context.wave) && context.wave > 0 ? context.wave : 0;
-  if (outcome === 'victory') return `All ${wave || SURVIVAL_ARC_LENGTH} waves cleared. The arena is empty.`;
+  if (outcome === 'victory') return `All ${wave || SURVIVAL_ARC_LENGTH} ${unit}s cleared. The arena is empty.`;
   if (outcome === 'extracted') {
     return wave
-      ? `You extracted at wave ${wave} with the haul you had.`
+      ? `You extracted at ${unit} ${wave} with the haul you had.`
       : 'You extracted with the haul you had.';
   }
-  if (outcome === 'aborted' && context.retired) return wave ? `You retired at wave ${wave}.` : 'You retired before the run finished.';
+  if (outcome === 'aborted' && context.retired) return wave ? `You retired at ${unit} ${wave}.` : 'You retired before the run finished.';
   if (outcome === 'aborted') return 'You left the arena before the run finished.';
-  return wave ? `The run ended on wave ${wave}.` : 'The run ended.';
+  return wave ? `The run ended on ${unit} ${wave}.` : 'The run ended.';
 }
 
 /* --- PQ-174.06: death names its cause and the telegraph the player missed. ------------------
@@ -358,6 +362,11 @@ const HIT_ORIGIN_WORDS = Object.freeze({
   salvage_reactor: 'reactor blast', salvage_core: 'core blast', freight: 'freight', crusher: 'crusher',
   furnace: 'furnace', traffic_service: 'traffic', planet_reentry: 'reentry heat',
 });
+/** A kill by the pilot's own ball is named by it on Run Over, whatever body the ball was. */
+const BALL_KILL_ROW = Object.freeze({
+  [HAUL_BALL_TAG]: Object.freeze({ name: 'Wrecking Ball', trickId: 'wrecking_ball', family: 'tether' }),
+  [HAUL_THROW_TAG]: Object.freeze({ name: 'Thrown Ball', trickId: null, family: 'tether' }),
+});
 const HIT_CHANNEL_WORDS = Object.freeze({
   kinetic: 'impact', thermal: 'heat', ion: 'ion fire', plasma: 'plasma', phase: 'phase fire',
 });
@@ -374,7 +383,14 @@ export function hitSourceFallback(packet = {}, attackerName = null) {
 }
 
 /** The run's one best moment, structured: a room kill, else a chain, else a busy round. */
-export function bestMomentFor({ stuntKills = [], bestChain = 0, chainWave = null, waveStats = [] } = {}) {
+export function bestMomentFor({ stuntKills = [], bestChain = 0, chainWave = null, waveStats = [], bestHaul = null } = {}) {
+  const haulCount = bestHaul && Number.isFinite(bestHaul.count) ? bestHaul.count : 0;
+  if (haulCount >= 3) {
+    return {
+      kind: 'haul', count: haulCount, word: haulWordFor(haulCount),
+      wave: Number.isInteger(bestHaul.wave) && bestHaul.wave > 0 ? bestHaul.wave : null,
+    };
+  }
   let best = null;
   for (const row of Array.isArray(stuntKills) ? stuntKills : []) {
     if (!row || typeof row !== 'object') continue;
@@ -404,7 +420,7 @@ export function storyMomentsFor(summary = {}) {
   const best = num(input.bestChain);
   if (best > 0) {
     const wave = Number.isInteger(input.chainWave) && input.chainWave > 0
-      ? ` on wave ${input.chainWave}` : '';
+      ? ` on ${input.rounds ? 'round' : 'wave'} ${input.chainWave}` : '';
     moments.push(`Best kill chain ${best}${wave}`);
   }
   const waves = Array.isArray(input.waveStats) ? input.waveStats : [];
@@ -414,7 +430,7 @@ export function storyMomentsFor(summary = {}) {
     if (num(entry.kills) > num(top && top.kills)) top = entry;
   }
   if (top && num(top.kills) > 0) {
-    moments.push(`Wave ${num(top.wave)} did the heavy lifting — ${num(top.kills)} kills`);
+    moments.push(`${input.rounds ? 'Round' : 'Wave'} ${num(top.wave)} did the heavy lifting — ${num(top.kills)} kills`);
   }
   const hit = input.heaviestHit;
   if (hit && typeof hit === 'object' && num(hit.amount) > 0) {
@@ -600,7 +616,11 @@ export const survivalResults = {
     // because the comparison it exists to make is between two runs of the same sea.
     if (!this._rematchByKey) this._rematchByKey = new Map();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    this._unsubs.push(this.bus.on('run:started', () => this._reset()));
+    this._unsubs.push(this.bus.on('run:started', p => {
+      this._reset();
+      // A resumed run already cleared the rounds behind it; it may walk out before flying another.
+      if (p?.swarmResumed) this._deepestWave = this.state.run?.wave || 0;
+    }));
     // A card in a deal (even one picked) is not a demonstration. Listen to landed effects.
     const witness = (id, owner) => {
       const run = this.state.run;
@@ -633,6 +653,9 @@ export const survivalResults = {
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     // O42: game speed is also sampled the moment it changes, not only at the next wave start.
     this._unsubs.push(this.bus.on('settings:changed', (p) => this._onSettingsChanged(p)));
+    this._unsubs.push(this.bus.on('run:awarded', p => {
+      if (p?.reason === 'swarm:flourish' && p.causePhrase) this._clean.push(p.causePhrase);
+    }));
     this._unsubs.push(this.bus.on('run:waveCleared', (p) => this._onWaveCleared(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onCollisionTaken(p)));
@@ -643,6 +666,13 @@ export const survivalResults = {
     }));
     this._unsubs.push(this.bus.on('stunt:trickDetected', (p) => this._onTrick(p)));
     this._unsubs.push(this.bus.on('stunt:trickAmended', (p) => this._onTrick(p)));
+    // The run's biggest haul, kept with its round: Run Over's best moment may answer with it.
+    this._unsubs.push(this.bus.on('haul:grew', (p) => {
+      const count = p && Number.isFinite(p.count) ? p.count : 0;
+      if (count > (this._bestHaul?.count || 0)) {
+        this._bestHaul = { count, wave: this._deepestWave || this.state?.run?.wave || 0 };
+      }
+    }));
     // PQ-174.06: the tells before a death. A death the player could not have read is a bug
     // report, not a story beat — so every telegraph aimed at the player is kept with its time.
     this._unsubs.push(this.bus.on('ai:telegraph', (p) => this._onTelegraph(p)));
@@ -752,6 +782,7 @@ export const survivalResults = {
     this._waveStartWave = 0;
     this._killsByWave = new Map();
     this._waveStats = [];
+    this._clean = [];
     this._firstKillSimTime = null;
     this._runStartSimTime = null;
     this._witnessedRank = null;
@@ -761,6 +792,7 @@ export const survivalResults = {
     this._pendingResults = null;
     this._defeatReceipt = null;
     this._stuntKills = [];
+    this._bestHaul = null;
     this._hero = null;
     // The hero's detached clip lives and dies with the run slot: run:started
     // (Again) frees it here, and a stronger incident's clip replaces it whole.
@@ -1000,7 +1032,10 @@ export const survivalResults = {
 
     const stunt = payload.stunt || (payload.presentation && payload.presentation.stunt);
     const stuntName = payload.stuntName || (stunt && stunt.name);
-    const cause = payload.cause || (payload.presentation && payload.presentation.cause);
+    const said = payload.cause || (payload.presentation && payload.presentation.cause);
+    const ball = BALL_KILL_ROW[haulKillTag(payload)];
+    // Only a rock or a hull says it was a collision. A wreck, a crate and the Rope's own whip do not.
+    const cause = ball && said !== 'terrain_collision' ? 'ship_collision' : said;
     // Run Over's best moment names the body and the round ("You put a Wasp into a rock in
     // round 4"), so a room kill keeps what it killed and when.
     let victimName = null;
@@ -1033,6 +1068,7 @@ export const survivalResults = {
         trickId: 'rock_discovery',
         family: 'impact',
         points: 50,
+        ...ball,
       });
     } else if (cause === 'ship_collision' || cause === 'slam') {
       this._pushProvisionalStunt(payload.id, {
@@ -1040,6 +1076,7 @@ export const survivalResults = {
         trickId: 'wrecking_ball',
         family: 'tether',
         points: 90,
+        ...ball,
       });
     } else if (cause === 'throw') {
       this._pushProvisionalStunt(payload.id, {
@@ -1418,7 +1455,7 @@ export const survivalResults = {
     const banked = Number.isFinite(row.bankedBounty) ? row.bankedBounty : 0;
     const chest = Number.isFinite(row.hangarBounty) ? row.hangarBounty : 0;
     if (retired) {
-      result.bankLine = `Retired run — unranked. The hangar kept ${banked} cr of secured salvage.`;
+      result.bankLine = `Retired run — unranked. The hangar kept ${banked} secured Scrap.`;
     } else {
       result.bankLine = row.recordRules && row.recordRules.mode === 'practice'
         ? 'A drill — nothing carries back to the hangar.'
@@ -1594,7 +1631,7 @@ export const survivalResults = {
         ? `The arena could not build wave ${this._planFailure.wave}. The run was stopped.`
         : (outcome === 'defeat' && receipt
           ? deathSentence(receipt, { wave, rounds: run.ruleset === SWARM_RULESET })
-          : outcomeSentence(outcome, { wave, retired: run.result?.reason === 'player_retired' })),
+          : outcomeSentence(outcome, { wave, rounds: run.ruleset === SWARM_RULESET, retired: run.result?.reason === 'player_retired' })),
       defeat: outcome === 'defeat' && receipt
         ? {
           attacker: receipt.attacker || null,
@@ -1617,7 +1654,9 @@ export const survivalResults = {
         : null,
       // PQ-174.06: the run told back — best chain, the waves that did the work, the heaviest
       // hit ridden out, the first kill, the style peak — every line carrying its number.
+      ...(this._clean.length ? { clean: this._clean.slice() } : {}),
       moments: storyMomentsFor({
+        rounds: run.ruleset === SWARM_RULESET,
         bestChain: this._bestChain,
         chainWave: this._chainPeak && this._chainPeak.wave,
         waveStats: this._waveStats,
@@ -1633,6 +1672,7 @@ export const survivalResults = {
       // Run Over's best moment (04_SWARM.md §8): the run's best room kill, else its best chain,
       // else its busiest round — structured, so the plate words it.
       bestMoment: this._hero || bestMomentFor({
+        bestHaul: this._bestHaul,
         stuntKills: this._stuntKills,
         bestChain: this._bestChain,
         chainWave: this._chainPeak && this._chainPeak.wave,
@@ -1684,7 +1724,7 @@ export const survivalResults = {
       ? challenge.ruleset
       : 'arc';
     result.unlocksEarned = [];
-    result.highestRoundEntered=this._highestEntered;
+    result.highestRoundEntered=Math.max(this._highestEntered,this._deepestWave);
     result.lastRoundCleared=this._deepestWave;
     if (this._endlessTwistsBeaten && this._endlessTwistsBeaten.length > 0) {
       result.endlessTwistsBeaten = this._endlessTwistsBeaten.map((row) => ({ ...row }));

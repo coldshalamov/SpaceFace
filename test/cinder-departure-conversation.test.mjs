@@ -46,17 +46,17 @@ test('full, partial and zero Furnace receipts drive the actual Ceres next scene 
   for (const n of [0, 1, 2, 3]) {
     const f = fixture(n), before = JSON.stringify([f.state.missions, f.state.lawSecurity, f.state.player]);
     const text = answer(f, 'next').text;
-    assert.match(text, new RegExp(`${n}/3 pods received, ${3-n} lost; ${n*160} cr recorded`));
-    assert.match(text, /3 Casket worm losses.*does not identify whose blast/);
-    assert.match(text, /250 cr unpaid.*still withheld/); assert.match(text, /Tethys.*Charon.*Expanse/);
-    assert.match(text, /WANTED status/);
+    assert.match(text, new RegExp(`${n}/3 pods in, ${3-n} lost. ${n*160} cr`));
+    assert.match(text, /3 worms dead.*Couldn’t tell whose blast/);
+    assert.match(text, /Ceres still wants 250 cr.*Still no freight pay/); assert.match(text, /Tethys.*Charon.*Expanse/);
+    assert.match(text, /wanted.*ring stays dark/);
     assert.equal(JSON.stringify([f.state.missions, f.state.lawSecurity, f.state.player]), before);
   }
 });
 test('Ceres course has a verified global Tethys berth, not the receiving ring, and does not accept', () => {
   const f = fixture(2), events = []; f.bus.on('ui:setCourse', e => events.push(e)); f.bus.on('ui:acceptMission', e => events.push(e));
   const reply = answer(f, 'desk', host);
-  assert.match(reply.text, /two different stops/); assert.equal(events.length, 1);
+  assert.match(reply.text, /Tethys.*hires.*ring’s at Expanse/); assert.equal(events.length, 1);
   assert.equal(events[0].stationId, 'station_tethys'); assert.equal(events[0].sectorId, 'sector_tethys_junction');
   assert.ok(Number.isFinite(events[0].pos.x)); assert.equal(events[0].autopilot, false);
 });
@@ -64,8 +64,8 @@ test('Tethys Rook desk relay presents only the genuine current Cinder posting an
   const f = fixture(3), { rook, offer } = tethys(f); const before = JSON.stringify(f.state.missions);
   assert.match(rook.roleLabel, /relay/); assert.match(answer(f, 'read', rook).text, /Cinder One, Two and Three/);
   const reply = answer(f, 'offer', rook); assert.deepEqual(reply.missionOffer, offer);
-  assert.match(reply.text, /700 cr contract pay.*booth prices the hull separately/);
-  assert.match(answer(f, 'proof', rook).text, /One name, two payers.*Quiet Line.*no Rook receipt/);
+  assert.match(reply.text, /700 cr for the job.*buy the hull separately/);
+  assert.match(answer(f, 'proof', rook).text, /One name, two payers.*Quiet Line.*last one.*pay nothing/);
   assert.equal(JSON.stringify(f.state.missions), before);
 });
 test('missing, ambiguous, replaced or malformed documents fail closed; old fine choices cannot survive payment', () => {
@@ -79,14 +79,14 @@ test('missing, ambiguous, replaced or malformed documents fail closed; old fine 
   }
   const f=fixture(3), id=cinderDepartureChoices(f.state,'station_ceres',host)[1].id;
   f.state.lawSecurity.composed['warrant:wanted:station_ceres:scan'].status='paid';
-  assert.match(cinderDepartureReply(f,'station_ceres',host,id).text,/current slip is different/);
+  assert.match(cinderDepartureReply(f,'station_ceres',host,id).text,/Job’s changed/);
   f.state.player.heat=0;
-  assert.match(answer(f,'next').text,/not refusing.*not a promise/); assert.doesNotMatch(answer(f,'next').text,/250 cr unpaid/);
+  assert.doesNotMatch(answer(f,'next').text,/ring stays dark|Ceres still wants 250 cr/);
   const {rook,offer}=tethys(f); f.state.missions.boards.station_tethys.slots.push({...offer});
   assert.deepEqual(cinderDepartureChoices(f.state,'station_tethys',rook),[]);
 });
 test('ordinary Journal describes three-clear-plus-proof and stops when Compost owns the next step', () => {
-  const f=fixture(1);let action=storyActionForBeat({beat:2},f.state);assert.match(action.body,/Cinder One, Two and Three.*100-WU.*8 WU\/s/);
+  const f=fixture(1);let action=storyActionForBeat({beat:2},f.state);assert.match(action.body,/Cinder One, Two and Three.*Rook’s ring at Expanse.*dead slow/);
   assert.doesNotMatch(action.body,/first kill|low-risk/);f.state.story.campaign47a.stepProgress['2'].completed.push('cinder_board');
   assert.equal(storyActionForBeat({beat:2},f.state).label,'COMPOST');assert.deepEqual(cinderDepartureChoices(f.state,'station_ceres',host),[]);
 });

@@ -79,7 +79,7 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss iron_maw (round 5) through its first director phase and reinforcement call",
+   "covers": "Swarm boss iron_maw (round 5) through its first director phase; in Swarm the Maw comes alone",
    "mustHappen": {
     "swarm:announce": 1,
     "swarm:bossHp": 1,
@@ -87,9 +87,7 @@
     "combat:damage": 1,
     "entity:killed": 1,
     "ai:encounterPhase": 1,
-    "ai:encounterCommand": 2,
-    "ai:reinforcementScheduled": 1,
-    "ai:reinforcementSpawned": 2
+    "ai:encounterCommand": 2
    }
   },
   {
@@ -352,7 +350,7 @@
   },
   {
    "id": "swarm-r1",
-   "ticks": 2400,
+   "ticks": 4800,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -364,11 +362,6 @@
     "persona": "bruiser:ordinary"
    },
    "covers": "Swarm Foundry round 1 through three Wasp batches after the opening kill and the round clear",
-   "paceAssist": {
-    "hostiles": 3,
-    "radius": 900,
-    "target": 0.88
-   },
    "mustHappen": {
     "combat:damage": 1,
     "entity:killed": 1,

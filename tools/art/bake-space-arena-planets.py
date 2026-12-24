@@ -12,7 +12,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 TILES = ROOT / 'assets/ships/release/surfaces/planet-detail'
-WIDTH, HEIGHT = 512, 256
+SIZE = (2048, 1024)
 
 
 def tile_at(tile, u, v):
@@ -30,9 +30,9 @@ def smoothstep(low, high, value):
     return t * t * (3 - 2 * t)
 
 
-def equirectangular_directions():
-    longitude = ((np.arange(WIDTH) + 0.5) / WIDTH - 0.5) * np.pi * 2
-    latitude = (0.5 - (np.arange(HEIGHT) + 0.5) / HEIGHT) * np.pi
+def equirectangular_directions(width, height):
+    longitude = ((np.arange(width) + 0.5) / width - 0.5) * np.pi * 2
+    latitude = (0.5 - (np.arange(height) + 0.5) / height) * np.pi
     lon, lat = np.meshgrid(longitude, latitude)
     return np.stack((-np.cos(lat) * np.cos(lon), np.sin(lat), np.cos(lat) * np.sin(lon)))
 
@@ -51,26 +51,26 @@ def colour_ramp(low, high, amount):
     return low + (high - low) * amount[..., None]
 
 
-def read_tile(name):
+def read_tile(name, size=384):
     with Image.open(TILES / name) as image:
-        return np.asarray(image.convert('L').resize((384, 384), Image.Resampling.LANCZOS)) / 255
+        return np.asarray(image.convert('L').resize((size, size), Image.Resampling.LANCZOS)) / 255
 
 
 def ice_surface(xyz):
     x, y, z = xyz
-    tile = read_tile('ice.jpg')
+    tile = read_tile('ice.jpg', 1024)
     plates = triplanar(tile, xyz, 1.35)
     frost = triplanar(tile, xyz, 3.9)
     latitude_bands = 0.5 + 0.5 * np.sin(4.2 * y + 1.8 * np.sin(2.8 * z - 2.1 * x))
     snow = smoothstep(0.46, 0.72, plates * 0.70 + frost * 0.15 + latitude_bands * 0.21)
-    ice = colour_ramp((35, 64, 90), (133, 179, 200), smoothstep(0.14, 0.74, plates))
-    return ice * (1 - snow[..., None] * 0.58) + np.array((188, 211, 219)) * snow[..., None] * 0.58
+    ice = colour_ramp((9, 22, 27), (77, 117, 122), smoothstep(0.14, 0.74, plates))
+    return ice * (1 - snow[..., None] * 0.58) + np.array((137, 171, 174)) * snow[..., None] * 0.58
 
 
 def scorched_surface(xyz):
     x, y, z = xyz
-    ash = triplanar(read_tile('rock.jpg'), xyz, 1.8)
-    channels = triplanar(read_tile('lava.jpg'), xyz, 1.14)
+    ash = triplanar(read_tile('rock.jpg', 1024), xyz, 1.8)
+    channels = triplanar(read_tile('lava.jpg', 1024), xyz, 1.14)
     active_belt = smoothstep(0.12, 0.94, np.sin(3.9 * x - 2.2 * y + 1.6 * np.sin(2.3 * z)))
     flares = smoothstep(0.55, 0.83, channels) * (0.22 + 0.78 * active_belt)
     crust = colour_ramp((37, 27, 31), (110, 65, 46), smoothstep(0.14, 0.84, ash))
@@ -78,13 +78,10 @@ def scorched_surface(xyz):
 
 
 def main():
-    direction = equirectangular_directions()
     for name, surface in [('ice', ice_surface), ('scorched', scorched_surface)]:
-        rgb = np.rint(np.clip(surface(direction), 0, 255)).astype(np.uint8)
+        rgb = np.rint(np.clip(surface(equirectangular_directions(*SIZE)), 0, 255)).astype(np.uint8)
         path = TILES / f'arena-{name}.webp'
-        Image.fromarray(rgb).save(path, lossless=True, method=6)
-        with Image.open(path) as result:
-            assert np.array_equal(np.asarray(result), rgb), path
+        Image.fromarray(rgb).save(path, quality=82, method=6)
         print(f'{path.relative_to(ROOT)} {path.stat().st_size} bytes')
 
 

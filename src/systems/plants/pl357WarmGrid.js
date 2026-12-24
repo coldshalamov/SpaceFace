@@ -14,6 +14,8 @@
 // - Bounded Maps with tuning.memoryCap; per-station day memory; RESET on sector:exit /
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 export const PLANTS_GRID_EVENT = 'plants:pl357:grid';
 export const PLANTS_METERED_EVENT = 'plants:pl357:metered';
 
@@ -29,11 +31,6 @@ export const WARM_GRID_TUNING = Object.freeze({
 
 export const PL_357_METERED_STAMP = 'plantsPl357MeteredUntil';
 export const PL_357_GRACE_STAMP = 'plantsPl357GraceDay';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 export function createPl357WarmGrid() {
   return {
@@ -57,15 +54,7 @@ export function createPl357WarmGrid() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._streaks) this._streaks.clear();
@@ -75,23 +64,8 @@ export function createPl357WarmGrid() {
       // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
-
-    _stationById(stationId) {
-      const s = this.state;
-      const idx = s && s.entityIndex;
-      const list = (idx && Array.isArray(idx.stations)) ? idx.stations
-        : (s && Array.isArray(s.entityList) ? s.entityList : []);
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        const sid = (st.data && st.data.stationId) || st.id;
-        if (sid === stationId) return st;
-      }
-      return null;
-    },
+    _now: encounter.simulationTime,
+    _stationById: encounter.stationById,
 
     _fuelBag() {
       // The fuel bag is state-level (gameState.js); some harnesses mirror it on player.

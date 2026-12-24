@@ -9,27 +9,46 @@ import { ensureStyle } from '../kit/style.js';
 import { fitUnits, PLATE, roomScale, WIDE } from './houseParts.js';
 import { placeUrl } from '../placeBackdrop.js';
 
-const S = '.sx-berth[data-place]';
-
-const H = '.sx-berth[data-operation="concourse"]';
+// The painted rooms are for a wide window that is not a touch deck. A tablet is as wide, and both layouts
+// at once cut the door rail short, so it keeps the touch layout (screenRooms.js draws the same line).
+const DESK = ':not([data-sf-mobile="1"] *)';
+const ANY = '.sx-berth[data-place]';
+const S = ANY + DESK;
+const HUB = '.sx-berth[data-operation="concourse"]';
+const H = HUB + DESK;
 // Undock is on the hub and on every desk.
 const KEYS = `
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch-seat { margin-left:auto !important; display:flex !important; align-items:center !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch { height:clamp(42px, 5.4vh, 54px) !important; min-height:0 !important; padding:0 24px !important; display:flex !important; align-items:center !important; gap:12px !important; background:#f3ead6 !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; color:#110f0a !important; clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)) !important; transition:background-color 140ms ease-out !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch:is(:hover, :focus-visible) { background:#f7b83d !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch:focus-visible { outline:3px solid #110f0a !important; outline-offset:-6px !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__label { font:400 clamp(19px, 1.6vw, 26px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#110f0a !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__state { font:700 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:rgb(17 15 10 / .8) !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__copy { display:flex !important; align-items:baseline !important; gap:10px !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch svg { color:#110f0a !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch-seat { margin-left:auto !important; display:flex !important; align-items:center !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch { height:clamp(42px, 5.4vh, 54px) !important; min-height:0 !important; padding:0 24px !important; display:flex !important; align-items:center !important; gap:12px !important; background:#f3ead6 !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; color:#110f0a !important; clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)) !important; transition:background-color 140ms ease-out !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch:is(:hover, :focus-visible) { background:#f7b83d !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch:focus-visible { outline:3px solid #110f0a !important; outline-offset:-6px !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__label { font:400 clamp(19px, 1.6vw, 26px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#110f0a !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__state { font:700 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:rgb(17 15 10 / .8) !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__copy { display:flex !important; align-items:baseline !important; gap:10px !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch svg { color:#110f0a !important; }
 `;
 
 const DOOR_ROOMS = [['contracts', 'dispatch-hall', '28% 12%'], ['market', 'trade-floor', '50% 6%'], ['shipworks', 'dry-dock', '22% 12%'], ['bar', 'bar-room', '30% 14%'], ['industry', 'works-floor', '50% 30%']]
-  .map(([door, room, at]) => `${H} .sx-cc-door[data-cc-door="${door}"] { --room:url("${placeUrl(room)}"); --room-at:${at}; }`).join('\n');
+  .map(([door, room, at]) => `${HUB} .sx-cc-door[data-cc-door="${door}"] { --room:url("${placeUrl(room)}"); --room-at:${at}; }`).join('\n');
 
 const CSS = `
 ${DOOR_ROOMS}
 @layer base {
+${ANY} .sx-seller { display:flex; align-items:center; gap:16px; font:600 clamp(16px,1.5vw,24px)/1.25 var(--dp-face-read); color:#f6f1e4; }
+${ANY} .sx-seller img { width:clamp(68px,9vw,154px); aspect-ratio:1; object-fit:cover; border-left:3px solid #f7b83d; }
+${ANY} .sx-seller b { font:400 15px/1.2 var(--dp-face-stencil); color:#f7b83d; text-transform:uppercase; }
+${ANY} .sx-seller p { margin:6px 0; }
+${ANY} .sx-market-history { grid-column:1/-1; }
+${ANY} .sx-market-history summary { display:list-item; cursor:pointer; padding:10px 0; color:#f3ead6; font:700 15px/1.2 var(--dp-face-read); }
+${ANY} .sx-market-history:not([open]) > :not(summary) { display:none !important; }
+@media (pointer:coarse) {
+  ${ANY} .sx-trade .sx-trade__prices { display:none !important; }
+  ${ANY} .sx-trade .sx-trade__words { gap:4px !important; flex-wrap:wrap !important; }
+  ${ANY} .sx-trade .sx-trade__words button { min-width:44px !important; padding-inline:8px !important; }
+  ${ANY} .sx-trade .so-trade-total { align-items:start !important; }
+  ${ANY} .sx-trade { padding:4px !important; column-gap:10px !important; }
+  ${ANY} .sx-mkt__quote > .sx-market-history { grid-row:6; }
+}
 ${WIDE} {
   ${S} { --gut:clamp(24px, 2.8vw, 64px); isolation:isolate !important; background:#07090c !important; padding:0 var(--gut) !important; grid-template-rows:auto minmax(0, 1fr) auto !important; row-gap:0 !important; }
   ${S} :is(.sxb-berth__plate, .sxb-veil, .sxb-berth__world) { display:none !important; }
@@ -94,17 +113,17 @@ ${WIDE} {
   ${S} .sx-mkt-browser__filters .k-word:is(.is-active, .is-on, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"]) { color:#f7b83d !important; border-bottom-color:#f7b83d !important; }
   ${S} .sx-mkt-search { height:38px !important; background:rgb(243 234 214 / .07) !important; border:0 !important; border-bottom:2px solid rgb(243 234 214 / .3) !important; border-radius:0 !important; font-size:15px !important; }
   ${S} .sx-mkt-table { width:100% !important; }
+  ${S} .sx-mkt__list .orr-extent { display:none !important; }
   ${S} .sx-mkt-table :is(td, th) { border-color:rgb(243 234 214 / .1) !important; }
   ${S} .sx-mkt-table th { font:600 14px/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif !important; letter-spacing:0 !important; text-transform:none !important; color:rgb(243 234 214 / .7) !important; }
   ${S} .sx-mkt-table .sx-mkt-row__commodity { white-space:nowrap !important; }
-  ${S} .sx-mkt-table td { font-size:15px !important; padding-block:0 !important; height:clamp(29px, 3.9vh, 38px) !important; }
+  ${S} .sx-mkt-table td { font-size:15px !important; padding-block:0 !important; height:clamp(40px, 5.4vh, 60px) !important; }
   ${S} .sx-mkt-table tbody tr:hover td { background:rgb(243 234 214 / .08) !important; }
   ${S} .sx-mkt-table tbody tr:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) td { background:#f7b83d !important; box-shadow:none !important; }
   ${S} .sx-mkt-table tbody tr:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) :is(td, td *) { color:#110f0a !important; }
 
   ${S} .k-panel.sx-mkt.orr-market > .sx-mkt__stage { ${PLATE} margin:0 !important; padding:clamp(14px, 2vh, 26px) clamp(20px, 2vw, 34px) !important; display:flex !important; flex-direction:column !important; gap:clamp(9px, 1.45vh, 22px) !important; overflow:hidden auto !important; }
   ${S} .sx-mkt__stage > .sx-mkt__analysis { width:100% !important; max-width:none !important; flex:none !important; padding:0 !important; min-height:0 !important; overflow:visible !important; }
-  ${S} .sx-mkt__guide { display:none !important; }
   ${S} .sx-mkt__quote { width:auto !important; max-width:none !important; margin-right:0 !important; grid-template-columns:clamp(84px, 8vw, 132px) minmax(0, 1fr) auto !important; column-gap:20px !important; }
   ${S} .sx-mkt__specimen, ${S} .sx-mkt__specimen .sf-thumb { width:clamp(84px, 8vw, 132px) !important; height:clamp(84px, 8vw, 132px) !important; }
   ${S} .sx-mkt__specimen .sf-thumb { background:radial-gradient(circle at 50% 38%, rgb(247 184 61 / .24), rgb(243 234 214 / .05) 70%) !important; border:0 !important; border-radius:0 !important; display:grid !important; place-items:center !important; }
@@ -114,20 +133,9 @@ ${WIDE} {
   ${S} .sx-mkt__hero { text-align:right !important; }
   ${S} .sx-mkt__hero .k-hero__n { font:400 clamp(44px, 5vw, 88px)/.86 var(--dp-face-stencil) !important; color:#f7b83d !important; justify-content:flex-end !important; }
   ${S} .sx-mkt__hero .k-hero__w { font-size:15px !important; color:rgb(243 234 214 / .78) !important; }
-  ${S} .sx-mkt__quote > .sx-mkt-chain { grid-area:3 / 1 / auto / span 2 !important; }
-  ${S} .sx-mkt__quote > .sx-mkt-cause { grid-area:3 / 3 !important; text-align:right !important; justify-self:end !important; }
-  ${S} :is(.sx-mkt-chain, .sx-mkt-cause, .sx-mkt-sale) { font-size:15px !important; color:rgb(243 234 214 / .8) !important; }
   ${S} .sx-mkt-instrument__plot { background:rgb(243 234 214 / .045) !important; border:0 !important; border-bottom:2px solid rgb(243 234 214 / .24) !important; border-radius:0 !important; box-shadow:none !important; }
 
-  /* the facts lie in one row under the curve */
-  ${S} .sx-mkt__stage > .sx-mkt__decision { flex:none !important; order:2 !important; padding:0 !important; }
-  ${S} .sx-mkt-brief { display:grid !important; grid-template-columns:auto minmax(0, 1fr) !important; gap:0 clamp(18px, 2vw, 34px) !important; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  ${S} .sx-mkt-brief__grid { display:flex !important; gap:clamp(18px, 2vw, 34px) !important; }
-  ${S} .sx-mkt-brief__cell { padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  ${S} .sx-mkt-brief__lines { display:grid !important; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.1fr) !important; grid-template-rows:auto !important; gap:0 clamp(14px, 1.4vw, 24px) !important; padding:0 !important; border:0 !important; }
-  ${S} .sx-mkt-brief__row { display:block !important; padding:0 !important; border:0 !important; }
-  ${S} .sx-mkt-brief dt { font-size:14px !important; font-weight:500 !important; line-height:1.3 !important; color:rgb(243 234 214 / .66) !important; text-align:left !important; }
-  ${S} .sx-mkt-brief dd { margin:2px 0 0 !important; font-size:15px !important; line-height:1.3 !important; font-weight:700 !important; color:#f6f1e4 !important; text-align:left !important; }
+  ${S} .sx-mkt__stage > .sx-mkt__decision { flex:none !important; order:-1 !important; padding:0 !important; }
 
   /* the weigh desk: how many, what it comes to, and the key */
   ${S} .sx-mkt__stage > .sx-mkt__console { order:3 !important; margin:auto 0 0 !important; padding:clamp(10px, 1.5vh, 20px) 0 0 !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .2) !important; overflow:visible !important; }
@@ -205,6 +213,7 @@ ${WIDE} {
   ${S} .sx-sw-row:is(.is-active, .is-selected) { background:#f7b83d !important; }
   ${S} .sx-sw-row:is(.is-active, .is-selected) :not(svg, svg *) { color:#110f0a !important; }
   ${S} .sx-rig-fit__open, ${S} .sx-sw-rack__verbs button { min-height:40px !important; background:none !important; border:2px solid rgb(243 234 214 / .34) !important; border-radius:0 !important; box-shadow:none !important; font-size:15px !important; font-weight:700 !important; }
+  ${S} .sx-sw-rack__verbs button { height:auto !important; padding:9px 14px !important; }
   ${S} :is(.sx-rig-fit__open, .sx-sw-rack__verbs button):is(:hover, :focus-visible) { background:#f3ead6 !important; color:#110f0a !important; }
   ${S} .orr-hull__pool { background:radial-gradient(46% 50% at 50% 56%, rgb(5 8 12 / .82), rgb(5 8 12 / .62) 55%, transparent) !important; }
   ${S} .sx-sw__rail { ${PLATE} }

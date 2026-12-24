@@ -1,7 +1,5 @@
 // Photograph a held swing with a throw armed: ONE throw guide, continuous from the moment a body is
-// held until it is thrown. The dashed arc (the vfx arc preview) must be drawn while the line is held
-// and still drawn once the throw is armed (the HUD's dashed path is the armed throw's own read). There
-// is no separate "if cut now" segment any more. Real mouse/keyboard input throughout; staging only
+// held until it is thrown: the dotted path out of the ball (src/render/powerPreview.js). Real mouse/keyboard input throughout; staging only
 // teleports and heals one hostile.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/fleet/looks/throw-armed-shot.mjs
@@ -30,8 +28,8 @@ function readFrame() {
     window.SF.ctx && window.SF.ctx.render && window.SF.ctx.render.vfx];
   let meshVisible = null;
   for (const holder of holders) {
-    if (holder && holder._arcPreview && holder._arcPreview.mesh) {
-      meshVisible = holder._arcPreview.mesh.visible === true;
+    if (holder && holder._powerPreview && holder._powerPreview.group) {
+      meshVisible = holder._powerPreview.group.visible === true;
       break;
     }
   }

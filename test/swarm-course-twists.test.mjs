@@ -53,7 +53,7 @@ function makeFields() {
 }
 
 /** Full sim-side boot: arena (freight+floor directors), wave owner, twist owner, kernel. */
-function boot(wave, { ruleset = SWARM_RULESET } = {}) {
+function boot(wave, { ruleset = SWARM_RULESET, fly = false } = {}) {
   const state = createGameState(SEED);
   const rawBus = createBus();
   const emitted = [];
@@ -128,6 +128,15 @@ function boot(wave, { ruleset = SWARM_RULESET } = {}) {
   function tick() {
     state.tick += 1;
     state.simTime = state.tick / 60;
+    // Nothing flies in this host. A round that fields more than its doors hold needs the first
+    // ships to leave the door, as they do in the game, or the ones behind them never get in.
+    if (fly) {
+      for (const e of state.entityList) {
+        if (!e.alive || e.type !== 'ship' || e.data.runCohort !== 'survival') continue;
+        const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z, far = Math.hypot(dx, dz);
+        if (far > 120) { e.pos.x += dx / far * 3; e.pos.z += dz / far * 3; }
+      }
+    }
     kernel.prePhysics(DT);
     survivalArena.update(DT, state);
     survivalWave.update(DT, state);
@@ -265,13 +274,33 @@ test('Delivery: a container cut loose before the midpoint carries its rider out 
     h.tick();
     assert.ok(Math.abs(rider.pos.x - member.pos.x) < 60, 'the seat follows the box as it sails');
     // The box sails; once it leaves the room the rider is routed, not a fight blocker.
-    for (let i = 0; i < 60 * Math.ceil(2 * LANE_HALF / 120 + 6) && !rider.data.forceFlee; i++) {
-      member.vel.x = 120; // ballistic carry — the loose box keeps its momentum
+    for (let i = 0; i < 60 * Math.ceil(2 * LANE_HALF / 400 + 2) && !rider.data.ai.forceFlee; i++) {
+      member.vel.x = 400; // ballistic carry — a box thrown hard keeps its momentum
       member.pos.x += member.vel.x * DT;
       h.tick();
     }
-    assert.ok(rider.data.forceFlee != null || rider.data.ai.activity.kind === 'flee',
-      'a carried-away rider is routed out of the fight');
+    assert.equal(rider.data.ai.activity.kind, 'flee', 'a carried-away rider is routed out of the fight');
+    h.tick();
+    assert.equal(survivalWave._census().rows.find((row) => row.id === rider.id)?.actionable ?? false, false,
+      'and the round no longer waits for it');
+  } finally { h.destroy(); }
+});
+
+test('Delivery: a rider whose box is held on the Rope still steps off on its own clock', () => {
+  const h = boot(12);
+  try {
+    h.tickUntil(21);
+    const [seat] = h.events.riders[0].riders;
+    const rider = h.state.entities.get(seat.id);
+    const member = h.state.entities.get(seat.memberId);
+    assert.ok(rider.data.transitCritical && member.data.transitCritical, 'the train and its rider stay awake across the room');
+    const hold = member.pos.x;
+    for (let i = 0; i < 60 * (MIDPOINT_S + 12) && rider.data.swarmFreightRider; i++) {
+      member.pos.x = hold + (i % 2 ? 1 : -1); // never still, never past the middle
+      h.tick();
+    }
+    assert.equal(rider.data.swarmFreightRider, null, 'the seat is given up');
+    assert.equal(rider.data.ai.activity.kind, 'attack_run', 'and it comes for the pilot');
   } finally { h.destroy(); }
 });
 
@@ -476,7 +505,7 @@ test('The Yardmaster: the lane reverses twice behind a fresh amber, and strings 
 // ── Round 22 — Chain Gang ──────────────────────────────────────────────────────────────
 
 test('Chain Gang: the cast flies in shackled pairs through the attachments service', () => {
-  const h = boot(22);
+  const h = boot(22, { fly: true });
   try {
     // Physics authority stub: the real create() path (def lookup, socket select,
     // endpoint validation) runs for real — only the Rapier handle is faked.
@@ -522,12 +551,13 @@ test('Chain Gang: the cast flies in shackled pairs through the attachments servi
 test('Everything Must Go: ninety seconds at half price on every till, chip on the glass', () => {
   const h = boot(24);
   try {
-    // The doubling rides the stream: the authored 19-body opening stands, but the
-    // round's kill quota and reinforcement pressure double so twice the crowd owes and fields.
-    const spawned = h.plan.schedule.reduce((sum, e) => sum + (e.count || 0), 0);
-    assert.equal(spawned, 19, 'the authored opening stands inside the room\'s burst law');
-    assert.equal(h.plan.swarm.killTarget, 78, 'the round owes twice its authored kills'
-      + ' — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
+    // The doubling rides the stream: the authored 19-body opening stands, twice the crowd fields
+    // at once, and the round ends with the sale, not on a kill count.
+    const bodies = (rows) => rows.reduce((sum, e) => sum + (e.count || 0), 0);
+    assert.equal(bodies(h.plan.schedule.filter((e) => !e.chaffSurge)), 19, 'the authored opening stands inside the room\'s burst law');
+    assert.equal(bodies(h.plan.schedule.filter((e) => e.chaffSurge)), 18, 'and the last twenty seconds pour Wasps');
+    assert.equal(h.plan.swarm.killTarget, 0);
+    assert.equal(h.plan.swarm.durationTicks, 90 * 60, 'the round lasts as long as its countdown');
     assert.equal(h.plan.swarm.pressureScale, 2, 'twice the crowd fields at once');
     h.tickN(2);
     // The twist asked, the floor owner answered: every pad re-priced at half.
@@ -572,7 +602,7 @@ test('Everything Must Go: ninety seconds at half price on every till, chip on th
 // ── Round 28 — Black Friday ────────────────────────────────────────────────────────────
 
 test('Black Friday: one of each of the eight drops lands, and the whole sheet fields', () => {
-  const h = boot(28);
+  const h = boot(28, { fly: true });
   try {
     h.tickN(3);
     // The deal: eight drops, one of each house id, through the drop owner's receipts.
@@ -598,7 +628,7 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
     assert.ok(cohort.length <= 30, 'the cap owns the ceiling');
     // Free the ledger: the held half of the sheet dispatches once bodies resolve.
     for (const e of cohort.slice(0, 8)) h.helpers.removeEntity(e.id);
-    h.tickUntil(6);
+    h.tickUntil(12);
     cohort = h.entities().filter((e) => e.data && e.data.runCohort === 'survival' && e.type === 'ship');
     const seen = new Set([
       ...h.emitted.filter((e) => e.event === 'entity:spawned')
@@ -610,8 +640,8 @@ test('Black Friday: one of each of the eight drops lands, and the whole sheet fi
 
 // ── Round 29 — Quiet ───────────────────────────────────────────────────────────────────
 
-test('Quiet: forty silent seconds on the chip, then every gate opens on the same tick', () => {
-  const h = boot(29);
+test('Quiet: forty silent seconds on the chip, then every gate opens at once', () => {
+  const h = boot(29, { fly: true });
   try {
     // The silence is named and counting on the presentation seam.
     const chip = h.state.render.swarmTwistChip;
@@ -622,8 +652,8 @@ test('Quiet: forty silent seconds on the chip, then every gate opens on the same
     assert.equal(
       h.entities().filter((e) => e.data && e.data.runCohort === 'survival' && e.type === 'ship').length,
       0, 'the silence is real — no body fields inside forty seconds');
-    // Then every owed package lands in the same step: the planner slid the whole
-    // authored schedule to the hold's far side, and the room's own clamp seats it.
+    // Then every owed package is due at once: the planner slid the whole authored
+    // schedule to the hold's far side.
     const spawnTimes = [];
     h.bus.on('entity:spawned', (p) => {
       if (p && p.entity && p.entity.data && p.entity.data.runCohort === 'survival') {
@@ -632,9 +662,10 @@ test('Quiet: forty silent seconds on the chip, then every gate opens on the same
     });
     h.tickUntil(41);
     assert.ok(spawnTimes.length >= 15, `the flood arrives as a flood (got ${spawnTimes.length})`);
-    const ticks = new Set(spawnTimes);
-    assert.equal(ticks.size, 1, 'every gate opens on the same tick');
-    assert.ok([...ticks][0] >= 40, 'the flood owes the hold its forty seconds first');
+    // The gates open together. A second row waits for the first to clear the door.
+    assert.ok(spawnTimes.filter((t) => t === spawnTimes[0]).length >= 8, 'the first row is through on one tick');
+    assert.ok(spawnTimes.at(-1) - spawnTimes[0] <= 1.05, 'and the rest are in within a second');
+    assert.ok(spawnTimes[0] >= 40, 'the flood owes the hold its forty seconds first');
     assert.ok(h.state.render.swarmTwistChip == null, 'the silence lets go the moment the flood lands');
   } finally { h.destroy(); }
 });

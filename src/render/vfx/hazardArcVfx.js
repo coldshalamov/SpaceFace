@@ -1,5 +1,5 @@
-// HAZARD-TOW-1 — the Arc Coil's picture: its body, the arcs crawling over its skin, the reach ring
-// while it is charged, and the discharge bolts (src/systems/hazardTotems.js owns the law).
+// HAZARD-TOW-1 — the Arc Coil's picture: its body, the arcs crawling over its skin, the short sparks
+// that jump toward whatever stands in its reach, and the discharge bolts (src/systems/hazardTotems.js owns the law).
 //
 // Render-only and read-only. It never writes entity.data or state; it listens to the sim's two
 // events ('hazard:totemMode', 'hazard:arcDischarge') and draws.
@@ -12,11 +12,10 @@
 //   * Arcs are discrete and readable: a jagged bolt, bright for ~110 ms, re-jagged twice (three
 //     shapes), a fork off the middle on a charged hop, and a flash where it lands. The struck hull's
 //     spark and flash come from combat's own damage receipt (HIT-FEEL-1's impact read), not here.
-//   * With no connected endpoints, charge stays on the drum.
+//   * With nothing in reach, charge stays on the drum.
 
 import * as THREE from 'three';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
-import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
 import { buildInductionCrucibleVisual, updateInductionCrucibleVisuals } from './hazardFireVfx.js';
@@ -37,11 +36,9 @@ const SWIRL_POINTS = 7;
 const BOLT_Y = 5;
 const BOLT_TOP_Y = 14;
 
-const _v = new THREE.Vector3();
-
-const _s = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+/** A spark at each end of the gap: off the drum, and off the hull it is reaching for. */
+const FEELER_WU = 38;
+const _targets = [];
 
 function hash01(a, b, c) {
   let h = (Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x27d4eb2f, 0xc2b2ae35)) >>> 0;
@@ -106,7 +103,6 @@ function shared() {
     boltGlow: additive(look.arcGlow, 0.85, across, 1.6),
     crawl: additive(look.arcColor, 1.0, across, 2.2),
     flash: additive(0xbfe6ff, 1.0, radial, 2.4),
-    ring: additive(look.arcGlow, 0.16, null),
     flashDisc: geo(new THREE.CircleGeometry(1, 20)),
   };
   return _shared;
@@ -266,20 +262,11 @@ export function buildArcCoilVisual(entity, root) {
     root.add(m);
     swirls.push(m);
   }
-  // The reach ring: on the deck, shown while the coil is charged.
-  const ringGeo = new THREE.RingGeometry(0.985, 1, 128);
-  const ring = new THREE.Mesh(ringGeo, s.ring);
-  ring.name = 'coil-reach-ring';
-  ring.rotation.x = -Math.PI / 2;
-  ring.frustumCulled = false;
-  ring.renderOrder = 5;
-  ring.visible = true; // warm; the first frames hide it unless charged
-  root.add(ring);
-  const ownedGeometries = [ringGeo, ...crawls.map((m) => m.geometry), ...swirls.map((m) => m.geometry)];
+  const ownedGeometries = [...crawls.map((m) => m.geometry), ...swirls.map((m) => m.geometry)];
   root.userData.kind = 'prop';
   root.userData.hazardTotem = kind.id;
   root.userData.hazardCoil = {
-    entityId: entity.id, kind, r, top, foot, hull: null, bandMat: null, crawls, swirls, ring,
+    entityId: entity.id, kind, r, top, foot, hull: null, bandMat: null, crawls, swirls, feelAt: 0, feelStep: 0,
     crawlNextAt: 0, crawlUntil: 0, crawlStep: 0, warmFrames: WARM_FRAMES,
     stormGateNow: NaN, stormGateReduced: false,
   };
@@ -433,7 +420,7 @@ function inScene(obj, scene) {
   return false;
 }
 
-function spawnBolt(f, payload, i, seg, now) {
+function spawnBolt(f, payload, i, seg, now, thin = false) {
   const direct = (seg.hop || 0) === 0;
   const slot = f.bolts.find((b) => b.until <= now) || f.bolts.reduce((a, b) => (a.until < b.until ? a : b));
   slot.bornAt = now;
@@ -449,6 +436,7 @@ function spawnBolt(f, payload, i, seg, now) {
   slot.by = BOLT_Y;
   slot.fork = !direct && payload.charged === true;
   slot.charged = payload.charged === true;
+  slot.thin = thin;
   slot.coilId = payload.coilId;
   slot.head = -1;
 }
@@ -480,7 +468,7 @@ function race(b, now, still, calm) {
     hot[k + 2] = b.path[j] + d * hi;
   }
   const dy = (b.by - b.ay) / n;
-  writeStrip(b.core.geometry, n + FORK_POINTS - 1, hot, 2, calm ? 8 : 12,
+  writeStrip(b.core.geometry, n + FORK_POINTS - 1, hot, 2, b.thin ? 3 : calm ? 8 : 12,
     b.ay + dy * (i + lo), b.ay + dy * (i + hi));
   b.core.geometry.attributes.position.needsUpdate = true;
 }
@@ -502,8 +490,8 @@ function tickBolts(f, now, reduced, still) {
     b.path.set(_main);
     b.head = -1;
     const y0 = b.ay, y1 = b.by;
-    const glowW = b.charged ? 12 : 7;
-    const coreW = b.charged ? 3 : 2;
+    const glowW = b.thin ? 4 : b.charged ? 12 : 7;
+    const coreW = b.thin ? 1.1 : b.charged ? 3 : 2;
     for (const [mesh, w] of [[b.glow, glowW], [b.core, coreW]]) {
       let q = writeStrip(mesh.geometry, 0, _main, MAIN_POINTS, w, y0, y1);
       if (forkPts) q = writeStrip(mesh.geometry, q, _fork, forkPts, w * 0.6, y1);
@@ -526,6 +514,39 @@ function tickFlashes(f, now, reduced) {
     const t = (now - s.bornAt) / FLASH_LIFE_S;
     s.mesh.scale.setScalar(Math.max(0.001, s.size * (reduced ? 0.46 : 0.6 + 0.8 * t)));
   }
+}
+
+/**
+ * How far the coil reaches: it feels for each body in range in turn, a short spark off the drum and one off
+ * the body toward it. What is out of range gets none.
+ */
+function feel(f, root, state, now, reduced) {
+  const c = root.userData.hazardCoil;
+  if (now < c.feelAt && c.feelAt - now < 2) return;
+  const coil = state?.entities?.get?.(c.entityId), m = modes.get(c.entityId), charged = m?.mode === 'charged';
+  c.feelStep += 1;
+  c.feelAt = now + (reduced ? 0.9 : charged ? 0.13 : 0.42) * (0.7 + 0.6 * hash01(c.entityId, c.feelStep, 3));
+  if (!coil?.pos || !state.entityList) return;
+  const reach = m?.reachWu || c.kind[charged ? 'charged' : 'dormant'].reachWu;
+  // It never strikes the pilot or his own, so it does not feel for them.
+  const side = state.entities.get(state.playerId)?.team;
+  _targets.length = 0;
+  for (const body of state.entityList) {
+    if ((body.type === 'ship' || body.type === 'drone') && body.alive !== false && body.team !== side
+      && Math.hypot(body.pos.x - coil.pos.x, body.pos.z - coil.pos.z) <= reach) _targets.push(body);
+  }
+  if (!_targets.length) return;
+  const body = _targets[c.feelStep % _targets.length];
+  const dx = body.pos.x - coil.pos.x, dz = body.pos.z - coil.pos.z, d = Math.hypot(dx, dz) || 1;
+  const nx = dx / d, nz = dz / d, from = c.r * 0.9, to = d - (body.radius || 8) * 0.6;
+  _targets.length = 0;
+  if (to <= from) return;
+  const strike = { coilId: c.entityId, serial: c.feelStep, charged: false };
+  const spark = (a, b, i) => spawnBolt(f, strike, i, { ax: coil.pos.x + nx * a, az: coil.pos.z + nz * a,
+    bx: coil.pos.x + nx * b, bz: coil.pos.z + nz * b, hop: 1 }, now, true);
+  if (to - from < FEELER_WU * 2) { spark(from, to, 0); return; }
+  spark(from, from + FEELER_WU, 0);
+  spark(to - FEELER_WU, to, 1);
 }
 
 const _crawlPts = new Float32Array(CRAWL_POINTS * 2);
@@ -595,20 +616,6 @@ function tickCoil(root, now, reduced) {
     });
   }
   if (c.bandMat) c.bandMat.emissiveIntensity = glow;
-  // Reach ring: the floor under the coil, flat whatever the body's tilt, while charged.
-  const ring = c.ring;
-  const showRing = charged || c.warmFrames > 0;
-  ring.visible = showRing;
-  if (showRing) {
-    const reach = (m && m.reachWu) || c.kind.charged.reachWu;
-    root.updateWorldMatrix(true, false);
-    root.matrixWorld.decompose(_v, _q, _s);
-    const k = _s.x > 1e-6 ? 1 / _s.x : 1;
-    _q.invert();
-    ring.quaternion.copy(_q).multiply(_flat);
-    ring.position.set(0, (FOUNDRY_FLOOR_TOP_Y + 1.5 - _v.y) * k, 0).applyQuaternion(_q);
-    ring.scale.setScalar(charged ? reach * k : 0);
-  }
   // Crawling arcs: about once a second dormant, four times a second charged, each ~140 ms.
   if (reduced) {
     for (const mesh of c.crawls) mesh.visible = false;
@@ -675,6 +682,7 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   for (const [id, root] of coilRoots) {
     if (!inScene(root, scene)) { retireCoil(id); continue; }
     tickCoil(root, now, reduced);
+    feel(f, root, host.state, now, reduced);
   }
   while (queue.length) {
     const p = queue.shift();

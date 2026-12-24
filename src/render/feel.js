@@ -1342,18 +1342,15 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
    * Boss-break look (fh2-feel-frame-34, via fh2-feel-frame-10's queue): when a Swarm boss
    * breaks, the shot gives the break a beat — a short widen that holds, reads, then returns
    * to the player frame. The camera controller's requestLook (the director queue) answers
-   * it when present; a controller without one keeps the landed push-zoom widening. Either
-   * way it never fires while the player is mid-throw (Line latched, telekinesis aiming, or a slung
-   * mass still being tracked), where the throw owns the frame.
+   * it when present; a controller without one keeps the landed push-zoom widening. Most bosses
+   * fall to something thrown, so a live Rope or a body in flight never refuses it. Only
+   * telekinesis still being aimed does.
    */
   _bossBreakLook(subject) {
     const st = this.state;
     if (!st || st.mode !== 'flight' || !this._modalClear()) return false;
     const ps = st.player || {};
-    const midThrow = (ps.tether && ps.tether.active === true)
-      || (ps.telekinesis && ps.telekinesis.phase === 'aim')
-      || (ps.masslineImpacts && ps.masslineImpacts.tracking === true && ps.masslineImpacts.slung === true);
-    if (midThrow) return false;
+    if (ps.telekinesis && ps.telekinesis.phase === 'aim') return false;
     const ctrl = st.render && st.render.cameraCtrl;
     if (!ctrl) return false;
     const cfg = CAMERA_FRAMING_CONFIG.bossFraming || {};

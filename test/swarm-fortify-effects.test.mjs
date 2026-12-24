@@ -16,8 +16,7 @@ import { getLoadSession } from '../src/core/loadSession.js';
 
 function runState(sim, wave = 1) {
   sim.state.mode = 'flight';
-  // Keep this fixture on the canonical scalar physics authority; it has no native Rapier owner.
-  sim.state.settings.gameplay.physicsBackend = 'custom';
+  sim.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   sim.state.ui.screenStack = [];
   sim.state.ui.docked = false;
   getLoadSession(sim.state.render).holds.sectorShellAdmission = false;
@@ -102,7 +101,7 @@ test('Tesla pair damages only current-wave hostiles intersecting its live segmen
   effects.remove(endpointA.id);
 });
 
-test('kinetic turret spends finite ammo on a canonical projectile that physics routes to damage', () => {
+test('kinetic turret spends finite ammo on a canonical projectile that physics routes to damage', async () => {
   const bus = createBus();
   const sim = createSimulation({ seed: 8181, bus, systems: [physics, weapons, combat],
     updateOrder: [physics, weapons, combat] });
@@ -128,6 +127,7 @@ test('kinetic turret spends finite ammo on a canonical projectile that physics r
   assert.equal(turret.data.swarmFortify.ammo, 0);
 
   const physicsOwner = sim.registry.get('physics');
+  assert.equal(await physicsOwner.prepareBackend(sim.state), true);
   for (let tick = 0; tick < 40; tick++) {
     physicsOwner.update(1 / 60, sim.state);
     sim.state.tick += 1;
@@ -148,7 +148,7 @@ test('kinetic turret spends finite ammo on a canonical projectile that physics r
   sim.dispose();
 });
 
-test('kinetic turret acquires the nearest live Brood target and physical rock occlusion still wins', () => {
+test('kinetic turret acquires the nearest live Brood target and physical rock occlusion still wins', async () => {
   const bus = createBus();
   const sim = createSimulation({ seed: 8181, bus,
     systems: [swarmArena, physics, weapons, combat],
@@ -194,6 +194,7 @@ test('kinetic turret acquires the nearest live Brood target and physical rock oc
   effects.update(1 / 60, structures);
   let shot = sim.state.entityIndex.projectiles.find((entity) => entity.ownerId === turret.id && entity.alive);
   assert.ok(shot, 'the turret fires even though no full-entity ship or drone is present');
+  assert.equal(await sim.registry.get('physics').prepareBackend(sim.state), true);
   for (let tick = 0; tick < 26; tick++) {
     sim.registry.get('physics').update(1 / 60, sim.state);
     sim.state.tick += 1;
@@ -415,7 +416,6 @@ test('default Rapier projectile sweep chooses nearest collider against Brood wit
   const bus = createBus();
   const sim = createSimulation({ seed: 8181, bus, systems: [swarmArena, physics, weapons, combat] });
   runState(sim);
-  sim.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   sim.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 8181 });
   sim.state.run.phase = 'active';
   sim.state.run.wave = 1;

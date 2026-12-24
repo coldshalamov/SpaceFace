@@ -28,7 +28,7 @@ export const BOLUS_ACID_X0 = 200;
 export const BOLUS_ACID_X1 = 700;
 export const BOLUS_WALL_X = -700;
 
-export const BOLUS_CHARON_GATE_POS = Object.freeze({ x: 0, z: 3936 });
+export const BOLUS_CHARON_GATE_POS = Object.freeze({ x: -40, z: 2970 });
 export const BOLUS_ASHFALL_GATE_POS = Object.freeze({ x: -4034, z: -2017 });
 export const BOLUS_MOUTH_POS = Object.freeze({ x: 0, z: -2624 });
 export const BOLUS_COUGH_POS = Object.freeze({ x: 2347, z: 1173 });

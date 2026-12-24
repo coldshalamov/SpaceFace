@@ -2,6 +2,8 @@
 // activityRuntime applies them to the Rapier/AI active set; this file does not
 // mutate entities or bodies.
 
+import { isRoutineConvoy } from './convoyResidency.js';
+
 export const SIM_TIER = Object.freeze({
   S0_EXACT: 'S0_EXACT',
   S1_NEAR: 'S1_NEAR',
@@ -174,7 +176,7 @@ export function resolvePins(entity, context = {}) {
   if (context.hostileAggro === true) pins.push(PIN_REASON.HOSTILE_AGGRO);
   if (context.imminentCollision === true) pins.push(PIN_REASON.IMMINENT_COLLISION);
   if (context.missionCritical === true || (context.missionCriticalResolved !== true && (flags?.missionPinned || (d && (
-    d.missionPinned || d.missionId || d.missionTag || d.jobId
+    d.missionPinned || d.missionId || d.missionTag || (d.jobId && !isRoutineConvoy(entity, context.state))
     // A live convoy's transit cast is mission-critical from data alone — the run must
     // physically complete regardless of the owner's context fill (check §J).
     || d.transitCritical === true

@@ -231,7 +231,7 @@ test('authored-library failure remains fail-closed and yields retryable player c
         code: 'AUTHORED_LIBRARY_UNAVAILABLE',
         stage: 'authored-library',
         retryable: true,
-        text: 'The authored starter ship could not be loaded. Retry Launch; saved games are unchanged.',
+        text: 'The authored starter ship could not be loaded. Try again. Your saves are unchanged.',
         error: error.message,
         causes: [error.message],
         bytes: null,

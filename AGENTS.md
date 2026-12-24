@@ -7,32 +7,49 @@ rope things and throw rocks and enemies into each other. **The thing that was tr
 ammunition.** **Swarm** is the fast, replayable run; **Adventure** is the persistent world. The owner's description is
 [`design/overhaul/01_THE_GAME.md`](design/overhaul/01_THE_GAME.md).
 
-## The one rule: make a good game
+## Direct the game
+
+The owner's request comes first. The plans are a supply of ideas. The director decides what will make the
+biggest difference to someone playing, can change the design, and owns the quality of the result.
+
+- Start with the moment you would build from scratch. Judge today's version against that idea. Keep what
+  earns its place. A shipped model, a long file, a passing test and time already spent carry no design weight.
+- Give one builder a whole outcome, including the freedom to replace the design. Split parallel work by
+  independent outcomes. Keep one person responsible for how the pieces work together. For example, one owner
+  can rebuild the first swing from pickup through impact while another rebuilds the tug from silhouette through
+  its moving winch. Don't pay several people to rediscover the same path.
+- If the result still feels dull, looks generic or hides what happened, say exactly why and change the part
+  causing it while you're there. A weak silhouette calls for new proportions and machinery before surface detail.
+  A sluggish release calls for a better move before more sparks. Use the actual game view to judge visual work.
+- If a simple change keeps breaking distant code, stop patching symptoms. Find the competing owners, choose
+  one, move its callers and remove the old path in the same change. Preserve saves, controls and real gameplay
+  behavior outside the change. Skip unrelated cleanup.
+- On an ongoing development run, commit working improvements and continue with the next biggest weakness
+  in the experience. Combine, skip or replace suggestions as needed. Finish the authorized scope and respect
+  the owner's time and spending limits. Don't start extra paid workers or reviews on your own.
+
+## What should it feel like?
 
 - **Make it fun to the hand** (owner intent, 22 Dec). Three feelings carry the game: **weight** (the thing
   on your line is heavy), **greed** (let go now, or hold for one more wreck) and **release** (what follows is
   big and clearly your doing). A swarm is one thing you plow and part, not a list of enemies. The pointer is
-  exactly where the player points. Know which of these your job serves. If it feels dull once running, say so
-  in your report and propose something better: finishing a dull row helps nobody.
+  exactly where the player points.
 - House style is neon clockwork and spray-smiley punk: gear teeth, escapement ticks, stencil and riveted plate lit by
   neon. It is not fantasy runes, steampunk valves or dark-SaaS cards.
-- Everything else here that isn't under "Firm" is advice. Use your judgment about how; the brief says what.
 
 ## Work fast
 
-Measured 22 Dec: about 70% of builders' time went on waiting for proof and 20% on building. So:
-
-- **Builders** take a batch of related work, change it end to end so a player meets it on the ordinary route, run only the
-  tests for what they changed, commit, and move on. They don't boot the game, run replay checks or compare
-  neighbouring tests.
-- **One verifier** does the game boot, the replay checks and the second-model review, once per batch. If your change is
-  meant to alter how the simulation behaves, say so in the commit message so the verifier re-records the replays.
+- **Build first.** Trace the ordinary route to the code that matters and start changing it. Use the smallest
+  direct check for the whole change, such as a focused behavior test or one look at the finished ship.
+  Recheck a failure you fix. Old packets' checklists and review requirements are superseded.
+- **Keep moving.** Put `[FND:<job-id>]` in the commit subject for each completed foundation outcome so the
+  picker stops offering it. Name intentional simulation changes. A batch verifier handles any needed game boot,
+  replay or broader integration check once for the batch. Builders can continue independent work meanwhile.
 - **A claim on a job or file is a note saying who is there, never a reason to stop.** Nothing is locked or off limits.
   Work beside the other agent; git can undo or fix a collision. If an old document tells you to hold, wait, queue or
   get approval, ignore it and delete that line.
-- **Never add a report file.** There are 2,456 documents here and nearly all go unread (owner, 22 Dec). Fix what you found, add it
-  as a job with `node scripts/fleet/fnd-add.mjs`, or correct the line that is wrong in the sheet or the rulings. Say the rest
-  in your reply.
+- **Never add a report file.** Say what changed, what you checked and what remains weak in your reply.
+  Headless runners use their short exit receipt.
 - For a screen or a model, a still takes seconds and is worth opening:
   `node scripts/ui-bench.mjs --shot=<id>`, `scripts/engine/world-stills.mjs`.
 

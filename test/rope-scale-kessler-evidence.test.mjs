@@ -51,7 +51,7 @@ test('other cases cannot displace or contaminate the audit answer',()=>{
 });
 test('Bay 7 remains the opener and existing merchant replies still work',()=>{
  const s=boot();evidence(s);s.story.flags.helios_bay7_available=true;const c=contact(s);assert.match(c.line,/Bay 7/);assert.equal(c.bay7Rumor,true);assert.ok(choice(s));
- assert.match(buildReply(c.role,'dismiss',{state:s},'station_helios',c).text,/sign the seal/);
+ assert.match(buildReply(c.role,'dismiss',{state:s},'station_helios',c).text,/Leave the seal alone/);
 });
 test('repeated read-only conversations leave frozen evidence unchanged and award nothing',()=>{
  const s=boot();evidence(s,true);const before=JSON.stringify(s.economyContracts),credits=s.player.credits;
@@ -68,7 +68,7 @@ test('a lighter physical measurement stays its exact evidence, not a hardcoded h
 
 // Run the exact production composeStage function with the existing lightweight DOM.
 // This verifies the inserted hint, not full-screen layout or browser acceptance.
-test('production Bar stage advertises only its actual supported answer shortcuts',()=>{
+test('production Bar stage marks the current choice and advertises no shortcut hint',()=>{
  const source=readFileSync(process.env.ROPE_BAR_SOURCE || new URL('../src/ui/station/screens/bar.js',import.meta.url),'utf8');
  const start=source.indexOf('  function composeStage(c) {');
  const end=source.indexOf('  // ---------- leads:',start);
@@ -87,10 +87,10 @@ test('production Bar stage advertises only its actual supported answer shortcuts
   stage.querySelector=(selector)=>selector==='.sx-choice'?(buttons[0]||null):selector==='.sx-talk__choices'?list:null;
   stage.querySelectorAll=(selector)=>selector==='.sx-choice'?buttons:[];
   run(stage,doc,()=>true);
-  if(count===0){assert.equal(inserted.length,0);continue;}
-  assert.equal(inserted.length,1);
-  assert.equal(inserted[0].textContent,`${count===1?'1':`1–${Math.min(9,count)}`} · Enter answers`);
-  assert.equal(buttons[0].classList.contains('is-current'),true);
+  // The replies ride the voice arc as a dial; no shortcut hint row is advertised.
+  assert.equal(inserted.length,0);
+  if(count>0)assert.equal(buttons[0].classList.contains('is-current'),true);
  }
- assert.ok(source.includes('/^[1-9]$/.test(ev.key)'), 'existing digit handler stays limited to 1–9');
+ assert.match(source,/ev\.key === 'ArrowDown'/, 'dial navigation rides the arrow keys');
+ assert.doesNotMatch(source,/\^\[1-9\]\$/, 'no digit shortcut is advertised or handled');
 });

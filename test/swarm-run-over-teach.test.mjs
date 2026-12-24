@@ -19,7 +19,10 @@ import { applyFragileCargoImpact } from '../src/systems/fragileCargo.js';
 import { killcamRecorder, decodeKillcamTape, killcamPlaybackTime, takeKillcamTape } from '../src/sim/killcamTape.js';
 import { ships } from '../src/systems/ships.js';
 import { economy } from '../src/systems/economy.js';
-import { loadCrucibleMeta, resetCrucibleMetaForTests, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { loadCrucibleMeta, resetCrucibleMetaForTests, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { SWARM_AFFIXES } from '../src/data/swarmThreats.js';
+import { bestMomentFor } from '../src/systems/survivalResults.js';
+import { runOverBestMomentLine, runOverIsNewPilot } from '../src/ui/screens/crucible.js';
 import { SWARM_RANK_BOUNCE_ID as BOUNCE, SWARM_RANK_SHOT_ID as SHOT, SWARM_RANK_FLAME_ID as FLAME,
   SWARM_RANK_PIERCE_ID as PIERCE, SWARM_RANK_MIND_ID as MIND } from '../src/data/swarmRanks.js';
 import { adventureRigLead, migrateCrossover } from '../src/data/swarmCrossover.js';
@@ -117,7 +120,8 @@ test('a posthumous champion names its affix, a plain Lancer names its counter, a
   second.state.entities.get(4).data.swarmAffix = 'shielded';
   second.bus.emit('entity:killed', { id: 4, killerId: 1 });
   second.state.entities.delete(4);
-  assert.match(second.die().teach.killerAnswer, /^Shielded .*pop it/);
+  assert.equal(second.die().teach.killerAnswer,
+    'Shielded: frost answers it. Pop it, or leave it and shoot what is behind it.');
 });
 
 test('Run Over keeps only the lethal branch, shows actual shattered freight and replays its recorded throw without paying twice', t => {
@@ -128,6 +132,7 @@ test('Run Over keeps only the lethal branch, shows actual shattered freight and 
   assert.ok(loss.totalShatteredQty > 0);
   throwShip(game);
   const result = game.die();
+  seedLifetimeRuns(4);
   assert.deepEqual(result.bestMoment.bodyIds, [3, 2]);
   assert.equal(result.cargoShattered, loss.totalShatteredQty);
   const root = game.mount();
@@ -224,7 +229,16 @@ function bouncePit(t, { landed = true } = {}) {
   const game = pit(t);
   game.state.run.pilot.nodes.push(BOUNCE);
   if (landed) game.bus.emit('projectile:bounced', { ownerId: game.state.playerId, projectileId: 91, targetId: 4 });
+  const realDie = game.die;
+  game.die = () => { const result = realDie(); seedLifetimeRuns(4); return result; };
   return game;
+}
+
+/** Set the lifetime Swarm run count the plate reads, preserving the rest of the profile. */
+function seedLifetimeRuns(runs) {
+  const profile = loadCrucibleMeta();
+  profile.records.lifetime.runs = runs;
+  saveCrucibleMeta(profile);
 }
 
 /** Leave the run and dock a fresh Adventure pilot, on the real economy and ships owners. */
@@ -443,4 +457,93 @@ test('the pin survives a profile reload and unknown ranks drop', t => {
   const back = migrateCrossover({ ...saved, seenRanks: [...saved.seenRanks, 'junk'] });
   assert.deepEqual([back.seenRanks, back.wantedRank], [[BOUNCE], BOUNCE]);
   assert.equal(migrateCrossover({ ...saved, wantedRank: 'junk' }).wantedRank, null);
+});
+
+// CONTENT-DEATH-ADVICE-ROPE: every death answer is usable advice and names no power or key.
+test('every affix and job death answer is usable advice with no power or key names', t => {
+  const banned = /\b(Pin|Shove|Bomb)\b|\b(LB|RB|LT|RT|RMB|LMB|Shift|Tab)\b|Key[A-Z]/;
+  const expectedAffix = {
+    shielded: 'Shielded: frost answers it. Pop it, or leave it and shoot what is behind it.',
+    volatile: 'Volatile: it is a bomb that flies. Keep distance, or pop it from far off.',
+  };
+  for (const affix of SWARM_AFFIXES) {
+    const game = pit(t);
+    game.state.entities.get(4).data.swarmAffix = affix.id;
+    const answer = game.die().teach.killerAnswer;
+    assert.equal(answer, expectedAffix[affix.id] || `${affix.name} · ${affix.blurb}`, affix.id);
+    assert.ok(!banned.test(answer), answer);
+  }
+  for (const job of Object.keys(ENEMY_JOB_WORDS)) {
+    const game = pit(t);
+    game.state.entities.get(4).data.combatJob = job;
+    const answer = game.die().teach.killerAnswer;
+    assert.equal(answer, ENEMY_JOB_WORDS[job].answer, job);
+    assert.ok(!banned.test(answer), answer);
+  }
+});
+
+test('runOverIsNewPilot holds through three finished runs and lifts at four', () => {
+  const profile = (runs) => ({ records: { lifetime: { runs } } });
+  assert.equal(runOverIsNewPilot(profile(0)), true);
+  assert.equal(runOverIsNewPilot(profile(1)), true);
+  assert.equal(runOverIsNewPilot(profile(3)), true);
+  assert.equal(runOverIsNewPilot(profile(4)), false);
+  assert.equal(runOverIsNewPilot(null), false);
+  assert.equal(runOverIsNewPilot({}), false);
+});
+
+test('a new pilot plate keeps killer and advice, hides build bookkeeping; at four runs all rows return', t => {
+  const detailRows = (root) => [...root.querySelectorAll('.sf-runover__detail')]
+    .filter((el) => !String(el.className).includes('sf-runover__answer'));
+  for (const runs of [1, 3]) {
+    const game = pit(t);
+    game.bus.emit('swarm:chain', { best: 5, wave: 5 });
+    const result = game.die();
+    seedLifetimeRuns(runs);
+    const root = game.mount();
+    assert.match(root.textContent, /Killed by/);
+    assert.equal(root.querySelector('.sf-runover__answer').textContent, result.teach.killerAnswer,
+      'the advice stays for a new pilot');
+    assert.equal(root.querySelector('.sf-runover__next'), null, `runs=${runs}: no next-round row`);
+    assert.equal(root.querySelector('.sf-runover__chain'), null, `runs=${runs}: no best-chain span`);
+    assert.equal(root.querySelector('.sf-runover__row--build'), null, `runs=${runs}: no build row`);
+    assert.equal(detailRows(root).length, 0, `runs=${runs}: no weapon detail under Killed by`);
+    const again = root.querySelector('.sf-runover__again');
+    assert.ok(again && !again.hidden, `runs=${runs}: the primary focus stop is a visible button`);
+    assert.equal(root.querySelector('.sf-runover__bridge'), null,
+      `runs=${runs}: no focus stop hides inside the omitted build row`);
+  }
+  const veteran = pit(t);
+  veteran.bus.emit('swarm:chain', { best: 5, wave: 5 });
+  veteran.die();
+  seedLifetimeRuns(4);
+  const root = veteran.mount();
+  assert.ok(root.querySelector('.sf-runover__next'), 'at four runs the next-round row is back');
+  assert.ok(root.querySelector('.sf-runover__chain'), 'at four runs the chain span is back');
+  assert.ok(root.querySelector('.sf-runover__row--build'), 'at four runs the build row is back');
+  assert.ok(detailRows(root).length >= 1, 'at four runs the weapon detail is back');
+});
+
+test('a haul of three or more answers the best moment unless a relay beat it', t => {
+  const game = pit(t, 2);
+  game.bus.emit('haul:grew', { count: 2 });
+  game.bus.emit('haul:grew', { count: 4 });
+  const result = game.die();
+  assert.deepEqual(result.bestMoment, { kind: 'haul', count: 4, word: 'LITTERING', wave: 2 });
+  assert.equal(runOverBestMomentLine(result), 'Littering, round 2.');
+
+  const small = pit(t, 2);
+  small.bus.emit('haul:grew', { count: 2 });
+  assert.notEqual(small.die().bestMoment?.kind, 'haul', 'two aboard leaves the usual line');
+
+  const relay = pit(t, 2);
+  throwShip(relay);
+  relay.bus.emit('haul:grew', { count: 8 });
+  assert.equal(relay.die().bestMoment.kind, 'relay', 'a relay still wins over a haul');
+
+  assert.equal(bestMomentFor({
+    bestHaul: { count: 4, wave: 2 },
+    stuntKills: [{ name: 'Room Kill', victim: 'a Wasp', wave: 2 }],
+    bestChain: 9, chainWave: 2, waveStats: [{ wave: 1, kills: 9 }],
+  }).kind, 'haul', 'the haul answers ahead of a room kill, a chain and a busy round');
 });

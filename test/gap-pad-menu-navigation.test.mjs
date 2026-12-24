@@ -199,7 +199,7 @@ test('a controller walks Reset, cancels with B, then commits only a fresh full h
   async function choose(cancel) {
     const result = settingsScreen._askBindingReset('pad layout');
     const ok = document.querySelector('.sf-confirm__ok');
-    assert.match(ok.textContent, /Hold 1.2s/);
+    assert.match(ok.textContent, /^Hold · /);
     assert.ok(ok.querySelector('.dp-holdring'));
     assert.notEqual(document.activeElement, ok);
     press(-1);
@@ -326,7 +326,7 @@ test('title shows Adventure save state, opens Swarm synchronously, cancels stale
   resolveConfirm = undefined;
   saveSys.listSlots = () => Promise.reject(new Error('save storage unavailable'));
   mainMenuScreen.onShow(ctx);
-  advDoor.click();
+  root.querySelector('[data-action="newGame"]').click();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(typeof resolveConfirm, 'function', 'a failed read cannot swallow the first Adventure press');
   resolveConfirm(null);

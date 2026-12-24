@@ -605,6 +605,19 @@ function waypoint(job, i) {
   return i == null || i < 0 || i >= job.route.length ? null : job.route[i];
 }
 
+// The far actor table can interpolate one whole phase without ticking the job.
+// Start at the exported physics pose so an evasive detour never snaps back onto
+// the route. Holds (including loading) stay put until the clock actually turns.
+export function convoyPhaseIntent(job, startT, from) {
+  const moving = job.phase === NPC_JOB_PHASE.TRANSIT || job.phase === NPC_JOB_PHASE.RETURN;
+  const to = moving ? waypoint(job, targetIndex(job))?.pos : null;
+  return {
+    kind: 'travel', routeId: job.id, segmentIndex: job.routeIndex, startT,
+    endT: startT + (1 - job.progress) * phaseDuration(job),
+    parameters: { from: { x: from.x, z: from.z }, to: { ...(to || from) } },
+  };
+}
+
 // Only the job kernel chooses the next hop. Steering and berth priority
 // need its id, never a mutable route reference or a cloned manifest.
 export function transitTargetId(job) {

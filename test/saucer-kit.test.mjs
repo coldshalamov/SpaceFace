@@ -14,7 +14,6 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { economy } from '../src/systems/economy.js';
 import { resetCrucibleMetaForTests, settleCrucibleRun } from '../src/systems/survivalRecords.js';
-import { refitRowLines } from '../src/ui/screens/crucibleDraft.js';
 const saucer = SHIPS.find(s=>s.id==='ship_saucer');
 const emitters = e => e.data.weapons.map(w=>w.defId);
 
@@ -88,8 +87,7 @@ test('real Crucible buy, repeated switch and old-save rebuild keep equipment wit
   const rows=survivalDraft.refitRows().filter(r=>r.intrinsicDefId);
   assert.equal(rows.length,3);
   for(const row of rows) {
-    assert.equal(row.defId,null);assert.match(refitRowLines(row).value,/built in/);
-    assert.notEqual(refitRowLines(row).action,'Strip');
+    assert.equal(row.defId,null);assert.ok(row.intrinsicName);
     assert.equal(survivalDraft.refitSell({slotIndex:row.slotIndex}),false);
   }
   assert.equal(h.state.run.credits,credits);

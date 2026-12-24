@@ -29,8 +29,7 @@ import { waveOpeningLine } from '../src/systems/survivalAnnounce.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET, isSwarmBossWave, swarmBossFor, swarmNewcomerFor } from '../src/data/swarmMode.js';
 import { swarmBroodNewcomerFor } from '../src/data/swarmBrood.js';
-import { swarmJuiceHud, swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
-import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 
 const SEED = 4242;
 
@@ -73,11 +72,10 @@ function playIntro(wave) {
   h.bus.emit('run:wavePlanned', { wave, plan });
   const slam = h.emitted.filter((e) => e.event === 'swarm:roundSlam');
   const intro = h.emitted.filter((e) => e.event === 'swarm:bossIntro');
-  const hudSlam = swarmJuiceHud._slam ? { ...swarmJuiceHud._slam } : null;
-  const hudCard = swarmJuiceHud._card ? { ...swarmJuiceHud._card } : null;
+  const hudCard = swarmJuiceHud._title ? { ...swarmJuiceHud._title } : null;
   const hudBar = swarmJuiceHud._bossHp ? { ...swarmJuiceHud._bossHp } : null;
   teardown();
-  return { plan, slam, intro, hudSlam, hudCard, hudBar, line: waveOpeningLine(wave, plan) };
+  return { plan, slam, intro, hudCard, hudBar, line: waveOpeningLine(wave, plan) };
 }
 
 test('the S14 collision is real: wave 5 and wave 15 are champion rounds AND ship debuts', () => {
@@ -107,26 +105,21 @@ test('wave 5: the versus card names the Iron Maw and the slam names the Detonato
   assert.ok(r.plan.packages.some((p) => p.champion === true && p.enemyId === 'dreadnought_boss'));
   // The juice owner deals both cards on one slam.
   assert.equal(r.slam.length, 1);
-  assert.equal(r.slam[0].payload.boss.name, "Dreadnought 'Iron Maw'");
+  assert.equal(r.slam[0].payload.boss.name, 'Iron Maw');
   assert.ok(r.slam[0].payload.newcomer, 'the slam names the round newcomer');
   assert.equal(r.intro.length, 1, 'the versus card fires');
-  // The HUD model: the champion holds the versus card and the bar; the slam names the debut.
-  assert.equal(r.hudCard.title, "Dreadnought 'Iron Maw'");
-  assert.equal(r.hudBar.name, "Dreadnought 'Iron Maw'");
-  assert.equal(r.hudSlam.title, '', 'the Boss Machine-Plate already names the round and the champion');
-  // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 ALWAYS show their authored verb-ladder question
-  // on the round slam, even beside the boss card; the boss card and bar still name the Iron Maw.
-  assert.equal(r.hudSlam.sub, swarmCourseFor(5, 'helios_core').question,
-    'round 5 shows its authored verb-ladder question on the round slam');
+  // The HUD model: the champion holds the round's one card and the bar.
+  assert.equal(r.hudCard.name, 'Iron Maw');
+  assert.equal(r.hudBar.name, 'Iron Maw');
   // The intro readout and voice: the champion speaks first, then the namecheck.
-  assert.match(r.line, /Dreadnought 'Iron Maw'\. Cross its bow before it fires\./);
+  assert.match(r.line, /Iron Maw\b.*Cross its bow before it fires\./);
   assert.match(r.line, /Break the pack\.$/);
 });
 
 test('wave 15: the Foreman round still names the Patrol Lawman', () => {
   const r = playIntro(15);
-  assert.equal(r.hudCard.title, 'Mirrorjaw Foreman');
-  assert.match(r.hudSlam.sub, /^New threat · .+/);
+  assert.equal(r.hudCard.name, 'Mirrorjaw Foreman');
+  assert.ok(r.slam[0].payload.newcomer.name);
 });
 
 test('the deep Brood debuts keep the slam card beside the boss card: undertow at 55, pox sac at 75', () => {
@@ -139,8 +132,7 @@ test('the deep Brood debuts keep the slam card beside the boss card: undertow at
     assert.equal(r.slam[0].payload.newcomer.name, name);
     assert.equal(r.slam[0].payload.newcomer.brood, true);
     assert.equal(r.intro.length, 1, `wave ${wave} is a boss round now — the versus card fires`);
-    assert.equal(r.hudCard.title, bossLabel, `wave ${wave} champion holds the versus card`);
-    assert.equal(r.hudSlam.sub, `New threat · ${name}`, `wave ${wave} slam names the brood debut`);
+    assert.equal(r.hudCard.name, bossLabel, `wave ${wave} champion holds the versus card`);
   }
   assert.equal(swarmBossFor(60).id, 'quiet_choir');
   assert.equal(swarmBossFor(80).id, 'casket_worm');
@@ -152,16 +144,12 @@ test('boundaries: a champion round with no debut still says BOSS; a plain debut 
   assert.equal(swarmNewcomerFor(25), null);
   assert.equal(swarmBroodNewcomerFor(25), null);
   const regent = playIntro(25);
-  assert.match(regent.hudSlam.sub, /^Boss · .+/);
+  assert.equal(regent.hudCard.kind, 'boss');
   assert.ok(!/ is new\./.test(regent.line), 'no debut, no namecheck');
   // Wave 6 debuts the current ordinary-round newcomer; the card names it and adds no versus card.
   const jackal = playIntro(6);
   assert.equal(jackal.intro.length, 0, 'no versus card on an ordinary round');
-  assert.match(jackal.hudSlam.sub, /^New threat · .+/);
-  const debutName = jackal.hudSlam.sub.replace(/^New threat · /, '');
+  assert.equal(jackal.hudCard.kind, 'round');
+  const debutName = jackal.slam[0].payload.newcomer.name;
   assert.match(jackal.line, new RegExp(`${debutName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} is new\\.`));
-  // Pure reader edges: empty names never print, and nothing is invented.
-  assert.equal(swarmSlamSub({ boss: { name: '' }, newcomer: { name: '' } }), '');
-  assert.equal(swarmSlamSub({}), '');
-  assert.equal(swarmSlamSub({ boss: { name: 'The Anvil' }, newcomer: null }), 'Boss · The Anvil');
 });

@@ -47,7 +47,22 @@ import { MASS_SEED_DEF } from './massSeed.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { readRailModel } from '../ui/powerRail.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
-import { planGyreThrow, planCollectorRelease } from './throwForecast.js';
+import { forecastThrow, planGyreThrow, planCollectorRelease } from './throwForecast.js';
+import { primitiveEntry } from '../core/collisionProxySweep.js';
+import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
+import { steerToward } from '../combat/hullTricks.js';
+import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { floorBodyHalfExtents } from '../core/physics/bodyRecord.js';
+import { FLOOR_LAW_LOOSE_TYPES, arenaFloorLawFor } from './arenaFloorLaw.js';
+import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { HAUL, haulBreaks, haulLeavesGlass } from './haul.js';
+import { LAGRANGE_ARENA_ID, LAGRANGE_RIDE_SPEED } from '../systems/lagrangeCrucible.js';
+import { hasRelic } from './relics.js';
+import {
+  TELEKINESIS_MIN_EDGE_WU, salvoImpulse, telekinesisBoxCatches, telekinesisBoxQuery,
+  telekinesisEligible, telekinesisImpulse,
+} from './telekinesis.js';
 
 /** Per-power preview tint (05 §7.2 — the same colour the rail and Cluster use). */
 export const POWER_PREVIEW_TINT = Object.freeze({ ...POWER_TINTS, gyre: 'white' });
@@ -696,4 +711,356 @@ export function powerPreviewPlan(state, power, opts = {}) {
     etaS: Number.isFinite(plan.etaS) ? plan.etaS : 0,
     durationS: plan.durationS ?? null,
   });
+}
+
+// ---- the throw in hand ---------------------------------------------------------------------------
+// Where the thing you hold flies if you let go now: the body on the Rope, or the heaviest one a
+// Telekinesis aim has boxed. Reads only what the page really has: the haul and its strength are the
+// worker's and arrive as `lineProgression.presentationHold`, and a page row has no `physicsBody`.
+
+const SAMPLE_S = TRAJECTORY_BUDGET.sampleEvery * TRAJECTORY_BUDGET.stepS;
+const SPEED_FADE_WU = 15; // from HAUL.breakSpeed the line comes up over this many WU/s, so it never pops
+const FLIES_ON_S = 5;     // what nothing stops is watched for the pilot's own hull this long
+const TOUCHING_WU = 1;    // a wall the haul already lies on is met by its middle, not by its edge
+const NO_MOVES = Object.freeze([]);
+const _skipIds = new Set();
+const _walls = [], _skins = [], _slabs = [];
+const _boxed = [], _boxQuery = { center: { x: 0, z: 0 }, radius: 0 };
+const _from = { x: 0, z: 0 }, _exit = { x: 0, z: 0 }, _aim = { x: 0, z: 0 }, _heading = { x: 0, z: 0 };
+const _hull = { kind: 'circle', x: 0, z: 0, r: 0 }, _away = { x: 0, z: 0 }, _size = { radius: 0 };
+
+/** The body on the Rope, or null. Let go of on a slack line it flies on just the same. */
+function ropeBall(state) {
+  const line = state.player?.tether;
+  if (!line || !line.active || line.targetId == null) return null;
+  const body = state.entities.get(line.targetId);
+  return body && body.alive !== false && body.pos && body.vel ? body : null;
+}
+
+/**
+ * How hard the body on the Rope could hit: the slower of its speed over the ground and the speed the pilot
+ * sees it move at. What he merely tows, or the winch brings in behind him, has only the first.
+ */
+function swungSpeed(body, pilot) {
+  return Math.min(Math.hypot(body.vel.x, body.vel.z),
+    Math.hypot(body.vel.x - finite(pilot.vel?.x), body.vel.z - finite(pilot.vel?.z)));
+}
+
+/** The pilot's own speed once he has let go: a loaded Rope throws him on his way. */
+function speedAfterLetGo(state, pilot, ball, out) {
+  out.x = finite(pilot.vel?.x); out.z = finite(pilot.vel?.z);
+  const phase = state.player.tether?.phase;
+  if (phase !== 'loaded' && phase !== 'overload') return;
+  const speed = Math.hypot(out.x, out.z), mult = pilot.data?.derived?.signature?.launchMult;
+  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, mult > 0 ? mult : 1);
+  if (dv > 0) { out.x += out.x / speed * dv; out.z += out.z / speed * dv; }
+}
+
+/**
+ * The share of a step, 0..1, after which a throw `radius` wide meets the pilot's own hull; else Infinity.
+ * The step takes the throw `dx`, `dz` from `_from`, and the hull, at `x`, `z` as it starts, `hx`, `hz`.
+ */
+function pilotShare(pilot, x, z, hx, hz, radius, dx, dz) {
+  if ((x - _from.x) * (hx - dx) + (z - _from.z) * (hz - dz) >= 0) return Infinity; // they are coming apart
+  _hull.x = x; _hull.z = z; _hull.r = finite(pilot.radius, 8);
+  return primitiveEntry(_hull, _from, radius, dx - hx, dz - hz);
+}
+
+/** Would `ball`, flying straight on for `seconds`, run into the pilot going `_away`? */
+function runsIntoPilot(pilot, ball, vx, vz, radius, seconds) {
+  _from.x = ball.pos.x; _from.z = ball.pos.z;
+  return pilotShare(pilot, pilot.pos.x, pilot.pos.z, _away.x * seconds, _away.z * seconds, radius, vx * seconds, vz * seconds) <= 1;
+}
+
+/** Is there anything in hand whose flight could be drawn? Three property reads: asked every frame. */
+export function throwInHand(state) {
+  const player = state && state.player;
+  if (!player) return false;
+  const tk = player.telekinesis;
+  return !!(player.tether && player.tether.active) || !!(tk && tk.phase === 'aim' && tk.boxes && tk.boxes.length);
+}
+
+/** Where a Telekinesis throw let go now is aimed, as a unit vector. The live pointer beats the slowed one. */
+function mindHeading(state, tk, out) {
+  const live = state.render?.pointerWorld;
+  const aim = live && live.ok ? live : state.input?.aimWorld;
+  const player = state.entities.get(state.playerId);
+  if (!aim || !player || !player.pos) return false;
+  if (!Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return false;
+  // The drag so far; before one, the throw a tap here makes: away from the ship.
+  let x = 0, z = 0;
+  if (tk.vectorFrom) { x = aim.x - finite(tk.vectorFrom.x); z = aim.z - finite(tk.vectorFrom.z); }
+  let length = Math.hypot(x, z);
+  if (length < TELEKINESIS_MIN_EDGE_WU) { x = aim.x - player.pos.x; z = aim.z - player.pos.z; length = Math.hypot(x, z); }
+  if (!(length > 0)) return false;
+  out.x = x / length; out.z = z / length;
+  return true;
+}
+
+/**
+ * The room's fixed pieces near the flight, as the slabs they are. The forecast knows only discs, and the
+ * disc round a long wall fills the bay beside it. Each one taken here is left out of the forecast.
+ */
+function gatherWalls(state, start, reach, radius) {
+  _walls.length = _skins.length = 0;
+  let slabs = 0;
+  const solids = indexedTypeScan(state, 'stations');
+  for (let i = 0; i < solids.length; i++) {
+    const e = solids[i];
+    if (!e || e.type !== 'station' || e.alive === false || e.collides === false || !e.pos) continue;
+    const near = reach + finite(e.radius, 8);
+    if (Math.abs(e.pos.x - start.x) > near || Math.abs(e.pos.z - start.z) > near) continue;
+    const data = e.data || {};
+    const box = data.roomDynamic === false ? data.foundryHallBox || data.levelSolidBox : null;
+    if (data.foundryPlate || box) {
+      const slab = _slabs[slabs] || (_slabs[slabs] = { kind: 'obb', x: 0, z: 0, rot: 0, hx: 0, hz: 0 });
+      slabs++;
+      slab.x = e.pos.x; slab.z = e.pos.z;
+      slab.rot = data.foundryPlate ? finite(e.rot) : 0; // the other two are footprints along the world's axes
+      slab.hx = data.foundryPlate ? data.foundryPlate.halfWidth : box.hx;
+      slab.hz = data.foundryPlate ? data.foundryPlate.halfDepth : box.hz;
+      _walls.push(slab);
+    } else {
+      const manifest = resolveCollisionProxyManifest(e);
+      const shape = manifest && manifest.primitives?.length ? proxyWorldPrimitives(e, manifest) : null;
+      if (!shape || !shape.length) continue; // a plain disc: the forecast has it right
+      for (let k = 0; k < shape.length; k++) _walls.push(shape[k]);
+    }
+    _skipIds.add(e.id);
+  }
+  for (let i = 0; i < _walls.length; i++) {
+    _skins.push(primitiveEntry(_walls[i], start, radius, 0, 0) === 0 ? TOUCHING_WU : radius);
+  }
+}
+
+/**
+ * A throw flies level over a hall's floor, so what lies there lower than it flies is not in its way. Boxes,
+ * as the physics has them. `half` is how far the throw itself reaches below the ships' plane.
+ */
+function skipWhatLiesLow(state, half) {
+  const law = arenaFloorLawFor(state.run?.arenaId);
+  if (!law) return;
+  const bodies = state.entityList || [];
+  for (let i = 0; i < bodies.length; i++) {
+    const e = bodies[i];
+    if (!e || !e.pos || !FLOOR_LAW_LOOSE_TYPES.has(e.type)) continue;
+    const clear = Math.abs(finite(e.pos.y) - law.hoverY) - half;
+    if (!(clear > 0)) continue;
+    _size.radius = e.radius;
+    // No box is taller than its radius, so only the few in between are measured.
+    if (clear >= e.radius || clear >= floorBodyHalfExtents(e, _size).hy) _skipIds.add(e.id);
+  }
+}
+
+/** How far a body in flight reaches below the ships' plane: a ship's hull is about half as tall as it is wide. */
+function halfHeight(ball, aboard) {
+  _size.radius = ball.radius;
+  if (aboard > 0) return HAUL.coreCollider * ball.radius;
+  return FLOOR_LAW_LOOSE_TYPES.has(ball.type) ? floorBodyHalfExtents(ball, _size).hy : ball.radius / 2;
+}
+
+/**
+ * The share of this step, 0..1, after which the throw is off the picture; else Infinity. `vx`, `vz` is how
+ * fast the picture moves off with the pilot.
+ */
+function edgeShare(pilot, vx, vz, ax, az, bx, bz, t0, t1) {
+  const x = ax - pilot.pos.x - vx * t0, z = az - pilot.pos.z - vz * t0;
+  const dx = bx - pilot.pos.x - vx * t1 - x, dz = bz - pilot.pos.z - vz * t1 - z;
+  if (!haulLeavesGlass(x + dx, z + dz, dx, dz)) return Infinity;
+  const X = x / HAUL.burstSide, Z = z / HAUL.burstAbove, DX = dx / HAUL.burstSide, DZ = dz / HAUL.burstAbove;
+  const a = DX * DX + DZ * DZ, b = X * DX + Z * DZ, c = X * X + Z * Z - 1;
+  const root = b * b - a * c;
+  return Math.max(0, Math.min(1, (-b + Math.sqrt(Math.max(0, root))) / a));
+}
+
+/**
+ * End the path at a wall, at the edge of the picture or at the pilot himself. Returns which, or null when
+ * it runs to the forecast's own end. A haul with ships `aboard` bursts at the edge, which
+ * flies on with the pilot; anything else flies on past it, so its path ends where the edge is now.
+ */
+function endPath(forecast, pilot, radius, aboard) {
+  const p = forecast.points, last = p.length / 2 - 1;
+  const ex = aboard > 0 ? _away.x : 0, ez = aboard > 0 ? _away.z : 0;
+  for (let i = 1; i <= last; i++) {
+    _from.x = p[i * 2 - 2]; _from.z = p[i * 2 - 1];
+    const x = p[i * 2], z = p[i * 2 + 1], dx = x - _from.x, dz = z - _from.z;
+    // On its way round Lagrange's core a throw does not burst at the edge of the glass.
+    const t0 = (i - 1) * SAMPLE_S, t1 = i === last ? forecast.endT : i * SAMPLE_S;
+    let cut = i * SAMPLE_S > forecast.rideFrom && t0 <= forecast.rideTo ? Infinity
+      : edgeShare(pilot, ex, ez, _from.x, _from.z, x, z, t0, t1);
+    let wall = -1, ends = 'edge';
+    for (let k = 0; k < _walls.length; k++) {
+      const at = primitiveEntry(_walls[k], _from, _skins[k], dx, dz);
+      if (at < cut) { cut = at; wall = k; ends = 'wall'; }
+    }
+    const own = pilotShare(pilot, pilot.pos.x + _away.x * t0, pilot.pos.z + _away.z * t0,
+      _away.x * (t1 - t0), _away.z * (t1 - t0), radius, dx, dz);
+    if (own < cut) { cut = own; wall = -1; ends = 'pilot'; }
+    if (!(cut <= 1)) continue;
+    p.length = i * 2;
+    _from.x += dx * cut; _from.z += dz * cut;
+    if (wall >= 0) { // on to the face the edge of the throw is touching
+      const length = Math.hypot(dx, dz) || 1, ux = dx / length * radius, uz = dz / length * radius;
+      const face = primitiveEntry(_walls[wall], _from, TOUCHING_WU, ux, uz);
+      if (face <= 1) { _from.x += ux * face; _from.z += uz * face; }
+    }
+    p.push(_from.x, _from.z);
+    return ends;
+  }
+  return null;
+}
+
+/** From a hull that marks (the Ranger) the throw turns for its mark on the way: the same turn, step for step. */
+function markSteer(state, player, speed) {
+  const rule = player.data?.derived?.signature?.mark, mark = rule && state.player.hullMark;
+  const goal = mark ? state.entities.get(mark.targetId) : null;
+  if (!goal || goal.alive === false || (goal.occupantGeneration ?? null) !== mark.targetGeneration || speed < rule.minSpeed) return null;
+  const { x: gx, z: gz } = goal.pos, gvx = finite(goal.vel?.x), gvz = finite(goal.vel?.z), dt = TRAJECTORY_BUDGET.stepS;
+  return { goalId: goal.id, steer(x, z, vx, vz, t, out) {
+    if (t >= rule.steerS) return out;
+    steerToward(rule, x, z, vx, vz, gx + gvx * t, gz + gvz * t, gvx, gvz, dt, _aim);
+    out.ax += (_aim.x - vx) / dt; out.az += (_aim.z - vz) / dt;
+    return out;
+  } };
+}
+
+/**
+ * Fly `ball` off at `_exit`, with the pilot going `_away`. `strength` null means it is no haul: a boxed body
+ * hurts any ship it meets.
+ */
+function throwPlan(state, player, ball, radius, dir, strength, aboard, rope) {
+  const speed = Math.hypot(_exit.x, _exit.z);
+  if (!(speed > 1)) return null;
+  // Round Lagrange's core even a slow throw covers ground.
+  const pace = state.run?.arenaId === LAGRANGE_ARENA_ID ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed;
+  gatherWalls(state, ball.pos, pace * TRAJECTORY_BUDGET.horizonS + radius, radius);
+  skipWhatLiesLow(state, halfHeight(ball, aboard));
+  const lump = Object.create(ball, {
+    radius: { value: radius },
+    physicsBody: { value: { mass: ball.mass, ...(ball.physicsBody || null), radius } },
+  });
+  const forecast = forecastThrow(state, lump, ball.pos, _exit, { skipIds: _skipIds, ...(rope && markSteer(state, player, speed)) });
+  if (!forecast) return null;
+  const { points, hit, hitBody } = forecast;
+  let lightId = null, lightGeneration = null;
+  const ends = endPath(forecast, player, radius, aboard);
+  const straight = !forecast.fieldAware; // no field and no mark turns it
+  const fliesOn = aboard === 0 && (ends === 'edge' || (!ends && !hit));
+  // Let go now, what is on the Rope would only hit the pilot: that is no throw to show him.
+  if (rope && (ends === 'pilot' || (straight && fliesOn && runsIntoPilot(player, ball, _exit.x, _exit.z, radius, FLIES_ON_S)))) return null;
+  if (!ends && hit && hitBody) {
+    // From the ball's middle at the contact on to the near side of what it meets.
+    const x = hitBody.x + hitBody.vx * hit.t - hit.x, z = hitBody.z + hitBody.vz * hit.t - hit.z;
+    const apart = Math.hypot(x, z) || 1, ux = _exit.x / speed, uz = _exit.z / speed;
+    const on = radius * Math.max(0, (x * ux + z * uz) / apart);
+    points[points.length - 2] += ux * on;
+    points[points.length - 1] += uz * on;
+    const body = state.entities.get(hit.id);
+    const ship = body && body.alive !== false && (body.type === 'ship' || body.type === 'drone')
+      && isHostileToPlayer(body, finite(player.team), state);
+    if (ship && (!rope || (strength != null && body.data?.boss == null && haulBreaks({
+      closing: ((_exit.x - hitBody.vx) * x + (_exit.z - hitBody.vz) * z) / apart,
+      coreSpeed: speed, targetMass: body.mass, strength,
+    })))) {
+      lightId = body.id;
+      lightGeneration = body.occupantGeneration ?? null;
+    }
+  }
+  let length = 0;
+  for (let i = 2; i < points.length; i += 2) length += Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
+  return Object.freeze({
+    power: 'throw', dotted: true, rope,
+    targetId: ball.id, targetGeneration: ball.occupantGeneration ?? null,
+    tint: 'white', center: Object.freeze({ x: ball.pos.x, z: ball.pos.z }), radius,
+    dirX: dir.x, dirZ: dir.z, length,
+    // How long the pilot has to be out of its way, for the frames between plans.
+    straightS: straight ? (fliesOn ? FLIES_ON_S : length / speed) : 0,
+    areas: Object.freeze([Object.freeze({ kind: 'route', role: 'route', points })]),
+    moves: NO_MOVES, blocked: null, note: null, host: null, etaS: 0, durationS: null,
+    lightId, lightGeneration,
+  });
+}
+
+/**
+ * The path the thing in hand takes if you let go now, in the shape powerPreviewPlan returns, or null
+ * with nothing in hand. `dotted` asks for dashes. `lightId` is the ship at the end of it that this throw
+ * breaks: a wall, a rock or a ship too heavy for it ends the path and leaves `lightId` null.
+ */
+export function planHeldThrow(state) {
+  const player = state?.entities?.get?.(state.playerId);
+  if (!player || !player.pos || player.alive === false || !state.player) return null;
+  _skipIds.clear();
+  const tk = state.player.telekinesis;
+  if (tk && tk.phase === 'aim' && tk.boxes && tk.boxes.length) {
+    if (!mindHeading(state, tk, _aim)) return null;
+    const caught = _skipIds; // they all fly off together, so none of them is in another's way
+    let ball = null;
+    for (const box of tk.boxes) {
+      telekinesisBoxQuery(box, _boxQuery);
+      queryPhysicalBodies(state, _boxQuery.center, _boxQuery.radius, null, _boxed, {
+        readOnly: true, collisionRadii: true, contains: (body) => telekinesisBoxCatches(box, body),
+      });
+      for (const body of _boxed) {
+        if (caught.has(body.id) || body.fixedBody === true || !telekinesisEligible(body, state.playerId)) continue;
+        if (tk.orbit?.some?.((held) => held.id === body.id)) continue;
+        caught.add(body.id);
+        if (!ball || body.mass > ball.mass || (body.mass === ball.mass && String(body.id) < String(ball.id))) ball = body;
+      }
+    }
+    _boxed.length = 0;
+    if (!ball) return null;
+    const push = caught.size > 1 || ball.type === 'mine' ? salvoImpulse : telekinesisImpulse;
+    push(tk.level, tk.boxes, ball, _aim, _exit, hasRelic(state, 'relic_counterweight'));
+    _exit.x = finite(ball.vel?.x) + _exit.x / ball.mass;
+    _exit.z = finite(ball.vel?.z) + _exit.z / ball.mass;
+    _away.x = finite(player.vel?.x); _away.z = finite(player.vel?.z);
+    return throwPlan(state, player, ball, Math.max(1, finite(ball.radius, 8)), _aim, null, 0, false);
+  }
+  const ball = ropeBall(state);
+  if (!ball || !(swungSpeed(ball, player) > HAUL.breakSpeed)) return null;
+  speedAfterLetGo(state, player, ball, _away);
+  _exit.x = finite(ball.vel.x); _exit.z = finite(ball.vel.z);
+  const speed = Math.hypot(_exit.x, _exit.z);
+  const hold = state.lineProgression?.presentationHold;
+  const mine = hold && hold.targetId === ball.id
+    && (hold.occupantGeneration == null || ball.occupantGeneration == null || hold.occupantGeneration === ball.occupantGeneration);
+  const strength = mine && Number.isFinite(hold.strength) ? hold.strength : null;
+  const radius = Math.max(1, mine && hold.lumpRadius > 0 ? hold.lumpRadius : finite(ball.radius, 8));
+  // A haul goes through loose wreckage of its own making; any other throw is stopped by it.
+  if (strength != null) {
+    const wrecks = indexedTypeScan(state, 'wrecks');
+    for (let i = 0; i < wrecks.length; i++) if (wrecks[i]?.type === 'wreck') _skipIds.add(wrecks[i].id);
+  }
+  _heading.x = _exit.x / speed; _heading.z = _exit.z / speed;
+  return throwPlan(state, player, ball, radius, _heading, strength, mine ? finite(hold.aboard) : 0, true);
+}
+
+/**
+ * Between plans the path turns with the throw instead of jumping. Writes into `out` how far the heading
+ * has turned since `plan` (`cos`, `sin`) and how strongly to draw it (`level`, 0..1). False when that
+ * body is no longer in hand. Allocates nothing.
+ */
+export function readHeldThrow(state, plan, out) {
+  if (!plan || !state?.player) return false;
+  const body = state.entities?.get?.(plan.targetId);
+  if (!body || body.alive === false || (body.occupantGeneration ?? null) !== plan.targetGeneration) return false;
+  if (plan.rope) {
+    const pilot = state.entities.get(state.playerId);
+    if (!pilot || !pilot.pos || ropeBall(state) !== body) return false;
+    const swung = swungSpeed(body, pilot), { x, z } = body.vel, speed = Math.hypot(x, z);
+    if (!(swung > HAUL.breakSpeed)) return false;
+    if (plan.straightS > 0) {
+      speedAfterLetGo(state, pilot, body, _away);
+      if (runsIntoPilot(pilot, body, x, z, plan.radius, plan.straightS)) return false;
+    }
+    _aim.x = x / speed; _aim.z = z / speed;
+    out.level = Math.min(1, (swung - HAUL.breakSpeed) / SPEED_FADE_WU);
+  } else {
+    const tk = state.player.telekinesis;
+    if (!tk || tk.phase !== 'aim' || !mindHeading(state, tk, _aim)) return false;
+    out.level = 1;
+  }
+  out.cos = plan.dirX * _aim.x + plan.dirZ * _aim.z;
+  out.sin = plan.dirX * _aim.z - plan.dirZ * _aim.x;
+  return true;
 }

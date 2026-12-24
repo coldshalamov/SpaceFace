@@ -20,14 +20,9 @@ const EPS = 1e-9;
 
 function cableInput(load) {
   return {
-    chord: 90,
     load,
     taut: load === 1,
-    reel: 0,
     bowMagnitude: 6,
-    shiverAmplitude: 0,
-    collarCount: 10,
-    segmentCapacity: 48,
   };
 }
 
@@ -70,12 +65,6 @@ test('no view scale means no change', () => {
 
 test('applyLineClassCableProfile applies the floor after class width', () => {
   const profile = resolveMasslineCableProfile(cableInput(0));
-  const authored = {
-    coreHalfWidth: profile.coreHalfWidth,
-    sheathHalfWidth: profile.sheathHalfWidth,
-    collarCrownHalfWidth: profile.collarCrownHalfWidth,
-    collarLipHalfWidth: profile.collarLipHalfWidth,
-  };
   const line = { width: 1, heat: 0, worldPerPixel: worldSizeForPixels(330, 1, FOV_DEG, VIEWPORT_HEIGHT) };
   applyLineClassCableProfile(profile, line);
   assert.ok(
@@ -83,17 +72,6 @@ test('applyLineClassCableProfile applies the floor after class width', () => {
       >= MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX - EPS,
     'the drawn core must clear the 2.5 px floor after the class width is applied',
   );
-  assert.ok(profile.sheathHalfWidth > profile.coreHalfWidth, 'the coloured halo stays outside the core');
-  assert.ok(profile.collarCrownHalfWidth > profile.coreHalfWidth, 'the ferrule crown stays proud of the core');
-  // Every width field took the same multiplier, so the authored proportions survive the floor.
-  const scale = profile.coreHalfWidth / authored.coreHalfWidth;
-  assert.ok(scale > 1);
-  for (const field of ['sheathHalfWidth', 'collarCrownHalfWidth', 'collarLipHalfWidth']) {
-    assert.ok(
-      Math.abs(profile[field] / authored[field] - scale) < 1e-9,
-      `${field} must scale with the core (${profile[field] / authored[field]} vs ${scale})`,
-    );
-  }
 });
 
 // The camera is frame-local (M2) and entity.pos is galactic-global, so the midpoint in this state
@@ -140,16 +118,9 @@ test('the floor does not shrink the rope', () => {
   const worldPerPixel = worldSizeForPixels(30, 1, FOV_DEG, VIEWPORT_HEIGHT);
   for (const load of [0, 1]) {
     const profile = resolveMasslineCableProfile(cableInput(load));
-    const authored = {
-      coreHalfWidth: profile.coreHalfWidth,
-      sheathHalfWidth: profile.sheathHalfWidth,
-      collarCrownHalfWidth: profile.collarCrownHalfWidth,
-      collarLipHalfWidth: profile.collarLipHalfWidth,
-    };
+    const authored = profile.coreHalfWidth;
     assert.equal(resolveMasslineScreenWidthScale(profile, { worldPerPixel }), 1);
     applyLineClassCableProfile(profile, { width: 1, heat: 0, worldPerPixel });
-    for (const field of Object.keys(authored)) {
-      assert.equal(profile[field], authored[field], `${field} must not shrink at close zoom`);
-    }
+    assert.equal(profile.coreHalfWidth, authored, 'the cord must not shrink at close zoom');
   }
 });

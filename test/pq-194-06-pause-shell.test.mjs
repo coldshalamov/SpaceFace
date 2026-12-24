@@ -71,19 +71,14 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     pauseScreen.mount(root, ctx);
 
     const buttons = root.querySelectorAll('button');
-    const labels = buttons.map((button) => button.textContent);
-    assert.deepEqual(labels.slice(0, 4), ['Resume', 'Settings', 'Save', 'Load'], 'the sheet order leads with the interruption choices');
-    for (const required of ['Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Main Menu', 'Quit Game', 'Photo']) {
-      assert.ok(labels.some((label) => label.startsWith(required)), `${required} is reachable without opening anything`);
-    }
-    for (const gone of ['Operations', 'Replay', 'Clips']) {
-      assert.ok(!labels.some((label) => label.startsWith(gone)), `${gone} is not on the sheet`);
-    }
-    assert.equal(new Set(labels).size, labels.length, 'no two pause verbs share a label');
-    // The vocabulary moved from the kit to Deckplate on 2026-09-22; the CONTRACT did not. Either
-    // name satisfies it, the way test/map-hud-kit.test.mjs already accepts dp-key--primary. Later
-    // the same day pause became a rail of LIGHT (2a845e831, ONE_PHOTOGRAPH.md order of work item
-    // 6): words(..., { system: 'light' }) emits dp-lit__item, and RESUME is still the one lamp.
+    const visible = () => buttons.filter(b => !b.hidden && !b.disabled);
+    const pick = label => {
+      const button = visible().find(b => b.textContent === label);
+      assert.ok(button, label);
+      button.dispatch('click');
+    };
+    assert.deepEqual(visible().map(b => b.textContent),
+      ['Resume flight', 'Chart', 'My Ship', 'Save and load', 'Settings', 'More', 'Main Menu']);
     const wears = (button, role) => button.classList.contains('k-word--' + role)
       || button.classList.contains('dp-menu__item--' + role)
       || button.classList.contains('dp-lit__item--' + role);
@@ -91,7 +86,7 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     assert.equal(buttons.filter((button) => wears(button, 'danger')).length, 2, 'Main Menu and Quit carry the danger treatment');
     assert.deepEqual(
       buttons.filter((button) => button.getAttribute('aria-current') === 'true').map((button) => button.textContent),
-      ['Resume'],
+      ['Resume flight'],
       'Resume is the lit row until focus moves into the column',
     );
     // One list, and it is the Deckplate one: the rail of light (.dp-lit), with no plated menu
@@ -99,16 +94,20 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     assert.equal(root.querySelectorAll('.dp-lit').length, 1, 'every verb is one roving list, not a list plus a disclosure');
     assert.equal(root.querySelectorAll('.dp-menu').length, 0, 'no plated Deckplate menu is mounted beside the rail');
     assert.equal(root.querySelectorAll('.k-words').length, 0, 'the retired kit list is not mounted beside it');
-    // Every verb must actually RUN when picked: the first cut wired the pick callback to a stale
-    // handler shape, so every click threw and the whole column was dead. That was caught by
-    // `ui-look` (which clicks everything), not by a structural assertion. These are the plain
-    // navigation verbs; the confirm-gated ones (Load, Main Menu, Quit) need a real dialog.
     const pushes = [];
-    for (const label of ['Settings', 'Save', 'Mission Log', 'My Ship']) {
-      const button = buttons.find((candidate) => candidate.textContent.startsWith(label));
-      assert.ok(button, `${label} is reachable`);
-      assert.doesNotThrow(() => button.dispatch('click'), `${label} pick must not throw`);
+    pick('Settings');
+    pick('Save and load');
+    pick('More');
+    assert.equal(root.querySelector('.sf-pause-key-verb').textContent, 'Back', 'Esc names the step it takes');
+    for (const label of ['Quit Game', 'Help / Controls', 'Photo', 'Find', 'Pilot Tree']) {
+      assert.ok(visible().some(b => b.textContent.startsWith(label)), label);
     }
+    visible().find(b => b.textContent.startsWith('Mission Log')).dispatch('click');
+    pick('Archives');
+    for (const label of ['Codex', 'Achievements', 'Records Wall']) assert.ok(visible().some(b => b.textContent === label), label);
+    pick('Back');
+    pick('Back');
+    pick('My Ship');
     assert.deepEqual(pushes, ['settings', 'saveLoad', 'missionLog', 'ship'],
       'every plain verb pushes its own destination');
   } finally {

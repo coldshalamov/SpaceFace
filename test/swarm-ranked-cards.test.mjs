@@ -8,13 +8,13 @@ import { describeVolley, emitVolley } from '../src/combat/attackPropagation.js';
 import { collectAttackModifiers } from '../src/combat/adventureAttackReaders.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import {
-  getPilotCard, isPilotCardEligible, eligiblePilotCards, pilotPicksRemaining,
+  PILOT_BRANCHES, runPilotCardPool, getPilotCard, isPilotCardEligible, eligiblePilotCards, pilotPicksRemaining,
 } from '../src/data/pilotTree.js';
 import {
-  SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
+  partnersOf, SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
   SWARM_RANK_PLATING_ID, SWARM_RANK_KNOCK_ID, swarmRankAttackStacks,
 } from '../src/data/swarmRanks.js';
-import { swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
+import { SWARM_ROOM_LEGENDARIES, SWARM_TUMBLER_OFFER, swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
 import { swarmWeaponImpulseScale } from '../src/systems/playerModifiers.js';
 import { telekinesisLevelFor } from '../src/data/telekinesis.js';
 import { pilotCardFace } from '../src/ui/pilotCards.js';
@@ -69,8 +69,8 @@ test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
     ...times(SWARM_RANK_SHOT_ID, 3),
   ]);
   const stacks = Object.fromEntries(swarmRankAttackStacks(run));
-  assert.deepEqual(stacks, { mod_bank_shot: 3, mod_piercing_core: 3, mod_incendiary_payload: 3, mod_twin_mount: 3 },
-    'rank 3 reaches the compiler; +1 Shot reaches rank 3');
+  assert.deepEqual(stacks, { mod_bank_shot: 3, mod_piercing_core: 3, mod_incendiary_payload: 3, mod_twin_mount: 3, mod_smart_bank: 1 },
+    'rank 3 reaches the compiler; Bounce 3 brings the turn with it');
   const state = { run, playerId: 1 };
   const fromPlayer = collectAttackModifiers(state, { id: 1, data: { fittings: [] } }, gun);
   assert.deepEqual(Object.fromEntries(fromPlayer), stacks);
@@ -88,7 +88,7 @@ test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
 
 test('Plating, Knockback and Strong Mind read the same pick record', () => {
   const run = runWith([...times(SWARM_RANK_PLATING_ID, 3), ...times(SWARM_RANK_KNOCK_ID, 2), ...times('conjurer_strong_mind', 3)]);
-  assert.equal(swarmPassiveHullBonus(run), 3 * 14, 'plated_hull numbers: 14 hull per rank, to rank 3');
+  assert.equal(swarmPassiveHullBonus(run), 3 * 40, 'plated_hull numbers: 40 hull per rank, to rank 3');
   const state = { run, playerId: 1, player: {} };
   const scale = swarmWeaponImpulseScale(state, { id: 1 }, 'wpn_pulse_laser_s');
   assert.ok(scale > 1.6 && scale < 1.8, `two knockback ranks: ${scale}`);
@@ -105,12 +105,9 @@ test('the card face prints rank pips and the next rank\'s one line', () => {
   assert.match(face.text, /twice/);
   const fresh = pilotCardFace({ run: runWith([]) }, SWARM_RANK_SHOT_ID);
   assert.equal(fresh.tag, 'Rank 1 of 3');
-  assert.equal(face.final, false, 'Bounce held once: the next pick is rank 2, not the last');
-  const last = pilotCardFace({ run: runWith(times('conjurer_strong_mind', 2)) }, 'conjurer_strong_mind');
-  assert.equal(last.final, true, 'Strong Mind held twice: the next pick buys rank 3, the last there is');
 });
 
-test('Shield ranks weld +12 shield each and survive a refit that rebuilds shieldMax', async () => {
+test('Shield ranks weld +25 shield each and survive a refit that rebuilds shieldMax', async () => {
   const mod = await import('../src/systems/swarmElites.js');
   const sys = mod.swarmElites || mod.default || mod.swarmElitesSystem;
   assert.ok(sys && typeof sys._maintainShieldRanks === 'function', 'the system owns the shield weld');
@@ -121,10 +118,10 @@ test('Shield ranks weld +12 shield each and survive a refit that rebuilds shield
   run.pilot = { points: {}, nodes: times('juggernaut_shield', 3), banked: 0, offer: null };
   const state = { playerId: 1, tick: 0, entities: new Map([[1, player]]), run };
   sys._maintainShieldRanks(state);
-  assert.equal(player.shieldMax, 76, 'three Shield ranks weld +12 each');
+  assert.equal(player.shieldMax, 115, 'three Shield ranks weld +25 each');
   player.shieldMax = 40; // a refit rebuilt it from the hull
   sys._maintainShieldRanks(state);
-  assert.equal(player.shieldMax, 76);
+  assert.equal(player.shieldMax, 115);
 });
 
 test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntlet (ruleset scored)', async () => {
@@ -164,4 +161,31 @@ test('rank 4 clamps to four bolts, and a fitted Twin keeps a capped +1 Shot out 
   };
   assert.ok(deal([]).includes(shot.id), 'rank 3 is offered with no Twin');
   assert.ok(!deal(['mod_twin_mount']).includes(shot.id), 'no dead rank-3 card with a Twin fitted and two ranks held');
+});
+
+test('CONTENT-CARD-WORDS gives every live Swarm offer and rank one short rule', () => {
+  const run = runWith([]);
+  run.pilot.points = Object.fromEntries(PILOT_BRANCHES.map(branch => [branch.id, 8]));
+  const offers = [...runPilotCardPool({ run }), SWARM_TUMBLER_OFFER,
+    ...SWARM_ROOM_LEGENDARIES.map(row => ({ id: row.offerId }))];
+  const check = (line, id) => {
+    assert.match(line, /^[^.!?]+[.]$/, id);
+    assert.ok(line.split(/\s+/).length <= 12, id + ' ' + line);
+    assert.doesNotMatch(line, /\b(?:wu|mass|line)\b|%|→|->|\d+\s*s\b/i, id);
+  };
+  for (const { id, maxRank = 1 } of offers) {
+    let previous;
+    for (let held = 0; held < maxRank; held++) {
+      run.pilot.nodes = times(id, held);
+      const face = pilotCardFace({ run }, id);
+      check(face.text, id);
+      assert.notEqual(face.text, previous, id);
+      previous = face.text;
+      for (const partner of partnersOf(id)) {
+        run.pilot.nodes = [...times(id, held), partner.id];
+        const pair = pilotCardFace({ run }, id).composes;
+        check(pair.line, id);
+      }
+    }
+  }
 });

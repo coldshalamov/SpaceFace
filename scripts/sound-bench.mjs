@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // sound-bench: the game's real sounds as WAV files, without booting the game.
-//   node scripts/fleet/game-lock.mjs run -- node scripts/sound-bench.mjs [--only=<ids|recipes|stems|scenes>] [--out=<dir>] [--list]
+//   node scripts/fleet/game-lock.mjs run -- node scripts/sound-bench.mjs [--only=<ids|recipes|music|scenes>] [--out=<dir>] [--list]
 //
-// Every recipe and music stem in src/data/audioRecipes.js and the fight scenes in
-// scripts/lib/soundBenchScenes.js, rendered by the game's own audio system on an OfflineAudioContext
+// Every recipe in src/data/audioRecipes.js, each place's music in src/data/scoreSheet.js and the
+// fight scenes in scripts/lib/soundBenchScenes.js, rendered by the game's own audio system on an OfflineAudioContext
 // (synth, sample layers, buses, limiter, default settings) in headless Chromium. Each file gets a
 // duration, peak, true peak and loudness from ffmpeg and a flag when it is silent, clipped or
 // missing. Output: .devshots/sense/sounds/ with report.json. A recipe is played at the call-site
@@ -14,45 +14,46 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { MUSIC_STEMS, RECIPES } from '../src/data/audioRecipes.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
+import { PLACE_SCORES } from '../src/data/scoreSheet.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE_PATH = '__sound-bench__.html';
 // A fresh page every so often hands the renderer's memory back (this laptop has little to spare).
 const PAGE_JOBS = 60;
-export const SCENE_IDS = Object.freeze(['bed_no_shots', 'bed_calm', 'fight_heavy_kill', 'fight_rope_throw', 'fight_hull_breach']);
+export const SCENE_IDS = Object.freeze(['bed_no_shots', 'bed_calm', 'fight_heavy_kill', 'fight_rope_throw', 'fight_hull_breach', 'fight_haul_round']);
 export const SILENT_PEAK_DB = -60;
 
 export function parseArgs(argv) {
-  const args = { only: null, out: '.devshots/sense/sounds', list: false, stemSeconds: 0 };
+  const args = { only: null, out: '.devshots/sense/sounds', list: false, musicSeconds: 0 };
   for (const arg of argv) {
     const m = /^--([a-z-]+)(?:=(.*))?$/.exec(arg);
     if (!m) throw new Error(`unknown argument: ${arg}`);
     const [, key, value] = m;
     if (key === 'only' && value) args.only = value.split(',').map((s) => s.trim()).filter(Boolean);
     else if (key === 'out' && value) args.out = value;
-    else if (key === 'stem-seconds' && Number(value) > 0) args.stemSeconds = Number(value);
+    else if (key === 'music-seconds' && Number(value) > 0) args.musicSeconds = Number(value);
     else if (key === 'list' && value === undefined) args.list = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
   return args;
 }
 
-export function buildCatalog(recipes = RECIPES, stems = MUSIC_STEMS, scenes = SCENE_IDS) {
+export function buildCatalog(recipes = RECIPES, places = Object.keys(PLACE_SCORES), scenes = SCENE_IDS) {
   return [
     ...recipes.map((r) => ({ id: r.id, kind: 'recipe' })),
-    ...stems.map((s) => ({ id: s.id, kind: 'stem' })),
+    ...places.map((id) => ({ id: `music_${id}`, kind: 'music' })),
     ...scenes.map((id) => ({ id, kind: 'scene' })),
   ];
 }
 
-/** `only` entries are ids, a kind group (recipes, stems, scenes) or a prefix ending in `*`. */
+/** `only` entries are ids, a kind group (recipes, music, scenes) or a prefix ending in `*`. */
 export function selectJobs(catalog, only) {
   if (!only) return { jobs: catalog, unknown: [] };
   const picked = new Set();
   const unknown = [];
   for (const want of only) {
-    const hits = catalog.filter((job) => job.id === want || `${job.kind}s` === want
+    const hits = catalog.filter((job) => job.id === want || job.kind === want || `${job.kind}s` === want
       || (want.endsWith('*') && job.id.startsWith(want.slice(0, -1))));
     if (!hits.length) unknown.push(want);
     for (const hit of hits) picked.add(hit);
@@ -283,7 +284,7 @@ async function main() {
       let result;
       try {
         result = await page.evaluate((request) => window.soundBench.render(request),
-          { id: job.id, kind: job.kind, seed: seedFor(job.id), stemSeconds: args.stemSeconds });
+          { id: job.id, kind: job.kind, seed: seedFor(job.id), musicSeconds: args.musicSeconds });
         if (result.error) throw new Error(result.error);
       } catch (error) {
         // One sound that cannot render must not lose the rest of the run.

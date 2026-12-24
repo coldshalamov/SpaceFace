@@ -1,5 +1,6 @@
 // Survival score and salvage are separate entitlements. RunSession owns the wallet.
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { haulKillTag } from '../combat/killCausality.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -7,6 +8,7 @@ import { MODULES } from '../data/modules.js';
 import { bodyLife } from '../combat/stuntEvidence.js';
 import { ROUND1_CLEAR_FLOOR_XP, liveSurvivalRun } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
@@ -90,6 +92,10 @@ function physicalCause(tag) {
 // `phrase` is only what the earn line shows. Contact and environment are the physical
 // cause even when a weapon id rode along on the same receipt.
 function rewardCause(payload, victim, tick, observeOnly = false) {
+  // The pilot's own ball names itself: ahead of a shot or a shove the ship took before it, and of the
+  // surface it read as, which for a rock is a wall.
+  const ball = haulKillTag(payload);
+  if (ball) return physicalCause(ball);
   if (payload?.presentation?.cause === 'body_collision') return physicalCause('body_collision');
   const onBody = victim ? readRecentImpulseProvenance(victim, tick, undefined, observeOnly) : null;
   const onEvent = payload && payload.provenance && typeof payload.provenance === 'object'
@@ -175,6 +181,11 @@ export const survivalRewards = {
       'run:transitioned': p => this._onTransitioned(p), 'run:started': () => this._reset(),
       'player:death': () => this._onDeath(), 'run:ended': () => this._closeRound(),
       // A course twist pays a bonus chip and a magnetic elite may steal one.
+      'swarm:roundFacts': p => {
+        if (p?.wave !== this._planWave || !this._trick || p.arenaId !== this.state.run?.arenaId) return;
+        this._trick.earned = this._trick.rule.test(p.facts);
+        this._payTrick();
+      },
       'swarm:bonusChip': p => this._onBonusChip(p),
       'swarm:chipStolen': p => this._onChipStolen(p),
       'survivalArena:plateTheft': p => this._onPlateTheft(p),
@@ -215,6 +226,8 @@ export const survivalRewards = {
     if (!payload?.plan || payload.plan.ok === false) return;
     if (payload.runToken != null && payload.runToken !== liveRun(this.state)?.retireToken) return;
     this._plan = payload.plan; this._planWave = payload.wave || 0;
+    const rule = isSwarmRuleset(this.state.run?.ruleset) && swarmCourseFor(this._planWave, this.state.run.arenaId)?.flourish;
+    this._trick = rule ? { rule, earned: false, bonus: 0 } : null;
     const r = this._ensure();
     if (r.wave !== this._planWave) {
       this._recentChips.length = 0;
@@ -492,6 +505,14 @@ export const survivalRewards = {
     const delta = Math.max(0, entitled - r.stipendPaid);
     if (delta) { r.stipendPaid += delta; this._emit('run:awardRequested', { credits: delta, reason: 'style_stipend', wave: run.wave }); }
   },
+  // The twist ledger and the clear purse answer the same event in either listener order.
+  _payTrick() {
+    const trick = this._trick;
+    if (!trick?.earned || !trick.bonus) return;
+    this._trick = null;
+    this._emit('run:awardRequested', { wave: this._planWave, reason: 'swarm:flourish',
+      credits: trick.bonus, causePhrase: trick.rule.line });
+  },
   _onWaveCleared(payload) {
     const run = liveRun(this.state); if (!run) return;
     if (payload?.runToken != null && payload.runToken !== run.retireToken) return;
@@ -509,6 +530,10 @@ export const survivalRewards = {
     // Every Swarm run outside the Circuit earns Scrap for clearing a cohort (04_SWARM §5).
     const baseCredits = swarmClearPays && payload.completionKind === 'cohort' && payload.starved === false && payload.admitted > 0
       ? Math.round(SWARM_CLEAR_SCRAP_PER_ROUND * wave * this._creditScale(run)) : 0;
+    if (this._trick && baseCredits) {
+      this._trick.bonus = Math.round(baseCredits / 10);
+      this._payTrick();
+    }
     let xp = baseXp;
     let credits = baseCredits;
     if (isSwarmRuleset(run.ruleset)) {

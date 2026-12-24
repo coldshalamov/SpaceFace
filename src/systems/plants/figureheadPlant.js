@@ -14,6 +14,8 @@
 // - The literal ice barge body is not an authored arena prop on any readable seam today; this
 //   plant runs its own barge prop so the row's physics is real on the shared floor.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
@@ -126,15 +128,8 @@ export const figureheadPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _entity: encounter.currentEntity,
 
   _despawnAll(reason) {
     if (this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -242,9 +237,4 @@ export const figureheadPlant = {
 /** Pure: is this run a Cryo Drift floor? */
 export function isCryoArena(arenaId, tuning = FIGUREHEAD_TUNING) {
   return typeof arenaId === 'string' && arenaId.startsWith(tuning.cryoArenaPrefix);
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }

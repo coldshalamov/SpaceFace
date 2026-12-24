@@ -4,6 +4,7 @@
 // { line, action?: { id, label, reason? } | null, idle? } or null, and takes the choice back through
 // `berthAct(state, actionId, stationId)`. factionPresence owns the published desk and calls these.
 
+import { roadsideLead } from '../data/roadsideJobs.js';
 import { BORROWED_SUN } from '../data/borrowedSun.js';
 import { stationFactionIdFor } from '../data/conflictReactions.js';
 import { factionBerthForStation } from '../data/factionBerths.js';
@@ -43,7 +44,8 @@ export function readFactionDesk(state, registry, stationId) {
   const factionId = stationOwnerId(stationId);
   const said = speakerFor(state, registry, stationId, factionId)?.said;
   const quiet = registry?.get?.('understoryGardens')?.quietDesk?.(state) || null;
-  if (!said && !factionId) return { stationId, factionId: null, name: '', line: '', action: null, quiet };
+  const lead = roadsideLead(state);
+  if (!said && !factionId) return { stationId, factionId: null, name: '', line: '', action: null, quiet, lead };
   const rank = factionId ? rankForState(state, factionId) : null;
   return {
     stationId,
@@ -54,6 +56,7 @@ export function readFactionDesk(state, registry, stationId) {
     // whose next step is outside says so with `action: null`.
     action: said?.action !== undefined ? said.action : { id: 'board', label: 'See their work' },
     quiet,
+    lead,
   };
 }
 

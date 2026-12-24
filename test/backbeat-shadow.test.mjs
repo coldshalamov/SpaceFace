@@ -1,3 +1,4 @@
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ test('the bake anchors a foot in world XZ: alpha ramps up from the footprint, RG
 
 test('the real hall spec carries both presses\u2019 feet and they are part of the bake identity', () => {
   const spec = buildFoundryLightBakeSpec();
-  assert.equal(spec.feet.length, 4, 'two columns per press, for the start press and the crusher');
+  assert.equal(spec.feet.length, 2 * (2 + FOUNDRY_SHOP_PRESS_IDS.length), 'two columns per press: the start press, the crusher and the press shop');
   const at = (x, z) => spec.feet.find(foot => foot.x === x && foot.z === z);
   assert.deepEqual(at(-54, 430), { x: -54, z: 430, halfX: 8, halfZ: 38 });
   assert.deepEqual(at(54, 430), { x: 54, z: 430, halfX: 8, halfZ: 38 });

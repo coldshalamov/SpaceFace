@@ -411,6 +411,7 @@ export const voiceArbiter = {
     }
     this.state = ctx.state;
     this.queue = new VoiceQueue();
+    this.stats = { longDropped: 0 };
     this._centre = null;                               // live centre claim { key, priority, untilS }
     this._floorSig = null;                             // last emitted voice:floor (dedupe)
     this._passThrough = false;                        // guards against re-arbitrating our own toasts
@@ -426,7 +427,19 @@ export const voiceArbiter = {
         : msgOrChannel;
       if (!msg || !msg.text) return false;
       const activeBefore = this.queue.active;
-      const entry = this.queue.enqueue(msg, this._now());
+      const fight = this.state?.run?.kind === 'survival' && this.state.run.phase === 'active';
+      // STRUCT-ONE-VOICE-TALLY: in a Swarm fight a bark over eight words is dropped unspoken
+      // and counted; story/objective/comms/tutorial/alert lines are never dropped.
+      if (fight && msg.channel === 'bark') {
+        const words = String(msg.text).trim().split(/\s+/).filter(Boolean).length;
+        if (words > 8) {
+          const stats = this.stats || (this.stats = { longDropped: 0 });
+          stats.longDropped = (stats.longDropped || 0) + 1;
+          return false;
+        }
+      }
+      const entry = this.queue.enqueue(fight && msg.channel === 'story' && !isDangerVoice(msg)
+        ? { ...msg, priority: CHANNEL_PRIORITY.tutorial - 1 } : msg, this._now());
       if (!entry) return false;
       if (!VoiceQueue._valid(entry)) {
         this.queue.cancel(entry.id);
@@ -474,6 +487,11 @@ export const voiceArbiter = {
       if (!p || typeof p.key !== 'string' || !p.key) return;
       const priority = Number(p.priority);
       const ttlS = Number(p.ttlS);
+      if (ttlS === 0 && this._centre?.key === p.key) {
+        this._centre = null;
+        this._emitFloor();
+        return;
+      }
       if (!Number.isFinite(priority) || !Number.isFinite(ttlS) || ttlS <= 0) return;
       const nowS = this._now() / 1000;
       const cur = this._centre;

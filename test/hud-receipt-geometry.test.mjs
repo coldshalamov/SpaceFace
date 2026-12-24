@@ -1,3 +1,4 @@
+import { publishSeat, takeSeat } from '../src/ui/hudSeat.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -195,9 +196,7 @@ test('Swarm receipt placement reuses fresh alert reads until the alert lane move
     fx.context.alertsEl = lane;
     fx.context.document.body = { classList: { contains: name => ['sf-swarm-flight', 'sf-run-flight'].includes(name) } };
     const receiptTop = {};
-    fx.context.document.documentElement = { dataset: {}, style: {
-      setProperty(name, value) { receiptTop[name] = value; },
-    } };
+    fx.context.publishSeat = (name, value) => { receiptTop[name] = value; };
     fx.flushReceiptLane();
     return { measuredTops, receiptTop, laneStyle: { ...lane.style } };
   }
@@ -216,7 +215,7 @@ test('the alert lane height is read before the lane is written, and a settled re
   lane.contains = el => el === lane || alerts.includes(el);
   fx.context.alertsEl = lane;
   fx.context.document.body = { classList: { contains: name => ['sf-swarm-flight', 'sf-run-flight'].includes(name) } };
-  fx.context.document.documentElement = { dataset: {}, style: { setProperty() {} } };
+  fx.context.publishSeat = () => {};
   fx.flushReceiptLane();
   const firstRead = fx.events.indexOf('read:alerts:scroll');
   const firstWrite = fx.events.findIndex(e => e.startsWith('write:alerts:'));
@@ -558,17 +557,14 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
     return { left, top: 400, right: left + 100, bottom: 700, width: 100, height: 300 };
   } });
   const left = structural('left', 12), right = structural('right', 880), rail = structural('rail', 20);
-  let dockValue = '';
+  takeSeat('--sf-rightdock-left', { style: { setProperty: key => events.push(`write:${key}`) } });
   const context = {
-    lastRightDockLeft: '', geometry: { refresh() {}, rect: (el) => el.getBoundingClientRect(), style: () => null },
+    publishSeat, geometry: { refresh() {}, rect: (el) => el.getBoundingClientRect(), style: () => null },
     objectiveEdgeBoxes: { stale: true }, leftContext: left, rightDock: right,
     utilityRow: null, elOverview: null, minimap: null,
     orreryCluster: { host: { querySelector: () => rail } }, root: { querySelector: () => rail },
     readReceiptRect: el => el.getBoundingClientRect(),
-    document: { documentElement: { style: {
-      getPropertyValue: () => dockValue,
-      setProperty(key, value) { events.push(`write:${key}`); dockValue = value; },
-    } } },
+    document: {},
     externalCaptionsStale: false, flightTextObstaclesStale: false, alertLanePlacementStale: false,
     receiptLanePlacementDirty: false,
     invalidateReceiptLane() { context.receiptLanePlacementDirty = true; },

@@ -15,8 +15,8 @@ test('ordinary flight retains its custom platform cursor regardless of marker/in
   assert.match(css, /24 24, crosshair/);
   const svg = decodeURIComponent(css.match(/data:image\/svg\+xml,([^"\s]+)/)[1]);
   assert.match(svg, /width="48" height="48"/);
-  assert.match(svg, /stroke="rgb\(242, 185, 80\)"/);
-  assert.match(svg, /stroke="rgb\(4, 6, 9\)"/, 'a dark keyline keeps the fallback legible on bright metal');
+  assert.match(svg, /fill="rgb\(242, 185, 80\)"/);
+  assert.match(svg, /fill="rgb\(4, 6, 9\)"/, 'a dark keyline keeps the fallback legible on bright metal');
 });
 
 class EventTarget {

@@ -92,7 +92,6 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
   uniform vec2 uPaintedSkyOffset;
   uniform vec2 uPaintedSkyScale;
   uniform sampler2D uSkyBase;
-  uniform vec3 uSkyBaseLift;
   uniform float uSkyBaseStrength;
   uniform vec2 uSkyBaseOffset;
   uniform vec2 uSkyBaseScale;
@@ -135,8 +134,6 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
   ${SKY_BASE_GLSL}
   void main() {
     vec3 color = composeSkyBase(vSkyUv);
-    // Per-plate scattered light (DEEP_SKY_PLATES[].lift), zero for plates without one.
-    color += uSkyBaseLift * uSkyBaseStrength;
     if (uPaintedSkyStrength > 0.0) {
       vec2 skyUv = (vSkyUv - 0.5) * uPaintedSkyScale + 0.5 + uPaintedSkyOffset;
       color = mix(color, texture2D(uPaintedSky, skyUv).rgb, uPaintedSkyStrength);

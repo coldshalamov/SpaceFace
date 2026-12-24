@@ -14,6 +14,7 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
    window.__retire=[];window.__BENCH_BUS.on('run:retireRequested',p=>window.__retire.push(p));
    const pause=await import('/src/ui/screens/pause.js');
    window.__workerGeneration=1;
+   pause.pauseScreen._retireAtMount=null; // seat the sheet again on this context
    pause.pauseScreen.onShow({state:s,bus:window.__BENCH_BUS,registry:window.BENCH.registry,helpers:{workerReadGeneration:()=>window.__workerGeneration}});
   });
   const end=page.getByRole('button',{name:/end run/i});
@@ -27,16 +28,15 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
   await page.waitForTimeout(800);
   await page.screenshot({path:`${out}/pause-confirm-${name}.png`});
   await page.evaluate(()=>{window.__BENCH_STATE.run.retireToken=8});
-  await page.locator('.sf-confirm__ok').click();await page.waitForTimeout(100);assert.deepEqual(await page.evaluate(()=>window.__retire),[],'stale confirmation sends no intent');
+  await page.locator('.sf-confirm__ok').click({delay:1500});await page.waitForTimeout(100);assert.deepEqual(await page.evaluate(()=>window.__retire),[],'stale confirmation sends no intent');
   await end.click();await page.evaluate(()=>{window.__workerGeneration=2});
-  await page.locator('.sf-confirm__ok').click();await page.waitForTimeout(100);
+  await page.locator('.sf-confirm__ok').click({delay:1500});await page.waitForTimeout(100);
   assert.deepEqual(await page.evaluate(()=>window.__retire),[],'an old worker generation cannot retire a replacement');
-  await end.click();await page.locator('.sf-confirm__ok').click();
+  await end.click();await page.locator('.sf-confirm__ok').click({delay:1500});
   await page.waitForFunction(()=>window.__retire.length===1,null,{timeout:5000});
   assert.deepEqual(await page.evaluate(()=>window.__retire),[{token:8}]);
   await page.evaluate(async()=>{
    const launch=await import('/src/ui/crucibleLaunch.js');const setup=launch.crucibleSetupFor({starterId:'kinetic_baseline',seed:4242,ruleset:'swarm'});
-   launch.requestCrucibleRun({emit(){}},setup,'swarm');
    const registry=window.BENCH.registry,get=registry.get.bind(registry);
    const result={outcome:'aborted',stopReason:'player_retired',unranked:true,seed:4242,ruleset:'swarm',wave:4,deepestWave:4,
     wavesCleared:3,lastRoundCleared:3,remainingEnemies:18,roundThreatBudget:30,roundThreatResolved:12,kills:31,credits:80,xp:15,level:1,
@@ -44,16 +44,16 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
    registry.get=name=>name==='survivalResults'?{lastResult:()=>result,resultRevision:()=>1}:get(name);
    window.__newGames=[];window.__BENCH_BUS.on('game:new',p=>window.__newGames.push(p));
    await window.BENCH.goto('crucible-results');
+   // The still seats its own Hornet run; Play again must relaunch the ship this pilot owns.
+   launch.requestCrucibleRun({emit(){}},setup,'swarm');
+   window.__BENCH_STATE.ui.screenStack=['crucibleResults'];
    window.__newGames=[];
   });
-  assert.match(await page.locator('#screens').innerText(),/Run retired/i);
-  assert.match(await page.locator('#screens').innerText(),/unranked.*unbanked/i);
-  assert.match(await page.locator('#screens').innerText(),/18/);
-  assert.match(await page.locator('#screens').innerText(),/31 clean kills/i);
-  assert.match(await page.locator('#screens').innerText(),/Kills\s+31/i);
+  assert.match(await page.locator('#screens').innerText(),/Run ended[\s\S]*You walked/i);
+  assert.match(await page.locator('#screens').innerText(),/31[\s\S]*Kills/i);
   await page.waitForTimeout(1000);
   await page.screenshot({path:`${out}/result-${name}.png`});
-  await page.getByRole('button',{name:/run it again/i}).click();
+  await page.getByRole('button',{name:/play again/i}).click();
   const requests=await page.evaluate(()=>window.__newGames);assert.equal(requests.length,1,JSON.stringify(requests));assert.equal(requests[0].crucibleLaunch,true);
   await page.close();
  }} finally {await browser.close();await server.close();}

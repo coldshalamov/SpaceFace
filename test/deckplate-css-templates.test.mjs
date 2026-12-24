@@ -44,7 +44,7 @@ test('no Deckplate CSS template holds a stray backtick', () => {
 });
 
 test('the whole system still parses and carries its primitives', async () => {
-  const { DECKPLATE_CSS } = await import('../src/ui/deckplate/css.js');
+  const DECKPLATE_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'styles', 'deckplate.generated.css'), 'utf8');
   for (const cls of ['dp-frame', 'dp-title__name', 'dp-menu__item', 'dp-field__slot',
     'dp-table__row', 'dp-work', 'dp-plate', 'dp-etch', 'dp-lamp', 'dp-logotype', 'dp-monogram']) {
     assert.ok(DECKPLATE_CSS.includes(`.${cls}`), `${cls} is missing from the combined sheet`);
@@ -226,7 +226,7 @@ function mountMarket(t) {
   // The mini page has no layout, so the market's rows are given the boxes a desktop window has.
   const boxes = {
     'sx-mkt-browser__rail': [0, 100, 600, 700], 'sx-mkt-row': [0, 200, 600, 230],
-    'sx-mkt-row__stock': [400, 200, 460, 230],
+    'sx-mkt-row__sell': [400, 200, 460, 230],
   };
   const measured = (node) => {
     if (!node || node.measured) return node;

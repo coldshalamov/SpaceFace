@@ -11,14 +11,6 @@ import {
   barGreetingBarkFor,
   barApproachBarkFor,
 } from '../src/data/barks.js';
-import {
-  FACTION_SHEET_DIR,
-  REGISTER_SHEET_FILES,
-  loadFactionSheet,
-  normalizeLine,
-  parseKeyList,
-  scoreHouse,
-} from '../src/story/factionRegisters.js';
 
 // Bar contacts used to open with one global role line no matter which house they
 // flew for. Generated contacts now draw their greeting and approach lines from
@@ -61,25 +53,6 @@ test('bar voice lines are short non-empty strings', () => {
       assert.equal(typeof line, 'string', `${id} approach line is a string`);
       assert.ok(line.trim().length > 0, `${id} approach line non-empty`);
       assert.ok(wordCount(line) <= WORD_LIMIT, `${id} approach line within ${WORD_LIMIT} words: ${line}`);
-    }
-  }
-});
-
-test('bar voice lines obey each house register (no forbidden terms, tells present)', () => {
-  for (const [factionId, sheetFile] of Object.entries(REGISTER_SHEET_FILES)) {
-    if (!BAR_GREETING_BARKS[factionId]) continue;
-    const sheet = loadFactionSheet(join(FACTION_SHEET_DIR, sheetFile));
-    const allLines = [
-      ...Object.values(BAR_GREETING_BARKS[factionId]).flat(),
-      ...(BAR_APPROACH_BARKS[factionId] || []),
-    ];
-    for (const line of allLines) {
-      assert.ok(scoreHouse(sheet, line) >= 0, `${factionId} line avoids forbidden terms: ${line}`);
-    }
-    const tells = parseKeyList(sheet.register_tell).map(normalizeLine).filter(Boolean);
-    if (tells.length > 0) {
-      const voiced = allLines.some((line) => scoreHouse(sheet, line) >= 1);
-      assert.ok(voiced, `${factionId} pool carries at least one of its own tells`);
     }
   }
 });

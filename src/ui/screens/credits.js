@@ -8,6 +8,7 @@
 // count). Unique chrome: styles/credits.css, composed over by src/ui/orrery/settingsLayouts.js;
 // hairline cards for reel sections / notices live in creditsLayouts.js (ui-polish-387).
 // Data from scripts/write-credits.mjs.
+import { PITCH_LINE, PITCH_UNDER } from '../../data/swarmSentence.js';
 import { CREDITS } from '../../data/credits.js';
 import { el, words, settle, cue } from '../kit/index.js';
 import { injectDeckplate } from '../deckplate/index.js';
@@ -317,7 +318,7 @@ export const creditsScreen = {
           if (c.version) made.appendChild(el('p', 'of-credits-ver fh-data', 'v' + c.version));
           sec.appendChild(made);
           sec.appendChild(el('p', 'k-sentence k-measure fh-body orr-cr-line',
-            'A space brawler where everything has mass. Rope it, throw it, wreck it: survive the Swarm, or work your way up in the Helios Reach.'));
+            PITCH_LINE + ' ' + PITCH_UNDER));
           break;
         }
         case 'type':

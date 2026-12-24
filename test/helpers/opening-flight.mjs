@@ -8,6 +8,7 @@ export function takeHitchTicket({ state, jobs }) {
   const kit = NEW_GAME_STARTERS.find(s => s.id === 'starter_hitch');
   state.player.activeShipIndex = 0;
   state.player.ownedShips = [{ defId: kit.shipId, fittings: fittingsFromDefaultModules(kit.shipId, kit.fittedModules) }];
+  state.missions.starterJobStep = { [kit.id]: 1 }; // the rope job is behind them; this is the iron
   const ticket = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterJobId === kit.id);
   if (!ticket || !jobs.acceptMission(ticket.id)) throw Error('Missing Hitch ticket');
   return state.missions.active.find(m => m.params?.starterJobId === kit.id);

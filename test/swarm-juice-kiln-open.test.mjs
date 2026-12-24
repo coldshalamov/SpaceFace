@@ -7,11 +7,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createAlerts } from '../src/ui/alerts.js';
-import {
-  swarmJuiceHud,
-  swarmRoundAnswer,
-  swarmSlamBanner,
-} from '../src/ui/swarmJuiceHud.js';
 import { KILN_WAGERS, kilnWagerRow } from '../src/data/swarmCourseCast.js';
 import { kilnBreathLine } from '../src/ui/pilotCards.js';
 
@@ -69,41 +64,6 @@ function installDom() {
 function floorPills(alerts) {
   return alerts.children.filter((child) => String(child.className).includes('sf-alert--floor'));
 }
-
-test('round one saves Kiln’s line for the clear while keeping the ladder question', () => {
-  const banner = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
-  assert.equal(banner.kiln, null);
-  assert.equal(banner.sub, swarmRoundAnswer(1, 'helios_core').question);
-  assert.equal(banner.answer.verb, 'rope');
-  assert.equal(swarmSlamBanner({ wave: 2, arenaId: 'helios_core' }).kiln, null,
-    'a later ladder card stays the question and its key');
-});
-
-test('the round-one card draws the ladder question and the answering verb', () => {
-  installDom();
-  const handlers = new Map();
-  const bus = { on: (event, fn) => { handlers.set(event, fn); return () => handlers.delete(event); } };
-  const state = {
-    simTime: 10, mode: 'flight', settings: {}, ui: {},
-    run: { kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 1, arenaId: 'helios_core' },
-  };
-  swarmJuiceHud.init({ state, bus, helpers: {} });
-  try {
-    const slam = handlers.get('swarm:roundSlam');
-    assert.ok(slam, 'the hud listens for the round slam');
-    slam({ wave: 1 });
-    swarmJuiceHud.update(0.1, state);
-
-    const dom = swarmJuiceHud._dom;
-    const question = swarmRoundAnswer(1, 'helios_core');
-    assert.equal(dom.slam.hidden, false, 'the round card owns the lane');
-    assert.equal(dom.slamKiln.root.hidden, true, 'her line belongs to the clear');
-    assert.equal(dom.slamSub.textContent, question.question);
-    assert.equal(dom.slamAnswer.hidden, false, 'the answering verb still sits under the question');
-  } finally {
-    swarmJuiceHud.destroy();
-  }
-});
 
 test('the first bet is one short line on the course row, spoken only in the breath', () => {
   // The bet's placement (never in flight, never in the round-1 breath) is pinned through the

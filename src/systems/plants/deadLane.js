@@ -17,6 +17,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, live `state.player.tether` as
 // authority. Plants never read invented player stamps.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -38,11 +39,6 @@ export const DEAD_LANE_TUNING = Object.freeze({
   scanBudget: 40,            // entities examined per update tick (bounded walk)
   memoryCap: 32,             // bounded hull rows
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a beacon that can go dark (real beacon, not a gate/wormhole prop).

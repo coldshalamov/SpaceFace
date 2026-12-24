@@ -128,7 +128,7 @@ export function packetChangesPaths(job, options = {}) {
 
 // STRUCT-7: fleet packets are generated from job rows. run.mjs refuses a packet missing its
 // Budget:/Changes:/Number: header lines (a read-only packet may omit Changes/Number); the
-// generator always emits all three, in that order, so a generated packet launches exactly like
+// generator always emits all three, so a generated packet launches exactly like
 // a hand-written one and packetChangesPaths leases stay correct. An existing packet file is
 // never regenerated over different content by --packet, and run.mjs only generates when the
 // file is absent, so active packets, fallback receipts and budgets are unchanged.
@@ -151,9 +151,39 @@ export function jobForPacket(jobs, packetId) {
 
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
+export function formatBrief({ id, job, files, board = job.board }, head) {
+  const outcome = job.player || job.outcome || job.title;
+  const creative = ['art', 'ui', 'design', 'sound'].includes(board) && (job.player || job.outcome);
+  const bounded = board === 'inference' || board === 'ember';
+  const direction = board === 'director' ? 'Director only. Decide what would make the experience better.'
+    : bounded ? (board === 'inference' ? 'INFERENCE' : 'Ember') + ' · bounded edit. Apply the specified change.'
+    : 'Design the strongest version from scratch. Keep what works, replace weak designs and simplify tangled code. Own the result on the normal player route.';
+  const sections = [
+    '# FND-' + id + ' · ' + job.title,
+    ['Number: ' + String(outcome).replace(/\s+/g, ' '), 'Changes: ' + files.join(', '),
+      'Budget: ' + (job.budgetMin || 90) + ' minutes', head && 'Base ' + head].filter(Boolean).join('\n'),
+    'Read AGENTS.md. ' + direction,
+    // Avoid anchoring visual and game design to a previous implementation recipe.
+    // Keep the complete row discoverable for numbers, source references and special cases.
+    !creative && job.design && (bounded ? '## Build\n' : '## Suggested approach\n') + job.design,
+    'Optional details in `node plans/first-hour/fh2-status.mjs --job=' + id + '`.',
+    job.retire && '## Remove\n' + job.retire,
+    job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
+    ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
+    bounded && job.leadNotes?.join('\n'),
+    'Use the smallest direct check for the finished change. For visual work, look at it at play size and fix any weak read.',
+    job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
+    job.movesReplays && 'Mention intentional simulation changes in the commit.',
+    'Commit by exact path. Include [FND:' + id + '] when the outcome is complete. Do not push or change Play.',
+  ];
+  return sections.filter(Boolean).join('\n\n') + '\n';
+}
+
 export function packetTextForJob(job, options = {}) {
   const packetId = String(options.packetId || job?.packetId || job?.id || 'packet').replace(/\.md$/, '');
   const files = (job?.files || []).map(String).filter(Boolean);
+  // Direct launches and the queue should hand builders the same foundation brief.
+  if (job?.domain) return formatBrief({ id: job.id, job, files: [...new Set([...files, ...(job.tests || [])])] });
   const budgetMin = Number(job?.budgetMin);
   const budget = Number.isFinite(budgetMin) && budgetMin > 0 ? Math.round(budgetMin) : 90;
   let briefText = String(job?.design || '').trim();
@@ -166,12 +196,11 @@ export function packetTextForJob(job, options = {}) {
     [
       `Budget: ${budget} minutes`,
       `Changes: ${files.length ? files.join(', ') : (job?.brief || 'see Brief')}`,
-      `Number: ${oneLine(job?.check) || `the ${job?.id || packetId} row check passes`}`,
+      `Number: ${oneLine(job?.player || job?.outcome || job?.title || packetId)}`,
     ].join('\n'),
     `## Brief\n${briefText}`,
     (job?.dependsOn?.length ? `DependsOn: ${job.dependsOn.join(', ')}` : ''),
     (job?.deletes?.length ? `## Remove in the same change\n${job.deletes.map((d) => `- ${d}`).join('\n')}` : ''),
-    (job?.check ? `## Check\n${job.check}` : ''),
   ];
   return sections.filter(Boolean).join('\n\n') + '\n';
 }
@@ -244,6 +273,12 @@ function linkedPacketStems(tracked) {
   return [...linked];
 }
 
+// Replay writers share a resource even when a packet omits the redundant serialOn entry.
+export function serialResources(job) {
+  const names = job?.serialOn || [];
+  return job?.movesReplays && !names.includes('replays') ? [...names, 'replays'] : names;
+}
+
 // One writer per leased path. options.packetPaths unions the dispatch packet's Changes: paths in
 // (caller files the row omits). options.narrowFolders is for a RUNNING job's lease: a folder entry
 // then holds only the dirty files under it plus the packet's exact named files, instead of blocking
@@ -265,7 +300,7 @@ export function reservations(job, options = {}) {
   };
   for (const p of job?.files || []) addEntry(p);
   for (const p of packetPaths) addEntry(p);
-  for (const s of job?.serialOn || []) add(s);
+  for (const s of serialResources(job)) add(s);
   return out;
 }
 

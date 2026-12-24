@@ -40,7 +40,10 @@ import {
   promoteAsteroidFieldRock,
   queryAsteroidField,
 } from '../world/asteroidField.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { isSwarmRun } from '../core/runState.js';
+import { HAUL } from '../data/haul.js';
+import { ownMassOf, ropeKeepsBody } from '../combat/haulState.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
@@ -55,6 +58,8 @@ import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
+import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { behindShutGate } from './foundryGate.js';
 import { entityIsPresented, ledgerAwarePos, resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
@@ -129,12 +134,6 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// PLAY-SWING (director 12-20): release adds at most 130 m/s along the flight
-// path, capped at 45% of speed, rising with actual orbital angular speed — a
-// full fast orbit throws clearly further than a lazy half turn.
-const LINE_DETACH_BOOST_DV = 130;
-const LINE_DETACH_SHARE = 0.45;
-const LINE_DETACH_MIN_SPEED = 8;
 // PLAY-SWING contact kick: the latch itself gives the pilot a small push along
 // the swing tangent — 12% of the relative tangential speed, clamped [8, 30]
 // m/s. No kick at relative rest (nothing to swing along), and none when the
@@ -219,6 +218,7 @@ const LINE_CONTROL_DENIAL_COPY = Object.freeze({
   reel_unavailable: 'winch unavailable',
   attachment_missing: 'line no longer attached',
   spool_out: 'the spool is out',
+  drill_approach: 'the drill has the rock',
 });
 const CUT_DENIAL_COPY = Object.freeze({
   attachment_missing: 'line already gone',
@@ -231,6 +231,10 @@ function humanizeReasonSlug(reason) {
   return String(reason).replaceAll('_', ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }
 const NO_REEL_RESULT = Object.freeze({ changed: false, reason: null, attachment: null });
+// What the line shows and sounds like while the winch turns by itself on a catch: a reel held in, or held out.
+const WINDING_IN = Object.freeze({ lineControl: true, lineLength: -1, orbitDirection: 0, pump: false });
+const PAYING_OUT = Object.freeze({ ...WINDING_IN, lineLength: 1 });
+const WOUND_IN_EPSILON_WU = 1e-3;
 
 /** The player's own spool is dead. A hull with no spool subsystem is not blocked. */
 export function playerTetherSpoolOut(state, player) {
@@ -489,6 +493,9 @@ export const tetherGameplay = {
         : lineLengthCommand;
       const lineCommandIsAxis = !Number.isFinite(approachReelDelta);
       const spoolOut = playerTetherSpoolOut(state, player);
+      if (requestedApproach && lineLengthCommand !== 0) {
+        this._emitLineControlDenied(state, 'drill_approach', lineLengthCommand, boundAttachment);
+      }
       let reelResult = NO_REEL_RESULT;
       if (spoolOut && effectiveLineLengthCommand !== 0) {
         this._emitLineControlDenied(state, 'spool_out', effectiveLineLengthCommand, boundAttachment);
@@ -506,13 +513,19 @@ export const tetherGameplay = {
         );
       }
       const approachSpooling = !!approach && effectiveLineLengthCommand !== 0;
-      this._updateReelStrength(approachSpooling || reelHeld, reelResult.changed, dt);
+      const winding = this._windIn(attachments, state, player, target, boundAttachment, dt,
+        lineLengthCommand, !!approach || spoolOut);
+      const turning = winding && (winding.after > winding.before ? PAYING_OUT : WINDING_IN);
+      this._updateReelStrength(approachSpooling || reelHeld || !!winding, reelResult.changed || !!winding?.changed, dt);
       if (approach && approachSpooling && !reelResult.changed) {
         this._cancelDrillApproach(reelResult.reason || 'reel_rejected');
       }
       if (!approach && effectiveLineLengthCommand !== 0 && !reelResult.changed && reelResult.reason) {
         this._emitLineControlDenied(state, reelResult.reason, effectiveLineLengthCommand, reelResult.attachment);
-      } else if (effectiveLineLengthCommand === 0 || reelResult.changed) {
+      } else if ((effectiveLineLengthCommand === 0 || reelResult.changed)
+          && !(requestedApproach && lineLengthCommand !== 0)) {
+        // A drill approach's own successful reel must not clear the pilot's denial key:
+        // the drill words speak once per held command, however long it is held.
         this._lastLineControlDenial = null;
       }
       if (approach && this._drillApproach) {
@@ -521,8 +534,9 @@ export const tetherGameplay = {
       }
       this._updateSnag(state, player, target, boundAttachment, effectiveLineLengthCommand);
       this._publishTow(attachments, state, player, target, boundAttachment, dt,
-        approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false } : masslineCommand,
-        effectiveLineLengthCommand);
+        approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false }
+          : winding && !masslineCommand?.lineControl ? turning : masslineCommand,
+        winding ? turning.lineLength : effectiveLineLengthCommand);
       return;
     }
 
@@ -682,18 +696,6 @@ export const tetherGameplay = {
       ...attachWorlds,
     });
     if (!result || !result.ok || !result.attachment) {
-      // Row 484 ROCK-FLAIL: a second catch past the line's per-owner limit is offered to the
-      // flail chain before it denies — chained wrecks on the Line ARE the endgame weapon.
-      // rockCore owns the chain and stamps offer.accepted when the link takes.
-      if (result && result.reason === 'owner_attachment_limit'
-          && def && def.massline && target && target.id != null) {
-        const offer = { targetId: target.id, ownerId: player.id, accepted: false };
-        this.bus.emit('massline:flailOffer', offer);
-        if (offer.accepted === true) {
-          this.bus.emit('tether:latched', { attachmentId: null, targetId: target.id, flail: true, ...lineActionFields });
-          return;
-        }
-      }
       // Passthrough of the attachment authority's existing result.reason (e.g. owner_attachment_limit).
       this.bus.emit('tether:latchDenied', {
         reason: (result && result.reason) || 'create_failed',
@@ -1459,7 +1461,7 @@ export const tetherGameplay = {
   // Transfer during the kill event while the victim still occupies its ID.
   carryWreckSocket(victim, remainder, seam = null) {
     return this.carryBreakSockets(victim, face =>
-      seam && seamAtContact(hullClassForMass(victim.mass), face)?.id === seam.data.fractureSeamId ? seam : remainder);
+      seam && seamAtContact(hullClassForMass(ownMassOf(this.state, victim)), face)?.id === seam.data.fractureSeamId ? seam : remainder);
   },
   // A radial break has no authored seam. Match the outward bearing in the old hull's frame.
   carryRadialSockets(victim, pieces) {
@@ -1908,6 +1910,57 @@ export const tetherGameplay = {
       attachment: result.attachment || attachment, before, after };
   },
 
+  /**
+   * Swarm: what the pilot catches winds itself in, or pays itself out, to the length he swings at, at the
+   * winch's own rate. One touch of the reel and the line is his for the rest of that catch. A Rope that
+   * moves from a ship to its wreck is still the same catch. Returns what the winch did this tick, or null
+   * when it is not turning. Nobody asked for this, so a refusal says nothing and is tried again.
+   */
+  _windIn(attachments, state, player, target, attachment, dt, pilotCommand, wait) {
+    let wind = this._autoWind;
+    if (!wind || wind.attachmentId !== attachment.id) {
+      const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
+      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
+        && Math.abs(attachment.restLength - HAUL.swingLength) > WOUND_IN_EPSILON_WU;
+      wind = this._autoWind = { attachmentId: attachment.id, on, out: on && attachment.restLength < HAUL.swingLength,
+        pulled: 0, settle: on ? HAUL.settleTicks : 0 };
+    }
+    if (pilotCommand !== 0) {
+      wind.on = false;
+      wind.settle = 0;
+    }
+    if (!(wind.settle > 0) || wait) return null;
+    const over = attachment.restLength - HAUL.swingLength;
+    if (wind.out) {
+      if (over >= -WOUND_IN_EPSILON_WU) wind.settle = 0;
+      return wind.settle ? this._reelActive(attachments, -over, dt, state, player, target) : null;
+    }
+    const line = attachments.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
+    if (line) this._settleCatch(wind, player, target, line);
+    if (wind.on && over > WOUND_IN_EPSILON_WU) return this._reelActive(attachments, -over, dt, state, player, target);
+    wind.on = false;
+    wind.settle--;
+    return null;
+  },
+
+  /**
+   * A line only pulls, so what the winch sped up would sail on past swinging length and into the ship, some
+   * of it before the line is even in. Hold it back as it arrives there, an equal push on ship and load, and
+   * never more than the line has pulled since the catch: the speed the pilot flies at it with stays his.
+   */
+  _settleCatch(wind, player, target, line) {
+    wind.pulled += finite(line.springState?.lastImpulse);
+    const tooFast = -line.relativeSpeed - HAUL.settleRate * Math.max(0, line.distance - HAUL.swingLength);
+    const pilotMass = resolvePhysicsBodySpec(player).mass, loadMass = resolvePhysicsBodySpec(target).mass;
+    const push = Math.min(wind.pulled, tooFast * pilotMass * loadMass / (pilotMass + loadMass));
+    if (!(push > 0 && line.distance > 0)) return;
+    wind.pulled -= push;
+    const x = push * (line.targetWorld.x - line.sourceWorld.x) / line.distance;
+    const z = push * (line.targetWorld.z - line.sourceWorld.z) / line.distance;
+    queuePhysicsImpulse(target, { x, y: 0, z });
+    queuePhysicsImpulse(player, { x: -x, y: 0, z: -z });
+  },
+
   _emitLineControlDenied(state, reason, lineLengthCommand, attachment) {
     const direction = lineLengthCommand < 0 ? 'reel_in' : 'pay_out';
     const key = `${attachment && attachment.id || 'missing'}:${direction}:${reason}`;
@@ -2041,17 +2094,20 @@ export const tetherGameplay = {
       // must warm-start its estimate from 0 exactly like a cold-restarted load, or the uninterrupted
       // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
       this._tensionEstimate = 0;
+      this._autoWind = null;
     }
     if (initial || scope === 'load' || scope === 'newGame') {
       // A load restores attachment ids but remaps live endpoints, and a new-game boot replaces
       // the authority table wholesale: either way the outgoing private endpoint cache is stale
       // (for newGame it names a recycled target id, so keeping it reconciles into a phantom
       // break in the new run). Drop it so _adoptExisting reads the canonical surviving line,
-      // if any. _heldLoadId and _roundBoundaryCut are per-run state on the same terms.
+      // if any. _heldLoadId, _roundBoundaryCut and _lineArenaId are per-run state on the same terms.
       this._active = null;
       this._lastStrainT = -Infinity;
       this._heldLoadId = null;
       this._roundBoundaryCut = false;
+      // The room the run is in, not null: game:started comes after the loading screen has planned round one.
+      this._lineArenaId = state?.run?.arenaId ?? null;
     }
     // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
     this._deferredLineEcho = null;
@@ -2256,16 +2312,21 @@ export const tetherGameplay = {
     publishHostileSweepRead(state, read, commit);
   },
 
-  // A Swarm round starts with a free ship. A line latched in the last round (often to a body the
-  // room has since settled or anchored) held the pilot at rest through the next round's opening:
-  // thrust against a held line read as dead controls. The line is cut the ordinary way, so the
-  // release is seen and heard like any other cut.
+  // What the pilot can swing stays on the Rope into the next round, with everything stuck to it: he
+  // opens that round by throwing it. A line to something fixed or far too heavy is cut, because it held
+  // him at rest through the opening and thrust against it read as dead controls. So is a line into the
+  // room he has just left. The cut is the ordinary one, seen and heard like any other.
   _onSwarmRoundBoundary(payload) {
     const run = this.state && this.state.run;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run && run.wave;
-    if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm' || !(wave > 1)) return;
+    if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm') return;
+    const moved = this._lineArenaId != null && this._lineArenaId !== run.arenaId;
+    this._lineArenaId = run.arenaId;
+    if (!(wave > 1)) return;
     this._pendingCast = null;
-    if (this._active) this._roundBoundaryCut = true;
+    if (this._active && (moved || !ropeKeepsBody(this.state, this.state.entities.get(this._active.targetId)))) {
+      this._roundBoundaryCut = true;
+    }
   },
 
   _lineActionFields(state, phase) {
@@ -2330,12 +2391,8 @@ export const tetherGameplay = {
     const vx = finite(geometry ? geometry.avx : player.vel?.x);
     const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
-    if (!(speed > LINE_DETACH_MIN_SPEED)) return 0;
-    const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
-      - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
-    const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
-    const dv = hullRule(this.state, player, 'launchMult')
-      * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    const dv = lineLaunchDv(x, z, vx, vz, finite(geometry ? geometry.bvx : anchor.vel?.x),
+      finite(geometry ? geometry.bvz : anchor.vel?.z), hullRule(this.state, player, 'launchMult'));
     if (!(dv > 0)) return 0;
     const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
@@ -2405,6 +2462,7 @@ export const tetherGameplay = {
     // A loaded throw can move only the payload. Keep its grade even if the
     // pilot earns no boost. Only an actual slack drop stays wordless.
     if (releaseRating.slackDrop) cutPayload.slackDrop = true;
+    if (releaseRating.classification === 'razor') cutPayload.razor = true;
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
@@ -3947,6 +4005,7 @@ function validateAcquisitionTarget(host, player, target, def, state, obstacles =
     return acquisitionDenialReason(target, player && player.id);
   }
   if (!withinLatchReach(player.pos, ledgerAwarePos(target, state), target, maxLength)) return 'out-of-range';
+  if (behindShutGate(state, target)) return 'blocked';
   // Twin Bridle's second press is admitted on the remote A→candidate pair, the same segment the
   // pair validator and the bridle's own create call use. The controller ship is never an endpoint.
   const endpoints = admissionSource

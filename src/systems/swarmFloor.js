@@ -41,7 +41,7 @@ import { liveSwarmRun } from '../core/runState.js';
 import { makeStream } from '../core/rng.js';
 import { clearPickupAcceptanceRetry } from '../core/pickupAcceptance.js';
 import { runLifetime } from './runSession.js';
-import { makeFloorKineticTurretSpec } from './swarmFortify.js';
+import { makeFloorKineticTurretSpec } from './swarmFortifyBody.js';
 import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { applySwarmRepair } from './swarmSupply.js';
@@ -49,7 +49,7 @@ import { swarmPlacementIsClear } from './swarmSafety.js';
 import { buildSlotList, fits } from './ships.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
-import { FOUNDRY_ARENA_ID } from './swarmArena.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import {
   SWARM_FLOOR_PAD_KIND,
   SWARM_FLOOR_INTERACT_REACH,
@@ -929,7 +929,7 @@ export function createSwarmFloorDirector(ctx) {
       }
       emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
       emit('toast', {
-        text: `${weaponName(job.defId)} could not be fitted — ${job.price} cr refunded`,
+        text: `${weaponName(job.defId)} could not be fitted — ${job.price} Scrap refunded`,
         kind: 'warn', ttl: 3,
       });
       return;

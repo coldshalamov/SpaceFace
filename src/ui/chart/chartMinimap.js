@@ -694,12 +694,12 @@ function drawHitRimFlash(ctx, cx, cy, width, height, hitAngle, intensity, layer,
  * whose name is too long, uses the authored kind word the edge arrow also prints.
  */
 export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
+  if (isSwarm) return '';
   const data = entity && entity.data;
   const kind = data && (ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId));
-  const word = kind || (role === 'civilian' ? (isSwarm ? '' : civilianWord(entity)) : contactRoleWord(role));
+  const word = kind || (role === 'civilian' ? civilianWord(entity) : contactRoleWord(role));
   const raw = contactNameSource(entity);
   const cleaned = String(raw).replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').replace(/[…]+/g, '').replace(/\s+/g, ' ').trim();
-  if (isSwarm && (role === 'civilian' || /^traffic$/i.test(cleaned))) return '';
   if (!cleaned) return word;
   return cleaned.length <= CONTACT_NAME_MAX ? cleaned : word;
 }

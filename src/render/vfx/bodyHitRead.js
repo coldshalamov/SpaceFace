@@ -98,9 +98,22 @@ export function hitFlashLevel(ageS, strength = 1, reducedFlash = false) {
   return ageS < HIT_FLASH_S ? k : 0;
 }
 
+export const HIT_TONE_PLAYER = 0;
+export const HIT_TONE_ARMOR = 1;
+export const HIT_TONE_HULL = 2;
+const STRUCK_HULL_REST = 0.12;
+/** Linear light of a struck spot, by tone. */
+export const STRIKE_COLORS = Object.freeze([
+  Object.freeze([1, 0.82, 0.55]), Object.freeze([1, 0.64, 0.15]), Object.freeze([1, 0.095, 0.037]),
+]);
+
 /**
  * Fixed-capacity flash timers. Index on hit so each displayed hull can read
  * its own life without scanning the entire impact ring every frame.
+ *
+ * A hit that knows where it landed keeps that spot, `{ x, z, r, tone }`: the offset from the hull's
+ * centre on the table, how wide it glows, and whose hit it was. The struck plates take the strong
+ * flash (`strike`) and the rest of the hull only a faint one.
  */
 export function createHitFlashBook(capacity = 64) {
   const ids = new Array(capacity).fill(null);
@@ -109,10 +122,14 @@ export function createHitFlashBook(capacity = 64) {
   const born = new Float64Array(capacity).fill(-1e9);
   const power = new Float32Array(capacity);
   const seen = new Uint8Array(capacity);
+  const spotX = new Float32Array(capacity);
+  const spotZ = new Float32Array(capacity);
+  const spotR = new Float32Array(capacity);
+  const spotTone = new Uint8Array(capacity);
   let cursor = 0;
   return {
     capacity,
-    noteHit(id, now, strength = 1, generation = null) {
+    noteHit(id, now, strength = 1, generation = null, spot = null) {
       if (id == null) return;
       let slot = slots.get(id);
       if (slot === undefined) {
@@ -132,6 +149,17 @@ export function createHitFlashBook(capacity = 64) {
       born[slot] = now;
       power[slot] = strength;
       seen[slot] = 0;
+      spotR[slot] = spot && spot.r > 0 ? spot.r : 0;
+      if (spotR[slot]) { spotX[slot] = spot.x; spotZ[slot] = spot.z; spotTone[slot] = spot.tone; }
+    },
+    /** The struck spot of the hit `level` is showing, written into `out`; false when it has none. */
+    strike(id, level, reducedFlash, out) {
+      const slot = level > 0 ? slots.get(id) : undefined;
+      if (slot === undefined || !spotR[slot]) return false;
+      out.x = spotX[slot]; out.z = spotZ[slot]; out.r = spotR[slot]; out.tone = spotTone[slot];
+      // Reduced flash never puts the spot above what the whole hull shows.
+      out.power = reducedFlash ? level : level / STRUCK_HULL_REST;
+      return true;
     },
     level(id, now, reducedFlash = false, generation = null) {
       const slot = slots.get(id);
@@ -142,6 +170,7 @@ export function createHitFlashBook(capacity = 64) {
       // A slow frame must still show the flash once: the first read after a hit never returns 0.
       if (out === 0 && seen[slot] === 0) out = hitFlashLevel(IMPACT_CHAIN.contactS, power[slot], reducedFlash);
       if (out > 0) seen[slot] = 1;
+      if (spotR[slot]) out *= STRUCK_HULL_REST;
       if (out === 0 && age > HIT_FLASH_REDUCED_S + 0.05) { ids[slot] = null; slots.delete(id); }
       return out;
     },

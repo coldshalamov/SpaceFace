@@ -24,28 +24,11 @@ const watched = new WeakSet();
 let collectCount = 0;
 export function visualBoundsCollectCount() { return collectCount; }
 
-export function invalidateVisualBounds(node, kind = 'structural') {
-  if (kind === 'transform') return invalidateTransform(node, false);
+export function invalidateVisualBounds(node) {
   for (; node; node = node.parent) {
     const state = installed.get(node);
     if (state) state.dirty = true;
     if (node.userData?.packageBounds) modifiedPackages.add(node);
-  }
-}
-
-function invalidateTransform(node, rigidPose) {
-  // A root's rigid pose only matters to enclosing installations.
-  let sealedAncestor = null;
-  for (let cursor = rigidPose ? node.parent : node; cursor; cursor = cursor.parent) {
-    if (cursor !== node && cursor.userData?.packageBounds && !modifiedPackages.has(cursor)
-        && !cursor.userData.mirroredPackage) sealedAncestor = cursor;
-    const state = installed.get(cursor);
-    if (!state) continue;
-    if (sealedAncestor && state.covered.has(sealedAncestor)) {
-      // Motion inside a sealed box requires the individual leaves.
-      return invalidateVisualBounds(node.parent);
-    }
-    state.transformDirty = true;
   }
 }
 
@@ -58,26 +41,40 @@ function watch(node) {
   watched.add(node);
   node.addEventListener('childadded', changed);
   node.addEventListener('childremoved', changed);
-  watchComponents(node, node.scale, ['x', 'y', 'z']);
-  watchComponents(node, node.position, ['x', 'y', 'z']);
-  // Public setters, set/copy and Euler sync all write these backing fields.
-  // Leave Three's quaternion change callback intact.
-  watchComponents(node, node.quaternion, ['_x', '_y', '_z', '_w']);
 }
 
-function watchComponents(node, vector, keys) {
-  for (const key of keys) {
-    let value = vector[key];
-    Object.defineProperty(vector, key, {
-      configurable: true, enumerable: true,
-      get() { return value; },
-      set(next) {
-        if (next === value) return;
-        value = next;
-        invalidateTransform(node, vector !== node.scale);
-      },
-    });
+// Where every part stood when the hull was last measured. A consult compares the parts with this list, so moving
+// a part stays an ordinary write: setters on each node made posing a ship cost two to three times as much.
+const POSE_NUMBERS = 10;
+
+function partsMoved(state) {
+  const { nodes, sealed, poses } = state;
+  let moved = false;
+  for (let i = 0, at = 0; i < nodes.length; i++, at += POSE_NUMBERS) {
+    const node = nodes[i], s = node.scale;
+    let same = poses[at] === s.x && poses[at + 1] === s.y && poses[at + 2] === s.z;
+    // Bounds are kept about the root, so its own rigid pose does not touch them.
+    if (i > 0) {
+      const p = node.position, q = node.quaternion;
+      same = same && poses[at + 3] === p.x && poses[at + 4] === p.y && poses[at + 5] === p.z
+        && poses[at + 6] === q._x && poses[at + 7] === q._y && poses[at + 8] === q._z && poses[at + 9] === q._w;
+    }
+    if (same) continue;
+    moved = true;
+    // Motion inside a sealed box requires the individual leaves.
+    if (sealed[i]) {
+      invalidateVisualBounds(node.parent);
+      return true;
+    }
+    writePose(node, poses, at);
   }
+  return moved;
+}
+
+function writePose({ scale: s, position: p, quaternion: q }, poses, at) {
+  poses[at] = s.x; poses[at + 1] = s.y; poses[at + 2] = s.z;
+  poses[at + 3] = p.x; poses[at + 4] = p.y; poses[at + 5] = p.z;
+  poses[at + 6] = q._x; poses[at + 7] = q._y; poses[at + 8] = q._z; poses[at + 9] = q._w;
 }
 
 function localMatrix(node) {
@@ -86,10 +83,18 @@ function localMatrix(node) {
     : node.matrix.clone();
 }
 
+const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4(), _part = new THREE.Matrix4();
+const _box = new THREE.Box3(), _sphere = new THREE.Sphere();
+const _point = new THREE.Vector3();
+
+const localStep = node => node.matrixAutoUpdate
+  ? _step.compose(node.position, node.quaternion, node.scale) : node.matrix;
+
+// Every ship that sways asks for this each frame, so it writes a shared matrix. Read it before the next call.
 function fittedMatrix(root, node) {
-  const matrix = new THREE.Matrix4();
-  for (; node && node !== root; node = node.parent) matrix.premultiply(localMatrix(node));
-  return matrix.premultiply(new THREE.Matrix4().makeScale(root.scale.x, root.scale.y, root.scale.z));
+  _fitted.identity();
+  for (; node && node !== root; node = node.parent) _fitted.premultiply(localStep(node));
+  return _fitted.premultiply(_step.makeScale(root.scale.x, root.scale.y, root.scale.z));
 }
 
 function envelopePad(root, box, specs) {
@@ -99,7 +104,7 @@ function envelopePad(root, box, specs) {
     for (const node of entry.nodes || []) {
       if (!node?.isObject3D) continue;
       const matrix = fittedMatrix(root, node);
-      const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const p = _point.setFromMatrixPosition(matrix);
       const far = axis => Math.max(Math.abs(box.min[axis] - p[axis]), Math.abs(box.max[axis] - p[axis]));
       reach = Math.max(reach, Math.hypot(far('x'), far('y'), far('z')));
       scale = Math.max(scale, matrix.getMaxScaleOnAxis());
@@ -113,12 +118,13 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   const box = new THREE.Box3();
   const scratch = new THREE.Box3();
   collectCount++;
-  const parts = [], packages = new Set();
+  const parts = [];
   const specs = new Set();
-  const live = [], nodes = [];
+  const live = [], nodes = [], sealed = [];
   let found = false, missing = false;
   function visit(node, matrix, covered, level) {
     nodes.push(node);
+    sealed.push(covered);
     const data = node.userData;
     if (data.authoredMotionPadSpec) specs.add(data.authoredMotionPadSpec);
     if (data.authoredLod) {
@@ -141,7 +147,6 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
         parts.push({ node, box: scratch.clone() });
         box.union(scratch.applyMatrix4(matrix));
         covered = !modifiedPackages.has(node) && !data.mirroredPackage;
-        if (covered) packages.add(node);
       }
     }
     if (!covered && !dynamic && node.geometry) {
@@ -167,29 +172,54 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   // replacement. Keep its root subscribed even if a consult lands in the gap.
   if (box.isEmpty() && !live.length && !procedural) return null;
   for (const node of nodes) watch(node);
-  const state = { root, parts, specs, covered: packages, live, procedural, tier, dirty: false };
+  const poses = new Float64Array(nodes.length * POSE_NUMBERS);
+  for (let i = 0; i < nodes.length; i++) writePose(nodes[i], poses, i * POSE_NUMBERS);
+  const state = { root, parts, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
   updateEnvelope(state, box);
   return state;
 }
 
 function updateEnvelope(state, box) {
-  const center = box.getCenter(new THREE.Vector3()).toArray();
-  const size = box.getSize(new THREE.Vector3()).toArray();
+  const center = box.getCenter(_point).toArray();
+  const size = box.getSize(_point).toArray();
   state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
   state.bounds = { center, size };
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
-  state.transformDirty = false;
+}
+
+// Grow _box by a part's box in this pose: its middle moves, its half sizes add along each axis.
+function addPart(box, m) {
+  if (box.isEmpty()) return;
+  const { min, max } = box;
+  const x = (min.x + max.x) / 2, y = (min.y + max.y) / 2, z = (min.z + max.z) / 2;
+  const a = max.x - x, b = max.y - y, c = max.z - z;
+  const lo = _box.min, hi = _box.max;
+  let at = m[0] * x + m[4] * y + m[8] * z + m[12], half = Math.abs(m[0]) * a + Math.abs(m[4]) * b + Math.abs(m[8]) * c;
+  if (at - half < lo.x) lo.x = at - half;
+  if (at + half > hi.x) hi.x = at + half;
+  at = m[1] * x + m[5] * y + m[9] * z + m[13]; half = Math.abs(m[1]) * a + Math.abs(m[5]) * b + Math.abs(m[9]) * c;
+  if (at - half < lo.y) lo.y = at - half;
+  if (at + half > hi.y) hi.y = at + half;
+  at = m[2] * x + m[6] * y + m[10] * z + m[14]; half = Math.abs(m[2]) * a + Math.abs(m[6]) * b + Math.abs(m[10]) * c;
+  if (at - half < lo.z) lo.z = at - half;
+  if (at + half > hi.z) hi.z = at + half;
 }
 
 function recomputeCheap(state) {
   const { root } = state;
-  const box = new THREE.Box3(), scratch = new THREE.Box3();
-  for (const part of state.parts) {
-    box.union(scratch.copy(part.box).applyMatrix4(fittedMatrix(root, part.node)));
+  _box.makeEmpty();
+  // A hull's parts sit side by side under one swaying group: walk up from that group once.
+  let parent, fitted;
+  for (const { node, box } of state.parts) {
+    if (node === root) _part.copy(fittedMatrix(root, node));
+    else {
+      if (node.parent !== parent) fitted = fittedMatrix(root, parent = node.parent);
+      _part.multiplyMatrices(fitted, localStep(node));
+    }
+    addPart(box, _part.elements);
   }
-  updateEnvelope(state, box);
+  updateEnvelope(state, _box);
   root.userData.visualBounds = state.bounds;
-  state.mark.scaleKey = root.scale.toArray().concat(state.bounds.size).join(',');
   state.mark.motionPad = state.pad;
 }
 
@@ -198,7 +228,7 @@ function liveRadius(root, state) {
   for (const node of state.live) {
     const geometry = node.geometry;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    const sphere = geometry.boundingSphere.clone().applyMatrix4(fittedMatrix(root, node));
+    const sphere = _sphere.copy(geometry.boundingSphere).applyMatrix4(fittedMatrix(root, node));
     radius = Math.max(radius, Math.hypot(sphere.center.x, sphere.center.z) + sphere.radius + state.pad);
   }
   return radius;
@@ -232,7 +262,7 @@ export function installVisualBounds(root, procedural = false, tier = root.userDa
   data.visualBounds = state.bounds;
   state.familyLevel = data.wholeShipLodActiveLevel;
   state.mark = data.convertedBounds = {
-    tier: state.tier, scaleKey: root.scale.toArray().concat(state.bounds.size).join(','), motionPad: state.pad,
+    tier: state.tier, motionPad: state.pad,
   };
   delete data.drawnCullRadius;
   delete data.drawnCullRadiusLru;
@@ -245,10 +275,11 @@ function currentEnvelope(root) {
   const state = installed.get(root);
   if (!state || handoffs.has(root)) return state;
   const tier = root.userData.wholeShipLodActiveLevel || state.tier;
+  const moved = !state.dirty && partsMoved(state);
   if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
       || root.userData.convertedBounds !== state.mark) {
     installVisualBounds(root, state.procedural, tier);
-  } else if (state.transformDirty) recomputeCheap(state);
+  } else if (moved) recomputeCheap(state);
   return installed.get(root);
 }
 

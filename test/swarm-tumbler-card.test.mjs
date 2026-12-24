@@ -27,7 +27,7 @@ test('the tumbler card is the authored verb row exactly as dealt from wave 4', (
   assert.equal(card.kind, 'verb');
   assert.equal(card.shape, null);
   assert.equal(card.fromWave, 4);
-  assert.equal(card.blurb, 'Hits spin enemies into the pack behind them.');
+  assert.equal(card.blurb, 'Gravity bolts send ships tumbling backward.');
 
   // The draft validators: the verb is a known display verb, the defId is the live gun,
   // and the combined catalog keeps its verb shape law with the new card in it.

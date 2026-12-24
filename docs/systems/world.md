@@ -12,6 +12,10 @@ Sectors are charted or fogged. Jumping to a sector or scanning it files a chart 
 
 ## 2. How it works
 
+### Which bodies update
+
+Both modes use [activityRuntime.js](../../src/world/activityRuntime.js). Start at `ensureActivityClassified`. The initial sector scan and later changes publish the same tier lists. A same-tick change selects candidates in record order before evaluating them, because an evaluation can replace a body. Fresh projectiles reuse unrelated non-AI asteroid pins until the next boundary. If a mission changes an asteroid's pin and needs it visible immediately, call `requestActivityReclassify(state, entity)` in that tick. Deadlines still wake bodies.
+
 ### Sector graph and places (pure data)
 
 - `src/data/sectors.js`: `SECTORS` (the final merged list), `STATION_BY_ID`, `STATION_SECTOR_BY_ID`, `SECTOR_NAME_BY_ID`, `SECTOR_PALETTE_CLASSES` (`core`, `belt`, `fringe`, `anomaly`, `viscera`), `dangerTier`, `wealthIndex`, `dangerIndex`, `surveyDataPrice`, `STATION_GROWTH_LADDERS`. `SECTORS` is built from the core cards, `FRONTIER_SECTORS` and the Bolus card (`bolusSectorCard` in `src/data/theBolus.js`), then passed through `appendPq019FacilityPois`, `applySectorAnchors`, `appendSectorWonderPois`, `applyClaimableBodySites`, `applyPlanetStateAssignments`.

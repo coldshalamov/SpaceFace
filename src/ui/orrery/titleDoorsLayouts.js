@@ -311,6 +311,18 @@ ${LAB} .dp-lit__note { display:none !important; }
 ${LAB} .dp-lit__item:is(:hover, :focus) { color:#fff !important; border-color:rgb(${BONE} / .7) !important; }
 
 /* ── THE FINE LINE ─────────────────────────────────────────────────────────────────────────── */
+${T} > .of-title-stopped {
+  position:absolute; z-index:4; bottom:calc(clamp(20px, 4vh, 32px) + 32px); left:${GUTTER}; right:${GUTTER};
+  display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap; font:500 16px/1.25 ${READ};
+  color:#B7B4A6; text-shadow:var(--dp-fin-ink-drop); pointer-events:none;
+}
+${T} > .of-title-stopped .dp-menu__item--fine {
+  pointer-events:auto; background:none !important; border:0 !important; padding:6px 4px !important;
+  font:600 16px/1.25 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
+  color:#fff !important; cursor:pointer; text-shadow:var(--dp-fin-ink-drop);
+}
+${T} > .of-title-stopped button:is(:focus,:hover) { text-decoration:underline ${GOLD}; text-underline-offset:4px; }
+${T} > .of-title-stopped button:focus-visible { outline:2px solid ${GOLD} !important; }
 ${T} > .dp-frame__foot { grid-area:auto !important; position:absolute !important; left:${GUTTER} !important; right:${GUTTER} !important; bottom:clamp(20px, 4vh, 32px) !important; top:auto !important; margin:0 !important; padding:0 !important;
   display:flex !important; flex-wrap:wrap; align-items:center; gap:4px 8px; font:500 13px/1.4 ${READ} !important; letter-spacing:0 !important; text-transform:none; opacity:1 !important; }
 /* Credits · Achievements on the left; the build string stands apart at the far right, quieter and in
@@ -335,6 +347,8 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
 /* a short window: the doors give height before anything overlaps */
 @media (max-height:620px) and (min-width:701px) {
   ${T} .of-title-actions { bottom:56px !important; }
+  /* no row to spare: the note stands beside Settings and Help */
+  ${T} > .of-title-stopped { left:calc(${GUTTER} + 270px); bottom:62px; }
   ${LIFT} { margin-bottom:max(0px, calc(50vh - 112px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
   ${DOOR} { height:clamp(230px, min(46vh, calc(${WALL_FOOT} - ${HEAD_CLEAR})), 280px) !important; }
   ${DOOR} > .of-door__art { margin-bottom:10px; }
@@ -359,6 +373,7 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${T} { overflow-y:auto !important; overscroll-behavior:contain; }
   ${T} > .dp-frame__body { overflow:visible !important; max-height:none !important; }
   ${DOOR} > .of-door__line { min-height:0; }
+  ${T} > .of-title-stopped { position:relative; inset:auto; margin-top:16px; }
   ${T} > .dp-frame__foot { position:relative !important; left:auto !important; right:auto !important; bottom:auto !important; margin:24px 0 0 !important; }
   /* the stage line sits under the shrunk tag in the top-right corner (brand-mark.css: 84px at top 46px) */
   ${T} .sf-title-plate { top:134px; right:12px; width:clamp(118px, 36vw, 168px); align-items:flex-end; }

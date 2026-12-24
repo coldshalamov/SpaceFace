@@ -5,7 +5,7 @@
 // Contract (Settings + live BINDINGS + modality truth):
 //   1. Pause and Mission Log are separate rows / verbs (not conflated).
 //   2. Keyboard interface shortcut labels derive from live BINDINGS where applicable.
-//   3. Gamepad documents Start → Pause → Mission Log (no direct Mission Log button).
+//   3. Gamepad documents Start → More → Mission Log (no direct Mission Log button).
 //   4. Touch teaches the phone deck; its Navigation bank keeps Missions separate from Pause.
 //
 // Does not edit production. Run:
@@ -145,30 +145,25 @@ check('settings source wires those rows through BINDINGS.*.label (not hard-coded
   );
 });
 
-// ── 3. Gamepad: Start → Pause → Mission Log (no direct Mission Log button) ──
+// ── 3. Gamepad: Start → More → Mission Log (no direct Mission Log button) ──
 
-const ROUTE = 'Start → Pause → Mission Log';
+const ROUTE = 'Start → More → Mission Log';
 
 check('Mission Log note documents the truthful gamepad route through Pause', () => {
   const missionLog = byLabel('Mission log');
   assert.match(
     missionLog.note,
-    /gamepad:\s*Start → Pause → Mission Log/,
-    'Mission Log note must state gamepad: Start → Pause → Mission Log',
+    /gamepad:\s*Start → More → Mission Log/,
+    'Mission Log note must state gamepad: Start → More → Mission Log',
   );
-  assert.match(missionLog.note, /Start → Pause → Mission Log/, 'route arrow chain must be present');
+  assert.match(missionLog.note, /Start → More → Mission Log/, 'route arrow chain must be present');
 });
 
-check('Settings gamepad layout blurb uses the same Start → Pause → Mission Log route', () => {
+check('Settings gamepad layout blurb uses the same Start → More → Mission Log route', () => {
   assert.match(
     SETTINGS_SRC,
-    /Start → Pause → Mission Log/,
-    'gamepad default-layout copy must include Start → Pause → Mission Log',
-  );
-  assert.match(
-    SETTINGS_SRC,
-    /Default layout:[\s\S]*Start → Pause → Mission Log/,
-    'Default layout paragraph must end on the truthful Mission Log route',
+    /Start → More → Mission Log/,
+    'the gamepad line must include Start → More → Mission Log',
   );
 });
 
@@ -216,18 +211,13 @@ check('runtime gamepad map supports Pause-only Start, not missionLog', () => {
 // ── 4. Touch-label truth ────────────────────────────────────────────────────
 
 check('Settings touch copy teaches the live phone deck and powers handle', () => {
-  const touchBlurbMatch = SETTINGS_SRC.match(
-    /Touch empty space[\s\S]*?Auto-enabled on touch devices\./,
-  );
-  assert.ok(touchBlurbMatch, 'touch phone-deck paragraph must exist');
-  const touchBlurb = touchBlurbMatch[0];
-  assert.match(touchBlurb, /drag to fly/i, 'teach the floating flight stick');
-  assert.match(touchBlurb, /gun and Line/i, 'name the dedicated thumb controls');
-  assert.match(touchBlurb, /swipe the powers handle/i, 'teach access to the other actions');
+  const touchBlurb = SETTINGS_SRC.match(/build\.note\('(Drag to fly\.[^']*)'\)/)?.[1];
+  assert.ok(touchBlurb, 'touch phone-deck line must exist');
+  assert.match(touchBlurb, /swipe for powers/i, 'teach access to the other actions');
   assert.doesNotMatch(
     touchBlurb,
-    /Start → Pause → Mission Log/,
-    'touch must not reuse the gamepad Start→Pause→Log route',
+    /Start → More → Mission Log/,
+    'touch must not reuse the gamepad Start→More→Log route',
   );
 });
 

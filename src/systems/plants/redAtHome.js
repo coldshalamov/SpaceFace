@@ -16,6 +16,7 @@
 // Wanted state is read from the one live seam: `isPlayerWanted(state)` (src/systems/heat.js)
 // reads state.player.heat. Nothing else writes a wanted flag.
 
+import { finite } from '../plantSupport.js';
 import { isPlayerWanted } from '../heat.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -30,11 +31,6 @@ export const RED_AT_HOME_TUNING = Object.freeze({
   dockCooldownS: 25,         // "he keeps seeing nothing": the dark-dock line, per station, cooldown
   memoryCap: 8,              // bounded home-station rows
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): is the player wanted right now — the live heat ledger read?

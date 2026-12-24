@@ -58,6 +58,7 @@ function kill(h, { cause = 'direct', surface = null } = {}) {
 
 function advance(h, seconds) {
   h.state.simTime += seconds;
+  h.state.tick += 1;
   swarmJuice.update(DT, h.state);
 }
 
@@ -66,9 +67,9 @@ test('credited kills climb the announce ladder in order', () => {
   kill(h); advance(h, 0.1);
   kill(h); advance(h, 0.1);
   kill(h); advance(h, 0.1);
-  kill(h);
-  const words = named(h, 'swarm:announce').map((e) => e.payload.text);
-  assert.deepEqual(words, ['DOUBLE', 'TRIPLE', 'QUAD']);
+  kill(h); advance(h, 0.1);
+  const words = named(h, 'swarm:word').map((e) => e.payload.word);
+  assert.deepEqual(words, ['TRIPLE', 'QUAD']);
   swarmJuice.destroy();
 });
 
@@ -93,12 +94,12 @@ test('two pile-ups keep their calls without slowing the world', () => {
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   advance(h, DT);
   assert.deepEqual(h.effects.describeRequests(), {});
-  const texts = named(h, 'swarm:announce').map((e) => e.payload.text).filter((t) => t.startsWith('Pile-up'));
+  const texts = named(h, 'swarm:word').map((e) => e.payload.word).filter((t) => t.startsWith('Pile-up'));
   assert.ok(texts.length >= 2, 'the count still climbs — presentation, not silence');
   swarmJuice.destroy();
 });
 
-test('the score answers the run: shop calm, pressure combat, chain lift on the faders', () => {
+test('the score answers the run: shop calm, pressure combat, and a lift that climbs with the chain', () => {
   // The shop: docked read — the station layer, not the combat row.
   const shop = resolveThemeMatrix({ docked: true, threat: 0, scoreThreat: 0 });
   assert.equal(shop.state, 'station');
@@ -106,16 +107,10 @@ test('the score answers the run: shop calm, pressure combat, chain lift on the f
   // Round start, nothing committed yet: the travel row sits under combat.
   const open = resolveThemeMatrix({ docked: false, inCombat: false, threat: 0.1, scoreThreat: 0.1 });
   assert.notEqual(open.musicState, 'combat');
-  // Mid-round peak: live hostiles read combat; a boss crest is the same row the chain's lift
-  // drags the calm travel row toward — the faders heat as the chain climbs.
+  // Mid-round peak: live hostiles read combat.
   const combat = resolveThemeMatrix({ docked: false, inCombat: true, threat: 0.9, scoreThreat: 0.9 });
   assert.equal(combat.musicState, 'combat');
-  const calm = resolveThemeMatrix({ docked: false, inCombat: false, threat: 0.1, scoreThreat: 0.1, swarmLift: 0 });
-  const lifted = resolveThemeMatrix({ docked: false, inCombat: false, threat: 0.1, scoreThreat: 0.1, swarmLift: 0.9 });
-  const sum = (row) => Object.values(row).reduce((a, b) => a + (Number(b) || 0), 0);
-  assert.ok(sum(lifted.audibleStemWeights) > sum(calm.audibleStemWeights),
-    'the chain lift heats the same row it rides');
-  // The lift itself is a ladder — the chain's hand on the faders never drops as it climbs.
+  // The lift itself is a ladder — it never drops as it climbs.
   assert.ok(swarmChainLift(50) >= swarmChainLift(10));
   assert.ok(swarmChainLift(10) >= swarmChainLift(0));
   assert.equal(swarmChainLift(0), 0);

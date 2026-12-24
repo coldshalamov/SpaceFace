@@ -53,7 +53,7 @@ export default defineFlavorPack({
         { id: 'concord_37', text: "Customs officer Hale filed the quarter's discrepancy correctly." },
         { id: 'concord_38', text: 'Ceres Belt transit remains open to traffic holding transit permission.' },
         { id: 'concord_39', text: 'The Inspector General has opened a file on the closed file.' },
-        { id: 'concord_40', text: 'Evacuation drills concluded successfully. Attendance was waived.' },
+        { id: 'concord_40', text: 'Evacuation drills done. Attendance was waived.' },
         { id: 'concord_41', text: 'Outpost 9 canteen service resumed under revised food definitions.' },
         { id: 'concord_42', text: 'Bay Seven review criteria remain sealed for procedural integrity.' },
         { id: 'concord_43', text: 'The public ledger balances. The private ledger is not public.' },

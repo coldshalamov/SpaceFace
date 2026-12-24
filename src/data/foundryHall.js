@@ -358,8 +358,10 @@ const START_COURT_OBSTACLES = [
   [FOUNDRY_START_PRESS_ID, 'press', 0, 430, 0],
   ['foundry_start_ingots_1', 'ingots', 250, 200],
   ['foundry_start_ingots_2', 'ingots', 300, 290],
-  ['foundry_start_ingots_3', 'ingots', 240, 360],
-  ['foundry_start_ingots_4', 'ingots', 130, 370],
+  // Nothing stands under the crane's rail (FOUNDRY_CRANE: x 150, z 280 to 500, a load 40 to each side):
+  // a roped billet comes down wherever the pilot takes it.
+  ['foundry_start_ingots_3', 'ingots', 290, 450],
+  ['foundry_start_ingots_4', 'ingots', 240, 360],
   ['foundry_start_ingots_5', 'ingots', -110, 150],
 ];
 // R13-2: round one says "Rope it and throw it", so the ammo stands between the pilot and the
@@ -658,6 +660,16 @@ export function foundryHallContains(hall, x, z, radius = 0, margin = 0) {
   if (!hall || !hall.at || !Number.isFinite(x) || !Number.isFinite(z)) return false;
   const r = Math.max(0, Number(radius) || 0) + Math.max(0, Number(margin) || 0);
   return Math.abs(x - hall.at.x) <= HX - r && Math.abs(z - hall.at.z) <= HZ - r;
+}
+
+/** Where a pilot at `pos` flying `vel` will be in `seconds`, no further than the hall's walls. */
+export function foundryHallAhead(hall, pos, vel, seconds) {
+  const x = pos.x + (Number(vel?.x) || 0) * seconds;
+  const z = pos.z + (Number(vel?.z) || 0) * seconds;
+  return {
+    x: hall.at.x + Math.max(-HX, Math.min(HX, x - hall.at.x)),
+    z: hall.at.z + Math.max(-HZ, Math.min(HZ, z - hall.at.z)),
+  };
 }
 
 /** True when a disc of `radius` at world z touches the freight lane's strip. */

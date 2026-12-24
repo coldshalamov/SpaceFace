@@ -240,11 +240,10 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const isSwarm = state.ruleset === 'swarm';
     const startsAtZero = isSwarm && state.zeroScrapOpening === true;
     const purse = startsAtZero ? 0 : stake.purse;
-    const currency = startsAtZero ? 'Scrap' : 'cr';
     for (const { node, credits } of stakeNumbers) {
       // A zero-Scrap opening has no purse to headline: the tile shows the line only when there is one.
       node.hidden = startsAtZero;
-      node.textContent = startsAtZero ? '' : `${credits.toLocaleString('en-US')} cr`;
+      node.textContent = startsAtZero ? '' : `${credits.toLocaleString('en-US')} Scrap`;
     }
     const loadout = preparationLoadout(state.starterId, state.weeklyMutatorId);
     if (!loadout) return;
@@ -252,20 +251,20 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     // The run at a glance, always on screen: where, what, and what it costs. A pick that never
     // lands (a locked hull, a denied tile) reads here immediately — the summary is the receipt.
     const purseBits = startsAtZero ? ' · 0 Scrap to start'
-      : isSwarm ? ` · ${purse.toLocaleString('en-US')} cr to spend` : '';
+      : isSwarm ? ` · ${purse.toLocaleString('en-US')} Scrap to spend` : '';
     summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${loadout.hull.name}${purseBits}`;
     nextStepLabel.textContent = isSwarm ? 'Review equipment' : 'Launch';
     if (isSwarm) enter.textContent = 'Review equipment →';
     // The purse is a mechanical counter: it rolls to the new stake and settles. Non-swarm terms
     // have no number to roll, so they arrive as plain readings.
     const canRoll = typeof globalThis.document?.createElement === 'function';
-    if (isSwarm) { purseUnit.textContent = currency; if (canRoll) rollTo(purseN, purse); else purseN.textContent = purse.toLocaleString('en-US'); }
+    if (isSwarm) { purseUnit.textContent = 'Scrap'; if (canRoll) rollTo(purseN, purse); else purseN.textContent = purse.toLocaleString('en-US'); }
     else {
       purseUnit.textContent = state.ruleset === 'scored' ? 'waves' : state.ruleset === 'block' ? 'waves' : 'champions';
       purseN.textContent = state.ruleset === 'scored' ? '30' : state.ruleset === 'block' ? '10' : '5';
     }
     cadence.textContent = isSwarm
-      ? `${startsAtZero ? 'Starting Scrap' : 'Starting credits'}\nGuns on the floor · Boss every ${SWARM_BOSS_EVERY} rounds · Refit every ${SWARM_REFIT_EVERY} rounds`
+      ? `Starting Scrap\nGuns on the floor · Boss every ${SWARM_BOSS_EVERY} rounds · Refit every ${SWARM_REFIT_EVERY} rounds`
       : 'Your starter kit is ready before launch.';
     const buildKey = `${state.starterId}:${state.weeklyMutatorId || ''}:${state.ruleset}:${state.hullFirst}`;
     if (lastBuild !== buildKey) {
@@ -530,7 +529,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
  * not drawn and take no focus, and PLAY flies the values the screen already holds.
  */
 export function createSwarmPlayFront({
-  root, picks = [], pitch = '', onPlay = () => {}, onMore = () => {}, onBack = () => {},
+  root, picks = [], pitch = '', onPlay = () => {}, onPractice = null, onMore = () => {}, onBack = () => {},
   resume = null, ship = null, first = () => false,
 } = {}) {
   const doc = root?.ownerDocument;
@@ -636,10 +635,18 @@ export function createSwarmPlayFront({
   go.addEventListener('click', () => onPlay());
   const alt = make('div', 'sf-play__alt');
   const more = make('button', 'sf-play__quiet sf-play__more');
-  more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Daily, seeds, records'));
+  more.appendChild(make('span', 'sf-play__quiet-word', 'More'));
   more.setAttribute('aria-label', 'More: Foundry Block, Daily, challenges, seeds and records');
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
+  const afterFirstRun = [list, more];
+  if (onPractice) {
+    const practice = make('button', 'sf-play__quiet sf-play__practice');
+    practice.appendChild(make('span', 'sf-play__quiet-word', 'Practice'));
+    practice.addEventListener('click', onPractice);
+    alt.appendChild(practice);
+    afterFirstRun.push(practice);
+  }
   const leave = make('button', 'sf-play__quiet sf-play__back');
   const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
   leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
@@ -659,14 +666,15 @@ export function createSwarmPlayFront({
     }
     resumeLabel.textContent = offer.label;
     resumeButton.title = offer.title || '';
-    if (!resumeButton.parentNode) alt.insertBefore(resumeButton, leave);
+    if (!resumeButton.parentNode) alt.insertBefore(resumeButton, more.nextSibling);
   }
   paintResume(resume);
   panel.append(go, alt);
   // Only the key caps change when the player switches devices.
   function refreshControls() {
     const device = getPromptDevice(), pad = device === 'gamepad', touch = device === 'touch';
-    playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? 'Tap' : 'Enter';
+    playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? '' : 'Enter';
+    playKey.hidden = touch;
     backKey.textContent = pad ? gamepadGlyphForAction('cancel') : touch ? '' : 'Esc';
     backKey.hidden = touch;
   }
@@ -750,7 +758,7 @@ export function createSwarmPlayFront({
   function paintFirst() {
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
-    for (const node of [list, more]) { node.hidden = firstDoor; node.inert = firstDoor; }
+    for (const node of afterFirstRun) { node.hidden = firstDoor; node.inert = firstDoor; }
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }

@@ -61,11 +61,12 @@ export function createTetherCableEventMethods({
       // Attachment cuts report through tether:broken before tetherGameplay publishes the semantic
       // ordinary-release pair. A player `tether_cut` must therefore skip the violent snap grammar.
       // The default cut reason and a plain release are the same let-go; only a real break snaps.
-      if (p?.reason === 'tether_cut') return false;
+      // A bridle or a snare publishes no such pair: its cut ends the drawn line right here.
       const cable = this._tetherCable;
+      if (p?.reason === 'tether_cut' && !cable?.lastRemote) return false;
       if (!cable || !this._scene || !this._tetherBreakMatchesCable(p, cable)) return false;
       this._resetMasslineReleaseArc();
-      if (p.reason === 'cut' || p.reason === 'release') {
+      if (p.reason === 'cut' || p.reason === 'release' || p.reason === 'tether_cut') {
         const target = this._ent(cable.lastTargetId);
         partLine(this, cable, endpointMatchesGeneration(target, cable.lastTargetGeneration) ? target : null, 'detach');
         return true;
@@ -96,7 +97,9 @@ export function createTetherCableEventMethods({
 
     _onTetherRelease(p) {
       const cable = this._tetherCable;
-      if (!cable?.wasActive || !this._scene || cable.lastSourceId == null || cable.lastTargetId == null) return false;
+      // The worker's committed cut can reach the picture a frame before this receipt; the fading line
+      // is still the one being let go.
+      if (!(cable?.wasActive || cable?.fade > 0.001) || !this._scene || cable.lastSourceId == null || cable.lastTargetId == null) return false;
       if (!p || p.targetId == null || !sameTetherIdentity(p.targetId, cable.lastTargetId)) return false;
       if (!receiptMatchesGenerations(p, cable)) return false;
       const source = this._ent(cable.lastSourceId);

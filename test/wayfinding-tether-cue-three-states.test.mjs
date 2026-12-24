@@ -67,7 +67,7 @@ test('tetherCueRead: only a live sever is cut-free; grades, breaks and expiry re
   const cut = tetherCueRead(withVerdict({ severed: true, targetId: 21, untilSimTime: 99 }));
   assert.equal(cut.phase, 'cut-free');
   assert.equal(cut.text, 'CUT');
-  assert.equal(cut.ariaLabel, 'Line cut.');
+  assert.equal(cut.ariaLabel, 'Rope cut.');
 });
 
 test('held cue progresses latched → cut-free and names the let-go press per device', (t) => {
@@ -134,7 +134,7 @@ test('held cue progresses latched → cut-free and names the let-go press per de
     frame();
     assert.equal(preview().textContent, 'CUT');
     assert.equal(preview().attributes['data-tether-cue'], 'cut-free');
-    assert.equal(preview().attributes['aria-label'], 'Line cut.');
+    assert.equal(preview().attributes['aria-label'], 'Rope cut.');
   } finally {
     hud.destroy();
   }

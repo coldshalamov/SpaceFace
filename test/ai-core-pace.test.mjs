@@ -102,8 +102,8 @@ function fly(frameTicks, pace, wave = 10) {
           if (kind !== 'wasp_swarmer' && kind !== 'corsair_raider') continue;
           // Put the formation inside striking range, then make the target cross its nose.
           if (state.tick === 1) {
-            e.pos.x = 180;
-            e.pos.z = (e.id % 9 - 4) * 35;
+            e.pos.x = 130;
+            e.pos.z = (e.id % 9 - 4) * 14;
             e.rot = Math.PI;
           }
           const row = helpers.aiCore?.records.get(e.id);
@@ -114,7 +114,7 @@ function fly(frameTicks, pace, wave = 10) {
             !!e.data.intent?.fire, control?.force.x, control?.force.z, control?.torque.y]);
         }
         samples.push(rows);
-        pilot.pos.z += 1.5;
+        pilot.pos.z += 0.6;
         ++state.simCatchupIndex;
       });
       assert.equal(result.shedSteps, 0);

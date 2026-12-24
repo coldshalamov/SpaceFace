@@ -16,6 +16,7 @@ import {
   swarmClimbRate,
   swarmJuice,
 } from '../src/systems/swarmJuice.js';
+import { BAND_CUES } from '../src/data/audioCueRecipes.js';
 import { SWARM_CHAIN_WARN_CUE, swarmChain } from '../src/systems/swarmChain.js';
 import {
   AUDIO_RECIPE_BY_ID,
@@ -40,7 +41,7 @@ import {
   swarmPileUp,
   swarmRoundTally,
 } from '../src/data/swarmJuice.js';
-import { TALLY_ROW_STAGGER_S, swarmPopupText, swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
+import { TALLY_ROW_STAGGER_S, swarmPopupText } from '../src/ui/swarmJuiceHud.js';
 
 const DT = 1 / 60;
 
@@ -116,20 +117,20 @@ test('chain tiers: the named marks in order, and crossing is reported once', () 
   assert.equal(swarmChainTier(9), null);
   assert.equal(swarmChainTier(10).name, 'STREAK ×10');
   assert.equal(swarmChainTier(99).name, 'STREAK ×50');
-  assert.equal(swarmChainTier(500).name, 'SINGULARITY');
+  assert.equal(swarmChainTier(500).name, 'STREAK ×200');
   assert.equal(swarmChainNextTier(0).name, 'STREAK ×10');
   assert.equal(swarmChainNextTier(200), null, 'the top has no next mark');
   assert.equal(swarmChainTierCrossed(25, 0).name, 'STREAK ×25');
   assert.equal(swarmChainTierCrossed(30, 25), null, 'between marks says nothing');
-  assert.equal(swarmChainTierCrossed(120, 9).name, 'SUPERNOVA', 'a burst reports the highest');
+  assert.equal(swarmChainTierCrossed(120, 9).name, 'STREAK ×100', 'a burst reports the highest');
 });
 
 test('kill cause words: SLAMMED, BANKED, SLUNG, MINED, SHREDDED, FRIENDLY FIRE', () => {
   assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'terrain' }), 'SLAMMED');
-  assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'structure' }), 'BANKED');
-  assert.equal(swarmKillCauseWord({ cause: 'collision' }), 'SLUNG');
-  assert.equal(swarmKillCauseWord({ cause: 'explosive' }), 'MINED');
-  assert.equal(swarmKillCauseWord({ cause: 'direct' }), 'SHREDDED');
+  assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'structure' }), 'WALL HIT');
+  assert.equal(swarmKillCauseWord({ cause: 'collision' }), 'SMASHED');
+  assert.equal(swarmKillCauseWord({ cause: 'explosive' }), 'BLASTED');
+  assert.equal(swarmKillCauseWord({ cause: 'direct' }), 'SHOT DOWN');
   assert.equal(swarmKillCauseWord({ cause: 'direct', friendlyFire: true }), 'FRIENDLY FIRE');
   assert.equal(swarmKillCauseWord({}), 'DOWN');
 });
@@ -139,7 +140,7 @@ test('multi-kill words and the pile-up rule', () => {
   assert.equal(swarmMultiKillWord(2), 'DOUBLE');
   assert.equal(swarmMultiKillWord(3), 'TRIPLE');
   assert.equal(swarmMultiKillWord(4), 'QUAD');
-  assert.equal(swarmMultiKillWord(9), 'SWARM WIPE');
+  assert.equal(swarmMultiKillWord(9), '9 DOWN');
   assert.ok(swarmPileUp(['terrain', 'collision', 'terrain']), 'all physics is a pile-up');
   assert.ok(!swarmPileUp(['terrain', 'direct']), 'a mixed burst is not');
   assert.ok(!swarmPileUp(['terrain']), 'one body is not a pile-up');
@@ -150,7 +151,7 @@ test('the tally lists what was earned, in order, and skips what was not', () => 
   assert.deepEqual(rows.map((r) => r.id), ['flawless', 'speed', 'kills', 'chain']);
   // Swarm stranger pass, owner demo 2026-11-23: a count reads as a count, plain words.
   assert.equal(rows[2].value, '31');
-  assert.equal(rows[2].label, 'Room kills');
+  assert.equal(rows[2].label, 'Kills');
   assert.equal(rows[1].label, 'Cleared in');
   assert.equal(rows[3].label, 'Best chain');
   const flat = swarmRoundTally({ flawless: false, durationS: 80, kills: 3, bestChain: 0 });
@@ -172,9 +173,6 @@ test('popup text: the figure rides the cause word', () => {
   assert.equal(swarmPopupText({ word: 'SLAMMED', score: 120 }), '+120 SLAMMED');
   assert.equal(swarmPopupText({ word: 'MINED', score: 0, credits: 4 }), '+4 CR MINED');
   assert.equal(swarmPopupText({ word: 'FRIENDLY FIRE' }), 'FRIENDLY FIRE');
-  // Swarm arcade HUD, owner 2026-11-23: sentence case subtitle, no ALL-CAPS soup.
-  assert.equal(swarmSlamSub({ boss: { name: 'The Anvil' } }), 'Boss · The Anvil');
-  assert.equal(swarmSlamSub({ newcomer: { name: 'Detonator Dart' } }), 'New threat · Detonator Dart');
 });
 
 // --- the detector ---------------------------------------------------------------------
@@ -212,40 +210,69 @@ test('a pure physics burst is a Pile-up count, not a generic word', () => {
   swarmJuice.destroy();
 });
 
-test('COLLATERAL: a cohort body killed by a cohort body is named and popups as FRIENDLY FIRE', () => {
+test('a cohort body killed by a cohort body earns the pilot no word', () => {
   const h = boot();
   const roomKiller = { id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
     data: { runCohort: SURVIVAL_COHORT_TAG } };
   h.state.entities.set(roomKiller.id, roomKiller);
   kill(h, { cause: 'ship_collision', surface: 'craft', killer: roomKiller.id });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'collateral');
-  assert.equal(calls.length, 1);
-  // The sim's word is FRIENDLY FIRE; the HUD prints it as CROSSFIRE (swarmAnnounceDisplayText,
-  // HUD-2 item 9: no internal or misleading words on screen).
-  assert.equal(calls[0].payload.text, 'FRIENDLY FIRE');
+  assert.equal(named(h, 'swarm:announce').length, 0);
   assert.equal(named(h, 'swarm:killPopup')[0].payload.word, 'FRIENDLY FIRE');
   swarmJuice.destroy();
 });
 
-test('REVENGE names the kill that answers the last hit on you', () => {
+test('PAID THEM BACK is for a heavy that cut your hull this round, or the ship that broke your shield, once a round', () => {
   const h = boot();
-  const hitter = { id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
-    data: { runCohort: SURVIVAL_COHORT_TAG } };
-  h.state.entities.set(hitter.id, hitter);
-  h.bus.emit('combat:damage', { isPlayer: true, attackerId: hitter.id, hullDamage: 12 });
-  // A cohort body is the victim — REVENGE needs the hitter to be the one you killed.
-  hitter.data.boss = null;
-  h.bus.emit('entity:killed', {
-    id: hitter.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
-    presentation: { cause: 'kinetic' },
-  });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'revenge');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].payload.text, 'REVENGE');
+  const foe = (mass, hits, data = {}) => {
+    const body = { id: h.state.nextEntityId++, alive: true, type: 'ship', mass, pos: { x: 0, z: 0 },
+      data: { runCohort: SURVIVAL_COHORT_TAG, ...data } };
+    h.state.entities.set(body.id, body);
+    for (const hit of hits) h.bus.emit('combat:damage', { isPlayer: true, attackerId: body.id, hullDamage: 0, brokeShield: false, ...hit });
+    return body;
+  };
+  const down = (body) => {
+    const before = named(h, 'swarm:announce').filter((e) => e.payload.text === 'PAID THEM BACK').length;
+    h.bus.emit('entity:killed', { id: body.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
+      presentation: { cause: 'kinetic' } });
+    return named(h, 'swarm:announce').filter((e) => e.payload.text === 'PAID THEM BACK').length - before;
+  };
+  const hull = { hullDamage: 12 }, broke = { brokeShield: true, shieldDamage: 9 }, shield = { shieldDamage: 9 };
+  const round = () => h.bus.emit('run:waveStarted', { wave: 3 });
+  round();
+  assert.equal(down(foe(16, [hull, hull])), 0, 'a Wasp that shot you is only a Wasp');
+  assert.equal(down(foe(180, [shield])), 0, 'a heavy that only scratched the shield took nothing');
+  assert.equal(down(foe(16, [broke])), 0, 'nor did the one that broke it and went no further');
+  const old = foe(180, [hull]);
+  round();
+  assert.equal(down(old), 0, 'last round is forgotten');
+  assert.equal(down(foe(180, [hull])), 1, 'a heavy');
+  assert.equal(down(foe(180, [hull])), 0, 'once a round');
+  round();
+  assert.equal(down(foe(16, [broke, hull])), 1, 'the ship that broke your shield and went on into the hull');
+  round();
+  assert.equal(down(foe(32, [hull], { boss: { kind: 'swarm', wave: 3 } })), 1, 'a boss, whatever it weighs');
   swarmJuice.destroy();
 });
 
-test('CLOSE CALL: a kill under a tenth of hull gets named', () => {
+test('a ship your ball breaks says so in every room, and still counts toward a pile-up as before', () => {
+  for (const [tag, word] of [['haul_ball', 'WRECKING BALL'], ['haul_throw', 'THREW THE BALL']]) {
+    const h = boot();
+    for (let i = 0; i < 3; i++) {
+      const id = h.state.nextEntityId++;
+      h.state.entities.set(id, { id, alive: false, type: 'ship', pos: { x: 10, z: 10 }, data: { runCohort: SURVIVAL_COHORT_TAG } });
+      h.bus.emit('entity:killed', { id, killerId: h.state.playerId, type: 'ship', pos: { x: 10, z: 10 },
+        provenance: { kind: 'collision', id: 'terrain', tag, actorId: h.state.playerId },
+        presentation: { cause: 'terrain_collision', surface: 'terrain', playerCaused: true } });
+    }
+    const pops = named(h, 'swarm:killPopup').map((e) => e.payload);
+    assert.deepEqual(pops.map((p) => [p.word, p.cause, p.ball]), Array(3).fill([word, 'terrain', tag]));
+    advance(h, DT);
+    assert.equal(named(h, 'swarm:word').at(-1).payload.word, 'Pile-up 3');
+    swarmJuice.destroy();
+  }
+});
+
+test('KILL AT LOW HULL: a kill under a tenth of hull gets named', () => {
   const h = boot();
   h.player.hull = h.player.hullMax * (SWARM_CLOSE_CALL_HULL / 2);
   kill(h, { cause: 'direct' });
@@ -266,7 +293,7 @@ test('the round slam fires at plan time with the boss card and the debut card', 
   assert.ok(slam[0].payload.boss && slam[0].payload.boss.name, 'a boss round names its boss');
   const intro = named(h, 'swarm:bossIntro');
   assert.equal(intro.length, 1);
-  assert.equal(intro[0].payload.name, "Dreadnought 'Iron Maw'");
+  assert.equal(intro[0].payload.name, 'Iron Maw');
   swarmJuice.destroy();
 });
 
@@ -284,7 +311,7 @@ test('the real Dart debut carries its own counter and wave five names the cloud 
   swarmJuice.destroy();
 });
 
-test('the clear tally: Flawless and Room kills land on the wave-cleared receipt', () => {
+test('the clear tally: Flawless and Kills land on the wave-cleared receipt', () => {
   const h = boot();
   h.bus.emit('run:waveStarted', { wave: 3 });
   kill(h, { cause: 'direct' });
@@ -337,7 +364,7 @@ test('the boss bar: a champion wave reports hp, and the last champion down says 
   });
   const down = named(h, 'swarm:bossDown');
   assert.equal(down.length, 1);
-  assert.equal(down[0].payload.name, "Dreadnought 'Iron Maw'");
+  assert.equal(down[0].payload.name, 'Iron Maw');
   assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'BOSS DOWN'));
   assert.equal(named(h, 'audio:cue').filter((e) => e.payload.id === 'swarm.bossDown').length, 0,
     'the horn is owned by feelVerbCues on swarm:bossDown, so this census verdict never doubles it');
@@ -410,6 +437,7 @@ function cuesOf(h, id) {
 }
 
 function recipeOf(cueId) {
+  if (BAND_CUES[cueId]) return `band:${BAND_CUES[cueId]}`;
   const rid = resolveAudioCueRecipeId(cueId);
   assert.ok(rid, `${cueId} must resolve to a recipe id`);
   assert.ok(AUDIO_RECIPE_BY_ID[rid], `${cueId} -> ${rid} must be a registered recipe`);
@@ -424,6 +452,8 @@ function listen(h) {
   ear.init({ state: h.state, bus: h.bus });
   ear.play = (recipeId, opts) => { plays.push({ recipeId, opts, at: h.state.simTime }); return { recipeId }; };
   ear._duckMusic = () => { ducks.push(h.state.simTime); };
+  // What the band is asked to play is heard in the same list as every other sound.
+  ear._playBandMoment = (name) => { plays.push({ recipeId: `band:${name}`, opts: {}, at: h.state.simTime }); return 1; };
   ear._applyPriorityCue = () => {};
   return { ear, plays, ducks };
 }
@@ -615,9 +645,8 @@ test('end to end: the real audio system voices every moment with its own recipe,
   h.state.run.phase = 'wave_intro';
   h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
   for (let i = 0; i < 12; i++) advance(h, DT);
-  assert.deepEqual(heard(), ['sfx_swarm_slam_thud', 'sfx_champion_arrive'], 'boss round: impact then stinger');
-  assert.equal(plays[1].opts.rate, 0.5, 'the champion horn calls one octave down');
-  assert.equal(ducks.length, 1, 'the boss stinger ducks the music once');
+  assert.deepEqual(heard(), ['sfx_swarm_slam_thud', 'band:boss'], 'boss round: impact, then the band plays its figure');
+  assert.equal(ducks.length, 0, 'the band stops itself for a boss; nothing needs to duck it');
 
   plays.length = 0;
   advance(h, 1); // out of the stinger window
@@ -634,7 +663,7 @@ test('end to end: the real audio system voices every moment with its own recipe,
   const ticks = plays.filter((p) => p.recipeId === 'sfx_ui_confirm');
   assert.equal(ticks.length, rows, 'every tick sounds, 0.16 s apart — the stinger gate never thins them');
   assert.deepEqual(ticks.map((t) => t.opts.rate), ticks.map((_, i) => swarmClimbRate(i)));
-  assert.equal(plays.filter((p) => p.recipeId === 'sfx_round_clear').length, 1, 'then the resolve chord');
+  assert.equal(plays.filter((p) => p.recipeId === 'band:won').length, 1, 'then the round is played out');
 
   plays.length = 0;
   advance(h, 1);
@@ -665,8 +694,8 @@ test('the shared stinger never stacks: a boss-down stinger holds off the resolve
   // same cue on the stunt grid) — count the stinger-family chords, not every voice: the boss
   // stinger plus exactly one resolve, and the two held cues stayed dropped.
   assert.deepEqual(
-    plays.map((p) => p.recipeId).filter((r) => r === 'sfx_boss_down' || r === 'sfx_round_clear'),
-    ['sfx_boss_down', 'sfx_round_clear'],
+    plays.map((p) => p.recipeId).filter((r) => r === 'sfx_boss_down' || r === 'band:won'),
+    ['sfx_boss_down', 'band:won'],
     'once the swell has rung out the chord plays — and never twice');
   ear.destroy();
   swarmJuice.destroy();
@@ -695,15 +724,11 @@ test('end to end with the live chain: a milestone is one voice, the tier chord, 
   swarmChain.init(h.ctx);
   const { ear, plays } = listen(h);
   for (let i = 0; i < 8; i++) kill(h, { cause: i % 2 ? 'explosive' : 'direct' });
-  const clicks = () => plays.filter((p) => p.recipeId === 'sfx_ui_click').length;
-  const clicksBefore = clicks(); // the one-time chain-lesson toast clicks like any other toast
-  swarmChain.update(DT, h.state); // flushes the queued CHAIN 10 toast
-  const toasts = named(h, 'toast').filter((e) => e.payload.text === 'CHAIN 10');
-  assert.equal(toasts.length, 1, 'the milestone still says its line on screen');
-  assert.equal(toasts[0].payload.audio, false, 'the toast leaves the sound to the tier cue');
+  swarmChain.update(DT, h.state);
+  assert.equal(named(h, 'toast').length, 0, 'the chain prints no card; the run plate shows it');
   const tierPlays = plays.filter((p) => p.recipeId === 'sfx_promotion_chord');
   assert.equal(tierPlays.length, 1, 'the first tier chords once');
-  assert.equal(clicks(), clicksBefore, 'the milestone toast adds no click under the chord');
+  assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_click').length, 0, 'no click under the chord');
   assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_alert').length, 0, 'and no alert beep');
   ear.destroy();
   swarmChain.destroy();
@@ -711,19 +736,19 @@ test('end to end with the live chain: a milestone is one voice, the tier chord, 
 });
 
 test('one stinger-class voice per Swarm moment: the hero recipe replaces the old stinger, never stacks on it', () => {
-  const STINGER_CLASS = new Set(['sfx_moment_stinger', 'sfx_promotion_chord', 'sfx_round_clear',
-    'sfx_champion_arrive', 'sfx_boss_down']);
+  const STINGER_CLASS = new Set(['sfx_moment_stinger', 'sfx_promotion_chord', 'band:won',
+    'band:boss', 'sfx_boss_down']);
   const h = boot();
   const { ear, plays } = listen(h);
   const stingers = () => plays.filter((p) => STINGER_CLASS.has(p.recipeId)).map((p) => p.recipeId);
 
-  // Boss intro: the slam thud plus the champion horn only (no slam stinger on top).
+  // Boss intro: the slam thud plus the boss's figure only (no slam stinger on top).
   h.state.run.phase = 'wave_intro';
   h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
   for (let i = 0; i < 12; i++) advance(h, DT);
-  assert.deepEqual(stingers(), ['sfx_champion_arrive'], 'boss intro');
+  assert.deepEqual(stingers(), ['band:boss'], 'boss intro');
 
-  // Round clear: tally ticks then ONE chord, the hero round-clear chord.
+  // Round clear: tally ticks then one tune from the band.
   plays.length = 0;
   advance(h, 1);
   h.state.run.phase = 'active';
@@ -737,7 +762,7 @@ test('one stinger-class voice per Swarm moment: the hero recipe replaces the old
   h.bus.emit('run:waveCleared', { wave: 5 });
   const rows = named(h, 'swarm:roundClear')[0].payload.tally.length;
   for (let i = 0; i < Math.ceil((rows + 2) * SWARM_TALLY_STAGGER_S / DT); i++) advance(h, DT);
-  assert.deepEqual(stingers(), ['sfx_round_clear'], 'round clear');
+  assert.deepEqual(stingers(), ['band:won'], 'round clear');
 
   ear.destroy();
   swarmJuice.destroy();

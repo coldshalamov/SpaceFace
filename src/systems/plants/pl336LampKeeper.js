@@ -18,6 +18,7 @@
 //   unsubscribe). Bounded ledgers (tuning.memoryCap); one light per hull per mercy day.
 // - The dark side stays dark: no light is faked for the unhelped; the lamp only records WHY.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
@@ -115,13 +116,8 @@ export const pl336LampKeeper = {
     this._lampId = null;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _hullKey(s, ent) {
-    return String(ent?.id ?? s?.playerId ?? 'unknown');
-  },
+  _now: encounter.timeOf,
+  _hullKey: encounter.hullKey,
 
   _station(s) {
     return plantStationById(s, LAMP_KEEPER_TUNING.stationId, true);
@@ -162,9 +158,7 @@ export const pl336LampKeeper = {
     }
   },
 
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _popup: encounter.trafficPopup,
 
   update(dt, state) {
     const s = state || this.state;

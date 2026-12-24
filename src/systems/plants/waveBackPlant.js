@@ -14,6 +14,8 @@
 // - Beacons are plant-owned props (data.runtimeOwner 'plants'), capped, despawned at run end.
 // - Bounded Maps (memoryCap); one flashback per between-round window.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
@@ -116,15 +118,8 @@ export const waveBackPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _entity: encounter.currentEntity,
 
   _despawnBeacons(reason) {
     if (this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -208,8 +203,3 @@ export const waveBackPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

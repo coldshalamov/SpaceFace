@@ -334,6 +334,7 @@ export function materializeWaveBatch(ctx, request) {
   // their first stamp so a batch whose specs all fail keeps the old no-lookup path.
   let capitalHullSeen = false;
   let capitalHullActor = null;
+  let capitalHullEncounter = null;
   let bossNameSeen = false;
   let bossNameStamp = '';
   const spawnedIds = [];
@@ -400,15 +401,22 @@ export function materializeWaveBatch(ctx, request) {
       if (req.capitalBoss === true && typeof req.capitalEncounterId === 'string') {
         if (!capitalHullSeen) {
           capitalHullSeen = true;
-          capitalHullActor = requireCapitalBossEncounter(req.capitalEncounterId).actors
+          capitalHullEncounter = requireCapitalBossEncounter(req.capitalEncounterId);
+          capitalHullActor = capitalHullEncounter.actors
             .find((actor) => actor && actor.role === 'capital_hull') || null;
         }
         if (capitalHullActor) {
           // Tidal Engine owns its body and radius even when an inherited capital score drives it.
+          // The Iron Maw flies twice its Adventure size in Swarm (swarmHull); the two room
+          // champions that borrow this fight keep their own size.
+          const swarmHull = req.swarm === true && bossDressing?.kind !== 'tidal_engine'
+            && bossDressing?.kind !== 'manifold_warden' ? capitalHullEncounter?.swarmHull : null;
           const actor = bossDressing?.kind === 'tidal_engine'
             ? { ...capitalHullActor, bodyId: null, radius: spec.radius }
-            : capitalHullActor;
+            : swarmHull ? { ...capitalHullActor, radius: swarmHull.radius, mass: swarmHull.mass }
+              : capitalHullActor;
           stampCapitalHullStats(spec, actor);
+          if (swarmHull) spec.data.capitalLaneWidth = swarmHull.laneWidth;
         }
       }
       if (req.swarm !== true && !pinned) {
@@ -449,7 +457,11 @@ export function materializeWaveBatch(ctx, request) {
         const seatOptions = { anchor, velocity: spec.vel, reserved,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
-          capital: req.capitalBoss === true, openingBay: req.openingBay === true,
+          // The Foundry brings a capital in by the door nearest the pilot. The open rooms' rings are
+          // 1,500 WU out, so there it arrives where every other pack does.
+          capital: req.capitalBoss === true && !!batchHall, openingBay: req.openingBay === true,
+          // The first of them comes in at the gate, so the flare and its line stay true.
+          orbitIndex: req.openingBay === true ? i - 1 : null,
           fileIndex: req.dartLead ? -1 : req.dartFile ? i : null };
         const route = req.foundryPressRoute;
         let open = null;
@@ -475,7 +487,8 @@ export function materializeWaveBatch(ctx, request) {
           deferred++;
           continue;
         }
-        spec.pos = open;
+        spec.pos = { x: open.x, z: open.z };
+        if (open.starOrbit === true) (spec.data ||= {}).starOrbit = true;
       }
       spec.data = spec.data || {};
       // Initial pose is spawn-owned. The eight-arm rig and the first locked tell share +X

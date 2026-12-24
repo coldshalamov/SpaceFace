@@ -22,6 +22,7 @@ import {
   applyAuxUpserts,
   applyAuxRemovals,
   applyDomainPathUpdate,
+  noteMirrorLeaf,
   applyEntityVitals,
   applyFacadePose,
   applyFacadeHotFields,
@@ -562,6 +563,7 @@ function buildLane({
     // is a separate merge, so stale entries would make the next nested snapshot
     // replace its already-mirrored root instead of mutating it in place.
     domainTouched.clear();
+    if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
     if (segs === u.segs) applyDomainPathUpdate(domainHolder, u, domainTouched);
     else applyDomainPathUpdate(domainHolder, { ...u, segs }, domainTouched);
     state[root] = domainHolder.get(root);
@@ -658,12 +660,6 @@ function buildLane({
   journal.onRebuildRequest(() => {
     enqueueDescriptor({ kind: 'rpc', id: nextToken(), op: 'journalRebuild', args: {} });
   });
-
-  function applyReplyJournalRebuild(msg) {
-    const { journalStart: start, journalEnd: end, pack } = msg;
-    if (pack?.start !== start || pack?.end !== end) return 0;
-    return journal.applyRebuildPack({ start, end, pack }) ? journal.getRebuildGeneration() : 0;
-  }
 
   // Journal records also feed the facade's pose/removal fields so main-side
   // entity reads (state.entities.get(id).pos etc.) answer like live rows.
@@ -1555,7 +1551,7 @@ function buildLane({
     worldPicture.legacyAt = poseFeed.active && !hasLivePacket ? snapshot.advancedAtMs : null;
     const run = laneWorldRun(worldPicture);
     worldOwners.pictureStale = run.pictureStale;
-    if (run.requiresPicture) prepareWorldHoldPicture(run.pictureStale);
+    if (run.requiresPicture) prepareWorldHoldPicture(run.pictureStale, packetAt ?? worldPicture.legacyAt);
     else resetFlightPictureHold();
     // Input and receipt freshness advance on every callback. Interpolating and
     // writing the compatibility pose view belongs to the actual picture.
@@ -1869,6 +1865,7 @@ function buildLane({
           combatLine = {
             get managed() { return currentDrawAdmission() && combatLineView.managed; },
             get tether() { return currentDrawAdmission() ? combatLineView.tether : null; },
+            get cut() { return currentDrawAdmission() && combatLineView.cut; },
             get acquisition() { return currentDrawAdmission() ? state.masslineAcquisition : null; },
           };
           state.render.combatLine = combatLine;
@@ -2274,19 +2271,6 @@ function buildLane({
     }
   }
 
-  // A reply whose event replay may pause between events and continue on a later frame: every
-  // event was emitted in live flight and none is a lifecycle boundary whose listeners expect the
-  // whole reply in one task.
-  const REPLY_SLICE_WHOLE_EVENT = /^(sector:|save:|game:|mode:|run:|settings:|world:|session:)/;
-  function replyEventsSliceable(events) {
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (!ev || typeof ev.t !== 'string') continue;
-      if ((typeof ev.m === 'string' && ev.m !== 'flight') || REPLY_SLICE_WHOLE_EVENT.test(ev.t)) return false;
-    }
-    return true;
-  }
-
   const REPLY_COMPATIBILITY_BARRIER = /^(entity|sector|save|game|mode|run|settings|world|session|dock|mission|scenario|ui|sim|swarm):/;
   const REPLY_COMPATIBILITY_DOMAIN_BARRIER = /^(mode|playerId|ruleset|world|ui|save|settings|missions|dockingPresentation)(\.|$)|^run\.(kind|ruleset|arenaId|phase|wave|retireToken)(\.|$)/;
 
@@ -2609,7 +2593,6 @@ function buildLane({
 
   // The 'post' items of one turn, in the legacy order: acks, the clock, the worker's diagnostics,
   // then the applied-command watermark (it releases the command flight) and the directive flush.
-  let observedPaceShedEpisodes = 0;
   function applyLeanPost(d) {
     if (!d) return;
     if (Array.isArray(d.rpcAcks) && d.rpcAcks.length) {
@@ -2637,14 +2620,7 @@ function buildLane({
       if (Number.isFinite(d.simTime)) state.simTime = d.simTime;
     }
     if (Number.isSafeInteger(d.stateTick)) lastShippedTick = d.stateTick;
-    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') {
-      const episodes = d.clockDiagnostics.shedEpisodes;
-      if (Number.isSafeInteger(episodes) && episodes > observedPaceShedEpisodes) {
-        state.paceShedSequence = (state.paceShedSequence || 0) + 1;
-      }
-      if (Number.isSafeInteger(episodes)) observedPaceShedEpisodes = episodes;
-      noteWorkerClockDiagnostics(d.clockDiagnostics);
-    }
+    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') noteWorkerClockDiagnostics(d.clockDiagnostics);
     if (d.systemProfile && typeof d.systemProfile === 'object') workerSystemProfile = d.systemProfile;
     if (d.work && typeof d.work === 'object') {
       const w = d.work;

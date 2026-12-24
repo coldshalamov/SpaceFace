@@ -14,6 +14,7 @@
 //   pod and classifies player bumps — it never steers a hull.
 // - Cooldowns per pod key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -39,11 +40,6 @@ export const SNAGGED_TUNING = Object.freeze({
 
 export const SNAGGED_THANKS_LINE = 'Good catch. Thanks.';
 export const SNAGGED_ALARM_LINE = 'My pod! Stop!';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a loaded civilian hull that can drop a snagged pod (oblivious, not hostile).

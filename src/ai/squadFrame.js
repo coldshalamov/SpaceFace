@@ -2,6 +2,7 @@
 // Planning state only: no position/velocity writes. Members track slots through
 // the canonical desired-state actuator (§21A.9–.13).
 
+import { compareId, formationPose, copyHull, updateIntegrity, memberPlan, liveHull } from './formationMembers.js';
 import {
   clamp,
   distance2,
@@ -183,11 +184,7 @@ export class SquadFrameDirector {
 function seedFrame(id, recipeId, recipe, members, tick, seed) {
   const live = members.filter((e) => e && e.alive !== false && e.pos);
   const leader = pickSeedLeader(members, live);
-  const origin = leader && leader.pos ? { x: finite(leader.pos.x), z: finite(leader.pos.z) } : centroid(live);
-  const heading = leader && Number.isFinite(leader.rot) ? leader.rot : averageHeading(live);
-  const vel = leader && leader.vel
-    ? { x: finite(leader.vel.x), z: finite(leader.vel.z) }
-    : averageVel(live);
+  const { origin, heading, vel } = formationPose(live, leader);
   return {
     id,
     recipeId,
@@ -383,35 +380,14 @@ function makeMember(id, socket, recipe) {
   };
 }
 
-function liveHull(entity) {
-  return entity.alive !== false && !entity.flags?.disabled && !(entity.hull != null && entity.hull <= 0);
-}
-
 function copyLive(rec, entity, pinnedOf = null) {
-  const pos = entity.pos || { x: 0, z: 0 };
-  const vel = entity.vel || { x: 0, z: 0 };
-  rec.alive = liveHull(entity);
+  copyHull(rec, entity);
   rec.pinned = rec.alive && !!pinnedOf && pinnedOf(entity) === true;
-  rec.pos.x = finite(pos.x);
-  rec.pos.z = finite(pos.z);
-  rec.vel.x = finite(vel.x);
-  rec.vel.z = finite(vel.z);
-  rec.rot = finite(entity.rot);
   const model = entity.flightModel || entity.data?.derived?.flightModel || {};
   rec.maxAccel = Math.hypot(
     Math.max(finite(model.mainAccel, finite(entity.thrust)), finite(model.reverseAccel)),
     finite(model.strafeAccel),
   ) * (entity.data?.intent?.boost ? Math.max(1, finite(model.boostMult, 1)) : 1);
-  rec.radius = Math.max(4, finite(entity.radius, 8));
-  const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 1;
-  rec.hullFraction = rec.alive ? saturate(finite(entity.hull, hullMax) / hullMax) : 0;
-  rec.live.pos.x = rec.pos.x;
-  rec.live.pos.z = rec.pos.z;
-  rec.live.vel.x = rec.vel.x;
-  rec.live.vel.z = rec.vel.z;
-  rec.live.rot = rec.rot;
-  rec.live.radius = rec.radius;
-  rec.live.hullFraction = rec.hullFraction;
   if (!rec.slotReady) {
     rec.slot.x = rec.pos.x;
     rec.slot.z = rec.pos.z;
@@ -490,7 +466,8 @@ function resolveTarget(squad, members, targetLookup, frame) {
 
 function stepFrame(frame, recipe, target, tick, dt) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-  updateIntegrity(frame);
+  const inCommand = memberAlive(frame, frame.commandId) && !memberPinned(frame, frame.commandId);
+  updateIntegrity(frame, 0.28, inCommand ? 1 : 0.62);
   detectDisruption(frame, recipe, tick, step);
   maybeAbortMorph(frame, recipe, tick);
   advancePhase(frame, recipe, target, tick, step);
@@ -498,26 +475,6 @@ function stepFrame(frame, recipe, target, tick, dt) {
   integrateFrame(frame, recipe, target, tick, step);
   writeSlots(frame, recipe, target, tick);
   tagFireAndCommitment(frame, recipe, target);
-}
-
-function updateIntegrity(frame) {
-  let total = 0;
-  let live = 0;
-  let disrupted = 0;
-  for (const rec of frame.members.values()) {
-    total++;
-    if (!rec.alive) continue;
-    live++;
-    if (rec.disrupted) disrupted++;
-  }
-  const liveFrac = total ? live / total : 0;
-  const disruptFrac = live ? disrupted / live : 0;
-  const commandOk = memberAlive(frame, frame.commandId)
-    ? (memberPinned(frame, frame.commandId) ? 0.62 : 1)
-    : 0.62;
-  const integrity = saturate(liveFrac * (1 - 0.28 * disruptFrac) * commandOk);
-  frame.integrity = integrity;
-  if (integrity < frame.integrityMin) frame.integrityMin = integrity;
 }
 
 function detectDisruption(frame, recipe, tick, dt) {
@@ -1127,6 +1084,7 @@ function tagFireAndCommitment(frame, recipe, target) {
 
 function publishPlans(director, frame, recipe, tick) {
   const bound = Math.max(90, currentSpacing(frame) * 2.4);
+  const reason = `squad_frame:${frame.recipeId}:${frame.phase}`;
   for (const rec of frame.members.values()) {
     const previous = director.byEntity.get(rec.id);
     // Vacant sockets still shape the wing, but they must not issue steering or fire orders.
@@ -1134,60 +1092,15 @@ function publishPlans(director, frame, recipe, tick) {
       if (previous?.squadId === frame.id) director.byEntity.delete(rec.id);
       continue;
     }
-    if (!rec.plan) {
-      rec.plan = {
-        squadId: frame.id,
-        recipeId: frame.recipeId,
-        tick: 0,
-        phase: frame.phase,
-        role: rec.role,
-        socket: rec.socket,
-        token: rec.token,
-        laneId: rec.laneId,
-        laneSide: rec.laneSide,
-        integrity: frame.integrity,
-        morphAborted: frame.morphAborted,
-        slot: rec.slot,
-        slotVel: { x: rec.slot.vx, z: rec.slot.vz },
-        bound,
-        speedFraction: rec.speedFraction,
-        faceTarget: rec.faceTarget,
-        fireAuthorized: rec.fireAuthorized,
-        coast: rec.coast,
-        disrupted: rec.disrupted,
-        breakFormation: rec.breakFormation,
-        targetId: frame.lastTarget.id,
-        slotError: rec.slotError,
-        rejoinTick: rec.rejoinTick,
-        live: rec.live,
-        reason: `squad_frame:${frame.recipeId}:${frame.phase}`,
-      };
-    }
-    const plan = rec.plan;
-    plan.tick = tick;
-    plan.phase = frame.phase;
+    const plan = memberPlan(frame, rec, tick, bound, frame.lastTarget.id, reason);
     plan.role = rec.role;
     plan.socket = rec.socket;
     plan.token = rec.token;
     plan.laneId = rec.laneId;
     plan.laneSide = rec.laneSide;
-    plan.integrity = frame.integrity;
     plan.morphAborted = frame.morphAborted;
-    plan.slot = rec.slot;
-    plan.slotVel.x = rec.slot.vx;
-    plan.slotVel.z = rec.slot.vz;
-    plan.bound = bound;
-    plan.speedFraction = rec.speedFraction;
-    plan.faceTarget = rec.faceTarget;
     plan.fireAuthorized = rec.fireAuthorized;
-    plan.coast = rec.coast;
-    plan.disrupted = rec.disrupted;
-    plan.breakFormation = rec.breakFormation;
-    plan.targetId = frame.lastTarget.id;
-    plan.slotError = rec.slotError;
     plan.rejoinTick = rec.rejoinTick;
-    plan.live = rec.live;
-    plan.reason = `squad_frame:${frame.recipeId}:${frame.phase}`;
     if (previous?.plan !== plan) director.byEntity.set(rec.id, { squadId: frame.id, plan });
   }
 }
@@ -1233,47 +1146,4 @@ function pickSeedLeader(members, live) {
     if (socket === SQUAD_SOCKET.LEAD && entity.alive !== false) return entity;
   }
   return (live && live[0]) || (members && members[0]) || null;
-}
-
-function centroid(entities) {
-  if (!entities.length) return { x: 0, z: 0 };
-  let x = 0;
-  let z = 0;
-  for (const e of entities) {
-    x += finite(e.pos.x);
-    z += finite(e.pos.z);
-  }
-  return { x: x / entities.length, z: z / entities.length };
-}
-
-function averageVel(entities) {
-  if (!entities.length) return { x: 0, z: 0 };
-  let x = 0;
-  let z = 0;
-  for (const e of entities) {
-    x += finite(e.vel && e.vel.x);
-    z += finite(e.vel && e.vel.z);
-  }
-  return { x: x / entities.length, z: z / entities.length };
-}
-
-function averageHeading(entities) {
-  if (!entities.length) return 0;
-  let x = 0;
-  let z = 0;
-  for (const e of entities) {
-    const rot = finite(e.rot);
-    x += Math.cos(rot);
-    z += Math.sin(rot);
-  }
-  if (Math.hypot(x, z) < EPS) return 0;
-  return Math.atan2(z, x);
-}
-
-function compareId(a, b) {
-  const as = String(a);
-  const bs = String(b);
-  if (as < bs) return -1;
-  if (as > bs) return 1;
-  return 0;
 }

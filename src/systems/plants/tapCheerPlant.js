@@ -18,6 +18,8 @@
 //   The surge is a lamp stamp + receipt on the swarm-owned device body (badMagnet precedent).
 // - Bounded Maps (share seconds, cheered set) with memoryCap; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -140,9 +142,7 @@ export const tapCheerPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _resetRun() {
     this._shareTime = new Map(); // deviceId -> held seconds (bounded)
@@ -226,8 +226,3 @@ export const tapCheerPlant = {
     return out;
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

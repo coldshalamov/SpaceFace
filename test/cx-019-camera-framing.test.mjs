@@ -1261,9 +1261,9 @@ test('boss framing: locking an oversized hull frames the engagement edge, ship c
 
 // fh2-feel-frame-34 break beat, through the live feel route: swarm:bossDown -> feel.frame ->
 // one boss-break look that widens and returns; a second receipt inside the rearm window issues
-// nothing; mid-throw the look is refused; and when the camera controller offers requestLook
+// nothing; only a telekinesis aim refuses it; and when the camera controller offers requestLook
 // (the queued look the brief names) the break takes exactly that seam.
-test('boss framing: a boss break issues one look that returns, never mid-throw', () => {
+test('boss framing: a boss break issues one look that returns, never while telekinesis is aimed', () => {
   const cfg = CAMERA_FRAMING_CONFIG.bossFraming;
 
   // Landed fallback: one push-zoom widening, eased back to the pre-break frame.
@@ -1295,17 +1295,17 @@ test('boss framing: a boss break issues one look that returns, never mid-throw',
       `the shot returns to the player frame (${cam.obj.position.y.toFixed(1)} vs ${baseY.toFixed(1)})`);
   }
 
-  // Mid-throw: the throw owns the frame, so the break look is refused.
-  {
+  // Most bosses fall to something thrown: a live Rope does not refuse the look, an aimed box does.
+  for (const [aiming, looks] of [[false, 1], [true, 0]]) {
     const { state, cam, bus, feelHost } = makeRig({ zoom: 144 });
     state.run = { kind: 'survival', ruleset: 'swarm', wave: 3 };
     state.player.tether = { active: true, targetId: 4242 };
-    let pushes = 0;
-    const origPush = cam.pushZoom;
-    cam.pushZoom = (f, d, o) => { pushes++; return origPush(f, d, o); };
+    if (aiming) state.player.telekinesis = { phase: 'aim' };
+    let asked = 0;
+    cam.requestLook = () => { asked++; };
     bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
     feelHost.frame(DT, state, DT);
-    assert.equal(pushes, 0, 'no boss-break look while the player is mid-throw');
+    assert.equal(asked, looks);
   }
 
   // Request-queue seam: when the controller offers requestLook, the break takes it verbatim.

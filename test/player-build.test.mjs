@@ -72,8 +72,8 @@ test('the bundled player page has no boot-timeline writer and keeps its loading 
   assert.equal(scripts.filter(tag => /\btype=["']module["']/i.test(tag)).length, 1,
     'one module script boots the graph');
   assert.ok(html.includes('<script type="module" src="./main.js"></script>'));
-  assert.ok(html.includes('__SF_BOOT_FILM_EARLY_SKIP__'), 'the early key/click film skip stays');
-  assert.ok(html.includes('__SF_BOOT_MOVIE_MINT__'), 'the parse-time boot movie mint stays');
+  assert.ok(html.includes('data-loading-scene-line') && html.includes('data-loading-progress'));
+  assert.doesNotMatch(html, /<video|\.mp4|data-loading-bytes/);
 });
 
 test('the player build replaces the boot-timeline instrumentation module with inert no-ops', async () => {

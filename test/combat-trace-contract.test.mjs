@@ -42,6 +42,7 @@ const EXPECTED_EXPORTS = [
   'canonicalize',
   'ensureCombatTrace',
   'readCombatTrace',
+  'recentlyDamagedBy',
   'setCombatTraceDigestEnabled',
   'stableStringify',
 ];
@@ -628,7 +629,10 @@ describe('§8 PURITY (static)', () => {
     const source = readFileSync(TRACE_MODULE_PATH);
     assert.equal(source.includes(0x00), false, 'module must not contain raw NUL bytes');
 
-    const text = source.toString('utf8');
+    // Comments may use banned-looking words in prose ('recent-damage window.'); scan code only.
+    const text = source.toString('utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
     // Build banned tokens by concatenation so this suite file does not trip a grepped purity scan.
     const forbidden = [
       'Math' + '.random',

@@ -16,6 +16,8 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns per hull; session state RESET on
 //   sector:exit / save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { plantRoomBodies } from '../plantEntityViews.js';
 
 export const PLANTS_SPARE_EVENT = 'plants:pl259:deed';
@@ -36,11 +38,6 @@ export const SPARE_TUNING = Object.freeze({
 export const PL_259_PAID_STAMP = 'plantsPl259PaidUntil';
 export const PL_259_BILLED_STAMP = 'plantsPl259BilledUntil';
 export const PL_259_OFFER_STAMP = 'plantsPl259OfferedFor';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: is this hull genuinely broken down (the real distress stamps traffic writes)? */
 export function isBrokenDown(e) {
@@ -124,10 +121,7 @@ export function createPl259SpareAndShare() {
       for (const id of [...this._chalkIds.keys()]) this._despawnChalk(id);
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _dockRadius(station) {
       const d = station && station.data;

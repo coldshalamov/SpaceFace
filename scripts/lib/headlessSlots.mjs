@@ -10,7 +10,10 @@
 import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const HEADLESS_SLOTS = 16; // owner 12-10: "there's almost never any reason for agents to queue"; memory admission is the real guard
+// Owner 12-10: "there's almost never any reason for agents to queue". Memory admission (game-lock-win.cs) is the real
+// guard and lets five or six in at 2 GB each on this machine. A run past that waits either way; waiting here costs
+// no PowerShell. Fourteen of them held 1.1 GB on 23 Dec and kept the game from starting.
+export const HEADLESS_SLOTS = 7;
 const HEARTBEAT_MS = 30_000;
 const STALE_MS = 3 * 60_000;
 

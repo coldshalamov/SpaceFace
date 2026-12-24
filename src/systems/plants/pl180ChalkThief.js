@@ -17,6 +17,7 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
@@ -77,13 +78,7 @@ export function createPl180ChalkThief() {
       on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession(opts) {
       this._anchor = null;
@@ -94,10 +89,7 @@ export function createPl180ChalkThief() {
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 8) {
       if (!this.bus || typeof this.bus.emit !== 'function') return;
@@ -113,10 +105,7 @@ export function createPl180ChalkThief() {
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit(type, payload);
     },
 
-    _get(id) {
-      return this.state && this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(id) : null;
-    },
+    _get: encounter.lookupMap,
 
     _station(state) {
       return plantStationById(state, CHALK_THIEF_TUNING.anchorStationId, true);

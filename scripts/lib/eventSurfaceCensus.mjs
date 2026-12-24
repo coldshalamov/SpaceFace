@@ -18,7 +18,8 @@ import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
-import { PRODUCTION_INIT_ORDER, getSystemCapability, isNodeSafeSystemId } from '../../src/runtime/authoritativeSystemManifest.js';
+import { busReceiver, registeredPresentationRanges, scanLocalEventHelpers, resolveSpecifier } from './eventSurfaceScan.mjs';
+export { registeredPresentationRanges, scanLocalEventHelpers };
 
 const traverse = traverseModule.default || traverseModule;
 const isCLI = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
@@ -55,176 +56,14 @@ export const workerSubscriptions = await readWorkerSubscriptions().catch(error =
   return null;
 });
 
-function visit(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'loc' || key === 'comments' || key === 'tokens') continue;
-    if (Array.isArray(value)) { for (const child of value) visit(child, fn); }
-    else if (value && typeof value === 'object') visit(value, fn);
-  }
-}
+// registeredPresentationRanges and scanLocalEventHelpers live in
+// eventSurfaceScan.mjs (pure scanning, no worker boot at import); imported
+// below and re-exported for existing callers.
 
-// Read the registration owner, not a feature-directory/name convention. Follow
-// the registered export through factory/local-object indirection, retaining
-// ranges so a module may still contain a separate simulation factory.
-export function registeredPresentationRanges(registryFile, {
-  readSource = srcOf, resolveModule = resolveSpecifier,
-  isPresentationId = id => PRODUCTION_INIT_ORDER.includes(id) && (!isNodeSafeSystemId(id)
-    || getSystemCapability(id).phase === 'platform' || getSystemCapability(id).domGuarded === true),
-} = {}) {
-  const modules = new Map(), ranges = new Map(), seen = new Set();
-  function moduleOf(file) {
-    if (modules.has(file)) return modules.get(file);
-    const ast = parse(readSource(file), { sourceType: 'module' });
-    const imports = new Map(), defs = new Map();
-    for (const statement of ast.program.body) {
-      if (statement.type === 'ImportDeclaration') {
-        for (const spec of statement.specifiers) {
-          if (spec.type === 'ImportSpecifier') imports.set(spec.local.name,
-            { file: resolveModule(statement.source.value, file), name: spec.imported.name });
-        }
-      }
-      const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-      if (node?.type === 'FunctionDeclaration') defs.set(node.id.name, node);
-      if (node?.type === 'VariableDeclaration') {
-        for (const decl of node.declarations) if (decl.id.type === 'Identifier') defs.set(decl.id.name, decl.init);
-      }
-    }
-    const references = new Map();
-    traverse(ast, { ReferencedIdentifier(path) {
-      const binding = path.scope.getBinding(path.node.name);
-      if (binding?.scope.path.isProgram() && defs.has(path.node.name)) references.set(path.node, path.node.name);
-    } });
-    const result = { ast, imports, defs, references };
-    modules.set(file, result);
-    return result;
-  }
-  function include(file, name, followImport = false) {
-    const key = `${file}:${name}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    const mod = moduleOf(file), imported = mod.imports.get(name), node = mod.defs.get(name);
-    if (followImport && imported?.file) return include(imported.file, imported.name, true);
-    if (!node) return;
-    if (!ranges.has(file)) ranges.set(file, []);
-    ranges.get(file).push([node.start, node.end]);
-    // Local helper functions/objects share this registered owner. Imported
-    // utilities remain shared; their entire module is never reclassified.
-    visit(node, child => { if (mod.references.has(child)) include(file, mod.references.get(child)); });
-  }
-  const registry = moduleOf(registryFile);
-  visit(registry.ast.program, node => {
-    if (node.type !== 'ArrayExpression' || node.elements.length !== 2) return;
-    const [id, value] = node.elements;
-    if (id?.type !== 'StringLiteral' || !isPresentationId(id.value)) return;
-    visit(value, child => { if (child.type === 'Identifier') include(registryFile, child.name, true); });
-  });
-  return ranges;
-}
-
-const busReceiver = recv => /(^|[._])bus$/i.test(recv) || /(^|\.)(eventBus|events)$/i.test(recv);
-
-// Bind only local, lexically resolved parameter relays into a bus emit/queue.
-// This covers renamed/nested UI helpers without declaring every string passed
-// to an arbitrary method to be a transport interface.
-export function scanLocalEventHelpers(src) {
-  const ast = parse(src, { sourceType: 'module' });
-  const calls = [], functions = new Map();
-  traverse(ast, {
-    Function(path) { functions.set(path.node, { path, roles: new Map() }); },
-    'CallExpression|OptionalCallExpression'(path) { calls.push(path); },
-  });
-  const memberName = node => !node.computed && node.property?.name;
-  function target(path) {
-    const callee = path.node.callee;
-    let binding;
-    if (callee.type === 'Identifier') {
-      const resolved = path.scope.getBinding(callee.name);
-      if (!resolved?.constant) return null;
-      binding = resolved.path;
-    }
-    else if (callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression') {
-      let object;
-      if (callee.object.type === 'ThisExpression') {
-        // A normal nested function has its own `this`; arrows inherit it.
-        const owner = path.findParent(p => p.isFunction() && !p.isArrowFunctionExpression());
-        if (owner?.isObjectMethod() || owner?.parentPath?.isObjectProperty()) object = owner.parentPath;
-        if (object?.isObjectProperty()) object = object.parentPath;
-      } else if (callee.object.type === 'Identifier') {
-        const decl = path.scope.getBinding(callee.object.name)?.path;
-        if (decl?.isVariableDeclarator()) object = decl.get('init');
-      }
-      if (!object?.isObjectExpression()) return null;
-      const prop = object.get('properties').find(p => !p.node.computed && p.node.key?.name === memberName(callee));
-      if (prop?.isObjectMethod()) return functions.get(prop.node);
-      if (prop?.isObjectProperty()) return functions.get(prop.node.value);
-      return null;
-    }
-    if (binding?.isVariableDeclarator()) binding = binding.get('init');
-    return binding && functions.get(binding.node);
-  }
-  function parameter(path, arg) {
-    if (arg?.type !== 'Identifier') return null;
-    const binding = path.scope.getBinding(arg.name);
-    if (binding?.kind !== 'param' || !binding.constant) return null;
-    const owner = binding.path.findParent(p => p.isFunction());
-    const index = owner?.node.params.indexOf(binding.path.node);
-    return index >= 0 ? { owner: functions.get(owner.node), index } : null;
-  }
-  const addRole = (fn, index, verbs) => {
-    if (!fn.roles.has(index)) fn.roles.set(index, new Set());
-    const role = fn.roles.get(index), before = role.size;
-    for (const verb of verbs) role.add(verb);
-    return role.size !== before;
-  };
-  for (const path of calls) {
-    const callee = path.node.callee, verb = memberName(callee);
-    if (!['emit', 'queue'].includes(verb) || !busReceiver(src.slice(callee.object.start, callee.object.end))) continue;
-    const param = parameter(path, path.node.arguments[0]);
-    if (param) addRole(param.owner, param.index, [verb]);
-  }
-  let changed;
-  do {
-    changed = false;
-    for (const path of calls) {
-      const fn = target(path);
-      for (const [index, verbs] of fn?.roles || []) {
-        const param = parameter(path, path.node.arguments[index]);
-        if (param) changed = addRole(param.owner, param.index, verbs) || changed;
-      }
-    }
-  } while (changed);
-  const hits = [];
-  for (const path of calls) {
-    const fn = target(path);
-    for (const [index, verbs] of fn?.roles || []) {
-      const node = path.node.arguments[index];
-      if (!node) continue;
-      if (node.type === 'Identifier' && path.scope.getBinding(node.name)?.kind === 'param') continue;
-      const arg = classifyArg(src.slice(node.start, node.end));
-      if (arg.kind !== 'literal') continue;
-      for (const verb of verbs) for (const type of arg.types) hits.push({
-        recv: 'bus', verb, type, kind: 'literal', line: path.node.loc.start.line, offset: path.node.start,
-      });
-    }
-  }
-  return hits;
-}
 
 // ---- worker import set -----------------------------------------------------
 const IMPORT_RE = /(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const DYN_IMPORT_RE = /import\(\s*['"]([^'"]+)['"]\s*\)/g;
-
-function resolveSpecifier(spec, fromFile) {
-  if (!spec.startsWith('.')) return null;
-  let base = resolve(dirname(fromFile), spec);
-  const candidates = extname(base) ? [base] : [`${base}.js`, `${base}.mjs`, `${base}/index.js`, `${base}/index.mjs`];
-  for (const c of candidates) {
-    try { if (statSync(c).isFile()) return c; } catch (_) {}
-  }
-  return null;
-}
 
 function walkImports(entry) {
   const seen = new Set();
@@ -423,7 +262,7 @@ function scanFile(file, scanSubscriptions) {
     }
   }
   if (hits.some(hit => hit.kind === 'expr' && ['emit', 'queue'].includes(hit.verb) && busReceiver(hit.recv))) {
-    hits.push(...scanLocalEventHelpers(src));
+    hits.push(...scanLocalEventHelpers(src, classifyArg));
   }
   return hits;
 }
@@ -453,7 +292,7 @@ const isPresentationPath = (rel) => PRESENTATION_RE.test(rel);
 const HARNESS_RE = /^src\/(?:testing\/|sim\/runtime\/simRehearsal\.js$)/;
 const isHarnessPath = (rel) => HARNESS_RE.test(rel);
 
-const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'));
+const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'), { readSource: srcOf });
 
 // ---- cross-module event helpers -------------------------------------------
 // A worker-set module (for example src/systems/survivalExtraction.js) may export a

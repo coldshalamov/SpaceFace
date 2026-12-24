@@ -229,7 +229,7 @@ test('PL-87: the kid copies your slingshot, spins out, later lands it — applau
   assert.equal(h.bus.find(PL87_LANDED_EVENT).length, 1, 'lands it later');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'That kid from earlier just landed a clean slingshot.'));
   // Applaud with the lamps.
-  h.bus.emit('lamps:flash', {});
+  h.bus.emit('plants:pl87:applaud', {});
   assert.equal(h.bus.find(PL87_APPLAUD_EVENT).length, 1, 'applauded');
   h.inst.destroy();
 

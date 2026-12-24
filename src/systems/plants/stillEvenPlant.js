@@ -22,6 +22,8 @@
 //   keyed row that survives sector changes WITHIN a session and is cleared on save:loaded
 //   or a new game (game:new / game:newGame) — never across worlds.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { hash32 } from '../../core/rng.js';
@@ -49,11 +51,6 @@ export const STILL_EVEN_TUNING = Object.freeze({
 export const STILL_EVEN_HAIL = 'Still even.';
 export const STILL_EVEN_CALLSIGN = 'JUNO CASTELLANE';
 export const STILL_EVEN_JOBS_LINE = 'Board went dry before you docked.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure pass predicate: close enough, actually closing, no gate involved. */
 export function isHeadOnPass(distWu, closingSpeedWu, tuning = STILL_EVEN_TUNING) {
@@ -136,27 +133,13 @@ export const stillEvenPlant = {
     }
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
 
   _closingSpeed(player, juno) {
     if (!player || !juno || !player.vel || !juno.vel) return 0;
@@ -168,18 +151,8 @@ export const stillEvenPlant = {
     return -(rx * vrx + rz * vrz) / dist;
   },
 
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= STILL_EVEN_TUNING.memoryCap) {
@@ -266,11 +239,7 @@ export const stillEvenPlant = {
     this.bus.emit(STILL_EVEN_JOBS_DONE_EVENT, { lostSync: true, t: now });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     const boltEntityId = this._memory.get('boltEntityId');
@@ -286,12 +255,7 @@ export const stillEvenPlant = {
     }
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   // Sector-scoped reset: the encounter dies, the seed-keyed juno ledger (a session row)
   // survives so her pass count carries to the next sector.
@@ -321,11 +285,6 @@ export const stillEvenPlant = {
     if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason, t: this._now() });
   },
 
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _comms: encounter.trafficComms,
+  _cue: encounter.spatialCue,
 };

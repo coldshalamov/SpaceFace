@@ -63,7 +63,7 @@ test('broken tow holds position for 120 seconds and returns the same body, first
   body.pos.x += 900;
   drop();
   assert.equal(job.reward_cr, quoted);
-  assert.match(lines[0], /Line lost.*120 s.*Retry tow/);
+  assert.match(lines[0], /Line lost.*120 s.*Try again/);
   state.simTime += 119;
   owner.update(1 / 60, state);
   assert.equal(body.pos.x, origin.x + 900);

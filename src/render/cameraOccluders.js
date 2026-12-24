@@ -17,6 +17,9 @@ import { stationSightlineDip } from './cameraClearanceGuard.js';
 // presented player position; entries ease toward their required depth and ease back when the
 // corridor clears. Decorative parallax debris is deliberately far below the plane already and is
 // never an entity record, so the duck touches gameplay bodies only.
+//
+// A ducked body is drawn right under the pilot, so it shows by itself what stops the ship. Nothing is
+// drawn round it (owner, 2026-11-23: no rings around things).
 
 // A body smaller than this cannot bury the player; a body larger than this is landmark scale —
 // camera clearance already lifts the camera over its roof, and a proportional duck would have

@@ -45,7 +45,6 @@ import {
 import { survivalResults } from '../src/systems/survivalResults.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { buildShareBand, resultHero } from '../src/ui/screens/crucible.js';
-import { circuitPanelLines } from '../src/ui/screens/crucibleDraft.js';
 import { OBJECTIVE_WORDS, objectiveWord, waveCountdownClock } from '../src/ui/survivalHud.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
@@ -949,21 +948,13 @@ test('presentation names survive rounds, stages, route progress and the finale',
       },
     },
   };
-  const panel = circuitPanelLines(run);
-  assert.equal(panel.heading, 'The Circuit');
-  assert.match(panel.status, /Choose where stage 2 fights/);
-  assert.deepEqual(panel.choices.filter((c) => c.kind === 'route' && !c.fight && !c.node).map((c) => c.kind), ['route', 'route']);
-  assert.equal(panel.choices.filter((c) => c.kind === 'event').length, 1);
-  assert.equal(panel.choices.filter((c) => c.kind === 'service').length, 3);
-  assert.equal(panel.choices.filter((c) => c.fight === 'elite').length, 2);
-  assert.equal(panel.choices.filter((c) => c.fight === 'challenge').length, 2);
-  const names = panel.choices.map((c) => c.label);
-  assert.ok(names.includes(CIRCUIT_DESTINATIONS[2][0].label));
-  assert.ok(names.includes(CIRCUIT_DESTINATIONS[2][1].label));
-  assert.equal(panel.stages.length, 4);
-  assert.equal(panel.stages[0].status, 'complete');
-  assert.equal(panel.stages[1].status, 'current');
-  assert.ok(panel.stages[0].boss, 'the stage champion is part of the progress row');
+  const choices = circuitChoicesFor(run);
+  assert.deepEqual(choices.filter((c) => c.kind === 'route' && !c.fight && !c.node).map((c) => c.label),
+    CIRCUIT_DESTINATIONS[2].map((d) => d.label));
+  assert.equal(choices.filter((c) => c.kind === 'event').length, 1);
+  assert.equal(choices.filter((c) => c.kind === 'service').length, 3);
+  assert.equal(choices.filter((c) => c.fight === 'elite').length, 2);
+  assert.equal(choices.filter((c) => c.fight === 'challenge').length, 2);
 
   const route = circuitRouteView(run);
   assert.equal(route.stages[0].label, 'Helios Core');

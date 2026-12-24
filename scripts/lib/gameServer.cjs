@@ -24,7 +24,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { gunzipSync } = require('node:zlib');
-const { resolveStaticCacheHeaders, ifNoneMatchSatisfied } = require('./staticCachePolicy.cjs');
+const { asciiSource, resolveStaticCacheHeaders, ifNoneMatchSatisfied } = require('./staticCachePolicy.cjs');
 const { buildUserContentScript } = require('./userContentStore.cjs');
 // Launch-policy contract: mutable documents keep this exact header token.
 const MUTABLE_DOCUMENT_CACHE = { 'Cache-Control': 'no-cache' };
@@ -81,6 +81,16 @@ function pipeStaticFile(file, res, range) {
   stream.once('close', () => res.removeListener('close', onResponseClose));
   res.once('close', onResponseClose);
   stream.pipe(res);
+}
+
+/** A source module at one byte a character (staticCachePolicy.cjs asciiSource). One that uses String.raw goes out as it is. */
+function asciiModuleSource(bytes) {
+  let plain = true;
+  for (let i = 0; i < bytes.length; i++) if (bytes[i] > 127) { plain = false; break; }
+  if (plain) return bytes;
+  const text = bytes.toString('utf8');
+  if (text.includes('String.raw')) return bytes;
+  return Buffer.from(asciiSource(text.replace(/^\ufeff/, '')), 'latin1');
 }
 
 // Dev-source freshness watch roots (used by /__dev_freshness for manual diagnostics).
@@ -1226,6 +1236,12 @@ function createGameServer(opts) {
       } else if (!mutableText) {
         headers['Content-Length'] = stats.size;
       }
+      if (mutableText && /\.m?js$/i.test(relativePath) && method === 'GET') {
+        const body = asciiModuleSource(useAsync ? await fsp.readFile(file) : fs.readFileSync(file));
+        res.writeHead(200, headers);
+        res.end(body);
+        return;
+      }
       res.writeHead(range ? 206 : 200, headers);
       if (video && method === 'HEAD') { res.end(); return; }
       // GLBs routinely carry tens of megabytes of embedded KTX2 data. A whole-file read stages a
@@ -1247,6 +1263,7 @@ function createGameServer(opts) {
 
 module.exports = {
   MIME,
+  asciiModuleSource,
   DEV_FRESHNESS_ROOTS,
   createGameServer,
   isInsideRoot,

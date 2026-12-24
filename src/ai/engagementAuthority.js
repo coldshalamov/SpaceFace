@@ -439,6 +439,9 @@ export function isHostileForAI(state, self, other) {
   const selfAi = selfData ? selfData.ai : null;
   const otherAi = otherData ? otherData.ai : null;
 
+  // A flare drum alight (systems/strangeCargo.js): nobody with a gun can leave it alone.
+  if (otherData && otherData.strangeLit === true) return self.id !== (state && state.playerId);
+
   // The pilot said it on the hail and is stopping: the law holds its fire until that hold ends.
   if (state?.lawSecurity?.playerSurrender?.asked === true
     && state.lawSecurity.playerSurrender.phase === 'holding'
@@ -509,6 +512,8 @@ export function isHostileForAI(state, self, other) {
   // The fold is the player's category error, not the sector's. Wingmen and civilians
   // do not inherit it; the player already answered above.
   if ((selfData && selfData.foldAberrant) || (otherData && otherData.foldAberrant)) return false;
+  // The pack is there for the pilot. A harmless ship crossing the arena (the Gold Wasp) is not a target.
+  if (selfData && selfData.runCohort === 'survival' && otherData && otherData.nonHostile === true) return false;
   const selfIsPlayerSide = self.team === 0;
   const otherIsPlayerSide = other.team === 0;
 

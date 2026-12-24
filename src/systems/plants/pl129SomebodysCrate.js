@@ -22,6 +22,7 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import * as encounter from '../plantSupport.js';
 export const PL_129_BRIGHT_POUR_EVENT = 'plants:pl129:brightPour';
 export const PL_129_CRATE_EVENT = 'plants:pl129:crateFed';
 export const PL_129_BILL_EVENT = 'plants:pl129:dockBill';
@@ -77,23 +78,14 @@ export function createPl129SomebodysCrate() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-    },
+    destroy: encounter.destroyAndReset,
 
     _reset() {
       this._brightPourDueAt = 0;
       this._billPending = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 7, category = 'info') {
       if (!this.bus || typeof this.bus.emit !== 'function') return;

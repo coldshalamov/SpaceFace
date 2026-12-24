@@ -7,9 +7,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { getPilotCard, PILOT_EVOLUTIONS, PILOT_NODES, runPilotCardPool } from '../src/data/pilotTree.js';
 import { withPilotLiveNodesForTest, PILOT_LIVE_NODE_IDS } from '../src/data/pilotLive.js';
 import {
-  GOD_RANK_TOTAL, SWARM_RANK_MAX, SWARM_RANK_META, SWARM_RANK_PAIRS, SWARM_RANK_SHOT_ID,
+  GOD_RANK_TOTAL, SWARM_RANK_MAX, SWARM_RANK_META, SWARM_PAIRS, SWARM_RANK_SHOT_ID,
   SWARM_RANK_SHOT_MAX, SWARM_RANK_MIND_ID, SWARM_RANK_MIND_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_STEPS,
-  canRank, partnersOf, swarmRankCapFor, swarmRankCardIds, swarmRankTotal,
+  canRank, partnersOf, swarmPairLive, swarmRankCapFor, swarmRankCardIds, swarmRankTotal,
 } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 
@@ -29,12 +29,13 @@ test('every ranked id has a step line and a meta row', () => {
 });
 
 test('every partner exists and every pair reads both ways with a line', () => {
-  assert.equal(SWARM_RANK_PAIRS.length, 9);
-  for (const [a, b, line] of SWARM_RANK_PAIRS) {
+  for (const { id, name, needs: [a, b], line } of SWARM_PAIRS) {
     assert.ok(getPilotCard(a) && getPilotCard(b), `${a} and ${b} are real cards`);
     assert.ok(line && line.length < 80, 'one plain line');
-    assert.ok(partnersOf(a).some((p) => p.id === b && p.composes === line));
-    assert.ok(partnersOf(b).some((p) => p.id === a && p.composes === line));
+    assert.ok(partnersOf(a).some((p) => p.id === b && p.pair === name && p.composes === line));
+    assert.ok(partnersOf(b).some((p) => p.id === a && p.pair === name && p.composes === line));
+    assert.equal(swarmPairLive(runWith([a]), id), false);
+    assert.equal(swarmPairLive(runWith([a, 'gunner_steady_hands', b]), id), true, `${id} is on with one of each`);
   }
   assert.deepEqual(partnersOf('gunner_steady_hands'), []);
 });

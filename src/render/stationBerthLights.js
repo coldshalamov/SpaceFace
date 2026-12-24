@@ -2,18 +2,15 @@
 //
 // The assets job modelled the lamps: every berth of the Helios trade hub carries a
 // floodlight mast whose lens node is named `Light_Berth_<n>_Beacon_Amber_floodlamp`
-// (LOD0/LOD1 variants) and a green lane-beacon post beside it. The lane beacons stay
-// signage (`dockApproachBeacons.js`); this layer makes the modelled floodlight lenses
-// light the world:
+// (LOD0/LOD1 variants) and a green lane-beacon post beside it. This layer makes the modelled floodlight
+// lenses light the world:
 //
 //   one lamp, one light  each live fixture claims ONE sustained slot from the existing
 //                        event-light pool through the station owner's preset in
 //                        vfxColorLightDirector.js. Yards and outlaws use sodium.
 //                        The lens is a solid fixture on the station.
 //   one deck pool        ONE soft elliptical splat on each measured deck, written into a
-//                        single shared mesh with an additive radial mask. The old sodium
-//                        rig cards in apronFloodlights.js are deleted for stations that
-//                        carry these fixtures — the modelled mast replaces the card.
+//                        single shared mesh with an additive radial mask.
 //   nearest first        at most BERTH_FLOOD_MAX_LIVE fixtures are lit, nearest the
 //                        player first; the pool's own sustained-resident cap and the
 //                        farthest-first eviction below keep combat cues fed.
@@ -507,14 +504,6 @@ export class StationBerthLightLayer {
       this._drop(this.slots.get(entity));
       this.slots.delete(entity);
     }
-  }
-
-  /** True when this station's solid fixtures replace its legacy apron cards. */
-  hasBerthFixtures(stationId) {
-    for (const slot of this.slots.values()) {
-      if (slot.stationId === stationId && (slot.byBerth.size > 0 || slot.masts.length > 0)) return true;
-    }
-    return false;
   }
 
   nearestApron(player) {

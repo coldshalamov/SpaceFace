@@ -13,9 +13,8 @@
 // Early events before the first user gesture are dropped (one-shots) or remembered as desired
 // loop/alarm state and (re)started once audio resumes.
 
-import { readTimeEffectScale } from '../core/timeEffects.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
+import { RECIPES } from '../data/audioRecipes.js';
 import { castPortraitFor } from '../ui/speakerCard.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
@@ -130,42 +129,25 @@ const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
 import { LINE_STRAIN_COOLDOWN_S, readPublishedThrottle } from './elementaryVoices.js';
 import * as elementary from './elementaryVoices.js';
 import * as sectorBeds from './sectorScoreBeds.js';
-import {
-  resolveThemeMatrix,
-  scoreStemWeights,
-  STEM_KEYS,
-  swarmChainLift,
-  wantedMotifRate,
-  TRAVEL_MOTIF,
-  COMBAT_MOTIF,
-  STATION_MOTIF,
-  WANTED_MOTIF,
-  BOSS_MOTIF,
-  MOTIF_STEPS_PER_BAR,
-  motifPhraseBars,
-  THEME_STEM_WEIGHTS,
-  sectorBedToBandIntent,
-} from './themeMatrix.js';
+import { resolveThemeMatrix, swarmChainLift, wantedMotifRate, sectorBedToBandIntent } from './themeMatrix.js';
 import {
   STATE_HOLD_S,
   activeMusicDuck,
   clearMusicDucks,
-  createScoreScheduler,
   duckMusic,
   heldMusicDuck,
-  pitRoundLayers,
+  scoreNoteHz,
   stepMusicDuck,
 } from './scoreDirector.js';
-import { swarmRankTotal } from '../data/swarmRanks.js';
-import { SWARM_RULESET } from '../data/swarmRuleset.js';
-import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
+import { bindBandScore, enterPit, landMusicState, mountBand, playBandMoment } from './bandScore.js';
+import { stuntBankTier, stuntLinkRate } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
 import { MIX_BUS_LEVELS, applyOutputMix, fader, heatScoreLift, stationIdentNotes } from './outputMix.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { createThreatEar, lockingGunBearing, resolveLockingGunCue } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
 import { bindIronKrakenAudio } from './ironKrakenAudio.js';
-import { noteToHz, AUTHORED_STEM_SAMPLES } from './themeCompose.js';
+import { noteToHz } from './themeCompose.js';
 import { resolveBarkVoice, resolveInstructorVoice, resolveBarkSampleBinding, withRadioBand } from './barkVoice.js';
 
 // A recorder may tap this already gesture-started graph. It never unlocks or connects audio.
@@ -274,26 +256,9 @@ function seedPosition(state, pos, seedId) {
 export const AUDIO_UNLOCK_EVENTS = Object.freeze(['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']);
 const AUDIO_UNLOCK_LISTENER_OPTIONS = Object.freeze({ capture: true, passive: true });
 
-// --- music ---
-// scoreDirector owns the score: the one note scheduler, the instruments and the duck requests. Its
-// theme inputs are passed in because themeMatrix imports scoreDirector.
-export { SCHEDULE_AHEAD_S, SCHEDULE_TICK_MS, STEM_SEQUENCER_BY_KEY, stemSequencerName } from './scoreDirector.js';
 export { ENGINE_FAMILY_AUDIO, resolveEngineAudioIdentity } from './elementaryVoices.js';
-const score = createScoreScheduler({
-  STEM_KEYS,
-  MUSIC_STEMS,
-  THEME_STEM_WEIGHTS,
-  scoreStemWeights,
-  TRAVEL_MOTIF,
-  COMBAT_MOTIF,
-  STATION_MOTIF,
-  WANTED_MOTIF,
-  BOSS_MOTIF,
-  MOTIF_STEPS_PER_BAR,
-  motifPhraseBars,
-  noteToHz,
-  getNoiseBuffer,
-});
+
+// --- music ---
 const IN_COMBAT_WINDOW = 6;     // s since last damage counts as "in combat"
 const MUSIC_RECOMPUTE_S = 0.1;  // analysis cadence; state changes still have 1.5s hysteresis
 const LOOP_POSITION_UPDATE_S = 0.05; // AudioParam smoothing already runs over this window
@@ -413,7 +378,7 @@ function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambien
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
   if (!rt) return;
   rt._bulletTimeAudioActive = !!requestedActive;
-  const strength = muted ? 0 : requestedActive ? 1 : rt._paceAssistActive ? 0.5 : 0;
+  const strength = requestedActive && !muted ? 1 : 0;
   const active = strength > 0;
   rt._bulletTimePitch = requestedActive && !muted ? BULLET_TIME_AUDIO.loopRate : 1;
   rt._bulletTimeMusicMult = requestedActive && !muted ? BULLET_TIME_AUDIO.musicMult : 1;
@@ -1021,7 +986,7 @@ const OPENING_PAYOFF_HOLD_CAP = 4;
 
 export function missionMomentCaption(event) {
   if (event === 'mission:accepted') return 'Mission accepted.';
-  if (event === 'mission:completed') return 'Mission complete.';
+  if (event === 'mission:completed') return 'Contract complete.';
   if (event === 'mission:failed') return 'Mission failed.';
   if (event === 'mission:expired') return 'Mission expired.';
   return null;
@@ -2235,20 +2200,6 @@ export function resolveCeresWorkAudioCue(receipt, state) {
   };
 }
 
-// The time-effects request is shared by worker and fallback hosts.
-export function updatePaceAudio(state, rt) {
-  const active = state.mode === 'flight' && readTimeEffectScale(state, 'runtime:pace-assist') < 1;
-  if (active === !!rt._paceAssistActive) return 0;
-  rt._paceAssistActive = active;
-  return active ? 1 : -1;
-}
-
-export function syncPaceAudio(state, rt, muted = false) {
-  const transition = updatePaceAudio(state, rt);
-  if (transition) applyBulletTimeAudioTreatment(rt, !!rt._bulletTimeAudioActive, muted);
-  return transition;
-}
-
 export const audio = {
   name: 'audio',
 
@@ -2289,8 +2240,6 @@ export const audio = {
     rt._bakeInflight = 0;
     rt._bakeDisabled = false;
     rt._shellPool = new Map();
-    rt.stems = { A: null, B: null, C: null, D: null, E: null };
-    rt.stemGains = { A: null, B: null, C: null, D: null, E: null };
     rt._caches = {};              // noise buffer + distortion curves
     // A re-init replaces the sample runtime wholesale; dispose the old one first so in-flight
     // fetch/decode work from the previous generation cannot populate a dead store.
@@ -2300,8 +2249,9 @@ export const audio = {
     rt._threatEar = null;
     rt._samples = createSampleRuntime(); // PQ-158.00 sample library (promise-driven, never per-frame)
     rt._nextVoiceId = 1;
-    rt._musicStarted = false;
-    rt._pitRound = null;
+    rt.band?.destroy();
+    rt.band = null;               // the music (bandScore.js)
+    rt._pitRound = null;          // what the band knows of the round being fought
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
     rt._listenerPose = { x: 0, z: 0, rot: 0 };
     rt._lifecycleSuspended = false;
@@ -2656,77 +2606,34 @@ export const audio = {
     // and the next kill confirm can climb the pitch. A break or any run boundary floors it.
     bus.on('swarm:chain', (p) => {
       if (!this.rt || !Number.isFinite(p?.chain)) return;
-      const start = !this.rt._swarmChain && p.chain > 0;
       this.rt._swarmChain = p.chain;
-      if (start && this.rt._pitRound) this._syncPitScore();
     });
-    bus.on('swarm:chainBroken', () => {
-      const rt = this.rt;
-      if (rt._pitRound && rt._swarmChain && rt.stems.C) {
-        rt._pitRound.lastChainBar = rt.stems.C.nextPitBar() - 1;
-      }
-      rt._swarmChain = 0;
-    });
+    bus.on('swarm:chainBroken', () => { this.rt._swarmChain = 0; });
     bus.on('run:pilotOffered', ({ cards } = {}) => {
       if (!Array.isArray(cards) || !cards.length) return;
       this.play(cards.some(swarmLegendaryByOfferId) ? 'sfx_rare_card' : 'sfx_hand_deal',
         { gain: 0.7, primary: true, critical: true, priorityClass: 'hero' });
     });
     bus.on('swarm:teachRetired', () => this.play('sfx_card_retire', { gain: 0.22 }));
-    bus.on('run:started', (run) => {
-      const rt = this.rt;
+    bus.on('run:started', () => {
       this._resetPitCues();
-      rt._swarmChain = 0;
-      rt._pitRank = swarmRankTotal(this.state.run);
-      rt._pitPhase = run?.kind === 'survival' && run.ruleset === SWARM_RULESET ? 'round' : null;
-      rt._pitRound = null;
-      this._syncPitScore();
-    });
-    bus.on('run:primitiveRanked', ({ total } = {}) => {
-      this.rt._pitRank = total;
-      this._syncPitScore();
-    });
-    bus.on('swarm:roundSlam', ({ boss } = {}) => {
-      const rt = this.rt;
-      rt._pendingClear = null;
-      // Arena entry can replace the audio session after run:started on Continue.
-      // Once ranked, the event total stays ahead of the worker's run mirror.
-      if (!rt._pitPhase && !rt._pitRank) rt._pitRank = swarmRankTotal(this.state.run);
-      rt._pitPhase = boss ? 'boss' : 'round';
-      rt._pitRound = boss ? null : {
-        peakAlive: 0, fillBar: Infinity, lastChainBar: rt._pitRound?.lastChainBar ?? -Infinity,
-      };
-      this._syncPitScore();
-    });
-    bus.on('swarm:roundClear', () => {
-      const round = this.rt._pitRound;
-      if (!round || round.cleared) return;
-      round.cleared = true;
-      this._syncPitScore();
-    });
-    bus.on('swarm:bossIntro', () => {
-      this.rt._pitRound = null;
-      this.rt._pitPhase = 'boss';
-      this._syncPitScore();
+      this.rt._swarmChain = 0;
     });
     bus.on('swarm:bossDown', () => {
       const rt = this.rt;
       this._releaseMixVoice('_championVoice');
       if (rt._pitLost || rt._pitPhase === 'run_over') return;
-      rt._pitPhase = 'round';
       // The boss horn comes from feelVerbCues, outside the normal stinger gate.
       // Remember its actual tail and leave a breath before opening the hand.
       const now = this._voiceNowS();
       rt._bossClearAt = now + 0.85;
-      this._syncPitScore();
     });
     bus.on('run:ended', ({ outcome } = {}) => {
       if (outcome === 'defeat' || outcome === 'aborted') this._resetPitCues(true);
       this.rt._swarmChain = 0;
-      this.rt._pitRound = null;
-      if (this.rt._pitPhase) this.rt._pitPhase = 'run_over';
-      this._syncPitScore();
     });
+    // After the resets above: the band reads the run as they leave it.
+    bindBandScore(this, bus);
     // Salvage plate unlock: hydraulic release hiss + the freed panel's clunk. The spark shower is
     // vfx-owned (salvage:cutComplete subscription there); this is its sound.
     bus.on('salvage:cutComplete', (p) => {
@@ -2837,6 +2744,17 @@ export const audio = {
       // under it so the detonation reads as colossal instead of merely loud.
       if (hits >= 4) this._triggerHush({ kind: 'structure', pos: p && p.pos });
     });
+    // The bought strikes. The Lance winds up for as long as it is painted, then lands.
+    bus.on('swarm:smartBomb', (p) => {
+      this.play('sfx.chargeDetonate', { position: p?.pos, gain: 1, rate: 0.8 });
+      this.play('sfx_swarm_slam_sub', { gain: 0.8 });
+      this._triggerHush({ kind: 'structure', pos: p?.pos });
+    });
+    bus.on('swarm:callinTelegraph', (p) => this.play('sfx_callin_lance_paint', { position: p?.pos, gain: 0.6 }));
+    bus.on('swarm:callinStrike', (p) => {
+      this.play('sfx_wpn_heavy_beam', { position: p?.pos, gain: 0.8 });
+      this.play('sfx.chargeDetonate', { position: p?.pos, gain: 0.9 });
+    });
     // Low-fuel alarm: fuel:empty fired with no sound (no warning before you're stranded). A short
     // alert cue surfaces the emergency. (The continuous low-health alarm is a separate poller.)
     bus.on('fuel:empty', () => this._onFuelEmpty());
@@ -2894,7 +2812,10 @@ export const audio = {
     bus.on('sector:enter', onSectorEnter);
     // A Swarm arena is its own sector identity. It emits swarm:arenaEntered instead of
     // sector:enter, so the theme matrix and encounter memory must reset on it too.
-    bus.on('swarm:arenaEntered', onSectorEnter);
+    bus.on('swarm:arenaEntered', (p) => {
+      onSectorEnter(p);
+      enterPit(this, p?.arenaId ?? this.state?.run?.arenaId);
+    });
     // CX-181 §6 — the gatehouse door reveal is audible: a two-note klaxon while its lamps spin
     // up, the heavy 0.9 s grind under the leaves, a seat-thud when they land. The sim emits one
     // `foundry:gate` receipt per phase with the door's world point; the cue sits there.
@@ -2906,6 +2827,7 @@ export const audio = {
     // crusher and furnace throat publish combat:crushed with the crushing toy's id; the billet's
     // footprint verdict (crane job) will publish the same receipt with a billet toy id.
     bus.on('combat:crushed', (p) => this._onMachineCrushed(p));
+    bus.on('combat:wallBank', (p) => worldHandlers._onWallBank(this, p));
     // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 2 s before the drop and
     // publishes the drop itself; the siren and the landing thud sit on those two receipts.
     bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));
@@ -3334,7 +3256,7 @@ export const audio = {
     for (const off of rt._cueUnsubs || []) off();
     rt._cueUnsubs = null;
     this._clearDeferred();
-    this._stopMusicSchedulers();
+    rt.band?.destroy();
     this._unbindContextState();
     this._unbindGestureUnlock();
     rt._trailerScoreDispose?.();
@@ -3451,7 +3373,7 @@ export const audio = {
     rt._lifecycleSuspended = true;
     rt._lifecycleReason = reason;
     this._clearDeferred();
-    this._pauseMusicSchedulers();
+    this._restMusic();
     this._suspendRunningContext();
   },
 
@@ -3470,18 +3392,13 @@ export const audio = {
     this._resumeAudioContext(false, true);
   },
 
-  // The context stopping rests both procedural owners: the engine and Line renderer, then the score.
-  _pauseMusicSchedulers() {
+  // The context stopping rests both procedural owners: the engine and Line renderer, then the band.
+  _restMusic() {
     if (!this.rt) return;
     elementary.suspendElementaryVoices(this);
-    score.pauseMusicSchedulers(this);
+    this.rt.band?.rest();
   },
-  _resumeMusicSchedulers() { return score.resumeMusicSchedulers(this); },
-  _applyStemTargets(w, timeConstant, quantizeBars) {
-    return score.applyStemTargets(this, w, timeConstant, quantizeBars);
-  },
-  _idleQuietStems() { return score.idleQuietStems(this); },
-  _stopMusicSchedulers() { return score.stopMusicSchedulers(this); },
+  _wakeMusic() { this.rt?.band?.start(); },
 
   _bindContextState(ctx) {
     const rt = this.rt;
@@ -3493,7 +3410,7 @@ export const audio = {
         rt._contextEverRan = true;
         if (rt._lifecycleSuspended) {
           rt._resumeAfterLifecycle = true;
-          this._pauseMusicSchedulers();
+          this._restMusic();
           this._suspendRunningContext();
           return;
         }
@@ -3503,7 +3420,7 @@ export const audio = {
         this._audioContextRunning();
         return;
       }
-      this._pauseMusicSchedulers();
+      this._restMusic();
     };
     rt._contextStateChangeHandler = onStateChange;
     ctx.addEventListener('statechange', onStateChange);
@@ -3544,7 +3461,7 @@ export const audio = {
     rt._contextEverRan = true;
     rt._resumeAfterLifecycle = false;
     this._prepareElementaryVoices();
-    this._resumeMusicSchedulers();
+    this._wakeMusic();
   },
 
   // `reissue` marks a fresh attempt: a user activation (gesture unlock) or a return to the
@@ -3793,9 +3710,9 @@ export const audio = {
     // Build the music graph so pause/resume can own it, but re-apply pause silence afterward —
     // sim:pause may have fired before AudioContext existed (main menu at boot).
     if (!rt._paused) this._ensureContinuousSources();
-    this._buildMusic();
+    mountBand(this);
     this._bindContextState(ctx);
-    if (ctx.state !== 'running') this._pauseMusicSchedulers();
+    if (ctx.state !== 'running') this._restMusic();
     if (rt._paused) this._onPause(true);
     this._resumeAudioContext(true);
     return ctx;
@@ -4012,7 +3929,6 @@ export const audio = {
     // the music bus SHOULD go to zero inside the rock (law §8) — but the mine's own bed lives on
     // `ambientBus`, which neither branch touches, so it plays straight through the pause.
     const mine = this._refreshMineIntent();
-    this._syncPitScore();
     const ctx = rt.ctx;
     if (!ctx) return;
     if (paused) {
@@ -4155,7 +4071,10 @@ export const audio = {
     const commsDuck = this._activeCommsDuck(t);
     rt._commsDuckLive = commsDuck;
 
-    const engineTarget = sfxGain * fader(a.engine, SLIDER_NORMAL.engine) * MIX_BUS_LEVELS.engine * hush * commsDuck;
+    // The drive sits in the bass's seat: it moves over when the bass plays, and further when the band stops.
+    const band = rt.band;
+    const seat = band?.stopping ? 0.25 : band?.target.bass > 0 ? 0.8 : 1;
+    const engineTarget = sfxGain * fader(a.engine, SLIDER_NORMAL.engine) * MIX_BUS_LEVELS.engine * hush * commsDuck * seat;
     ramp('engine', rt.engineBus.gain, engineTarget);
 
     const sidechain = rt.sidechainDuck || 1.0;
@@ -4189,7 +4108,9 @@ export const audio = {
     // barks, the instructor and named contacts ride the comms bus on their own body gain.
     rt._barkVoiceScale = linearGain(a.voice == null ? 1 : a.voice);
 
-    rt._musicBase = fader(a.music, SLIDER_NORMAL.music, 1) * MIX_BUS_LEVELS.music * sidechain;
+    // Guns push the world's air back 6 dB, but the band only 2: it is telling the pilot what is on
+    // the Rope, and in a fight there is always a gun going.
+    rt._musicBase = fader(a.music, SLIDER_NORMAL.music, 1) * MIX_BUS_LEVELS.music * (1 - (1 - sidechain) * 0.4);
     // Pause/main-menu must keep music bus silent even though _frame re-applies settings every tick.
     // The mine adds one clause on top of that legacy rule (law §8: the flight score does not
     // continue inside the rock) — `resolveMineAudioIntent` owns both so they cannot drift.
@@ -4228,35 +4149,12 @@ export const audio = {
     invalidateBusGainCache(rt, 'ambient');
     invalidateBusGainCache(rt, 'combat');
     invalidateBusGainCache(rt, 'music');
-    return phrase;
-  },
-
-  /** Release one `_commsDuck` phrase early (a spoken line ended or was cancelled). A later
-   *  phrase keeps the bow when an earlier one ends, exactly as timed expiry behaves. */
-  _commsDuckRelease(phrase) {
-    const rt = this.rt;
-    if (!rt || !phrase) return;
-    const phrases = rt._commsPhrases || [];
-    const index = phrases.indexOf(phrase);
-    if (index >= 0) phrases.splice(index, 1);
-    let maxEnd = 0;
-    let gain = COMMS_DUCK.gain;
-    for (const live of phrases) {
-      if (live.endS >= maxEnd) { maxEnd = live.endS; gain = live.gain; }
-    }
-    rt._commsDuckUntilS = maxEnd;
-    rt._commsDuckGain = gain;
-    invalidateBusGainCache(rt, 'engine');
-    invalidateBusGainCache(rt, 'ambient');
-    invalidateBusGainCache(rt, 'combat');
-    invalidateBusGainCache(rt, 'music');
   },
 
   /**
    * Live comms duck. Each phrase releases once, on the audio clock or the wall clock
    * (a suspended context must not hold the bow after the phrase is over). A later
-   * phrase keeps the bow when an earlier one ends, and the deepest live bow wins, so a
-   * short cue inside a spoken line never lifts the world back over the words.
+   * phrase keeps the bow when an earlier one ends, and the deepest live bow wins.
    */
   _activeCommsDuck(nowS) {
     const rt = this.rt;
@@ -4386,8 +4284,7 @@ export const audio = {
     const mixFamily = mixVoiceFamily(recipeId, recipe, busName, opts, klass);
     const mixRank = mixVoiceRank(mixFamily, opts);
     if (!deferred && !this._admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank,
-      recipeId === 'sfx_wpn_flak' && opts.position != null && heardDist <= 180
-        && !opts.primary && !opts.playerOwned && !noDistanceCull)) return null;
+      opts.position != null && !noDistanceCull ? heardDist : Infinity)) return null;
 
     // AUDIO-AUDIT-1 / CX-066: repeated one-shots take a small ±4% detune so a long burst or
     // repeated impact is not the same waveform stamped twice. UI, voice and authored-pitch
@@ -4526,7 +4423,6 @@ export const audio = {
       rt._bossFallVoice = voice;
       if (Number.isFinite(voice.stopAt)) rt._bossClearAt = Math.max(rt._bossClearAt || 0, voice.stopAt + 0.14);
     }
-    if (recipeId === 'sfx_round_clear') rt._roundClearVoice = voice;
     if (recipeId === 'sfx_champion_arrive') rt._championVoice = voice;
     if (opts.priorityClass === 'hero' && rt._heroMusicAt !== ctx.currentTime) {
       this._duckMusic(0.6, { source: 'hero' });
@@ -4628,10 +4524,10 @@ export const audio = {
     (rt._dyingVoices || (rt._dyingVoices = [])).push(v);
   },
 
-  _admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank, nearFlak = false) {
+  _admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank, dist = Infinity) {
     const check = klass && mixFamily !== 'hero' ? admitOneShot(this.rt.voices, recipeId, recipe, {
       primary: opts.primary === true, critical: opts.critical === true, warning: opts.warning === true,
-      refusalSource: opts.refusalSource, nearFlak,
+      refusalSource: opts.refusalSource, dist,
     }) : null;
     if (check && !check.admit) return false;
     const protect = mixRank >= 3 || busName === 'ui' || busName === 'comms' || klass === 'tick'
@@ -4664,7 +4560,10 @@ export const audio = {
         sameLow = rank; sameOldest = start; same = i;
       }
     }
-    for (const v of rt.loopVoices || []) if (!v._stopped && v.mixFamily === mixFamily) used++;
+    // Beams may fill half a family's seats and no more, or ten held cuts would silence every hit.
+    let held = 0;
+    for (const v of rt.loopVoices || []) if (!v._stopped && v.mixFamily === mixFamily) held++;
+    used += Math.min(held, cap >> 1);
     if (used >= cap) {
       if (same < 0 || sameLow > mixRank) return false;
       victim = same;
@@ -5149,7 +5048,9 @@ export const audio = {
     if (cur) {
       const curState = hushGainAt(cur, nowMs);
       if (!curState.done) {
-        const deeper = env.depth < curState.gain - 0.001;
+        // Still falling or holding, a hush is as deep as where it is going, not where the fade has got to.
+        const floor = nowMs < cur.startMs + cur.attackMs + cur.holdMs ? cur.depth : curState.gain;
+        const deeper = env.depth < floor - 0.001;
         const extendsAtDepth = env.depth <= cur.depth + 0.001 && env.endMs > (cur.endMs || 0);
         if (!deeper && !extendsAtDepth) return;
       }
@@ -5255,13 +5156,17 @@ export const audio = {
   _onStuntStyleBanked(bank) { return swarmHandlers._onStuntStyleBanked(this, bank); },
 
   _stuntGridTime(now, stride = 1) {
-    const rt = this.rt;
-    const bpm = stuntScoreBpm(rt.musicState);
-    const key = rt.musicState === 'combat' ? 'C' : rt.musicState === 'tense' ? 'B' : rt.musicState === 'docked' ? 'D' : 'A';
-    const stem = rt.stems && rt.stems[key];
-    const anchor = stem && typeof stem.nextBoundary === 'function' ? stem.nextBoundary(1) : 0;
-    return stuntGridTime(now, anchor, bpm, stride);
+    const { band } = this.rt;
+    if (band?.timing) return band.gridTime(now, stride);
+    // No band yet: an even tick of its own, so a run of cues still falls in time.
+    const unit = 0.06 * stride;
+    return Math.ceil(now / unit - 1e-6) * unit;
   },
+
+  _playBandMoment(name) { return playBandMoment(this, name); },
+
+  /** One sixteenth of the music the pilot is hearing. */
+  _scoreStepS() { return this.rt?.band?.timing?.stepS || 0.12; },
 
   _stuntScoreLift() {
     const rt = this.rt;
@@ -5368,7 +5273,6 @@ export const audio = {
     rt._championFight = null;
     this._releaseMixVoice('_championVoice');
     this._releaseMixVoice('_bossFallVoice');
-    this._releaseMixVoice('_roundClearVoice');
   },
 
   _onChampionAct(p) { return bossesHandlers._onChampionAct(this, p); },
@@ -5981,7 +5885,7 @@ export const audio = {
   /**
    * FX-22 — the one session boundary. `replaceAudioSession` cancels the outgoing voices and
    * assigns a fresh record; what follows is only work on things that outlive a session (timers,
-   * graph nodes, the priority bus, the score) or that must be read from live state. A new field
+   * graph nodes, the priority bus, the band) or that must be read from live state. A new field
    * that belongs to a run goes in `createAudioSession`, never here. The unlocked context, its
    * output device and every preference are reused untouched.
    */
@@ -5990,7 +5894,7 @@ export const audio = {
     if (!replaceAudioSession(rt, boundary, this._voiceHooks())) return false;
     if (rt._pitRound) {
       rt._pitRound = null;
-      rt.stems.C?.syncRound(null);
+      rt.band?.clearCount();
     }
     const runBoundary = RUN_BOUNDARIES.includes(boundary);
     this._clearDeferred();
@@ -6038,7 +5942,6 @@ export const audio = {
       entities.forEach((e) => { if (isBossBody(e)) rt._bossIds.add(e.id); });
     }
     rt._bossActive = rt._bossIds.size > 0;
-    rt._bossMixLatch = false;
     return rt._bossIds.size;
   },
 
@@ -6372,58 +6275,11 @@ export const audio = {
   _activeMusicDuck(nowS) { return activeMusicDuck(this, nowS); },
   _stepMusicDuck(nowS, wallMs) { return stepMusicDuck(this, nowS, wallMs); },
 
-  // ---- adaptive music bed ----
-  // Callable steps of the score; scoreDirector owns the bodies. The scheduler reaches each one
-  // through the host, so the trailer score and the stunt layer share the same instruments.
-  _buildMusic() { return score.buildMusic(this); },
-  _noteFreq(note, octave) { return score.noteFreq(this, note, octave); },
-  _musicNoteFreq(note, octave) { return score.musicNoteFreq(this, note, octave); },
-  _playThemeMotif(motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave) {
-    return score.playThemeMotif(this, motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave);
+  /** A note in the key of the place the pilot is in. */
+  _noteFreq(note, octave) {
+    const key = this.rt && this.rt._scoreIdentity;
+    return key ? scoreNoteHz(note, octave, key) : noteToHz(note, octave);
   },
-  _playNote(ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options) {
-    return score.playNote(this, ctx, freq, durS, maxGain, wave, filterNode, delayNode, t0, options);
-  },
-  _playKick(ctx, t, parentBus, velocity) { return score.playKick(this, ctx, t, parentBus, velocity); },
-  _playHiHat(ctx, t, parentBus, velocity, open) { return score.playHiHat(this, ctx, t, parentBus, velocity, open); },
-  _playClap(ctx, t, parentBus, velocity) { return score.playClap(this, ctx, t, parentBus, velocity); },
-  _playBass(ctx, freq, durS, velocity, t, parentBus, wave) {
-    return score.playBass(this, ctx, freq, durS, velocity, t, parentBus, wave);
-  },
-  _buildStemVoices(ctx, def, parentGain, key) { return score.buildStemVoices(this, ctx, def, parentGain, key); },
-  _seqCalm(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    return score.seqCalm(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
-  },
-  _seqTense(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    return score.seqTense(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
-  },
-  _seqCombat(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    return score.seqCombat(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
-  },
-  _seqDocked(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    return score.seqDocked(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
-  },
-  _seqBoss(ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus) {
-    return score.seqBoss(this, ctx, t, step, seq, sixteenth, beatS, sidechainPump, delayNode, parentBus);
-  },
-  _pitLayersForBar(round, bar) {
-    // Every part reads the same census, including a late card inside the lookahead.
-    if (round.sampleBar !== bar) {
-      let alive = 0;
-      for (const entity of this.state.entities.values()) {
-        if (entity.type === 'ship' && entity.team === 2 && entity.alive !== false) alive++;
-      }
-      round.sampleBar = bar;
-      round.alive = alive;
-      round.peakAlive = Math.max(round.peakAlive, alive);
-    }
-    return pitRoundLayers({
-      alive: round.alive, peakAlive: round.peakAlive, cards: this.rt._pitRank,
-      chainLive: this.rt._swarmChain > 0, barsSinceChain: bar - round.lastChainBar,
-    });
-  },
-  _syncPitScore(force) { return score.syncPitScore(this, force); },
-  _setMusicState(stateName, instant) { return score.setMusicState(this, stateName, instant); },
 
   // Derive nearby-hostile count + shield% -> threat -> music state with hysteresis.
   _recomputeMusic(nowWall) {
@@ -6511,7 +6367,7 @@ export const audio = {
       }
     }
 
-    score.landMusicState(this, desired, theme, nowWall);
+    landMusicState(this, desired, nowWall);
   },
 
   _combatMixDocked() {
@@ -6705,7 +6561,7 @@ export const audio = {
       this._updateFuelVoice();
     }
 
-    // Sidechaining logic (spec §1): combat ducks ambient & music buses by 6 dB (120ms attack / 900ms release)
+    // Combat ducks the ambient bus by 6 dB (120ms attack / 900ms release), and the music by less.
     let hasCombat = false;
     for (const v of rt.voices) {
       if (v.busName === 'combat' && !v._stopped) {
@@ -6737,11 +6593,6 @@ export const audio = {
 
     // CV-EAR-1: rope and engine, one Elementary voice each, on this same context.
     this._pushElementaryVoices(dt);
-
-    const paceTransition = syncPaceAudio(this.state, rt, this._isMuted());
-    if (paceTransition && !rt._paused && !this._isMuted()) {
-      this._beep(paceTransition > 0 ? 110 : 140, ctx.currentTime, 0.22, 0.025, 'sine');
-    }
 
     // Update continuous procedural sources
     this._syncRemoteEngines(now);

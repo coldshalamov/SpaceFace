@@ -89,9 +89,6 @@ export function swarmChainDamageScale(state) {
   return chain > 0 ? 1 + chain * SWARM_CHAIN_FEEDER_STEP : 1;
 }
 
-/** Chain values worth saying out loud. Milestones only — a line per kill would be noise. */
-export const SWARM_CHAIN_MILESTONES = Object.freeze([10, 25, 50, 100, 200]);
-
 /**
  * Score a kill is worth on top of its ordinary value, at this chain. Pure.
  *
@@ -144,15 +141,6 @@ export function swarmChainStep(cause, previousCause) {
   return SWARM_CHAIN_VARIED_STEP;
 }
 
-/** The highest milestone at or below `chain` that is above `previous`, or null. Pure. */
-export function swarmChainMilestone(chain, previous) {
-  let hit = null;
-  for (const mark of SWARM_CHAIN_MILESTONES) {
-    if (chain >= mark && previous < mark) hit = mark;
-  }
-  return hit;
-}
-
 function simTimeOf(state) {
   if (Number.isFinite(state && state.simTime)) return state.simTime;
   return Math.max(0, Number(state && state.tick) || 0) / 60;
@@ -173,7 +161,7 @@ export const swarmChain = {
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     // SWARM-07 B1 — the Brood tier's deaths are not entity kills (brood are not entities), so
     // they arrive as batched receipts from the brood engine. The chain owner stays the sole
-    // writer of chain state: this path walks the same continue/step/milestone logic per body.
+    // writer of chain state: this path walks the same continue/step logic per body.
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
     this._unsubs.push(this.bus.on('run:ended', () => this._onRunEnded()));
     // Victory reaches the next run through run:started without run:ended — the chain
@@ -216,18 +204,6 @@ export const swarmChain = {
    */
   update(dt, state) {
     const st = state || this.state;
-    // One queued milestone toast per tick, highest mark first — a burst that crossed several
-    // marks says one line. A dead run drops it: the results plate already owns that moment.
-    // INF-031.
-    if (this._pendingMilestone > 0) {
-      const mark = this._pendingMilestone;
-      this._pendingMilestone = 0;
-      // `audio: false`: the mark already has its own voice (swarmJuice's chain-tier chord); the
-      // toast's generic click would sit under it as a second sound for one moment. Channel
-      // 'receipt': the hero number and tier already say it, so the Swarm glass keeps it off screen
-      // (receipts go quiet in a fight, 20_THE_FIRST_HOUR rule 2).
-      if (liveSwarmRun(st)) this._emit('toast', { text: `CHAIN ${mark}`, kind: 'good', ttl: 1.8, audio: false, channel: 'receipt' });
-    }
     if (this._chain <= 0) return;
     const run = liveSwarmRun(st);
     if (!run) { this._break('run_over'); return; }
@@ -289,8 +265,6 @@ export const swarmChain = {
     this._lastDisplayCause = null;
     this._lastStep = 0;
     this._lastKillAt = 0;
-    this._milestone = 0;
-    this._pendingMilestone = 0;
     this._warned = false;
     this._pinned = false;
     this._overdrive = false;
@@ -311,7 +285,7 @@ export const swarmChain = {
     if (!runOwnsReward(victim)) return;
     if (!isPlayerCreditedKill(this.state, payload, victim)) return;
     // One authoritative death per body: a second terminal observation of the same hull is
-    // observed, not paid — no second step, no second bonus, no second milestone. A reused
+    // observed, not paid — no second step, no second bonus. A reused
     // entity id carrying a NEW body object is a new life and pays independently. INF-034.
     if (this._deathLedger && !this._deathLedger.claim(victim)) return;
 
@@ -337,41 +311,11 @@ export const swarmChain = {
     if (bonus > 0) {
       this._emit('run:awardRequested', { score: bonus, reason: 'chain', wave: run.wave });
     }
-
-    const milestone = swarmChainMilestone(this._chain, this._milestone);
-    if (milestone) {
-      this._milestone = milestone;
-      // Queued, not spoken: a multi-kill burst in one tick can cross several marks, and a stack
-      // of toasts would bury every other thing the fight has to say. update() says the highest
-      // one once. INF-031.
-      if (milestone > this._pendingMilestone) this._pendingMilestone = milestone;
-    }
-    // cause AND step travel together so the readout shows the variety bonus from this result
-    // instead of calculating a second score of its own. INF-031. `at` anchors the readout's
+    // `at` anchors the readout's
     // depletion mark to the same sim clock the lapse check runs on — slow time and pause
     // slow and freeze the mark with the window itself. INF-032.
     this._openOverdrive();
     this._emit('swarm:chain', { chain: this._chain, best: this._best, cause: displayCause, step, at: now, wave: run.wave });
-    this._maybeTeachVariety({ cause: displayCause, step, wave: run.wave });
-  },
-
-  // The variety rule (+2 for a kill that arrives differently) is the chain's
-  // whole game and nothing ever said so. The first varied step speaks it once
-  // per profile through the shared player-hints store (onboarding's own voice
-  // is suppressed in survival, so the chain teaches its own rule) and honors
-  // tutorialHints off by staying silent without spending the flag.
-  _maybeTeachVariety({ cause, step, wave } = {}) {
-    if (step !== SWARM_CHAIN_VARIED_STEP) return;
-    const st = this.state;
-    const settings = st && st.settings;
-    if (settings && settings.gameplay && settings.gameplay.tutorialHints === false) return;
-    const player = st && st.player;
-    if (!player) return;
-    if (!player.hints) player.hints = {};
-    if (player.hints.swarmChainVariety) return;
-    player.hints.swarmChainVariety = true;
-    this._emit('swarm:chainLesson', { cause, step, chain: this._chain, wave });
-    this._emit('toast', { text: 'Different kill — the chain climbs faster.', kind: 'good', ttl: 3.2 });
   },
 
   /**
@@ -411,15 +355,8 @@ export const swarmChain = {
     if (bonus > 0) {
       this._emit('run:awardRequested', { score: bonus, reason: 'chain', wave: run.wave });
     }
-
-    const milestone = swarmChainMilestone(this._chain, this._milestone);
-    if (milestone) {
-      this._milestone = milestone;
-      if (milestone > this._pendingMilestone) this._pendingMilestone = milestone;
-    }
     this._openOverdrive();
     this._emit('swarm:chain', { chain: this._chain, best: this._best, cause, step, at: now, wave: run.wave });
-    this._maybeTeachVariety({ cause, step, wave: run.wave });
   },
 
   _onRunEnded() {
@@ -448,9 +385,6 @@ export const swarmChain = {
     this._chain = 0;
     this._lastCause = null;
     this._lastStep = 0;
-    this._milestone = 0;
-    // A lapsed chain takes its unsaid milestone with it — congratulating a dead number is noise.
-    this._pendingMilestone = 0;
     this._warned = false;
     this._pinned = false;
     this._overdrive = false;

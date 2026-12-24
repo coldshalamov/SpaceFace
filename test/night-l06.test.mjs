@@ -346,8 +346,7 @@ test('L06 (g) B-lite differing keys: A entries retained across B, switch-back jo
   // Preload ledger keys differ (plan hull file differs — partsLibrary.js
   // authoredPreloadPlanForEntityUncached:1358-1365; key = sorted assetKeys join,
   // warmShared.js warmShipPreloadRequest:140-148) and hulk keys differ (file path,
-  // warmShared.js:210-214). Fragments are null for both defs (WRECK_FRAGMENT_FILES
-  // holds only ship_wasp, bodyAdmissionFamilies.js:69-82), so each preview posts
+  // warmShared.js:210-214), so each preview posts
   // exactly 2 ledger entries (1 preload + 1 hulk) and A-keys ∩ B-keys = ∅.
   // No settle between emits: in this harness settled entries self-delete (fetch
   // throws; the fixture loader seeds only the kestrel bootstrap library,
@@ -403,7 +402,7 @@ test('L06 (g) B-lite differing keys: A entries retained across B, switch-back jo
 
     owner._prefetchSaveEnvelopeVisuals(envelope({ slot: '1', dest: CERES }));
     const aEntries = ledgerEntries(owner);
-    assert.equal(aEntries.size, 2, 'derived A count: 1 preload + 1 hulk entry (fragments null for ship_drifter)');
+    assert.equal(aEntries.size, 4, 'derived A count: 1 preload + its hulk whole, bow and stern');
 
     owner._prefetchSaveEnvelopeVisuals(envelopeB({ dest: HELIOS }));
     assert.deepEqual(releases, [`${CERES}:continue`], 'only the A continue lease is released on switch to B');
@@ -414,13 +413,13 @@ test('L06 (g) B-lite differing keys: A entries retained across B, switch-back jo
     const bNewKeys = [...abEntries.keys()].filter((k) => !aEntries.has(k));
     assert.equal(bNewKeys.length, 2, 'derived B count: 1 preload + 1 hulk entry (fragments null for ship_hornet)');
     assert.equal(bNewKeys.filter((k) => aEntries.has(k)).length, 0, 'A∩B ledger keys empty');
-    assert.equal(abEntries.size, 4, 'retention bound: 2+2 distinct content keys, descriptors only');
+    assert.equal(abEntries.size, 6, 'retention bound: 4+2 distinct content keys, descriptors only');
 
     owner._prefetchSaveEnvelopeVisuals(envelope({ slot: '1', dest: CERES }));
     assert.deepEqual(releases, [`${CERES}:continue`, `${HELIOS}:continue`],
       'switch back releases the B continue lease');
     const backEntries = ledgerEntries(owner);
-    assert.equal(backEntries.size, 4, 'switch-back adds no entries: joined in place, still 2+2 distinct keys');
+    assert.equal(backEntries.size, 6, 'switch-back adds no entries: joined in place, still 4+2 distinct keys');
     for (const [k, e] of aEntries) {
       assert.equal(backEntries.get(k), e, `switch-back joins A in-flight warm identity: ${k}`);
     }

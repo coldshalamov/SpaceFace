@@ -30,7 +30,6 @@ import { readPlayerAssistChain } from '../combat/impulseKernel.js';
 import { feedRegentNozzle } from '../combat/capitalBossScore.js';
 import { wrapAngle } from '../combat/capitalBossGeometry.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { swarmBossFor } from '../data/swarmMode.js';
 import {
   SWARM_BOSS_TRICKS,
   CORSAIR_WING_BREAK_TICKS,
@@ -61,6 +60,7 @@ import {
   weaponBurst,
   yardmasterStaggerTicks,
 } from '../data/swarmBossTricks.js';
+import { runBossFor } from './survivalCircuit.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 
 function finite(value, fallback = 0) {
@@ -237,7 +237,7 @@ export const swarmBossTricks = {
     const run = liveSwarmRun(this.state);
     if (!run) { this._reset(); return; }
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
-    const boss = swarmBossFor(wave);
+    const boss = runBossFor(run, wave);
     const trick = boss ? swarmBossTrickFor(boss.id) : null;
     this._reset();
     if (!trick) return;
@@ -262,7 +262,7 @@ export const swarmBossTricks = {
     const run = liveSwarmRun(this.state);
     if (!run) return;
     const wave = Number.isInteger(run.wave) ? run.wave : 0;
-    const boss = swarmBossFor(wave);
+    const boss = runBossFor(run, wave);
     const trick = boss ? swarmBossTrickFor(boss.id) : null;
     if (!trick) return;
     this._wave = wave;

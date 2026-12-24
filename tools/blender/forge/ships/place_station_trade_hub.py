@@ -1,15 +1,18 @@
 """Helios Trade Hub — the market harbour every pilot starts at. Forge rebuild.
 
-Idea: "the market wheel, a harbour of lights". Plan read from the chase camera: a broad ivory
+Idea: "the market wheel, a harbour of lights". Plan read from the chase camera: a broad tan
 market ring (segmented hall roofs, a teal inlay band, charcoal fender ribs) held on three enclosed
 spoke corridors round a stepped concourse drum crowned by the harbour-master's dome. At +X the ring
 is broken by the harbour mouth: two breakwater heads (red port, green starboard) joined high up by
 an open lattice gate bridge, and under it the lit approach pier runs from the concourse out to the
 docking collar (the dock approach socket). The courtyard between drum and ring is the harbour
 floor: a charcoal apron carrying teal-ringed berth pads with parked Helios freighters and shuttles,
-container yards and gantry cranes, all under a glow of hundreds of warm windows.
-Three values: ivory ring halls, drum and ships; market teal carried in bands, pads and freight;
-charcoal apron, deck, fenders and machinery.
+container yards and gantry cranes.
+One dark mass with a few warm places in it: the hall roofs are bare plate, and light is kept for the six
+market squares, the windows under them, the concourse and the lamps of the way in. A pilot's hull is the
+brightest solid anywhere near it (12-23: rows of equal bright windows had swallowed the player's ship).
+Three values: umber halls, drum and ships; market teal in bands, pads and freight; charcoal apron, deck,
+fenders and machinery.
 Overlay contract: the faction overlays (free / mts / scn) hang round and above this body at the
 same origin, so the upper deck plane (ring roofs, spoke roofs, drum crown) sits at z ~28, the ring
 wall reaches r ~56 at z 19-28 (the SCN cladding band wraps it) and nothing tall stands where the
@@ -30,16 +33,16 @@ import stencil  # noqa: E402
 
 SHIP_ID = 'place_station_trade_hub'
 COLORS = {
-    'paint': '#a8a496',           # Helios ivory painted plate (main plate)
-    'paint.cap': '#b4b0a2',       # pale cap plate: tower, spire, lantern
+    'paint': '#443a2e',           # umber plate: warm, and far below a pilot's hull
+    'paint.cap': '#6d6350',       # paler cap plate: tower, spire, lantern
     'stripe.livery': '#3a78ff',   # owner (SCN) livery band, FACTION_PALETTES.faction_scn.primary
-    'paint2': '#1a4f4b',          # Helios market teal (#23706a), authored dark: the key light lifts it
+    'paint2': '#143c39',          # Helios market teal (#23706a), authored dark: the key light lifts it
     'stripe': '#23706a',
     'hazard': '#a8861c',
-    'paint.graphite': '#4a4e56',  # dark structure and greebles
-    'paint.primer': '#4a4f4a',    # weathered freight grey
-    'paint.hall': '#9a9688',
-    'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop      # hall roofs: ivory a step down so the wide ring does not glare in plan
+    'paint.graphite': '#2c3036',  # dark structure and greebles
+    'paint.primer': '#3a3f3b',    # weathered freight grey
+    'paint.hall': '#2d2722',      # hall roofs: the big quiet shape
+    'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop
     'dark': '#15181c',
     'paint2.stencil': '#d1cbb8',  # berth numerals and the station name: bone 0xe8e2cc at 0.9
     'glow_amber.floodlamp': '#ffc890',  # berth floodlight lamp head
@@ -179,6 +182,14 @@ def radial_windows(r, z, count, size, a0=0.0, a1=360.0, skip=None, depth=0.16):
 
 def is_plaza(k):
     return k % 4 == 1
+
+
+def by_plaza(a, pad=2.0):
+    """True on the arc of ring wall that stands under a market square: the only walls with lit windows."""
+    span = (360.0 - 2 * MOUTH) / 22
+    k = int((a % 360.0 - MOUTH) // span)
+    off = (a % 360.0 - MOUTH) - k * span
+    return (is_plaza(k) or (is_plaza(k - 1) and off < pad) or (is_plaza(k + 1) and off > span - pad))
 
 
 def in_mouth(a):
@@ -331,18 +342,13 @@ def build_drum(s):
 
 def build_drum_details(s):
     win = []
-    for z in (11.3, 16.1, 19.0):
-        win += radial_windows(17.0, z, 60, (1.1, 0.5), skip=lambda a: near_spoke(a, 5.0))
+    win += radial_windows(17.0, 16.1, 60, (1.1, 0.5), skip=lambda a: near_spoke(a, 5.0))
     cluster(s, 'DrumWin', win, 'glow_warm')
     # the lit concourse: tall glazing all round the recessed gallery band
     gallery = radial_windows(16.82, 13.6, 56, (1.35, 2.6), depth=0.2)
     cluster(s, 'Gallery', gallery, 'glow_warm')
     mull = radial_windows(16.9, 13.6, 56, (0.35, 3.4), a0=360.0 / 112, a1=360.0 + 360.0 / 112, depth=0.3)
     cluster(s, 'GalleryMullion', mull, 'paint.graphite')
-    up = []
-    for z in (22.4, 26.2):
-        up += radial_windows(12.85 if z < 24 else 12.5, z, 48, (0.7, 0.5), skip=lambda a: near_spoke(a, 7.0))
-    cluster(s, 'UpperWin', up, 'glow_warm')
     tower = radial_windows(6.1, 29.0, 24, (0.8, 0.5))
     cluster(s, 'TowerWin', tower, 'glow_warm')
     # cyan tech on the tower (the giant cyan halo tube round the crown is gone)
@@ -364,11 +370,6 @@ def build_drum_details(s):
         x, y, _ = polar(9.8, a)
         cpan.append(((x, y, ROOF_Z1 + 0.03), (3.6, 2.2, 0.08), math.radians(a)))
     cluster(s, 'CrownPanels', cpan, 'dark')
-    dl = []
-    for k in range(24):
-        x, y, _ = polar(7.4, 7.5 + 15 * k)
-        dl.append(((x, y, ROOF_Z1 + 0.05), (0.4, 0.4, 0.1), 0.0))
-    cluster(s, 'CrownDeckLights', dl, 'glow_warm')
     F.light(s, 'KeelBeacon', (CX, 0, -5.6), 'glow_amber', size=0.8)
 
 
@@ -618,6 +619,12 @@ def build_ring(s):
     ring_body(s, 'Ring', RING_R0, RING_R1, RING_Z0, RING_Z1, a0, a1, 88, top='paint.graphite', outer='paint',
               inner='paint', bottom='paint.graphite', cap='paint.graphite', bevel=0.0)
     F.band(s, 'Ring', (CX, 0, 21.45), (0, 0, 1), 2.9, 'stripe.livery', inset=0.06, depth=0.18)  # 6% of the 48.8 m station height
+    # the livery is for the way in: painted on the courtyard side too it read as a blue hoop from above
+    ring = bpy.data.objects['Ring'].data
+    blue, plain = ring.materials.find(s.mat('stripe.livery').name), ring.materials.find(s.mat('paint').name)
+    for f in ring.polygons:
+        if f.material_index == blue and math.hypot(f.center.x - CX, f.center.y) < (RING_R0 + RING_R1) / 2:
+            f.material_index = plain
     # market hall roofs: ivory sectors with charcoal gaps between them (the ring's rhythm in plan)
     n = 22
     span = (a1 - a0) / n
@@ -631,9 +638,6 @@ def build_ring(s):
             continue
         sector_plate(s, f'Hall{k}', RING_R0 + 1.2, RING_R1 - 3.6, b0, b1, RING_Z1, ROOF_Z1 - RING_Z1,
                      material='paint.hall', steps=3, chamfer=0.3, bevel=0.05)
-        am = math.radians((b0 + b1) / 2)
-        F.band(s, f'Hall{k}', polar(45.0, (b0 + b1) / 2, 0), (-math.sin(am), math.cos(am), 0), 1.1, 'glass',
-               facing=(0, 0, 1), min_facing=0.6)
     # teal inlay walk round the outer edge, amber-edged
     ring_body(s, 'TealWalk', RING_R1 - 3.0, RING_R1 - 1.2, RING_Z1, RING_Z1 + 0.2, a0 + 0.6, a1 - 0.6, 80,
               top='paint2', outer='paint2', inner='paint2', bottom='paint2', cap='paint2', bevel=0.0)
@@ -697,47 +701,38 @@ def build_ring_details(s):
     a0, a1 = MOUTH, 360.0 - MOUTH
     skip_heads = lambda a: in_mouth(a) or abs(((a + 180) % 360) - 180) < MOUTH + 7.5  # noqa: E731
     out = []
-    for z in (19.9, 23.2, 25.3):
-        out += radial_windows(RING_R1, z, 132, (1.4, 0.5), skip=skip_heads)
-    # the teal band row stays dark on z 21.3, the 22.7 row is a thin strip
+    for z in (23.2, 25.3):
+        out += radial_windows(RING_R1, z, 132, (1.4, 0.5), skip=lambda a: skip_heads(a) or not by_plaza(a))
     cluster(s, 'RingWinOut', out, 'glow_warm')
     inn = []
-    for z in (21.2, 24.6):
-        inn += radial_windows(RING_R0, z, 104, (1.3, 0.55), skip=lambda a: in_mouth(a) or near_spoke(a, 5.0),
-                              depth=0.16)
+    inn += radial_windows(RING_R0, 24.6, 104, (1.3, 0.55), depth=0.16,
+                          skip=lambda a: in_mouth(a) or near_spoke(a, 5.0) or not by_plaza(a))
     for i, it in enumerate(inn):
         c, sz, rz = it
         inn[i] = ((c[0] - 0.08 * math.cos(rz), c[1] - 0.08 * math.sin(rz), c[2]), sz, rz)
     cluster(s, 'RingWinIn', inn, 'glow_warm')
-    # skylights on the market hall roofs, and amber rim lights along the outer deck edge
-    sky = []
+    # the market squares are lit; the halls between them are not
     n = 22
     span = (a1 - a0) / n
     kiosks, klights = [], []
     for k in range(n):
-        if is_plaza(k):
-            for j in range(3):
-                aa = a0 + (k + 0.28 + 0.22 * j) * span
-                for r in (RING_R0 + 4.0, RING_R0 + 9.0):
-                    x, y, _ = polar(r, aa)
-                    kiosks.append(((x, y, RING_Z1 + 0.35 + 0.7), (1.6, 1.6, 1.4), math.radians(aa)))
-                    klights.append(((x, y, RING_Z1 + 1.8), (1.2, 1.2, 0.14), math.radians(aa)))
-            for j in range(4):
-                aa = a0 + (k + 0.2 + 0.2 * j) * span
-                x, y, _ = polar(RING_R0 + 6.5, aa)
-                klights.append(((x, y, RING_Z1 + 0.4), (0.5, 0.5, 0.12), 0.0))
+        if not is_plaza(k):
             continue
-        for j in range(2):
-            aa = a0 + (k + 0.33 + 0.34 * j) * span
-            for r in (RING_R0 + 3.6, RING_R0 + 7.0, RING_R0 + 10.2):
+        for j in range(3):
+            aa = a0 + (k + 0.28 + 0.22 * j) * span
+            for r in (RING_R0 + 4.0, RING_R0 + 9.0):
                 x, y, _ = polar(r, aa)
-                sky.append(((x, y, ROOF_Z1 + 0.02), (2.2, 1.4, 0.12), math.radians(aa)))
-    cluster(s, 'Skylights', sky, 'glow_warm')
+                kiosks.append(((x, y, RING_Z1 + 0.35 + 0.7), (1.6, 1.6, 1.4), math.radians(aa)))
+                klights.append(((x, y, RING_Z1 + 1.8), (1.2, 1.2, 0.14), math.radians(aa)))
+        for j in range(4):
+            aa = a0 + (k + 0.2 + 0.2 * j) * span
+            x, y, _ = polar(RING_R0 + 6.5, aa)
+            klights.append(((x, y, RING_Z1 + 0.4), (0.5, 0.5, 0.12), 0.0))
     cluster(s, 'Kiosks', kiosks, 'paint')
     cluster(s, 'KioskLights', klights, 'glow_warm')
     rim = []
-    for k in range(90):
-        a = a0 + 1.0 + k * (a1 - a0 - 2.0) / 89
+    for k in range(31):
+        a = a0 + 1.0 + k * (a1 - a0 - 2.0) / 30
         x, y, _ = polar(RING_R1 - 0.35, a)
         rim.append(((x, y, RING_Z1 + 0.2), (0.3, 0.5, 0.25), math.radians(a)))
     cluster(s, 'RimLights', rim, 'glow_amber')
@@ -751,7 +746,7 @@ def build_ring_details(s):
         rad = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
         tang = Vector((-rad.y, rad.x, 0))
         c = Vector(polar((RING_R0 + RING_R1) / 2 + 1.0, a))
-        for z in (12.6, 18.4, 20.6, 22.8, 25.0):
+        for z in (18.4, 25.0):
             for i in range(9):
                 u = -7.6 + i * 1.9
                 p = c + rad * u - tang * side * 3.63
@@ -797,17 +792,12 @@ def build_spoke_details(s):
         rad = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
         tang = Vector((-rad.y, rad.x, 0))
         for side in (1, -1):
-            for z in (23.6, 26.0):
-                for i in range(12):
-                    r = 18.5 + i * 1.5
-                    if abs(r - 22.0) < 1.0 or abs(r - 31.0) < 1.0:
-                        continue
-                    p = Vector(polar(r, a, z)) + tang * side * 4.23
-                    win.append((tuple(p), (0.8, 0.1, 0.55), math.radians(a)))
-        for side in (1, -1):
-            for i in range(9):
-                p = Vector(polar(18.4 + i * 1.8, a, 28.22)) + tang * side * 2.2
-                win.append((tuple(p), (1.1, 0.6, 0.1), math.radians(a)))
+            for i in range(12):
+                r = 18.5 + i * 1.5
+                if abs(r - 22.0) < 1.0 or abs(r - 31.0) < 1.0:
+                    continue
+                p = Vector(polar(r, a, 26.0)) + tang * side * 4.23
+                win.append((tuple(p), (0.8, 0.1, 0.55), math.radians(a)))
     cluster(s, 'SpokeWin', win, 'glow_warm')
 
 

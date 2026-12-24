@@ -202,8 +202,8 @@ test('D5: every charged Arc Coil strike schedules one ionized stack through the 
     vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
   state.playerId = player.id;
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 11 }),
-    arenaId: 'helios_core', phase: 'wave_intro', wave: 1 };
-  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed: 11, arenaId: 'helios_core', wave: 1 }), tick: state.tick });
+    arenaId: 'helios_core', phase: 'wave_intro', wave: 6 };
+  bus.emit('run:wavePlanned', { wave: 6, plan: planWave({ seed: 11, arenaId: 'helios_core', wave: 6 }), tick: state.tick });
   state.run.phase = 'active'; noteSwarmPilotAction(state);
   const coil = [...state.entities.values()].find((entity) => entity.data?.[HAZARD_TOTEM_TAG]
     && entity.data.hazardTotemSpot === 'arc_start');

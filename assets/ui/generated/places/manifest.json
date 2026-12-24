@@ -11,6 +11,7 @@
     "berths.webp": "places.json",
     "briefing-room.webp": "back-rooms.json",
     "card-table.webp": "side-rooms.json",
+    "cell-door.webp": "places.json, 2026-12-23 v1 of 2. Larger ship and more clearance under the cuffs than v2.",
     "claim-office.webp": "side-rooms.json",
     "clock-heart.webp": "back-rooms.json",
     "counting-house.webp": "places.json",

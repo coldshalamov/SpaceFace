@@ -495,6 +495,8 @@ export function createRubric() {
       if (!this._announcedWork && held) { this._announcedWork = true; this._sayOnce('lineOn'); }
       if (s.still) {
         if (this._paintT === 0 || now - this._smearAt < 0.01) this._say('still');
+        // The can hisses in overlapping strokes for as long as the nozzle is open.
+        if (Math.floor(this._paintT / 0.7) !== Math.floor((this._paintT + dt) / 0.7) || this._paintT === 0) this._sound('sfx_rubric_spray', tgt.pos);
         this._paintT += dt; this._smear = Math.max(0, this._smear - dt * 2);
         if (this._paintT >= C.paintSeconds) { this._complete(tgt, key); return; }
       } else {

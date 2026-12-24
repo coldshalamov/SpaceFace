@@ -205,9 +205,8 @@ assert(maxPeak <= MIX_BUS_LEVELS.master, 'Master peak headroom limit of -6dBFS e
 console.log('Check 2 PASSED: live scheduler enforces headroom and voice budget.');
 
 // ==========================================
-// CHECK 3: Tether Hum Monotonicity
+// Mock runtime for the checks below. The Rope's own sound is measured in test/hull-engine-notes.test.mjs.
 // ==========================================
-console.log('\nRunning Check 3: Tether Hum Monotonicity...');
 // Mock the system state and context
 const mockState = {
   playerId: 'p1',
@@ -237,25 +236,6 @@ audio.rt = {
   _caches: {},
   _paused: false,
 };
-
-audio._ensureTetherHum();
-assert(audio.rt.tetherOsc, 'Tether oscillator must be initialized');
-assert(audio.rt.tetherHum, 'Tether gain node must be initialized');
-
-const strains = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
-const gains = [];
-
-for (const s of strains) {
-  mockState.player.tether.strain = s;
-  audio._updateTetherHum();
-  gains.push(audio.rt.tetherHum.gainValue);
-}
-
-// Verify monotonicity
-for (let i = 1; i < gains.length; i++) {
-  assert(gains[i] > gains[i - 1], `Gain must strictly increase with strain: gain at strain ${strains[i]} (${gains[i]}) is not greater than gain at ${strains[i - 1]} (${gains[i - 1]})`);
-}
-console.log('Check 3 PASSED: Tether hum gain tracks strain monotonically.');
 
 // ==========================================
 // CHECK 4: Sector identity stays finite
@@ -339,7 +319,6 @@ const EMITTED_CUES = {
   ui_tick: { distinct: true }, ui_deny: { distinct: true }, ui_alert: { distinct: true },
   ui_dock: { distinct: true }, ui_confirm: { distinct: true }, ui_click: { distinct: false },
   ui_accept: { distinct: true }, ui_undock: { distinct: true },
-  ui_charge_start: { distinct: true }, ui_charge_abort: { distinct: true },
   click: { distinct: false }, hover: { distinct: true }, ui_hover: { distinct: true },
   confirm: { distinct: true },
   deny: { distinct: true }, alert: { distinct: true }, warning: { distinct: true }, error: { distinct: true },
@@ -349,7 +328,7 @@ const EMITTED_CUES = {
   sfx_power_slot_ready: { distinct: true }, sfx_shield_regen_start: { distinct: true },
   sfx_room_kill_punch: { distinct: true },
   // Gameplay
-  loot_collect: { distinct: true }, mining_core_fizzle: { distinct: true },
+  mining_core_fizzle: { distinct: true },
   shield_break: { distinct: true }, cm_chaff: { distinct: true }, cm_ecm: { distinct: true },
   sfx_explosion_small: { distinct: true },
   // Berth & station lifecycle: the shift bell is the stationLife / forge-karaoke wake (emitted
@@ -379,7 +358,7 @@ const EMITTED_CUES = {
   'combat.status.burning': { distinct: true },
   'combat.status.goo': { distinct: true },
   // Massline Physics Identity (Wave M2): throw/sling/tumble/bullet-time/cloak/jettison semantics.
-  'massline.throw': { distinct: true }, 'massline.solutionLock': { distinct: true },
+  'massline.throw': { distinct: true },
   'massline.sling': { distinct: true }, 'massline.tumble': { distinct: true },
   'massline.bulletTimeIn': { distinct: true }, 'massline.bulletTimeOut': { distinct: true },
   'massline.cloakOn': { distinct: true }, 'massline.cloakOff': { distinct: true },
@@ -542,8 +521,10 @@ for (const file of walkJs(SRC_DIR)) {
     if (CUE_ID_SHAPE.test(m[1])) discovered.add(m[1]);
   }
 }
-// presentation.* lane cues are resolved by the presentation adapter, not the semantic map — exclude.
-const unlisted = [...discovered].filter((id) => !EMITTED_CUES[id] && !id.startsWith('presentation.'));
+// A cue that names its own recipe cannot collapse. presentation.* lane cues are resolved by the presentation
+// adapter, and a kill by its mass (audioSystem _onKilled), so neither is the semantic map's.
+const unlisted = [...discovered].filter((id) => !EMITTED_CUES[id] && !AUDIO_RECIPE_BY_ID[id]
+  && !id.startsWith('presentation.') && id !== 'combat.damage.kill');
 assert(unlisted.length === 0,
   `Found emitted audio:cue id(s) not covered by Check 6's EMITTED_CUES contract: ${unlisted.join(', ')}. ` +
   `Add each to EMITTED_CUES with an intended resolution so it can't silently collapse to a click.`);
@@ -555,10 +536,6 @@ console.log(`Check 6 PASSED: ${Object.keys(EMITTED_CUES).length} semantic cues r
 // ==========================================
 console.log('\nRunning Check 7: Continuous layers / priority wiring / place recipes...');
 const audioSrc = fs.readFileSync(path.join(__dirname, '../src/audio/audioSystem.js'), 'utf8');
-assert.match(audioSrc, /_ensureContinuousSources\s*\(/, 'audioSystem must own _ensureContinuousSources');
-assert.match(audioSrc, /this\._ensureEngineHum\s*\(\)/, 'ensure path must call _ensureEngineHum');
-assert.match(audioSrc, /this\._ensureBrakeHiss\s*\(\)/, 'ensure path must call _ensureBrakeHiss');
-assert.match(audioSrc, /this\._ensureTetherHum\s*\(\)/, 'ensure path must call _ensureTetherHum');
 assert.match(audioSrc, /createCuePriorityBus/, 'live graph must import createCuePriorityBus');
 assert.match(audioSrc, /comms:popup/, 'comms squelch must subscribe to comms:popup');
 assert.equal(PRESENTATION_AUDIO_CUE_BY_ID['mining.survey.pulse'], 'presentation.mining.scan_pulse',
@@ -598,7 +575,7 @@ for (const rid of placeRecipes) {
   assert(AUDIO_RECIPE_BY_ID[rid], `First-hour place/identity recipe ${rid} must be defined`);
 }
 
-// Live continuous ensure: the reusable engine graph exists, but idle output remains hard-silent.
+// A live mix for the beam check below. The engine and Rope are measured in test/hull-engine-notes.test.mjs.
 const engState = {
   playerId: 'p1',
   entities: new Map([
@@ -639,37 +616,6 @@ audio.rt = {
   sidechainDuck: 1,
 };
 audio.rt._priorityBus = createCuePriorityBus();
-audio._ensureContinuousSources();
-assert(audio.rt.engineOsc1, 'Engine osc1 must exist after ensure');
-assert(audio.rt.engineOsc2, 'Engine osc2 must exist after ensure');
-assert(audio.rt.engineNoiseGain, 'Engine noise layer must exist after ensure');
-assert(audio.rt.brakeGain, 'Brake hiss must exist after ensure');
-assert(audio.rt.tetherOsc, 'Tether hum must exist after ensure');
-
-// Tier frequencies: idle → thrust → boost → cruise.
-const tiers = [
-  { moveZ: 0, boosting: false, cruise: 'idle', expect: 55, name: 'idle', sector: 'sector_helios_prime' },
-  { moveZ: 0, boosting: false, cruise: 'idle', expect: 55, name: 'idle', sector: 'sector_ceres_belt' },
-  { moveZ: 1, boosting: false, cruise: 'idle', expect: 78, name: 'thrust', sector: 'sector_helios_prime' },
-  { moveZ: 1, boosting: true, cruise: 'idle', expect: 110, name: 'boost', sector: 'sector_helios_prime' },
-  { moveZ: 0, boosting: false, cruise: 'cruising', expect: 65, name: 'cruise', sector: 'sector_helios_prime' },
-];
-for (const row of tiers) {
-  engState.world.currentSectorId = row.sector;
-  engState.input.moveZ = row.moveZ;
-  engState.entities.get('p1').flags.boosting = row.boosting;
-  engState.player.cruise = { phase: row.cruise };
-  audio._updateEngineHum();
-  // setTargetAtTime on mock may not update .value — read telemetry
-  const tel = audio.rt._engineTelemetry;
-  assert(tel && tel.tier === row.name, `Engine tier must resolve to ${row.name}, got ${tel && tel.tier}`);
-  assert(Math.abs(tel.f1 - row.expect) < 0.01, `Engine ${row.name} f1 must be ${row.expect} in ${row.sector}, got ${tel.f1}`);
-  if (row.name === 'idle') {
-    assert.equal(tel.humG, 0, 'idle engine identity must be informational, not audible');
-  } else {
-    assert.ok(tel.humG > 0, `Engine ${row.name} must keep an audible bed, got humG=${tel.humG}`);
-  }
-}
 // Loop voices must share the same bus routing as one-shots (no sfxBus bypass).
 assert.match(
   audioSrc,
@@ -710,6 +656,6 @@ assert(
   `positional beam refresh must retain priority duck, got ${beamGainTarget.val}`,
 );
 
-console.log('Check 7 PASSED: continuous ensures, priority wiring, place recipes, thrust tiers.');
+console.log('Check 7 PASSED: priority wiring, place recipes, loop routing and duck.');
 
 console.log('\n--- ALL AUDIO IDENTITY CHECKS PASSED SUCCESSFULLY ---');

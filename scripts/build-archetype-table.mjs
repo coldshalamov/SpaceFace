@@ -11,7 +11,8 @@ import {
   shipDefFiles, swarmArenaLevelId, swarmPackLevelId, WRECK_FAMILY_CLASSES,
 } from '../src/render/contentManifest.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES, fractureFragmentFilesForDef } from '../src/render/bodyAdmissionFamilies.js';
+import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from '../src/render/bodyAdmissionFamilies.js';
+import { HULL_HALF_FILES } from '../src/data/hullHalves.js';
 import { FRAGMENT_FAMILY_LIST } from '../src/render/vfx/fragmentFamilies.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { ENEMY_BY_ID } from '../src/data/enemies.js';
@@ -123,6 +124,8 @@ const unique = values => [...new Set(values)].sort();
 const sorted = obj => Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]]));
 const pickupKinds = [SWARM_REPAIR_KIND, SWARM_EVENT_POD_KIND, SWARM_FLOOR_PAD_KIND, CREDIT_CHIP_KIND];
 
+const hullOf = body => body.split('/').pop().replace(/\.glb$/, '');
+
 // The renderer chooses these at the Bench, on a kill, or when a tell fires. Keep
 // the complete set out of the legacy opening warm (which only needs its first cast).
 function swarmExtras(arenaId) {
@@ -140,7 +143,7 @@ function swarmExtras(arenaId) {
   for (const file of unique([...WRECK_PACKAGED_FILES, ...Object.values(WRECK_PART_FILES)])) {
     add('breakage', file.split('/').pop().replace(/\.glb$/, ''), [file]);
   }
-  for (const id of Object.keys(WRECK_FRAGMENT_FILES)) add('breakage', id, fractureFragmentFilesForDef(id));
+  for (const [body, files] of Object.entries(HULL_HALF_FILES)) add('breakage', hullOf(body), files);
   for (const id of FRAGMENT_FAMILY_LIST) add('breakage', id);
   for (const row of [...SWARM_CHARACTER_SHEET, ...SWARM_BROOD_CHARACTER]) add('tell', row.tellId);
   for (const boss of SWARM_BOSS_ROTATION) {
@@ -254,7 +257,7 @@ export function assertSwarmClosure(place, maxWave = SWARM_DEEP_WAVE_MAX) {
     for (const weapon of ENEMY_BY_ID.get(enemyId).weapons || []) need('weapon-projectile|' + weapon.id);
   }
   for (const kind of WRECK_FAMILY_CLASSES) need('wreck-class|' + kind);
-  for (const defId of Object.keys(WRECK_FRAGMENT_FILES)) need('breakage|' + defId);
+  for (const body of Object.keys(HULL_HALF_FILES)) need('breakage|' + hullOf(body));
   for (const family of FRAGMENT_FAMILY_LIST) need('breakage|' + family);
   for (const device of Object.keys(SWARM_FORTIFY_DEVICES)) need('fortify|' + device);
   for (const drop of SWARM_DROP_DEFS) need('pickup|' + drop.id);

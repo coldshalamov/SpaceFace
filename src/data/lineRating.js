@@ -59,26 +59,6 @@ export function lineCanThrow(ratingT, body) {
   return lineTierForRating(ratingT) >= lineThrowTierForBody(body);
 }
 
-// ─── 484 ROCK-FLAIL ────────────────────────────────────────────────────────────
-/** Chained wrecks on the Line. Five links is the certified stable count. */
-export const LINE_FLAIL_MAX_LINKS = 5;
-/** Chaining opens at T2 — you need enough line to swing a wreck. */
-export const LINE_FLAIL_MIN_TIER = 2;
-/** Each chained link keeps this gap behind the previous anchor (wu), mass-scaled. */
-export const LINE_FLAIL_LINK_GAP_WU = 26;
-export const LINE_FLAIL_LINK_GAP_PER_TONNE_WU = 0.12;
-export const LINE_FLAIL_LINK_GAP_MAX_WU = 90;
-/** Constraint iterations per fixed tick — bounded, keeps five links stable at 60 Hz. */
-export const LINE_FLAIL_SOLVER_PASSES = 2;
-export const LINE_FLAIL_DAMPING = 0.92;
-
-export function lineFlailLinkGap(body) {
-  const massT = Number.isFinite(body?.mass) ? body.mass
-    : Number.isFinite(body?.rockTonnage) ? body.rockTonnage : 1;
-  return Math.min(LINE_FLAIL_LINK_GAP_MAX_WU,
-    LINE_FLAIL_LINK_GAP_WU + LINE_FLAIL_LINK_GAP_PER_TONNE_WU * Math.max(0, massT));
-}
-
 // ─── 485 ROCK-ARENAS ───────────────────────────────────────────────────────────
 /** Arena radius multiplier per rating tier — the room grows with what you can swing. */
 export const LINE_ARENA_SCALE_BY_TIER = Object.freeze([1.0, 1.15, 1.35, 1.6, 1.9, 2.25]);

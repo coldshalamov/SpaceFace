@@ -21,6 +21,11 @@ test('phone flight: the inert desktop-rail lead rule is gone (the rail is hidden
     'no 56px .sf-pslot[data-rail-lead] rule may size a control the phone never shows');
 });
 
+test('phone flight: the gun line is dashed until something is on the Rope, then only the throw line is', () => {
+  assert.match(rule('#sf-touch-overlay .mf-beam-core'), /stroke-dasharray:\s*3 8/);
+  assert.match(rule('#sf-touch-overlay .mf-beam[data-rope="1"] .mf-beam-core'), /stroke-dasharray:\s*none/);
+});
+
 test('phone flight: the powers arc keeps a 12px gap, also on short landscape screens', () => {
   assert.match(rule('#sf-touch-overlay .mf-arc'), /gap:\s*calc\(12px \* var\(--mf-scale\)\)/,
     'arc gap is the deck minimum, not 4px');
@@ -128,6 +133,7 @@ test('phone flight live: the open details sheet covers the deck keys under it, t
     page.setDefaultTimeout(60_000);
     await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=mobile-flight&phone=1&chrome=0${cell.layout}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.BENCH && window.BENCH.report && window.__benchMobile);
+    await page.waitForTimeout(600); // the chip reseats once the HUD has measured the thumb keys
     const closed = await page.evaluate(() => {
       const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
       const tell = document.querySelector('.sf-tell.is-on');

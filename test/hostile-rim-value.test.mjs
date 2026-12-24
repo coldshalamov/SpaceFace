@@ -12,7 +12,7 @@ import { vfx } from '../src/render/vfx.js';
 import { hasShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
 
-test('a Wasp lights only the struck layer and ejects toward the reflection', () => {
+test('a hit lights the plates it struck, not the glass and not the far side, and sparks fly off toward the reflection', () => {
   const bus = createBus();
   const target = { id: 2, team: 2, type: 'ship', alive: true, occupantGeneration: 5,
     radius: 10, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, mass: 16,
@@ -47,16 +47,17 @@ test('a Wasp lights only the struck layer and ejects toward the reflection', () 
   try {
     hit(5);
     assert.ok(hasShieldContact(2, 5), 'glass takes the first hit');
-    assert.equal(lights.length, 0);
-    assert.equal(hullHitFlashBook.level(2, 1, false, 5), 0);
+    assert.equal(hullHitFlashBook.level(2, 1, false, 5), 0, 'and no plate is lit');
     assert.ok(Math.abs(fans[0] - Math.atan2(.6, -.8)) < .001);
     hit(22);
     assert.ok(target.shield === 0 && target.armorHp > 0);
     hit(55);
     assert.ok(target.hull < 200);
-    const solid = lights.filter(l => l.color === '#ffd16b' || l.color === '#ff5736');
-    assert.deepEqual(solid.map(l => l.color), ['#ffd16b', '#ff5736']);
-    for (const l of solid) assert.ok(l.x + l.range < 0, 'no light across the centreline');
+    const spot = {}, level = hullHitFlashBook.level(2, 1, false, 5);
+    assert.ok(hullHitFlashBook.strike(2, level, false, spot), 'the plates are lit where the shot landed');
+    assert.ok(spot.x < -target.radius / 2 && Math.abs(spot.z) < 1, 'on the side it came from');
+    assert.ok(spot.power > level, 'far brighter there than over the rest of the hull');
+    assert.equal(lights.length, 0, 'no lamp is hung in the air beside it');
     assert.equal(fans.length, 3, 'one measured fan for each damaging contact');
   } finally {
     for (const off of host._subs) off();
@@ -112,7 +113,7 @@ test('the shader hook reads the hostile flag live and leaves other materials at 
   assert.equal(b.uniforms.sfAlbedoFloor.value, 0.28);
   assert.ok(Math.abs(b.uniforms.sfHostileRim.value.w - 0.85) < 1e-9);
   assert.ok(b.fragmentShader.includes('sfHostileRim') && b.fragmentShader.includes('sfAlbedoFloor'));
-  assert.ok(b.fragmentShader.includes('diffuseColor.rgb *= clamp(mix(sfFloorY, sfAlbedoFloor'), 'the floor scales the paint');
+  assert.ok(b.fragmentShader.includes('diffuseColor.rgb *= min(sqrt(sfAlbedoFloor / max(sfFloorY'), 'the floor scales the paint');
   assert.ok(!b.fragmentShader.includes('+= vec3(max(sfAlbedoFloor'), 'and never adds grey');
   assert.ok(b.fragmentShader.includes('sfHostileKey * sfSideOn'), 'the rim is for edges: a flat deck seen from behind keeps its paint');
   friendly.userData.sfHostile = true;

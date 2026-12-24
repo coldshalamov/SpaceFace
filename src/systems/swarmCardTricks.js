@@ -1,0 +1,645 @@
+// What the Swarm's cards DO, where the effect is not simply a number some other system reads.
+//
+// The cards and the pairs are rows in src/data/swarmRanks.js; this file is their hands. It listens to
+// receipts the game already publishes, queues, and acts once a tick from survivalArena's slot, before
+// fields and physics, so nothing moves a body in the middle of a solve or a death.
+//
+//   Shield 2/3       a kill puts shield back; a shield that breaks blows the room back
+//   Pierce 3         a spent round bursts
+//   Long Reel 3      a light ship roped comes in flying, as the pilot's own throw
+//   Chain Reactor    the pack's deaths set it off too (a ship's death: swarmElites)
+//   Cheese Wire      the taut Rope cuts what it is swept across
+//   Pull / Shove     the powers eat enemy shots and mite spit, and bat them back
+//   FIRESTORM, LANCE WALL, BURN THROUGH, FUSE, BATTERING RAM, SPIT BACK
+//
+// RICOCHET and PINBALL live in weapons, STRIKE in collisionConsequences, FLAIL in telekinesis; all
+// announce `swarm:pair { id, x, z }`, and the name is stencilled from here.
+//
+// Every burst goes out as `charge:detonated`: that one receipt breaks the pack (which are not
+// entities), draws and sounds the blast. Timers a save must keep sit in run.telemetry; the rest lasts
+// under a second.
+import {
+  SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_RANK_LONG_REEL_ID,
+  SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID,
+  SWARM_RANK_PIERCE_ID, SWARM_RANK_SHIELD_ID, SWARM_SHOVE_CARD_ID, swarmPairById, swarmPairLive, swarmRunRank,
+} from '../data/swarmRanks.js';
+import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
+import { occupantGenerationOf } from '../core/entity.js';
+import { queueProjectileContinuation, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { deliverPhysicalImpulse, schedulePhysicalBlast } from '../combat/physicalEffects.js';
+import { combatantRuntimeForEntity, ensureCombatant } from '../combat/runtime.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { readKickStamp } from '../combat/impulseKernel.js';
+import { closingSpeedFromImpact } from './hullFracture.js';
+import { stampPlayerThrow } from './collisionConsequences.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
+import { isStaked } from './massSeed.js';
+
+/** The numbers a hand feels. Radii in world units, speeds in wu/s, times in seconds or ticks. */
+export const CARD_TRICKS = Object.freeze({
+  shieldPerKill: 10, shieldPerMite: 1,
+  shieldBurst: Object.freeze({ radius: 170, damage: 30, speed: 130 }), shieldRearm: 0.5,
+  ram: Object.freeze({ radius: 90, perShield: 80, damage: 45, speed: 120, closing: 60, minShield: 0.25 }),
+  pierceBurst: Object.freeze({ radius: 45, damage: 18, speed: 30 }), pierceBurstTicks: 6,
+  firestorm: Object.freeze({ radius: 90, damage: 30, speed: 60, burn: 4 }), firestormClosing: 45, firestormTicks: 45,
+  burnThrough: Object.freeze({ reach: 130, halfAngleDeg: 24, damage: 12, mite: 4, burn: 3 }), burnThroughPerTick: 4,
+  chain: Object.freeze({ radius: 50, damage: 40, speed: 40 }), chainReach: 260, chainTicks: 15,
+  rope: Object.freeze({ width: 5, cut: 26, cutMite: 6, burn: 3, burnMite: 2, sweep: 35, everyTicks: 6, againTicks: 30 }),
+  yankSpeed: 150,
+  lasso: Object.freeze({ speed: 260, targets: 8, rearm: 240 }),
+  pin: Object.freeze({ reach: 140, targets: 3, share: 0.5 }),
+  bomb: Object.freeze({ fuse: 36, generations: 3 }),
+  shots: Object.freeze({ max: 24, eatAt: 16, turn: 0.22, orbit: 20, orbitSpeed: 90, holdS: 8, speed: 520, batReach: 1.15, damage: 4 }),
+  acid: Object.freeze({ radius: 34, damage: 24, speed: 40 }), acidHome: 240, acidBack: 320,
+  wordTicks: 600, wordGapTicks: 90,
+});
+
+const QUEUE_MAX = 16;
+const num = (value) => (Number.isFinite(value) ? value : 0);
+const isShip = (body) => !!body && body.alive !== false && !!body.pos && (body.type === 'ship' || body.type === 'drone');
+
+/** Squared distance from a point to a segment, and the share along it: written into `out`. */
+function toSegment(p, a, b, out) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+  const ox = p.x - (a.x + dx * t), oz = p.z - (a.z + dz * t);
+  out.t = t; out.d2 = ox * ox + oz * oz;
+  return out;
+}
+
+export function createSwarmCardTricks(ctx) {
+  const { state, bus, registry } = ctx;
+  const helpers = ctx.helpers || {};
+  const unsubs = [];
+  const queue = [];
+  const near = { t: 0, d2: 0 };
+  const seg = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 } };
+  const turn = { velocity: { x: 0, z: 0 }, yaw: 0, tick: 0 };
+  const fusePoints = [];
+  const again = new Map();       // body id -> tick this trick may touch it again
+  const wordAt = new Map();      // pair id -> tick its name was last stencilled
+  const held = [];               // SPIT BACK: the enemy shots circling where the Pull was
+  const acid = [];               // Shove: mite spit on its way back, { x, z, at } landing at that sim time
+  let pull = null;               // the live Pull: { x, z, radius, until }
+  let lastWord = -Infinity, lastChain = -Infinity, lastSpent = -Infinity, lastRope = -Infinity;
+  let ownBlast = false, fireSlot = 0, shieldArmed = null;
+
+  const live = () => {
+    const run = liveSwarmRun(state);
+    return run && run.phase === 'active' && state.mode === 'flight' ? run : null;
+  };
+  const pilot = () => {
+    const ship = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
+    return ship && ship.alive !== false && ship.pos ? ship : null;
+  };
+  const rank = (run, id) => swarmRunRank(run, id);
+  const hostile = (body) => isShip(body) && body.id !== state.playerId
+    && isHostileToPlayer(body, pilot()?.team, state);
+  const put = (job) => { if (queue.length < QUEUE_MAX) queue.push(job); };
+  const cooling = (id, ticks) => {
+    if ((again.get(id) ?? -Infinity) > state.tick) return true;
+    if (again.size > 256) again.clear();
+    again.set(id, state.tick + ticks);
+    return false;
+  };
+  const pairFired = (id, pos) => bus.emit('swarm:pair', { id, x: pos.x, z: pos.z });
+
+  function hurt(body, damage, damageType, pos, kind, originKind = 'weapon') {
+    helpers.routeCombatDamage?.({ attackerId: state.playerId, targetId: body.id,
+      targetGeneration: occupantGenerationOf(body),
+      packet: scalarHitToDamagePacket({ damage, damageType, pos, source: { kind } }),
+      origin: { kind: originKind, id: kind } });
+  }
+
+  function ignite(body, seconds) {
+    const kernel = registry?.get?.('actions')?.kernel || registry?.get?.('combat')?.kernel;
+    if (!kernel?.statuses || !kernel.catalog || !isShip(body) || state.entities.get(body.id) !== body) return;
+    kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog),
+      { id: 'status_burning', stacks: 1, durationTicks: seconds * 60 },
+      { attackerId: state.playerId, actionId: null, sustainedBurn: true });
+  }
+
+  /** One blast that is the pilot's: every hull in reach here, the pack and the picture by receipt. */
+  function burst(pos, spec, kind, share = 1) {
+    const center = { x: pos.x, z: pos.z };
+    const radius = spec.radius;
+    ownBlast = true;
+    bus.emit('charge:detonated', { pos: center, radius, hits: [], shoves: [], trigger: kind, ownerId: state.playerId });
+    ownBlast = false;
+    schedulePhysicalBlast(state, { center, radius, helpers, excludeId: state.playerId,
+      payload: { kind: 'impulse_charge', sourceId: state.playerId, damage: spec.damage, baseImpulse: 0 },
+      onBody: (body) => {
+        if (body.id === state.playerId) return;
+        const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const fall = share * Math.max(0.3, 1 - Math.max(0, d - num(body.radius)) / radius);
+        const push = spec.speed * fall * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
+        deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
+          { actorId: state.playerId, weaponId: null, tag: kind, appliedTick: state.tick }, { port: helpers.combatPhysics });
+        if (!hostile(body)) return;
+        if (spec.burn) ignite(body, spec.burn);
+        hurt(body, Math.max(1, Math.round(spec.damage * fall)), spec.burn ? 'thermal' : 'explosive', center, kind);
+      } });
+  }
+
+  // ---- receipts: read, remember, queue ---------------------------------------------------------
+
+  function shieldBack(run, amount) {
+    const ship = pilot();
+    if (!ship || rank(run, SWARM_RANK_SHIELD_ID) < 2 || !(ship.shieldMax > 0) || ship.shield >= ship.shieldMax) return;
+    ship.shield = Math.min(ship.shieldMax, num(ship.shield) + amount);
+  }
+
+  function onKilled(payload) {
+    const run = live();
+    if (!run || !payload || payload.id === state.playerId) return;
+    if ((payload.killerId ?? payload.provenance?.actorId) === state.playerId) shieldBack(run, CARD_TRICKS.shieldPerKill);
+  }
+
+  function onPackKills(payload) {
+    const run = live();
+    if (!run || !(payload?.count > 0)) return;
+    shieldBack(run, Math.min(5, payload.count) * CARD_TRICKS.shieldPerMite);
+    // The blast's own dead never set off the next one, or one mite would clear the room.
+    if (ownBlast || !(rank(run, SWARM_CHAIN_REACTOR_ID) > 0) || state.tick - lastChain < CARD_TRICKS.chainTicks) return;
+    lastChain = state.tick;
+    put({ kind: 'chain', x: num(payload.pos?.x), z: num(payload.pos?.z) });
+  }
+
+  function onShieldDown(payload) {
+    const run = live();
+    const ship = pilot();
+    if (!run || !ship || payload?.combatantId !== state.playerId) return;
+    if (rank(run, SWARM_RANK_SHIELD_ID) < 3 || shieldArmed === false) return;
+    shieldArmed = false;
+    put({ kind: 'shield', x: ship.pos.x, z: ship.pos.z });
+  }
+
+  function onImpact(payload) {
+    const run = live();
+    if (!run || !payload) return;
+    const ramming = swarmPairLive(run, 'battering_ram');
+    const storm = swarmPairLive(run, 'firestorm');
+    if (!ramming && !storm) return;
+    const a = state.entities.get(payload.aId), b = state.entities.get(payload.bId);
+    if (!a || !b) return;
+    const closing = closingSpeedFromImpact(payload);
+    const ship = pilot();
+    if (ramming && ship && (a === ship || b === ship) && closing >= CARD_TRICKS.ram.closing) {
+      const other = a === ship ? b : a;
+      if (hostile(other) && ship.shieldMax > 0 && ship.shield >= CARD_TRICKS.ram.minShield * ship.shieldMax) {
+        put({ kind: 'ram', x: num(payload.pos?.x) || other.pos.x, z: num(payload.pos?.z) || other.pos.z });
+      }
+    }
+    if (!storm || closing < CARD_TRICKS.firestormClosing) return;
+    for (const body of [a, b]) {
+      if (!isShip(body) || body === ship) continue;
+      if (!combatantRuntimeForEntity(state, body)?.statuses?.status_burning) continue;
+      if (!(body.data?.thrownByPlayerUntil >= state.simTime) && !readKickStamp(body, state)) continue;
+      if (cooling(body.id, CARD_TRICKS.firestormTicks)) continue;
+      put({ kind: 'firestorm', x: body.pos.x, z: body.pos.z });
+    }
+  }
+
+  function onPierced(payload) {
+    const run = live();
+    if (!run || payload?.ownerId !== state.playerId) return;
+    if (payload.rootAttackId != null && swarmPairLive(run, 'lance_wall')) lanceHit(run, payload);
+    if (!Number.isFinite(payload.dirX) || !swarmPairLive(run, 'burn_through')) return;
+    let waiting = 0;
+    for (const job of queue) if (job.kind === 'burn_through') waiting++;
+    if (waiting >= CARD_TRICKS.burnThroughPerTick) return;
+    put({ kind: 'burn_through', x: payload.x, z: payload.z, dir: { x: payload.dirX, z: payload.dirZ }, skip: payload.targetId });
+  }
+
+  // The second lane of a volley through the same hull earns a third impact.
+  // A ricochet returning through that hull is still the first bolt.
+  function lanceHit(run, hit) {
+    const body = state.entities.get(hit.targetId);
+    if (!hostile(body) || !(hit.damage > 0)) return;
+    const hits = run.telemetry.lanceWallHits ??= [];
+    const generation = occupantGenerationOf(body) ?? null;
+    while (hits.length && state.tick - hits[0].tick > 6) hits.shift();
+    const first = hits.find(row => row.root === hit.rootAttackId && row.id === body.id && row.generation === generation);
+    if (!first) {
+      if (hits.length === 32) hits.shift();
+      hits.push({ root: hit.rootAttackId, id: body.id, generation, tick: state.tick, bolt: hit.projectileId });
+    } else if (first.bolt != null && first.bolt !== hit.projectileId) {
+      first.bolt = null;
+      put({ kind: 'lance_wall', id: body.id, generation, damage: hit.damage, damageType: hit.damageType, x: hit.x, z: hit.z });
+    }
+  }
+
+  function lanceWall(job) {
+    const body = state.entities.get(job.id);
+    if (!hostile(body) || (occupantGenerationOf(body) ?? null) !== job.generation) return;
+    hurt(body, job.damage, job.damageType, job, 'pair_lance_wall', 'pair_lance_wall');
+    const kernel = registry.get('combat')?.kernel;
+    if (isShip(body) && body.hull > 0 && kernel?.statuses) {
+      kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog), {
+        id: 'status_tumbling', stacks: 1, durationTicks: 60, applyTick: state.tick,
+        data: { kind: 'weapon_tumble', source: 'lance_wall', startedAt: state.simTime, until: state.simTime + 1 },
+      }, { attackerId: state.playerId, actionId: null });
+    }
+    pairFired('lance_wall', job);
+  }
+
+  function onSpent(payload) {
+    const run = live();
+    if (!run || payload?.ownerId !== state.playerId || rank(run, SWARM_RANK_PIERCE_ID) < 3
+      || state.tick - lastSpent < CARD_TRICKS.pierceBurstTicks) return;
+    lastSpent = state.tick;
+    put({ kind: 'spent', x: payload.x, z: payload.z });
+  }
+
+  function onLatched(payload) {
+    const run = live();
+    if (!run || rank(run, SWARM_RANK_LONG_REEL_ID) < 3 || payload?.targetId == null || !(payload.massRatio <= 1)) return;
+    if (hostile(state.entities.get(payload.targetId))) put({ kind: 'yank', id: payload.targetId });
+  }
+
+  function onDeployed(payload) {
+    const run = live();
+    const mine = payload && state.entities.get(payload.sourceId)?.ownerId === state.playerId;
+    if (!run || !mine || !payload.center) return;
+    if (payload.kind === 'well' && rank(run, SWARM_PULL_CARD_ID) > 0) {
+      pull = { x: payload.center.x, z: payload.center.z, radius: num(payload.radius),
+        until: Math.min(num(payload.expireAt) || Infinity, num(state.simTime) + CARD_TRICKS.shots.holdS) };
+    } else if (payload.kind === 'repulsor' && rank(run, SWARM_SHOVE_CARD_ID) > 0) {
+      put({ kind: 'bat', x: payload.center.x, z: payload.center.z, radius: num(payload.radius) * CARD_TRICKS.shots.batReach });
+    }
+  }
+
+  /** The one place a pair's name goes up: each a few seconds apart, and never two on top of each other. */
+  function onPair(payload) {
+    const row = swarmPairById(payload?.id);
+    if (!row || !live() || state.tick - lastWord < CARD_TRICKS.wordGapTicks
+      || state.tick - (wordAt.get(row.id) ?? -Infinity) < CARD_TRICKS.wordTicks) return;
+    lastWord = state.tick;
+    wordAt.set(row.id, state.tick);
+    bus.emit('run:comboSeen', { id: row.id, name: row.name, x: payload.x, z: payload.z });
+  }
+
+  // ---- the tick --------------------------------------------------------------------------------
+
+  function chainFrom(job) {
+    const reach = CARD_TRICKS.chainReach;
+    let best = null, bestD = reach * reach;
+    const consider = (pos) => {
+      const d = (pos.x - job.x) ** 2 + (pos.z - job.z) ** 2;
+      if (d < bestD) { bestD = d; best = pos; }
+    };
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) if (hostile(body)) consider(body.pos);
+    for (const mite of helpers.brood?.targetsNear?.(job, reach, []) || []) consider(mite.pos);
+    if (best) burst(best, CARD_TRICKS.chain, 'chain_reactor');
+  }
+
+  function burnThrough(job) {
+    const spec = CARD_TRICKS.burnThrough;
+    const cos = Math.cos(spec.halfAngleDeg * Math.PI / 180);
+    let lit = false;
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body.id === job.skip || !hostile(body)) continue;
+      const dx = body.pos.x - job.x, dz = body.pos.z - job.z;
+      const d = Math.hypot(dx, dz);
+      if (d > spec.reach + num(body.radius) || dx * job.dir.x + dz * job.dir.z < cos * d) continue;
+      ignite(body, spec.burn);
+      hurt(body, spec.damage, 'thermal', job, 'burn_through');
+      lit = true;
+    }
+    const pack = helpers.brood?.strike?.({ pos: job, radius: spec.reach, dir: job.dir, halfAngleDeg: spec.halfAngleDeg,
+      damage: spec.mite, ownerId: state.playerId });
+    const points = [];
+    for (let i = 1; i <= 5; i++) points.push({ x: job.x + job.dir.x * i * 22, z: job.z + job.dir.z * i * 22, tick: state.tick });
+    fireSlot = (fireSlot + 1) % 6;
+    bus.emit('hazard:fireWake', { entityId: `burn_through_${fireSlot}`, kind: 'fire', tick: state.tick, points });
+    if (lit || pack?.hits > 0) pairFired('burn_through', job);
+  }
+
+  function ram(job, ship) {
+    const spec = CARD_TRICKS.ram;
+    if (!(ship.shield > 0)) return;
+    const share = Math.min(1, ship.shield / ship.shieldMax);
+    ship.shield = 0;
+    shieldArmed = false;     // the pilot spent it: there is no shield left to break
+    burst(job, { radius: spec.radius + spec.perShield * share, damage: spec.damage, speed: spec.speed }, 'battering_ram', 0.5 + 0.5 * share);
+    pairFired('battering_ram', job);
+  }
+
+  function yank(job, ship) {
+    const body = state.entities.get(job.id);
+    if (hostile(body)) sling(body, ship.pos, CARD_TRICKS.yankSpeed);
+  }
+
+  function sling(body, to, speed) {
+    const dx = to.x - body.pos.x, dz = to.z - body.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1) return;
+    const push = speed * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
+    deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
+      { actorId: state.playerId, weaponId: null, tag: 'massline', appliedTick: state.tick }, { port: helpers.combatPhysics });
+    stampPlayerThrow(state, body);
+  }
+
+  // Called only on a completed swing or a landed shot. Keep the closest few in lane
+  // order for ties, without sorting or mutating the entire ship list.
+  function closest(center, except, radius, limit) {
+    const picks = [];
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body.id === except || !hostile(body)) continue;
+      const d2 = (body.pos.x - center.x) ** 2 + (body.pos.z - center.z) ** 2;
+      if (d2 > radius * radius) continue;
+      let i = picks.length;
+      while (i && picks[i - 1].d2 > d2) i--;
+      if (i === limit) continue;
+      picks.splice(i, 0, { body, d2 });
+      if (picks.length > limit) picks.pop();
+    }
+    return picks;
+  }
+
+  // Copy the pooled receipt now. A dead ship can leave the world before the
+  // next tick, and a shove by itself is not a Bomb kill.
+  function onDamage(hit) {
+    if (!(hit?.hullDamage > 0) || hit.attackerId !== state.playerId || !hit.targetHostileToPlayer) return;
+    const origin = hit.origin;
+    const gun = origin?.kind === 'weapon';
+    const gen = origin?.kind === 'bomb' || origin?.chargeId === 'charge_standard' ? 1 : origin?.daisyGen;
+    if (gun ? !isStaked(state, hit.targetId) : !gen || gen >= CARD_TRICKS.bomb.generations || hit.after?.hull !== 0) return;
+    const run = live();
+    if (!run || !rank(run, gun ? SWARM_RANK_PIN_ID : SWARM_RANK_BOMB_ID)) return;
+    const body = state.entities.get(hit.targetId);
+    if (body?.type !== 'ship' && body?.type !== 'drone') return;
+    const { x, z } = body.pos;
+    if (gun) {
+      (run.telemetry.pinArcs ??= []).push({ x, z, skip: body.id, damage: hit.hullDamage * CARD_TRICKS.pin.share });
+    } else {
+      (run.telemetry.bombDaisy ??= []).push({ x, z, at: state.tick + CARD_TRICKS.bomb.fuse, gen: gen + 1 });
+    }
+  }
+
+  function afterHits({ pinArcs, bombDaisy }) {
+    if (pinArcs?.length) {
+      const { reach, targets } = CARD_TRICKS.pin;
+      for (const hit of pinArcs) {
+        for (const { body } of closest(hit, hit.skip, reach, targets)) {
+          hurt(body, hit.damage, 'energy', body.pos, 'cardset_pin_arc', 'cardset_pin_arc');
+        }
+      }
+      pinArcs.length = 0;
+    }
+    while (bombDaisy?.length && bombDaisy[0].at <= state.tick) {
+      const bomb = bombDaisy.shift();
+      registry.get('impulseCharges').comboBlast(state, bomb, state.playerId,
+        { trigger: 'daisy_chain', daisyGen: bomb.gen });
+    }
+  }
+
+  function lasso(run, line, ship, load) {
+    const saved = run.telemetry;
+    if (!load?.pos || load.alive === false || (line.phase !== 'loaded' && line.phase !== 'overload')) {
+      if (saved.lasso) saved.lasso.id = null;
+      return;
+    }
+    const swing = saved.lasso ??= { ready: 0 };
+    if (state.tick < swing.ready) return;
+    const angle = Math.atan2(load.pos.z - ship.pos.z, load.pos.x - ship.pos.x);
+    // A line without a separate attachment still needs a JSON-safe identity
+    // in the run. An undefined telemetry value invalidates every Swarm system.
+    const attachment = line.attachmentId ?? null;
+    if (swing.id !== load.id || swing.line !== attachment) {
+      swing.id = load.id; swing.line = attachment;
+      swing.sum = 0; swing.angle = angle;
+      return;
+    }
+    const delta = angle - swing.angle;
+    swing.angle = angle;
+    const circle = 2 * Math.PI;
+    swing.sum += delta > Math.PI ? delta - circle : delta < -Math.PI ? delta + circle : delta;
+    if (Math.abs(swing.sum) < circle - 1e-9) return;
+    swing.id = null;
+    const { speed, targets, rearm } = CARD_TRICKS.lasso;
+    const caught = closest(ship.pos, load.id, line.restLength, targets);
+    if (!caught.length) return;
+    swing.ready = state.tick + rearm;
+    for (const { body } of caught) sling(body, load.pos, speed);
+    bus.emit('run:comboSeen', { id: 'rigger_lasso', name: 'LASSO', x: load.pos.x, z: load.pos.z });
+  }
+
+  /** The Rope as an edge: cut with a sweep (Cheese Wire), burn on touch (FUSE). */
+  function rope(run, ship) {
+    const cuts = rank(run, SWARM_CHEESE_WIRE_ID) > 0;
+    const burns = swarmPairLive(run, 'fuse');
+    const line = state.player?.tether;
+    if ((line?.active || run.telemetry.lasso) && rank(run, 'rigger_lasso')) {
+      lasso(run, line, ship, line?.active && state.entities.get(line.targetId));
+    }
+    if ((!cuts && !burns) || !line?.active || line.targetId == null || line.phase === 'slack') return;
+    if (state.tick - lastRope < CARD_TRICKS.rope.everyTicks) return;
+    const load = state.entities.get(line.targetId);
+    if (!load || load.alive === false || !load.pos) return;
+    lastRope = state.tick;
+    const spec = CARD_TRICKS.rope;
+    seg.from.x = ship.pos.x; seg.from.z = ship.pos.z;
+    seg.to.x = load.pos.x; seg.to.z = load.pos.z;
+    const length = Math.hypot(seg.to.x - seg.from.x, seg.to.z - seg.from.z);
+    if (length < 20) return;
+    const nx = -(seg.to.z - seg.from.z) / length, nz = (seg.to.x - seg.from.x) / length;
+    const shipAcross = num(ship.vel?.x) * nx + num(ship.vel?.z) * nz;
+    const loadAcross = num(load.vel?.x) * nx + num(load.vel?.z) * nz;
+    let touched = null;
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body === load || !hostile(body)) continue;
+      toSegment(body.pos, seg.from, seg.to, near);
+      if (near.d2 > (spec.width + num(body.radius)) ** 2) continue;
+      const sweep = Math.abs(shipAcross + (loadAcross - shipAcross) * near.t - num(body.vel?.x) * nx - num(body.vel?.z) * nz);
+      const cut = cuts && sweep >= spec.sweep;
+      if ((!cut && !burns) || cooling(body.id, spec.againTicks)) continue;
+      if (burns) { ignite(body, spec.burn); touched = body.pos; }
+      if (cut) hurt(body, spec.cut, 'kinetic', body.pos, 'cheese_wire');
+    }
+    const sweeping = cuts && Math.max(Math.abs(shipAcross), Math.abs(loadAcross)) >= spec.sweep;
+    const damage = (sweeping ? spec.cutMite : 0) + (burns ? spec.burnMite : 0);
+    if (damage > 0) {
+      const hit = helpers.brood?.line?.({ from: seg.from, to: seg.to, radius: spec.width, damage, ownerId: state.playerId,
+        sourceId: 'swarm_rope', maxTargets: 16 });
+      if (burns && (hit?.hits > 0 || hit?.length > 0)) touched = load.pos;
+    }
+    if (!burns) return;
+    const count = Math.min(14, Math.floor(length / 20));
+    fusePoints.length = 0;
+    for (let i = 1; i <= count; i++) {
+      const t = i / (count + 1);
+      fusePoints.push({ x: seg.from.x + (seg.to.x - seg.from.x) * t, z: seg.from.z + (seg.to.z - seg.from.z) * t, tick: state.tick });
+    }
+    bus.emit('hazard:fireWake', { entityId: 'fuse', kind: 'fire', tick: state.tick, points: fusePoints });
+    if (touched) pairFired('fuse', touched);
+  }
+
+  // ---- Pull and Shove against enemy shots ------------------------------------------------------
+
+  const isShot = (shot, ship) => shot && shot.alive !== false && shot.type === 'projectile' && shot.pos && shot.vel
+    && shot.ownerId !== state.playerId && shot.team !== ship.team;
+
+  function steer(shot, x, z, speed) {
+    const d = Math.hypot(x, z) || 1;
+    turn.velocity.x = x / d * speed; turn.velocity.z = z / d * speed;
+    turn.yaw = Math.atan2(z, x); turn.tick = state.tick;
+    queueProjectileContinuation(shot, turn);
+  }
+
+  /** From here on the shot is the pilot's, and it hits like something he meant. */
+  function take(shot, ship) {
+    shot.ownerId = state.playerId;
+    shot.team = ship.team;
+    const data = shot.data || (shot.data = {});
+    data.attackSource = { id: state.playerId, team: ship.team, life: occupantGenerationOf(ship) };
+    data.targetId = null;
+    data.damage = num(data.damage) * CARD_TRICKS.shots.damage;
+    const packet = data.damagePacket || data.packet;
+    if (packet?.channels) {
+      const channels = {};
+      for (const [id, value] of Object.entries(packet.channels)) channels[id] = num(value) * CARD_TRICKS.shots.damage;
+      data.damagePacket = { ...packet, channels };
+      if (data.packet) data.packet = data.damagePacket;
+    }
+  }
+
+  function freshFlight(shot, seconds, speed) {
+    shot.ttl = Math.max(num(shot.ttl), seconds);
+    shot.data.spawnPos = { x: shot.pos.x, z: shot.pos.z };
+    shot.data.flightDistance = seconds * speed;
+  }
+
+  function pullShots(run, ship) {
+    const spec = CARD_TRICKS.shots;
+    if (pull && state.simTime >= pull.until) pull = null;
+    if (pull) {
+      helpers.brood?.turnLobs?.(pull, pull.radius, CARD_TRICKS.acidHome, true);
+      const keeps = swarmPairLive(run, 'spit_back');
+      const lane = entityIndexLane(state, 'projectiles') || state.entityList;
+      for (let i = 0; i < lane.length; i++) {
+        const shot = lane[i];
+        if (!isShot(shot, ship)) continue;
+        const dx = pull.x - shot.pos.x, dz = pull.z - shot.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > pull.radius) continue;
+        if (d > spec.eatAt) {
+          const speed = Math.hypot(shot.vel.x, shot.vel.z) || 1;
+          steer(shot, shot.vel.x / speed * (1 - spec.turn) + dx / d * spec.turn,
+            shot.vel.z / speed * (1 - spec.turn) + dz / d * spec.turn, Math.max(120, speed * 0.985));
+        } else if (keeps && held.length < spec.max) {
+          take(shot, ship);
+          held.push({ shot, life: occupantGenerationOf(shot), x: pull.x, z: pull.z, until: state.simTime + spec.holdS });
+        } else shot.alive = false;
+      }
+    }
+    for (let i = held.length - 1; i >= 0; i--) {
+      const row = held[i], shot = row.shot;
+      if (shot.alive === false || occupantGenerationOf(shot) !== row.life || state.simTime >= row.until) {
+        held.splice(i, 1);
+        if (occupantGenerationOf(shot) === row.life) shot.alive = false;
+        continue;
+      }
+      // Round and round where the Pull was, spread out by the order they were caught.
+      const dx = shot.pos.x - row.x, dz = shot.pos.z - row.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const pullIn = (d - spec.orbit - (i % 3) * 7) / spec.orbit;
+      freshFlight(shot, 2, spec.orbitSpeed);
+      steer(shot, -dz / d - dx / d * pullIn, dx / d - dz / d * pullIn, spec.orbitSpeed);
+    }
+  }
+
+  function bat(job, run, ship) {
+    const spec = CARD_TRICKS.shots;
+    helpers.brood?.turnLobs?.(job, job.radius, CARD_TRICKS.acidBack, false, acid);
+    const lane = entityIndexLane(state, 'projectiles') || state.entityList;
+    for (let i = 0; i < lane.length; i++) {
+      const shot = lane[i];
+      if (!isShot(shot, ship)) continue;
+      const dx = shot.pos.x - job.x, dz = shot.pos.z - job.z;
+      if (dx * dx + dz * dz > job.radius * job.radius) continue;
+      const shooter = state.entities.get(shot.ownerId);
+      take(shot, ship);
+      freshFlight(shot, 2, spec.speed);
+      if (shooter?.pos && shooter.alive !== false) steer(shot, shooter.pos.x - shot.pos.x, shooter.pos.z - shot.pos.z, spec.speed);
+      else steer(shot, dx, dz, spec.speed);
+    }
+    if (!held.length) return;
+    // SPIT BACK: everything the Pull kept goes at the pointer, in one breath.
+    const aim = state.input?.aimWorld;
+    for (const { shot, life } of held) {
+      if (shot.alive === false || occupantGenerationOf(shot) !== life) continue;
+      freshFlight(shot, 2, spec.speed);
+      const tx = Number.isFinite(aim?.x) ? aim.x : shot.pos.x * 2 - ship.pos.x;
+      const tz = Number.isFinite(aim?.z) ? aim.z : shot.pos.z * 2 - ship.pos.z;
+      steer(shot, tx - shot.pos.x, tz - shot.pos.z, spec.speed);
+    }
+    pairFired('spit_back', held[0].shot.pos);
+    held.length = 0;
+  }
+
+  const ACTS = {
+    shield: (job, ship) => burst(ship.pos, CARD_TRICKS.shieldBurst, 'shield_break'),
+    ram,
+    spent: (job) => burst(job, CARD_TRICKS.pierceBurst, 'pierce_spent'),
+    chain: chainFrom,
+    burn_through: burnThrough,
+    lance_wall: lanceWall,
+    firestorm: (job) => { burst(job, CARD_TRICKS.firestorm, 'firestorm'); pairFired('firestorm', job); },
+    yank,
+    bat: (job, ship, run) => bat(job, run, ship),
+  };
+
+  function clear() {
+    queue.length = held.length = acid.length = 0;
+    again.clear(); wordAt.clear();
+    pull = null; shieldArmed = null;
+    lastWord = lastChain = lastSpent = lastRope = -Infinity;
+  }
+
+  return {
+    init() {
+      const on = (event, fn) => unsubs.push(bus.on(event, fn));
+      on('entity:killed', onKilled);
+      on('swarm:broodKills', onPackKills);
+      on('shieldDown', onShieldDown);
+      on('physics:impact', onImpact);
+      on('combat:damage', onDamage);
+      on('projectile:pierced', onPierced);
+      on('projectile:spent', onSpent);
+      on('tether:latched', onLatched);
+      on('fields:deployed', onDeployed);
+      on('swarm:pair', onPair);
+      for (const event of ['run:started', 'run:waveCleared', 'run:ended', 'save:restoring', 'save:loaded', 'sector:exit']) on(event, clear);
+    },
+    destroy() {
+      for (const off of unsubs.splice(0)) if (typeof off === 'function') off();
+      clear();
+    },
+    update() {
+      const run = live();
+      const ship = pilot();
+      if (!run || !ship) { if (queue.length || held.length || acid.length) clear(); return; }
+      // A shield that has half filled again can break again. One reading of the ship, so a save
+      // made with a broken shield comes back with a broken shield.
+      if (shieldArmed !== true && ship.shieldMax > 0) shieldArmed = ship.shield >= CARD_TRICKS.shieldRearm * ship.shieldMax;
+      for (let n = queue.length; n > 0; n--) {
+        const job = queue.shift();
+        ACTS[job.kind](job, ship, run);
+      }
+      afterHits(run.telemetry);
+      rope(run, ship);
+      if (pull || held.length) pullShots(run, ship);
+      for (let i = acid.length - 1; i >= 0; i--) {
+        if (acid[i].at > state.simTime) continue;
+        burst(acid[i], CARD_TRICKS.acid, 'acid_back');
+        acid.splice(i, 1);
+      }
+    },
+    /** For tests: what is being held right now. */
+    inspect: () => ({ queued: queue.length, held: held.length, pull: !!pull, shieldArmed }),
+  };
+}

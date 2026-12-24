@@ -25,6 +25,8 @@ import { el, settle, cue } from '../kit/index.js';
 import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
+import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
+import { pilotCardPosterUrl } from '../pilotCardPosters.js';
 import { BRANCH_LOOK, EVOLUTION_LOOK } from '../pilotCards.js';
 import { pilotLiveNodeIds } from '../../data/pilotLive.js';
 import {
@@ -62,7 +64,10 @@ function kitFont(weight, px, face = KIT_TEXT_FACE) {
   return weight + ' ' + Math.max(12, Number.isFinite(px) ? px : 12) + 'px ' + face;
 }
 function iconBody(name) {
-  const markup = dpIcon(name, 24) || dpIcon('module', 24) || '';
+  // Keep the equipment mark's stroke and viewBox inside the 24-unit star.
+  const equipment = arsenalIcon(name, 24);
+  if (equipment) return equipment;
+  const markup = dpIcon(name, 24);
   return markup.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
 }
 function setText(node, text) { if (node && node.textContent !== text) node.textContent = text; }
@@ -99,7 +104,7 @@ export function readPilotTree(state) {
   for (const evo of PILOT_EVOLUTIONS) {
     if (!live.has(evo.id) || !evo.requires.every((b) => shownBranches.has(b))) continue;
     // The bridge: the evolution stands at the rim of its first branch, a beam from the last node
-    // of each branch's deepest tier below the capstone (tier 3; the Line has no tier 3 since the
+    // of each branch's deepest tier below the capstone (tier 3; the Rope has no tier 3 since the
     // 2026-12-13 Rope ruling cut its release perks, so its beam leaves from tier 2).
     const pre = evo.requires.map((b) => {
       for (const tier of [3, 2, 1]) {
@@ -224,7 +229,7 @@ export function pilotNodeReading(view, id) {
   const card = node.card;
   const st = view.standing[id] || { state: 'locked', needs: '' };
   const shown = pilotShownState(view, id);
-  const warning = st.state === 'open' ? pilotBendWarning(id) : '';
+  const warning = st.state === 'open' ? pilotBendWarning(id, view.door) : '';
   const evolution = card.kind === 'evolution';
   const branch = getPilotBranch(evolution ? card.requires[0] : card.branch);
   const kicker = evolution
@@ -240,7 +245,7 @@ export function pilotNodeReading(view, id) {
   let effect = card.text;
   if (view.door === 'adventure' && promise && st.state === 'open' && effectivePilotRank(view.pilot, promise[0]) === 1) {
     if (id === 'conjurer_wide_mind') effect = 'Catch one more box per cast. Five goes to six.';
-    if (id === 'rigger_long_reel') effect = 'Extend your Line from 125% to 150% reach.';
+    if (id === 'rigger_long_reel') effect = 'Your Rope reaches farther still.';
   }
   return {
     id, name: card.name, text: effect, effect, build: evolution ? card.build : null,
@@ -361,7 +366,9 @@ export const pilotTreeScreen = {
     const wrap = (text, maxW, px) => {
       if (!this._g) return [String(text)];
       this._g.font = kitFont(500, px);
-      return wrapCanvasLines((value) => this._g.measureText(value).width, text, maxW);
+      const width = (value) => this._g.measureText(value).width;
+      // A skill's name breaks between words, never inside one.
+      return wrapCanvasLines(width, text, Math.max(maxW, ...String(text).split(/\s+/).map(width)));
     };
     this._sky = createConstellation(skyHost, {
       measure,
@@ -566,7 +573,9 @@ export const pilotTreeScreen = {
     const hadFocus = !!(active && els.actions.contains && els.actions.contains(active));
     const skyState = r.state === 'taken' ? 'researched' : r.state === 'open' ? 'available' : 'locked';
     const reason = [r.stateLabel, r.effect, r.cost, r.prerequisite].filter(Boolean).join('. ');
+    const poster = pilotCardPosterUrl(r);
     els.selected.innerHTML = `
+      ${poster ? `<img class="con-dossier__poster" alt="" src="${escapeHtml(poster)}">` : ''}
       <p class="con-dossier__kicker">${escapeHtml(r.kicker)}</p>
       <h2 class="con-dossier__name">${escapeHtml(r.name)}</h2>
       <p class="con-sentence">${escapeHtml(r.doorLine)}.</p>

@@ -197,14 +197,13 @@ test('Play Again retires the previous purse and XP before the first new picture'
     try {
       present(state);
       const d = route.swarmRunHud.dom;
-      assert.equal(d.scoreNum.textContent, '3,850');
+      assert.notEqual(d.scrapNum.textContent, '0');
       assert.notEqual(d.xpFill.style.transform, 'scaleX(0)');
       state.run = createRunState();
       bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 5 });
       assert.equal(d.root.hidden, true, 'stale readouts leave on run:started');
       present(state);
       assert.equal(d.root.hidden, false);
-      assert.equal(d.scoreNum.textContent, '0');
       assert.equal(d.scrapNum.textContent, '0');
       assert.equal(d.lvN.textContent, '1');
       assert.equal(d.xpFill.style.transform, 'scaleX(0)');
@@ -215,7 +214,7 @@ test('Play Again retires the previous purse and XP before the first new picture'
   });
 });
 
-test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s, +1 pick pulse -> quiet N picks', () => {
+test('Item 1: top-edge XP bar uses scaleX, LV N left, centre clear, +1 pick pulse -> quiet N picks', () => {
   withFakeDoc(() => {
     const state = makeSwarmState();
     const bus = createBus();
@@ -239,14 +238,14 @@ test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s
     bus.emit('run:levelUp', { level: 5, previousLevel: 4, xp: state.run.xp, banked: 1 });
     present(state);
     assert.equal(d.lvN.textContent, '5');
-    assert.equal(d.lvRide.hidden, false);
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvRide.hidden, true);
+    assert.equal(d.lvN.textContent, '5');
     assert.equal(d.picks.hidden, false);
     assert.equal(d.picks.textContent, '+1 pick');
     assert.equal(d.picks.dataset.fresh, '1');
     assert.ok(d.xpFlash.dataset.flash === 'a' || d.xpFlash.dataset.flash === 'b');
 
-    // After ~1.2 s, LEVEL 5 clears and banked picks settle to a small quiet count.
+    // After ~1.2 s, banked picks settle to a small quiet count.
     state.run.pilot.banked = 2;
     state.simTime += SWARM_PICK_PULSE_S + 0.1;
     present(state);
@@ -322,28 +321,18 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     bus.emit('swarm:roundSlam', { wave: 5, boss: { name: 'Iron Maw' } });
     swarmJuiceHud.update(DT, state);
     present(state);
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false);
-    // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 always show their authored verb-ladder
-    // question on the round slam, even beside the boss card; the boss plate still names it.
-    assert.equal(swarmJuiceHud._dom.slamSub.textContent, swarmCourseFor(5, state.run.arenaId).question);
-    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
-      'the boss plate already names it — the event line does not repeat it');
-    assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the banner');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false);
+    assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the card');
     assert.equal(d.round.hidden, true, 'the boss plate is the header for a boss round');
     state.simTime += 2.0;
     swarmJuiceHud.update(DT, state);
     present(state);
-    // A ladder card carries the answering verb, so it holds ~3 s, then clears.
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'a verb-ladder card holds its reading time');
-    state.simTime += 1.5;
-    swarmJuiceHud.update(DT, state);
-    present(state);
-    assert.equal(swarmJuiceHud._dom.slam.hidden, true, 'round banner clears after its answer hold');
+    assert.equal(swarmJuiceHud._dom.title.hidden, true, 'the card is cut after its hold');
     assert.equal(d.boss.hidden, false, 'boss plate still stands after the banner');
   });
 });
 
-test('Item 3: a round-clear summary owns the beat; the level-up card waits for it', () => {
+test('Item 3: a round-clear summary owns the beat; the level stays in its corner', () => {
   withFakeDoc(() => {
     const state = makeSwarmState({ wave: 6 });
     const bus = createBus();
@@ -352,7 +341,7 @@ test('Item 3: a round-clear summary owns the beat; the level-up card waits for i
     present(state);
     const d = route.swarmRunHud.dom;
 
-    bus.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Room kills', value: '40' }] });
+    bus.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Kills', value: '40' }] });
     swarmJuiceHud.update(DT, state);
     present(state);
     assert.equal(swarmChainBridge.clearActive, true, 'the summary holds the sub-lane');
@@ -363,15 +352,13 @@ test('Item 3: a round-clear summary owns the beat; the level-up card waits for i
     present(state);
     assert.equal(d.lvRide.hidden, true, 'no LEVEL card over the round summary');
 
-    // The summary's own hold ends; then the card takes its 1.2 s. One frame expires the record,
-    // the next publishes the empty beat (the HUD updates in that order on the real route).
     state.simTime += 2.5;
     swarmJuiceHud.update(DT, state);
     swarmJuiceHud.update(DT, state);
     present(state);
     assert.equal(swarmChainBridge.clearActive, false);
-    assert.equal(d.lvRide.hidden, false, 'the card follows the summary');
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvRide.hidden, true);
+    assert.equal(d.lvN.textContent, '5');
   });
 });
 
@@ -387,17 +374,15 @@ test('Item 1: the round-start plate keeps its time and never takes the header or
     swarmJuiceHud.update(DT, state);
     present(state);
     const d = route.swarmRunHud.dom;
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'the round plate is the event word');
-    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
-      'waveStarted does not wipe the round plate for a bare FIGHT');
-    assert.equal(d.round.hidden, false, 'the round header stays seated');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false, 'waveStarted does not wipe the card');
+    assert.equal(d.round.hidden, false, 'the round header stays seated, only yielding its ink');
     assert.equal(d.roundKicker.textContent, 'ROUND 6');
     assert.equal(d.roundNum.textContent, '12');
     assert.equal(d.roundUnit.textContent, 'left');
   });
 });
 
-test('Item 3: Chain under round plate shows multiplier + Kiln voice line only when live, never banned jargon', () => {
+test('Item 3: Chain under round plate shows the multiplier only when live, never banned jargon', () => {
   withFakeDoc(() => {
     const state = makeSwarmState();
     const bus = createBus();
@@ -414,7 +399,7 @@ test('Item 3: Chain under round plate shows multiplier + Kiln voice line only wh
     assert.equal(d.chainPay.hidden, false, 'a paying chain says it pays Scrap');
     assert.equal(d.chainPay.textContent, '· Scrap');
     assert.match(d.chain.getAttribute('aria-label'), /×3 · Scrap/);
-    assert.equal(d.chainLine.textContent, 'Off the wall!');
+    assert.equal(d.chainLine.textContent, '', 'the cause is not read out: the hit showed it');
     assert.match(d.chainFill.style.transform, /^scaleX\(/);
     assert.doesNotMatch(`${d.chainMult.textContent} ${d.chainLine.textContent} ${d.chainPay.textContent}`,
       /\b(IGNITION|FLARE|NOVA|MIXED\s*\+\s*2)\b/i);
@@ -429,7 +414,7 @@ test('Item 3: Chain under round plate shows multiplier + Kiln voice line only wh
   });
 });
 
-test('Item 4: Top-right Scrap + Score and room-kill ×2.5 multiplier flash', () => {
+test('Item 4: Top-right Scrap and room-kill ×2.5 multiplier flash', () => {
   withFakeDoc(() => {
     const state = makeSwarmState({ credits: 420, score: 3850 });
     const bus = createBus();
@@ -438,7 +423,6 @@ test('Item 4: Top-right Scrap + Score and room-kill ×2.5 multiplier flash', () 
     const d = route.swarmRunHud.dom;
 
     assert.equal(d.scrapNum.textContent, '420');
-    assert.equal(d.scoreNum.textContent, '3,850');
     assert.equal(d.roomMult.hidden, true);
 
     assert.equal(isRoomKillCausePhrase('Thrown mass'), true);
@@ -505,6 +489,7 @@ test('Item 6 & 7: sf-swarm-hud body class gates Swarm and clears on run end / qu
   const ambient = { data: { role: 'civilian' } };
   assert.equal(contactDisplayName(ambient, 'civilian', { isSwarm: false }), 'Traffic');
   assert.equal(contactDisplayName(ambient, 'civilian', { isSwarm: true }), '');
+  assert.equal(contactDisplayName({ data: { callsign: 'Ace' } }, 'reach', { isSwarm: true }), '');
   assert.equal(contactDisplayName({ data: { name: 'Traffic' } }, 'neutral', { isSwarm: true }), '');
 });
 
@@ -541,7 +526,7 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
     assert.equal(d.roomMult.dataset.flash, undefined, 'no room-kill flash animation under reduced motion');
     // Words STILL change cleanly under reduced motion:
     assert.equal(d.lvN.textContent, '5');
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvN.textContent, '5');
     assert.equal(d.picks.textContent, '+1 pick');
     assert.equal(d.roomMult.textContent, '×2.5');
   });
@@ -599,6 +584,30 @@ function bootBossFight() {
     frame() { swarmJuiceHud.update(DT, state); present(state); } };
 }
 
+test('the Maw warns of the next act and the Wing marks the last ace', () => {
+  withFakeDoc(() => {
+    const h = bootBossFight();
+    const boss = { id: 77, type: 'ship', hull: 72, hullMax: 100, data: { boss: { name: 'Iron Maw' } } };
+    h.state.entities.set(77, boss);
+    h.state.capitalBossEncounters = { fights: { maw: { encounterId: 'capital_boss_hulk', bossId: 77 } } };
+    h.frame();
+    const d = route.swarmRunHud.dom;
+    assert.ok(d.round.hidden);
+    assert.equal(survivalHud._swarmView.bossTickNear, .68);
+    boss.hull = 80;
+    h.frame();
+    assert.equal(survivalHud._swarmView.bossTickNear, 0);
+    h.state.entities.delete(77);
+    h.frame();
+    assert.ok(!d.round.hidden);
+    h.state.run.wave = 10;
+    h.bus.emit('run:wavePlanned', { wave: 10, plan: { swarm: { bossId: 'corsair_wing' } } });
+    h.bus.emit('swarm:bossHp', { name: 'Corsair Wing', frac: .8, alive: 4, total: 5 });
+    h.frame();
+    assert.equal(survivalHud._swarmView.bossTicks, '0.2');
+  });
+});
+
 test('one boss bar and one chain stay current in flight, paused, docked, at victory and on the results', () => {
   withFakeDoc(() => {
     const h = bootBossFight();
@@ -622,7 +631,6 @@ test('one boss bar and one chain stay current in flight, paused, docked, at vict
       assert.equal(chains().length, 1, `${name}: one chain`);
       assert.equal(d().bossPct.textContent, `${pct}%`, `${name}: the bar shows the hit that just landed`);
       assert.equal(d().chainCount.textContent, `· ${10 + i}`, `${name}: the chain is current`);
-      assert.equal(d().scoreNum.textContent, `1,00${i}`, `${name}: the score is current`);
     });
   });
 });
@@ -634,7 +642,7 @@ test('transient banners still play over the one plate and never put up a second 
     h.frame();
     h.bus.emit('swarm:roundSlam', { wave: 5, boss: { name: 'Iron Maw' } });
     h.frame();
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'the round slam plays');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false, 'the round card plays');
     assert.equal(bossBars().length, 1);
     h.state.simTime += 4;
     h.frame();
@@ -645,6 +653,8 @@ test('transient banners still play over the one plate and never put up a second 
     assert.equal(plates().length, 1, 'the round header takes the seat back');
     h.state.run.phase = 'ended';
     h.bus.emit('run:ended', { outcome: 'defeat' });
+    h.frame();
+    h.state.simTime += .12;
     h.frame();
     assert.equal(swarmJuiceHud._dom.bossDown.hidden, true, 'no banner outlives the run');
   });

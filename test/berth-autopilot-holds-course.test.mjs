@@ -124,6 +124,43 @@ test('a body already astern and clear of the hull does not bend the course', () 
   assert.ok(Math.abs(deflection(behind)) < 0.001, 'a passed body cannot bend a forward course');
 });
 
+test('a berth hull grinding on a large rock above creep speed steers round it, then resumes', () => {
+  // The reported shape: a lane-locked berth run pacing into a big rock dead ahead at creep
+  // speed (~5 WU/s, above the resolve-side stall escape's 2 WU/s gate), distance frozen.
+  const rock = scene({ speed: 5, bodies: [body('rock', 30, 10, 60)] });
+  rock.target.dockingStage = 'berth';
+  const autopilot = {};
+  const angleOf = (g) => Math.atan2(g.z, g.x) * DEG;
+  const first = computeAutopilotGuidance(rock.state, rock.player, rock.target, rock.distance, 20, autopilot);
+  assert.equal(first.avoiding, false, 'a lane-locked berth course starts straight at the rock');
+  assert.equal(Math.abs(angleOf(first)) < 0.001, true, 'no bend while the course is still closing');
+  let bentAt = -1; let bentAngle = 0;
+  for (let i = 1; i < 200 && bentAt < 0; i++) {
+    const g = computeAutopilotGuidance(rock.state, rock.player, rock.target, rock.distance, 20, autopilot);
+    if (g.avoiding) { bentAt = i; bentAngle = angleOf(g); }
+  }
+  assert.ok(bentAt > 0 && bentAt <= 95, `the steer-round bend starts promptly, at call ${bentAt}`);
+  // The rock sits 10 WU to the +z side of the lane, so the bend goes the other way round it.
+  assert.ok(bentAngle < -30 && bentAngle >= -45.0001,
+    `the course bends round the rock inside the quarter-turn bound, got ${bentAngle.toFixed(1)}°`);
+  // Resumed closing (distance past the stall anchor) clears the bend at once.
+  const resumed = computeAutopilotGuidance(rock.state, rock.player, rock.target, rock.distance - 20, 20, autopilot);
+  assert.equal(resumed.avoiding, false, 'progress clears the steer-round bend');
+  assert.ok(Math.abs(angleOf(resumed)) < 0.001, 'the course is straight again once closing resumes');
+});
+
+test('a berth hull actually closing on its aim never trips the steer-round bend', () => {
+  const fast = scene({ speed: 50, bodies: [body('rock', 30, 10, 60)] });
+  fast.target.dockingStage = 'berth';
+  const autopilot = {};
+  let last = null;
+  for (let i = 0; i < 200; i++) {
+    last = computeAutopilotGuidance(fast.state, fast.player, fast.target, fast.distance, 20, autopilot);
+    assert.equal(last.avoiding, false, `call ${i}: closing traffic must not bend the course`);
+  }
+  assert.ok(Math.abs(Math.atan2(last.z, last.x) * DEG) < 0.001, 'the closing course stayed exact');
+});
+
 test('an empty course keeps the exact aim', () => {
   const clear = scene({ speed: 140 });
   const g = computeAutopilotGuidance(clear.state, clear.player, clear.target, clear.distance, 20, {});

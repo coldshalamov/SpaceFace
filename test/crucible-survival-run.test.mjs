@@ -118,7 +118,8 @@ function boot(seed = 1, { runSessionOn = true } = {}) {
       raw.emit(event, payload);
     },
   };
-  if (runSessionOn) runSession.init({ state, bus });
+  // Its own session each time, as a fresh game has: the token that numbers a sitting's launches starts over.
+  if (runSessionOn) Object.create(runSession).init({ state, bus });
   survivalRun.init({ state, bus });
   return { state, bus, emitted };
 }
@@ -438,6 +439,7 @@ test('determinism: same seed and inputs emit the same ordered {event, payload} l
   assert.deepEqual(a.emitted, b.emitted);
   assert.equal(a.emitted.length, b.emitted.length);
   assert.ok(a.emitted.length > 0);
+  assert.equal(named(a.emitted, 'run:started')[0].payload.runToken, 1);
 });
 
 test('no Math.random / Date.now / performance.now on a full cycle', () => {

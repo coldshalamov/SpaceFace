@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The style lint. One token system (src/ui/deckplate/tokens.js: spacing --dp-sp-*, type --dp-fs-*,
-// text tones --dp-text-*, lamp roles) and this check that keeps screens on it.
+// The style lint. One token system (spacing --dp-sp-*, type --dp-fs-*, text tones --dp-text-*,
+// lamp roles; declared in styles/deckplate.generated.css) and this check that keeps screens on it.
 //
 // HOW IT FAILS (owner-visible rule, lead 2026-12-06): there is no baseline and no ratchet.
 //   - Files in MOVED (screens that have already moved onto the system) hard-fail on a raw colour,
@@ -23,11 +23,11 @@ export const MOVED = ['src/ui/kit/card.js'];
 /** Rules that hard-fail inside MOVED files. The rest are report-only everywhere. */
 export const HARD_RULES = ['raw-colour', 'off-scale-space', 'px-font', 'lamp-text-on-tint'];
 
-/** The spacing scale, px. Mirrors --dp-sp-1..7 in src/ui/deckplate/tokens.js (test/style-tokens.test.mjs pins both). */
+/** The spacing scale, px. Mirrors --dp-sp-1..7 in styles/deckplate.generated.css (test/style-tokens.test.mjs pins both). */
 export const SPACE_SCALE_PX = [0, 4, 8, 12, 16, 24, 32, 48];
 
 /** Where a value is allowed to live: the token sources themselves. */
-const TOKEN_SOURCES = new Set(['src/ui/deckplate/tokens.js', 'src/ui/orrery/tokens.js']);
+const TOKEN_SOURCES = new Set(['src/ui/orrery/tokens.js']);
 /** Sanctioned style tags: the shared injector every component calls (ensureStyle), the orrery token
  *  layer and its sidecar loader. Anything else creating a <style> is a private copy to move onto ensureStyle. */
 const STYLE_TAG_OK = new Set(['src/ui/kit/style.js', 'src/ui/orrery/tokens.js', 'src/ui/orrery/cssSidecar.js']);

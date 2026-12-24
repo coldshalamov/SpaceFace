@@ -83,7 +83,7 @@ ${S}.sf-run-flight .sf-alert.sf-alert--floor .sf-alert__text { display:-webkit-b
     box-sizing:border-box; max-width:calc(100vw - 520px - var(--sf-safe-inset-x, 0px) - var(--sf-safe-inset-x, 0px));
     white-space:normal;
   }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
   :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .dp-annunc__lens { flex:none; }
 }
 @media (min-width:761px) and (max-width:1099px) {
@@ -129,7 +129,8 @@ ${S} #hud .sf-mission-tracker .sf-mt-dial { display:block !important; position:a
 ${S} #hud .sf-mission-tracker.sf-mt--nobearing .sf-mt-dial { display:none !important; }
 ${S} #hud .sf-mt-dial__ring { fill:rgb(4 6 9 / .65); stroke:rgb(232 226 212 / .42); stroke-width:1; }
 ${S} #hud .sf-mt-dial__ticks { stroke:rgb(232 226 212 / .48); stroke-width:1; fill:none; }
-${S} #hud .sf-mt-dial__needle { transform-box:view-box; transform-origin:17px 17px; transition:transform .45s cubic-bezier(.3, 1.3, .5, 1); }
+${S} #hud .sf-mt-dial > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+${S} #hud .sf-mt-dial__needle { transition:transform .45s cubic-bezier(.3, 1.3, .5, 1); }
 ${S} #hud .sf-mt-dial__needle path { fill:var(--dp-hand, #f2b950); }
 ${S} #hud .sf-mt-dial__needle circle { fill:rgb(4 6 9); stroke:var(--dp-hand-hot, #ffd98c); stroke-width:1.2; }
 html.sf-reduce-motion ${S} #hud .sf-mt-dial__needle { transition:none; }
@@ -173,8 +174,10 @@ ${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", s
   flex:0 1 auto; min-height:0; overflow-y:auto !important; overflow-x:hidden !important;
   scrollbar-width:thin; scrollbar-color:rgb(175 208 212 / .45) transparent;
 }
+@media (min-height:600px) and (min-width:960px) {
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart):has(> :is(#sf-sector-law,.sf-overview):not([hidden]):not(:empty)) {
   width:max(var(--visor-chart-width),min(22rem,29vw)); box-sizing:border-box;
+}
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-target {
   max-height:calc(35dvh / (var(--sf-hud-edge-fit, 1) * var(--sf-hud-size, 1))); overflow-y:auto;

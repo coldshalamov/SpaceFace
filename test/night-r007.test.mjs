@@ -40,7 +40,7 @@ import * as THREE from 'three';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 // Live presented-matrix pass (see the trace test): it defers invisible
 // adopted leaves by flagging matrixWorldNeedsUpdate instead of walking them.
-import { updatePresentedObjectMatrices } from '../src/render/staticChildMatrices.js';
+import { bodyPass, updatePresentedObjectMatrices } from '../src/render/staticChildMatrices.js';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 function deferred() {
@@ -404,8 +404,11 @@ test('R007 trace: adopted leaf updates its world matrix only when stale; detach 
 
   crowd.bind(a.root, world, 42, 3, 'pickup', run);
   crowd.bind(b.root, world, 43, 3, 'pickup', run);
+  bodyPass.scene = scene;
+  t.after(() => { bodyPass.scene = null; });
   syncBoth();
-  assert.equal(calls, 0, 'first draw seats the rows without a leaf walk (not submitted yet)');
+  assert.equal(calls, 1, 'a new fitting fills its row table once');
+  calls = 0;
   assert.equal(a.leaf.userData.poolLeafVisible, true, 'adopted on submission');
   assert.equal(crowd.stats.instances, 2);
 
@@ -430,7 +433,8 @@ test('R007 trace: adopted leaf updates its world matrix only when stale; detach 
   a.root.userData.presentationOccupantGeneration = 4;
   crowd.bind(a.root, world, 42, 4, 'pickup', run);
   syncBoth();
-  assert.equal(calls, 1, 'slot reuse seats before it submits, still no walk');
+  assert.equal(calls, 2, 'the reused slot fills its new row table once');
+  calls = 1;
   a.leaf.position.x = 12;
   deferAdoptedLeaf();
   assert.equal(calls, 1, 'reuse deferral pays no walk itself');

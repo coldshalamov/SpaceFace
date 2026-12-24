@@ -8,11 +8,11 @@ export const FIRST_USE_LINE = Object.freeze({
   firstShieldDrop: 'Break contact.',
   // The shield visibly regrows; the hull does not. The first bite that reaches the hull
   // names the survival rule once — plate stays hurt until a repair berth welds it.
-  firstHullBite: 'The shield grows back. Hull does not — a dock repairs it.',
+  firstHullBite: 'Shields come back. Hull needs a weld at dock.',
   firstOwnedGoods: 'Someone owns that lot. Lift it in sight, you\'re wanted.',
   // X-01: the salvage bay loop already pays; the first fill and the first cash-in say so once.
   firstSalvageBay: 'Salvage is in the bay. Dock to cash it.',
-  firstSalvageCashIn: 'Bay paid out. Fight, fill, dock.',
+  firstSalvageCashIn: 'Bay’s empty. You got paid.',
   // One full verb line each, with the live control where there is one to press.
   get firstStation() {
     const device = getPromptDevice();
@@ -28,14 +28,14 @@ export const FIRST_USE_LINE = Object.freeze({
   },
   firstCargoFull: 'The hold is full. Sell the load at a dock.',
   // SEED-ST-12 — the mark itself, not TEACH-10's surrender line.
-  firstWanted: 'WANTED. It clears over time outside the search, or with distance.',
+  firstWanted: 'Wanted. Get clear of the search or stay out of sight till it blows over.',
   firstFrontier: 'The rim keeps no records. Chart it yourself.',
-  firstHub: "Pick a service above. Undock when you're ready.",
+  firstHub: "You’re docked. What needs fixing?",
   firstDrill: 'Bore beside useful seams. Keep the faces.',
-  firstOutfit: 'Modules change the ship. Fit them at the shipworks.',
+  firstOutfit: 'Fit new gear at Shipworks.',
   firstTech: 'Research done. The new gear is on the shelf.',
   firstAutomation: 'Drone out. It works the field while you fly.',
-  firstClaim: 'Claim filed. Build your yard on it.',
+  firstClaim: 'Ground’s yours. Build your yard here.',
   firstCraft: 'Job queued. The works finish it while you fly.',
   get masslineThrow() {
     const device = getPromptDevice();
@@ -63,8 +63,8 @@ export const FIRST_USE_LINE = Object.freeze({
   masslineWhip: 'Let the stretch go.',
   bombPropulsion: 'Drop aft, then detonate.',
   firstBombDrop: 'Bomb away. Clear the blast.',
-  firstWellDrop: 'Pull is out. Everything near drags together.',
-  firstRepulsorDrop: 'Shove is out. Everything near just got pushed.',
+  firstWellDrop: 'Pull’s on. Mind the loose rock.',
+  firstRepulsorDrop: 'Shove’s out. Watch where they land.',
   firstConeOn: 'Plow on. The lane ahead is yours.',
 });
 

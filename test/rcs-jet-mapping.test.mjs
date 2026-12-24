@@ -14,7 +14,10 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { BOLT_HUE_WARM } from '../src/render/weapons/boltHue.js';
 import { vfx } from '../src/render/vfx.js';
+import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
 import { computeFlightTelemetry } from '../src/core/flight/flightTelemetry.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
@@ -444,6 +447,87 @@ test('a turning NPC fires its family jets and nothing else on the same nozzles',
     // A row copied from the sim worker has no flight frame, so the allocator has nothing to fire.
     npc._flightFrame = undefined;
     assert.ok(puff() > 0, 'a hull the allocator cannot read keeps its only side jet');
+  } finally { system._disposeEnergy(); }
+});
+
+test('a turning Wasp fires short hot jets that stay on the ship, not grey bodies beside it', () => {
+  const { system, npc } = liveShips();
+  try {
+    npc._flightFrame = undefined; // a row copied from the sim worker
+    npc.team = 1;
+    npc.vel = { x: -70, z: 40 };
+    const picture = (accessibility) => {
+      system.state.settings = { ...system.state.settings, accessibility };
+      const seats = [], tongues = [];
+      let particles = 0;
+      system._spawnSprite = (kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect) => {
+        seats.push({ life, length: size1 * aspect, color, vx, vz });
+      };
+      system._spawnProjectileTrailStreak = (x, y, z, life, width, length, opacity, color, vx, vz) => {
+        tongues.push({ z, life, length, width, opacity, color, vx, vz });
+      };
+      system._spawnParticle = () => { particles++; };
+      // Bow port and stern starboard, the couple a turn fires, at full effort.
+      for (const side of [-1, 1]) {
+        system._onShipRcsPulse({
+          shipId: 2, x: 90 - side * 5.5, z: 30 + side * 2.6, dirX: 0, dirZ: side, intensity: 1, radius: 12, runaway: false,
+        });
+      }
+      assert.equal(particles, 0, 'no white fan of shards round the nozzle');
+      return { seats, tongues };
+    };
+    const { seats, tongues } = picture({});
+    assert.equal(seats.length, 2);
+    assert.equal(tongues.length, 2);
+    for (const jet of [...seats, ...tongues]) {
+      assert.ok(jet.life <= 0.1, 'gone within a tenth of a second');
+      assert.ok(jet.length <= 4, `a tongue, not a second hull (${jet.length} WU beside a 21 WU ship)`);
+      assert.deepEqual([jet.vx, jet.vz], [-70, 40], 'it flies on with the ship');
+      assert.equal(jet.color, BOLT_HUE_WARM.core, 'it burns as hot as the ship’s own guns');
+    }
+    for (const seat of seats) assert.ok(seat.length < 1.5, 'the soft sheet stays a spot at the nozzle');
+    for (const [i, jet] of tongues.entries()) {
+      // The Wasp is a dart: 1.3 WU from its centreline to its edge beside the nose, and its nozzles are at 2.6.
+      const side = i ? 1 : -1, out = (jet.z - 30) * side;
+      const root = out - jet.length / 2, end = out + jet.length / 2;
+      assert.ok(root > 0 && root <= 1.35, `it starts on the plate, not beside it (${root} WU from the centreline)`);
+      assert.ok(end > 2.6 + 2, 'and points away from the hull');
+      assert.ok(jet.width < 1);
+    }
+    const quiet = picture({ flashReduce: true });
+    assert.ok(quiet.tongues[0].opacity < tongues[0].opacity * 0.7, 'reduced flash dims the tongue too');
+  } finally { system._disposeEnergy(); }
+});
+
+test('a Wasp shot dead vents in the colour it fought in, off the wreck and at its speed', () => {
+  const { system, npc } = liveShips();
+  const tracker = createShipMicroMotionTracker(), now = 5;
+  try {
+    npc.team = 1;
+    const jets = [];
+    const note = (color, vx, vz) => jets.push([color, vx, vz]);
+    system._spawnSprite = (kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz) => note(color, vx, vz);
+    system._spawnProjectileTrailStreak = (x, y, z, life, width, length, opacity, color, vx, vz) => note(color, vx, vz);
+    tracker.bindEvents({ on: () => () => {}, emit: (name, p) => { if (name === 'ship:rcsPulse') system._onShipRcsPulse(p); } });
+    const live = new THREE.Group();
+    live.add(live.userData.hull = new THREE.Group());
+    tracker.updateCraftMicroMotion(npc, live, now, DT);
+    tracker.onKilled({ id: 2, type: 'ship', pos: npc.pos, radius: 12 });
+    // The two rows a real kill leaves, both nobody's side (0): the hull, which remembers the ship it was, and a loose piece.
+    const vent = (id, memory) => {
+      jets.length = 0;
+      const wreck = { id, type: 'wreck', team: 0, alive: true, collides: true, pos: { ...npc.pos }, vel: { x: 70, z: 20 }, rot: 0, radius: 12,
+        data: { parentType: 'ship', killedAt: now, ...memory } };
+      system.state.entities.set(id, wreck);
+      const mesh = new THREE.Group();
+      for (let i = 1; i <= 30; i++) tracker.updateDeathSpiral(wreck, mesh, now + i * DT, DT, {});
+      assert.ok(jets.length > 4, 'the runaway valves fire');
+      return jets;
+    };
+    system.state.entities.delete(2);
+    for (const jet of vent(9, { hulkVisual: victimVisualFor(npc.data, 1) })) assert.deepEqual(jet, [BOLT_HUE_WARM.core, 70, 20]);
+    for (const jet of vent(10, { wreckClassLabel: 'Hull Debris' })) assert.deepEqual(jet, [BOLT_HUE_WARM.core, 70, 20]);
+    for (const [color] of vent(11, { hulkVisual: victimVisualFor(npc.data, 2) })) assert.notEqual(color, BOLT_HUE_WARM.core, 'your wingman does not');
   } finally { system._disposeEnergy(); }
 });
 

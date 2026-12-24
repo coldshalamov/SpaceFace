@@ -1,6 +1,6 @@
 // kit.card / kit.pill (src/ui/kit/card.js, styles/kit.css): the factory owns the padding, selected moves
 // the edge and not the text, a button card is a 44 px target, dispose detaches. The mini DOM has no
-// style engine, so the CSS facts are read from the stylesheet text and the token source.
+// style engine, so the CSS facts are read from the stylesheet text and the sheet that declares the tokens.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { card, pill } from '../src/ui/kit/index.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 const css = readFileSync(new URL('../styles/kit.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const tokens = readFileSync(new URL('../src/ui/deckplate/tokens.js', import.meta.url), 'utf8');
+const tokens = readFileSync(new URL('../styles/deckplate.generated.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 function rule(selector) {
   const out = [];
@@ -24,12 +24,12 @@ function decl(selector, prop) {
   const hit = [...rule(selector).matchAll(new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+)`, 'g'))].pop();
   return hit ? hit[1].trim() : null;
 }
-/** Resolve var(--x) against tokens.js to a px number at scale 1. */
+/** Resolve var(--x) against the deckplate sheet to a px number at scale 1. */
 function px(value) {
   const v = /^var\((--[\w-]+)\)$/.exec(value || '');
   if (!v) return Number.parseFloat(value);
   const def = new RegExp(`${v[1]}:\\s*([^;]+);`).exec(tokens);
-  assert.ok(def, `${v[1]} is defined in tokens.js`);
+  assert.ok(def, `${v[1]} is defined in deckplate.generated.css`);
   const inner = /calc\((\d+)px \* var\(--dp-s\)\)/.exec(def[1]);
   return inner ? Number(inner[1]) : px(def[1].trim());
 }

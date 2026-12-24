@@ -49,8 +49,8 @@ export const ACHIEVEMENT_COUNTERS = Object.freeze({
   trades: counter('economy:tradeCompleted', 'src/systems/economy.js', 'a buy or a sell settles at a station market'),
   contracts: counter('mission:completed', 'src/systems/missions.js', 'a contract settles as completed'),
   jumps: counter('jump:arrive', 'src/systems/world.js', 'the player arrives in another system'),
-  latches: counter('tether:latched', 'src/systems/tetherGameplay.js', 'the Massline latches a body'),
-  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'the Line lets go of a body swinging fast enough to fly on its own'),
+  latches: counter('tether:latched', 'src/systems/tetherGameplay.js', 'the Rope latches a body'),
+  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'the Rope lets go of a body swinging fast enough to fly on its own'),
   razorReleases: counter('tether:releaseRated', 'src/systems/tetherGameplay.js', 'a swing release is rated razor'),
   crushingImpacts: counter('tether:whipImpact', 'src/systems/masslineImpacts.js', 'a whipped mass strikes a body at crushing speed'),
   wantedTimes: counter('heat:changed', 'src/systems/heat.js', 'heat crosses the WANTED threshold'),
@@ -149,8 +149,8 @@ export const ACHIEVEMENTS = Object.freeze([
   achievement({
     id: 'razor_release',
     category: 'massline',
-    name: 'Razor Release',
-    description: 'Let go of a swing at the exact moment: a razor-rated release.',
+    name: 'Timed throw',
+    description: 'Let go at the top of a swing.',
     icon: 'icon-spark',
     rule: { source: 'counter', key: 'razorReleases', target: 1 },
   }),
@@ -175,8 +175,8 @@ export const ACHIEVEMENTS = Object.freeze([
   achievement({
     id: 'tenth_wave',
     category: 'crucible',
-    name: 'Tenth Wave',
-    description: 'Reach wave 10 in the Swarm.',
+    name: 'Ten Rounds',
+    description: 'Reach round ten in the Swarm.',
     icon: 'icon-scan',
     rule: { source: 'crucible', key: 'deepestWave', target: 10 },
   }),
@@ -200,7 +200,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'walked_out',
     category: 'crucible',
     name: 'Walked Out',
-    description: 'Extract from a Swarm run at the refit bench instead of dying in it.',
+    description: 'Leave the Pit through the door, with your deposit so far.',
     icon: 'icon-undock',
     rule: { source: 'counter', key: 'crucibleExtractions', target: 1 },
   }),
@@ -337,7 +337,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'out_the_other_side',
     category: 'massline',
     name: 'Out the Other Side',
-    description: 'Let a gravity well carry a body into a kill.',
+    description: 'Let Pull carry a body into a kill.',
     icon: 'icon-well',
     rule: { source: 'trick', trickId: 'well_golf' },
   }),
@@ -392,7 +392,7 @@ export const ACHIEVEMENTS = Object.freeze([
   achievement({
     id: 'rope_well_wreck',
     category: 'massline',
-    name: 'Rope, Well, Wreck',
+    name: 'Rope, Pull, Wreck',
     description: 'Pass a body from a rope through a well into a wreck.',
     hidden: true,
     icon: 'icon-pod',
@@ -418,7 +418,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'perfect_cut',
     category: 'massline',
     name: 'Perfect Cut',
-    description: 'Land a razor-rated release that kills.',
+    description: 'Kill with a perfectly timed throw.',
     icon: 'icon-weapon',
     rule: { source: 'trick', razorKill: true },
   }),
@@ -445,35 +445,35 @@ function masteryFeat(spec) {
 export const MASTERY_FEATS = Object.freeze([
   masteryFeat({ id: 'corsair_break', name: 'Five Minds', event: 'swarmBoss:wingCleared',
     description: 'Scatter the Corsair Wing with a body or a tie, then clear the round.' }),
-  masteryFeat({ id: 'clean_tow', name: 'Clean Tow', event: 'objective:rope_delivered',
+  masteryFeat({ id: 'clean_tow', name: 'Towed it intact', event: 'objective:rope_delivered',
     description: 'Deliver the claim boulder without a collision during the tow.' }),
-  masteryFeat({ id: 'hopper_swing', name: 'Hopper Swing', event: 'objective:rope_delivered',
+  masteryFeat({ id: 'hopper_swing', name: 'Swung it in', event: 'objective:rope_delivered',
     description: 'Swing the claim boulder into the hopper at speed.' }),
-  masteryFeat({ id: 'tug_won', name: 'Tug Won', event: 'economy:grantCredits',
+  masteryFeat({ id: 'tug_won', name: 'Took the crate', event: 'economy:grantCredits',
     description: 'Haul the contested crate clear of the pirates.' }),
   masteryFeat({
-    id: 'first_rope', name: 'First Rope', event: 'tether:latched',
+    id: 'first_rope', name: 'Hooked one', event: 'tether:latched',
     description: 'Latch a body with the Rope.',
   }),
   masteryFeat({
-    id: 'first_throw', name: 'First Throw', event: 'massline:throw',
+    id: 'first_throw', name: 'Threw one', event: 'massline:throw',
     description: 'Throw a body with the Rope.',
   }),
   masteryFeat({
-    id: 'razor_release', name: 'First Razor Release', event: 'tether:releaseRated',
+    id: 'razor_release', name: 'First timed throw', event: 'tether:releaseRated',
     classification: 'razor',
-    description: 'Let go of a swing at the exact moment: a razor-rated release.',
+    description: 'Let go at the top of a swing.',
   }),
   masteryFeat({
-    id: 'throw_kill_heavy', name: 'Heavy Goes Down', event: 'combat:throwKillHeavy',
+    id: 'throw_kill_heavy', name: 'Dropped a heavy', event: 'combat:throwKillHeavy',
     description: 'Kill a heavy hull with a thrown body.',
   }),
   masteryFeat({
-    id: 'plough_kill', name: 'Plough Kill', event: 'combat:ploughKill',
+    id: 'plough_kill', name: 'Ran one over', event: 'combat:ploughKill',
     description: 'A ploughing body takes a hull down.',
   }),
   masteryFeat({
-    id: 'tk_box_3', name: 'Big Box', event: 'telekinesis:cast', threshold: 3,
+    id: 'tk_box_3', name: 'Grabbed three', event: 'telekinesis:cast', threshold: 3,
     description: 'Telekinesis throws three or more bodies in one cast.',
   }),
   masteryFeat({
@@ -482,7 +482,7 @@ export const MASTERY_FEATS = Object.freeze([
   }),
   masteryFeat({
     id: 'clean_round', name: 'Clean Round', event: 'run:waveCleared',
-    description: 'Clear a Swarm wave without taking hull damage.',
+    description: 'Clear a Swarm round without taking hull damage.'
   }),
   // What a kept dare pays: its mark, stamped once and worn for good.
   ...SWARM_DARES.map((dare) => masteryFeat({

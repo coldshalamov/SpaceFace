@@ -44,7 +44,7 @@ export function createCanvasDrainLane({ pending, drainOne, allowed }) {
  * Nothing runs while `canRun()` is false (flight, New Game form); the owner wakes the runner when
  * that changes.
  *
- * `peek()` returns the next screen id or null; `shift()` removes it; `mount(id)` / `paint(id)` call
+ * `peek()` returns the next screen id or null; `shift(id)` removes it; `mount(id)` / `paint(id)` call
  * the screen manager; `mode()` is the game mode for the paint table.
  */
 export function createScreenPrewarmLane({ peek, shift, mount, paint, canRun, mode, onError }) {
@@ -62,10 +62,10 @@ export function createScreenPrewarmLane({ peek, shift, mount, paint, canRun, mod
       if (mountedId !== id) {
         try { mount(id); } catch (error) { if (onError) onError('mount', error); }
         mountedId = id;
-        if (!paintWarmAllowed(id, mode())) { shift(); mountedId = null; }
+        if (!paintWarmAllowed(id, mode())) { shift(id); mountedId = null; }
         return;
       }
-      shift();
+      shift(id);
       mountedId = null;
       try { paint(id); } catch (error) { if (onError) onError('paint', error); }
     },

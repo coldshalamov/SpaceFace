@@ -1,10 +1,11 @@
 // Lagrange Rift stage set — open zero-g space, no deck.
 //
 // The level data owns the room geometry; `spaceStageSet` owns the root/center contract and the
-// shared visual kit. It calls mountBelowPlanePlanet, mountSingularityVortex and
+// shared visual kit. It calls mountBelowPlanePlanet, mountLagrangeWell and
 // mountPerimeterGatesAndBuoys once, with their resources, authored loads and frame handlers all
-// inside the same lifetime. Lagrange selects the scorched shelf and cyan shards here; the reentry
-// lip is a furnace hazard, never a thermal plume.
+// inside the same lifetime. The room has one light, the dead star at the bottom of the well: it lights
+// the hulls, the wrecks and the near side of the scorched planet. The reentry lip is a furnace hazard,
+// never a thermal plume.
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { setLookKeyTarget } from '../look.js';
@@ -37,16 +38,7 @@ export function createLagrangeSet(scene, opts = {}) {
   const set = createSpaceStageSet(scene, 'lagrange_crucible', {
     ...level,
     seed: 1,
-    planet: { ...level.planet, planetType: 'scorched' },
-    // The visible pull reads the sim's own well: same reach, falloff and throat as the core field.
-    vortex: {
-      ...level.vortex,
-      shardTiers: 3,
-      accentHex: 0x6ad4ff,
-      pullRadius: level.ambient?.core?.radius,
-      pullFalloff: level.ambient?.core?.falloff,
-      throatRadius: level.ambient?.core?.innerThroat?.radius,
-    },
+    planet: { ...level.planet, sun: [-1, 0.35, 0.2], atm: [0.34, 0.50, 0.80] },
     plume: null,
     lights: level.lights.filter(({ id }) => id === 'core' || id === 'spine'),
   }, { ...opts, approachChevrons: [...WEST_RUNWAY, ...westApproachChevrons, ...coveChevrons] });
@@ -67,5 +59,5 @@ export function createLagrangePrecompileNodes() {
 
 /** Literal geometry classes the stage can mint (the audit's ring ban reads this without a GPU). */
 export function stageGeometryKinds() {
-  return ['IcosahedronGeometry', 'CylinderGeometry', 'TetrahedronGeometry', 'BoxGeometry', 'PlaneGeometry', 'CircleGeometry'];
+  return ['IcosahedronGeometry', 'BoxGeometry', 'PlaneGeometry', 'BufferGeometry'];
 }

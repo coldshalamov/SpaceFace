@@ -86,13 +86,13 @@
 
 ### SHIP-08 What is Lagrange?
 
-**Decision.** A freight yard round a dead star's core. Blue-white and black, everything on long curves. A slingshot band from 350 to 750 out throws what you let go 1.6 times faster, once, 1,400 at most. Proposal to test in grey: the core eats only what you feed it, grows from radius 60 to 155, sucks harder, and lets go in one great shove when full.
+**Decision.** A freight yard round a dead star's core. Blue-white and black, everything on long curves. A slingshot band from 350 to 750 out throws what you let go 1.6 times faster, once, 1,400 at most. The core eats what you feed it and pays, grows from radius 60 to 155, pulls harder, and lets go in one great shove when full. Only the pilot can feed it the last piece.
 
 **Why.** The room that makes a throw smarter than you were.
 
 **Check.** Let go while circling. The haul comes round and hits something.
 
-**Now.** Partly — the core and sling are live, `src/systems/lagrangeCrucible.js`. Feeding is not.
+**Now.** Yes — the sling, the once-round throw and the star's numbers are `src/systems/lagrangeCrucible.js`, feeding and the shove are `src/systems/lagrangeStar.js`, and the well and star are drawn by `src/render/arenaSets/lagrangeWell.js`.
 
 **Picture.** Yes: P11
 
@@ -104,7 +104,7 @@
 
 **Check.** Let go of three. They cross the whole picture.
 
-**Now.** Partly — live, `src/data/cryoLevel.js`. Row SIM-SHATTER-LEAVES-A-HULL open. Breaking ice is not built.
+**Now.** Live in `src/data/cryoLevel.js` and `src/render/arenaSets/cryoIce.js`. A frozen convoy lies under black ice. Throws score long frost tracks and a shatter stars the ice. The shelf stays intact. SIM-SHATTER-LEAVES-A-HULL is separate.
 
 **Picture.** Yes: P11
 
@@ -128,7 +128,7 @@
 
 **Check.** Players use it by choice after the first time.
 
-**Now.** Not built — a proposal in PR #1368.
+**Now.** Built — `src/systems/launchTotem.js`, from round 7: two in the Foundry (550 apart, both lit until used) off one plain worn post, two each in Lagrange and Cryo. Not yet played by hand.
 
 **Picture.** Yes: P12
 

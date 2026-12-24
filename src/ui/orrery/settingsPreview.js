@@ -10,8 +10,7 @@
 //   · CONTROLS — a bind dial with body (a glass disc inside a lit annulus): the verb's key huge and thin
 //                at its centre; while a row listens the annulus runs ice; the stick deadzone lights a disc.
 //   · AUDIO    — no instrument: the panel stands down and the list takes the width.
-// Over the instrument the LEGEND names the row and says, in a line, what it does. The Cluster's own amber
-// is re-toned to bone here: the one Hand on this screen is the settings Hand, not the miniature's.
+// The legend names the selected row and its effect.
 //
 // The preview is decoration for sighted players: aria-hidden and inert (the Cluster's verb sockets are
 // focusable in flight and must not join the settings tab order). It stands down where the document has
@@ -22,7 +21,8 @@ import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
 import { VISOR_TOKENS, effectiveHudSize } from './visorHudSkin.js';
-import { PILOT_BINDINGS, formatBindingCode } from '../../data/inputBindingLabels.js';
+import { hudTextVarsCssFor } from '../hudSize.js';
+import { swarmRoundLesson } from '../../data/swarmTeaching.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
@@ -135,36 +135,13 @@ const CSS = `
 /* one geometry for every stroke in the preview: a pathLength dash under non-scaling-stroke is measured in
    screen pixels and over-fills any drawing smaller than its viewBox, so here strokes scale with their drawing */
 .orr-set-preview .orr-svg :is(.orr-core, .orr-bloom), .orr-set-preview .orr-svg path, .orr-set-preview .orr-svg circle { vector-effect:none !important; }
-/* the miniature HUD */
-.orr-set-hud { --dp-hand:rgb(${BONE}); --dp-hand-hot:rgb(248 244 234); --dp-lamp:rgb(${BONE}); --dp-lamp-hot:rgb(248 244 234); overflow:visible; }
-/* the visor's ink, type and glass, as the flight skin sets them (no flight skin is set on a menu) */
-.orr-set-hud {${VISOR_TOKENS}}
-.orr-set-hud__frame { position:absolute; left:0; top:0; width:680px; height:220px; transform-origin:0 0; }
-.orr-set-hud__frame > .orr-cluster { position:absolute !important; left:0; bottom:0; }
-/* the visor's smoked seat, drawn in to the stage: the live one reaches 104px past the vitals into the fight */
-.orr-set-hud .orr-cluster--visor::before { inset:-18px -28px -12px -18px;
-  /* on the stage no screen edge meets its left side, so that side feathers too */
-  -webkit-mask-image:linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 88%, transparent 100%);
-  mask-image:linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 88%, transparent 100%); }
-/* a picture of the HUD, not a control: the keys answer no hover */
-.orr-set-hud .orr-cluster--visor { pointer-events:none; }
-/* In miniature the visor's words would fall to 9px. At UI scale 1.00 every word stands at 12px or more on
-   the stage: --orr-set-k is the stage's scale for UI scale 1.00, so the type keeps its place in the HUD as the
-   UI scale setting grows or shrinks the whole picture. */
-.orr-set-hud .orr-cluster.orr-cluster--visor {
-  --visor-type:max(clamp(12px, .97vw, 16px), calc(12.5px / var(--orr-set-k, 1)));
-  --visor-value-type:max(clamp(14px, 1.2vw, 20px), calc(14px / var(--orr-set-k, 1)));
+/* Use the flight tokens locally. Opening Settings at the title must not skin the document. */
+.orr-set-hud { ${VISOR_TOKENS} overflow:visible; }
+.orr-set-hud__frame { position:absolute; left:0; top:0; transform-origin:0 0;
+  ${hudTextVarsCssFor('var(--preview-fit, 1)')}
 }
-.orr-set-hud .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:max(15px, calc(13px / var(--orr-set-k, 1))); }
-.orr-set-hud .orr-visor__readouts .orr-ratchet .orr-label { font-size:max(16px, calc(12px / var(--orr-set-k, 1) / var(--visor-dial-scale, 1))); }
-.orr-set-hud .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { font-size:max(clamp(12px, .95vw, 15px), calc(12px / var(--orr-set-k, 1))); }
-.orr-set-hud .orr-cluster--visor .orr-visor__more { font-size:max(clamp(12px, .95vw, 14px), calc(12px / var(--orr-set-k, 1))); }
-.orr-set-hud .orr-cluster--visor .orr-cluster__count { font-size:max(12px, calc(12px / var(--orr-set-k, 1))); }
-/* A stage too narrow for the key names at that size drops them, as the HUD does on a phone: the caps and
-   the marks stay. A stage too narrow even for the caps (a 960 window gives it 244px) shows the instruments
-   alone, the dial and the vitals every setting here acts on, rather than seven keys printed on each other. */
-.orr-set-hud.is-capsonly .orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:none !important; }
-.orr-set-hud.is-keytight .orr-cluster--visor .orr-cluster__keys { display:none !important; }
+.orr-set-hud__frame .orr-ratchet__word { text-transform:uppercase !important; }
+.orr-set-hud__frame > .orr-cluster { position:absolute !important; left:0; bottom:0; }
 .orr-set-hud.is-bloomless .orr-bloom { opacity:0 !important; }
 .orr-set-hud { --dp-bloom-a:var(--orr-set-bloom, .22); }
 /* in miniature the Cluster's strokes scale down with it: its rest light rises so no line goes to a hairline */
@@ -199,10 +176,11 @@ const CSS = `
 .orr-set-hud__dmg { position:absolute; font-family:var(--dp-face-numeral, "Archivo"); font-variation-settings:"wdth" 100, "wght" 420; font-weight:420; font-size:22px;
   color:rgb(248 244 234); text-shadow:0 0 2px rgb(3 4 7), 0 0 8px rgb(3 4 7 / .8); opacity:0; transition:opacity .2s linear; white-space:nowrap; }
 .orr-set-hud__dmg.is-on { opacity:1; }
-.orr-set-hud__hint { position:absolute; left:0; right:0; top:0; ${LABEL} font-size: 12px; letter-spacing:.18em; color:rgb(248 244 234 / .9);
-  text-shadow:0 0 2px rgb(3 4 7), 0 0 8px rgb(3 4 7 / .8); opacity:0; transition:opacity .2s linear; white-space:nowrap; }
-.orr-set-hud__hint.is-on { opacity:1; }
-.orr-set-hud__hint b { font-weight:800; color:rgb(248 244 234); margin:0 .3em; }
+.orr-set-hud__hint { position:absolute; margin:0; padding:6px 10px; font:600 var(--flight-type)/1.3 var(--visor-font);
+  background:var(--visor-flight-glass); color:var(--visor-copy); border-left:2px solid var(--flight-gold);
+  opacity:0; transition:opacity .2s linear; }
+.orr-set-hud__hint.is-on:not(:empty) { opacity:1; }
+.orr-set-hud__hint b { padding:0 4px; border:1px solid var(--flight-gold); }
 .orr-set-hud__cap { position:absolute; left:0; right:0; bottom:0; text-align:center; font-family:var(--dp-face-read, "Instrument Sans"); font-size:15px; line-height:1.4;
   color:rgb(248 244 234); text-shadow:0 0 2px rgb(3 4 7), 0 0 8px rgb(3 4 7 / .85); opacity:0; transition:opacity .2s linear; }
 .orr-set-hud__cap.is-on { opacity:1; }
@@ -264,8 +242,6 @@ html.sf-reduce-motion .orr-set-preview *, html.sf-reduce-motion .orr-set-preview
 @media (forced-colors: active) { .orr-set-preview { display:none; } }
 `;
 
-/** The stage side the HUD's type sizes are authored at; a smaller stage scales them up (--orr-set-k). */
-const STAGE_REF_SIDE = 560;
 const f1 = (n) => Math.round(n * 10) / 10;
 
 // ---- the bind dial -------------------------------------------------------------------------------
@@ -348,11 +324,8 @@ function buildDial(doc) {
 }
 
 // ---- the miniature HUD ---------------------------------------------------------------------------
-// The flight HUD a player meets is the visor (hudAdapter mounts the Cluster with layout 'visor'): the
-// Speed Dial, the hull schematic and its vitals, and the power keys along the foot. Its width follows
-// the window (min(47vw, ..., 760px)) and its height its contents, so the miniature is measured from the
-// mounted Cluster at this window size; NAT_FALLBACK only stands in until it has mounted.
-const NAT_FALLBACK = Object.freeze({ w: 680, h: 220 });
+// Measure the flight instrument once it mounts. The initial box only seats the overlays while loading.
+const NAT_FALLBACK = Object.freeze({ w: 350, h: 180 });
 // The HUD rides low on its stage as it rides low on the screen. Of the free height, this share sits
 // above it, where the hint, the damage number and the FOV fan are drawn.
 const STAGE_LOW = 0.72;
@@ -364,32 +337,17 @@ const FAN_ROOM = Object.freeze({ wide: 196, compact: 94 });
 const FAN_COMPACT_W = 112;
 const FAN_COMPACT_RIGHT = 34;
 const FAN_COMPACT_SPILL = 16;   // the tick ring past the fan box (14% of 112)
-const DEMO = Object.freeze({
-  hull: 86, hullMax: 100, shield: 64, shieldMax: 100, armor: 20, armorMax: 30,
-  energy: 80, energyMax: 100, heat: 0.22, boost: 0.7, drift: 0,
-  line: Object.freeze({ classIndex: 2, tonnageLoggedT: 7_500 }),
-});
-// The five powers (owner 2026-10-22) and the Line, keyed as the shipped Pilot scheme prints them and
-// tinted per power like the live Cluster (hudAdapter.buildOrdnanceGroups is the live source).
-const demoPower = (id, name, icon, power, key = id) => Object.freeze({
-  name, icon, power, slots: [{ id, key, name, icon, power }],
-});
-// The Line's stock key, read from the binding table (right mouse is telekinesis now, never the Line).
-const PREVIEW_LINE_KEY = formatBindingCode((PILOT_BINDINGS.tether || [])[0]) || 'F';
-const DEMO_GROUPS = Object.freeze([
-  demoPower('1', 'Pull', 'well', 'pull'),
-  demoPower('2', 'Shove', 'repel', 'shove'),
-  demoPower('3', 'Pin', 'seed', 'pin'),
-  demoPower('4', 'Bomb', 'munitions', 'bomb'),
-  demoPower('5', 'Plow', 'cone', 'plow'),
-  demoPower('6', 'Rope', 'line', 'line', PREVIEW_LINE_KEY),
-]);
-// the ship the visor's hull block reads (updateShipCondition): the same hull and shield as DEMO
-const DEMO_SHIP = Object.freeze({ id: 'settings-preview', hull: DEMO.hull, hullMax: DEMO.hullMax, shield: DEMO.shield, shieldMax: DEMO.shieldMax });
-const DEMO_ORDNANCE = Object.freeze({
-  1: { state: 'ready' }, 2: { state: 'cooldown', cooldown: 0.55 }, 3: { state: 'ready' },
-  4: { state: 'ready', count: 3 }, 5: { state: 'ready' }, 6: { state: 'ready' },
-});
+// A fresh pilot in round one. Only the ship and run are samples. The fight
+// adapter owns the meters, discovered tools, icons and the player's bindings.
+function openingFlight() {
+  const ship = { id: 'preview', data: { defId: 'ship_kestrel' },
+    hull: 86, hullMax: 100, shield: 64, shieldMax: 100, boost: { energy: 70, max: 100 } };
+  return {
+    mode: 'flight', simTime: 0, playerId: ship.id, player: {}, entities: new Map([[ship.id, ship]]),
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'wave', wave: 1 },
+    lineProgression: { classIndex: 0, tonnageLoggedT: 0 },
+  };
+}
 // The room kept over the HUD for the hint and the damage number (Gameplay), for the UI scale reading
 // (Video, Access), and under it for the caption (Access).
 const RESERVE = Object.freeze({ hint: 66, scale: 36, cap: 40 });
@@ -398,7 +356,7 @@ function buildHud(doc) {
   host.className = 'orr-set-hud';
   const hint = doc.createElement('p');
   hint.className = 'orr-set-hud__hint';
-  hint.innerHTML = `› Tap <b>${PREVIEW_LINE_KEY}</b> to rope with the Line`;
+  const flight = openingFlight();
   const frame = doc.createElement('div');
   frame.className = 'orr-set-hud__frame';
   const foot = doc.createElement('div');
@@ -444,6 +402,7 @@ function buildHud(doc) {
   const scaleCounter = createCounter(scaleNum, { format: (n) => `${(n / 100).toFixed(2)}×` });
 
   let cluster = null;
+  let paintFlight = null;
   let clusterFailed = false;
   let loading = null;
   let disposed = false;   // the screen closed while the Cluster module was still loading
@@ -457,9 +416,6 @@ function buildHud(doc) {
   let fovDeg = 60;
   let tabNow = '';
   let focusScale = false;
-  let dmgAt = { x: 0, y: 0 };
-  let sNow = 1;
-
   const compact = () => box.w > 0 && box.w < 620;
   // The size flight draws the HUD at: UI scale x HUD scale, held to what this window has room for
   // (visorHudSkin.js effectiveHudSize, the same steps the flight CSS is built from). Phone flight keeps its
@@ -477,7 +433,6 @@ function buildHud(doc) {
     nat = { w: n.offsetWidth, h: n.offsetHeight };
   };
   const layout = (s) => {
-    sNow = s;
     const capH = reserveCap();
     const topH = reserveTop();
     const w = nat.w * s;
@@ -495,15 +450,15 @@ function buildHud(doc) {
     const top = spanTop + spanH - h;
     frame.style.width = `${f1(nat.w)}px`;
     frame.style.height = `${f1(nat.h)}px`;
+    frame.style.setProperty('--preview-fit', String(Math.round(s * 10000) / 10000));
     frame.style.transform = `translate(${f1(left)}px, ${f1(top)}px) scale(${Math.round(s * 10000) / 10000})`;
-    host.style.setProperty('--orr-set-k', String(Math.round((fit() / 1.1) * 1000) / 1000));
     host.classList.toggle('is-small', s < 0.72);
     host.classList.toggle('is-compact', compact());
     // the hint rides over the HUD's left edge; the damage number pops over the hull schematic below it
     hint.style.top = `${f1(Math.max(0, top - RESERVE.hint))}px`;
     hint.style.left = `${f1(left)}px`;
     hint.style.right = 'auto';
-    dmgAt = { x: left + w * 0.42, y: top - 18 };
+    const dmgAt = { x: left + w * 0.42, y: top - 18 };
     dmg.style.left = `${f1(dmgAt.x)}px`;
     dmg.style.top = `${f1(dmgAt.y - 14)}px`;
     const ft = top + h - nat.h * unit;
@@ -561,32 +516,8 @@ function buildHud(doc) {
   // 1.00x footprint shrinks instead, so the relation stays true without the miniature leaving its box
   // (at its largest it still keeps STAGE_SIDE off the stage edges)
   const target = () => Math.min(fit() * Math.min(1, hudSize() / 1.1), Math.max(0.2, (box.w - 2 * STAGE_SIDE) / nat.w));
-  // Key names cut short ("P…") or keys printing on each other: the names go, then the key row (CSS above).
-  const keysCrowded = () => {
-    for (const n of frame.querySelectorAll('.orr-cluster__keyword')) if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) return true;
-    // a key's printed extent is its cap and its name (the tag's own box is pinned to the key and never grows)
-    const spans = [];
-    for (const k of frame.querySelectorAll('.orr-cluster__key, .orr-visor__more')) {
-      let l = Infinity; let r = -Infinity;
-      for (const n of k.matches('.orr-visor__more') ? [k] : k.querySelectorAll('.orr-cluster__keytag b, .orr-cluster__keyword')) {
-        const b = n.getBoundingClientRect();
-        if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); }
-      }
-      if (r > l) spans.push({ l, r });
-    }
-    for (let i = 1; i < spans.length; i += 1) if (spans[i].l < spans[i - 1].r - 1) return true;
-    return false;
-  };
-  const fitKeys = () => {
-    if (!cluster) return;
-    host.classList.remove('is-capsonly', 'is-keytight');
-    if (keysCrowded()) host.classList.add('is-capsonly');
-    if (keysCrowded()) host.classList.add('is-keytight');
-  };
   const relayout = (instant = false) => {
     if (!box.w || !box.h) return;
-    host.style.setProperty('--orr-set-k', String(Math.round((fit() / 1.1) * 1000) / 1000));
-    fitKeys();
     measure();
     if (!scaleSpring) scaleSpring = createSpring({ value: target(), preset: 'settle', onUpdate: layout });
     scaleSpring.set(target(), { instant: instant || still });
@@ -594,14 +525,27 @@ function buildHud(doc) {
 
   const ensureCluster = () => {
     if (cluster || clusterFailed || loading) return;
-    loading = import('./flightCluster.js').then((mod) => {
+    loading = Promise.all([import('./hudAdapter.js'), import('../swarmTeaching.js')]).then(([hud, teaching]) => {
       if (disposed) return;
-      if (!mod || typeof mod.createFlightCluster !== 'function') throw new Error('no cluster');
-      cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', groups: DEMO_GROUPS, restSlot: '6', layout: 'visor' });
+      cluster = hud.createPilotCluster(flight);
       cluster.el.setAttribute('aria-hidden', 'true');
       cluster.el.setAttribute('inert', '');
       frame.appendChild(cluster.el);
-      cluster.update({ ...DEMO, ordnance: DEMO_ORDNANCE }, DEMO_SHIP, 0, true, false);
+      const ship = flight.entities.get(flight.playerId);
+      const wave = flight.run.wave;
+      const unmet = hud.unseenToolSlots(wave);
+      paintFlight = () => {
+        const ordnance = hud.readOrdnanceModel(flight, null, null, { unmet });
+        cluster.update(hud.readFlightDisplay(flight, ship, ordnance, frame), ship, 0, true, true);
+        const parts = teaching.swarmLessonParts(flight, swarmRoundLesson(wave));
+        hint.replaceChildren(...parts.map(part => {
+          if (!part.key) return doc.createTextNode(part.text);
+          const key = doc.createElement('b');
+          key.textContent = part.key;
+          return key;
+        }));
+      };
+      paintFlight();
       relayout(true);
     }).catch((error) => { clusterFailed = true; console.warn('[settings preview] the Cluster is unavailable', error); });
   };
@@ -612,6 +556,8 @@ function buildHud(doc) {
     resize(w, h) { box = { w, h }; relayout(true); },
     set(settings = {}, { tab = '' } = {}) {
       tabNow = tab;
+      flight.settings = settings;
+      paintFlight?.();
       const vd = settings.video || {};
       const ac = settings.accessibility || {};
       const g = settings.gameplay || {};
@@ -681,12 +627,6 @@ function buildHud(doc) {
 // ---- the preview ---------------------------------------------------------------------------------
 // Audio has no instrument: its list takes the screen's width and this panel stands down on it.
 const MODE_BY_TAB = Object.freeze({ Video: 'hud', Gameplay: 'hud', Access: 'hud', Controls: 'dial' });
-const FOOT_BY_TAB = Object.freeze({
-  Video: 'Live HUD',
-  Gameplay: 'Live HUD',
-  Access: 'Live HUD',
-  Controls: 'Live keys',
-});
 /**
  * The steering schemes, once: the Controls select lists `name`, the sentence under it says `line`, and the bind
  * dial's legend wears `name`. `id` is `settings.gameplay.controlScheme` (the game's default is 'pilot').
@@ -735,6 +675,7 @@ export function createSettingsPreview(doc = globalThis.document) {
 
   const foot = doc.createElement('p');
   foot.className = 'orr-set-foot';
+  foot.textContent = 'Live keys';
   el.append(read, stage, foot);
 
   let tab = 'Audio';
@@ -777,7 +718,6 @@ export function createSettingsPreview(doc = globalThis.document) {
     if (!r.width || !r.height) return;
     const side = Math.max(200, Math.min(r.width, r.height));
     stage.style.setProperty('--orr-set-side', `${Math.round(side)}px`);
-    stage.style.setProperty('--orr-set-k', String(Math.round((STAGE_REF_SIDE / Math.min(STAGE_REF_SIDE, side)) * 100) / 100));
     stage.style.setProperty('--orr-set-kd', String(Math.round((DL.side / Math.min(DL.side, side)) * 100) / 100));
     el.style.setProperty('--orr-set-side', `${Math.round(side)}px`);
     hud.resize(r.width, r.height);
@@ -789,7 +729,7 @@ export function createSettingsPreview(doc = globalThis.document) {
     if (!parts || !parts.label) return;
     name.textContent = parts.label;
     const effect = settingEffect(parts.label, parts.val, settingsNow) || (parts.sub ? parts.sub : '')
-      || (parts.bind ? 'Press the row, then the new key. Backspace puts the default back.' : '');
+      || (parts.bind ? 'Backspace restores the default.' : '');
     line.textContent = effect;
     if (flash && !reducedMotion()) {
       clearTimeout(flashTimer);
@@ -834,7 +774,7 @@ export function createSettingsPreview(doc = globalThis.document) {
       el.dataset.mode = MODE_BY_TAB[tab];
       el.dataset.tab = tab.toLowerCase();
       kicker.textContent = tab;
-      foot.textContent = FOOT_BY_TAB[tab];
+      foot.hidden = tab !== 'Controls';
       hud.set(settingsNow, { tab });
       if (MODE_BY_TAB[tab] === 'hud') hud.show();
       focusedRow = null;

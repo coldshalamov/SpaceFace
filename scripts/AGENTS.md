@@ -12,6 +12,9 @@ Checks, probes, index builders, launch helpers and agent tools. Find the public 
   so send a short clip that answers one question. Take loudness numbers from ffmpeg.
 - `node scripts/fleet/fnd-next.mjs` picks open jobs. `fnd-add.mjs` and `fnd-edit.mjs` change rows in `plans/first-hour/fh2-jobs.json`;
   hand edits to that file collide with other agents.
+  Preview a batch with `node scripts/fleet/fnd-next.mjs 6 --briefs`. Use `--only=ID,ID` for a chosen group.
+  The picker and status command share `scripts/lib/landingDeletes.mjs`. It checks the committed tree by blob ID
+  once per batch. Local edits only affect the shared-file notes, so a deletion counts after commit.
 - Headless workers get their prompt from `scripts/fleet/run.mjs` and `scripts/fleet/fnd-packet.mjs`. `run.mjs` refuses a packet without
   `Changes:`, `Number:` and `Budget:` lines.
 

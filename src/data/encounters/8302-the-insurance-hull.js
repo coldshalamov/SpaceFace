@@ -203,7 +203,7 @@ export const runtime = Object.freeze({
       w.towedPlan = true;
       live.phase = 'towing';
       d.say(live, 'bark',
-        'Line on her hull and drag her clear of the blind spot — into the open, where the desk can see her.',
+        'Rope on her hull and drag her clear of the blind spot — into the open, where the desk can see her.',
         null, { literal: true });
     }
   },
@@ -278,8 +278,8 @@ export default defineEncounter(trigger, {
     {
       id: 'tow_it_in', verb: 'latch',
       label: 'Tow her out into the open',
-      text: 'Line on her hull and drag her clear of the blind spot before the charges finish.',
-      playerLine: 'Line on. Drag her out of the blind spot.',
+      text: 'Rope on her hull and drag her clear of the blind spot before the charges finish.',
+      playerLine: 'Rope on. Drag her out of the blind spot.',
     },
   ],
   timeoutChoice: 'let_it_go',

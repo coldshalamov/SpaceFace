@@ -40,15 +40,15 @@ import { contextWheelSlices } from '../src/ui/contextWheel.js';
 const AXIS_VERBS = new Set(['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight']);
 
 // CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper
-// (A Pull, B Shove, X Pin, Y Bomb, LB Plow). The less-used verbs ride the shift layer so every
-// keyboard verb stays reachable without a radial. The Gyre Snare keeps its shipped RB+Y lash —
+// (A Pull, B Shove, X Pin, Y Bomb, LB+X Plow; LB alone is telekinesis). The less-used verbs ride the shift layer so every
+// keyboard verb stays reachable without a radial. The Gyre Snare is the LB+Y lash:
 // a hold-to-beam verb needs a real button's two edges.
 const CHORD_VERBS = {
   countermeasure: 'l1+accept',
   scanPulse: 'l1+cancel',
   cycleTarget: 'l1+r3',
   autoTarget: 'l1+dUp',
-  gyreSnare: 'r1+alt',
+  gyreSnare: 'l1+alt',
   reelIn: 'l1+dLeft',
   reelOut: 'l1+dRight',
 };
@@ -104,14 +104,16 @@ test('the chord verbs sit on the LB shift layer and every bound name is well for
   // The stock solo verbs were NOT rebound — the chord layer is additive.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.fire, ['r2']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.massline, ['l2']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.boost, ['r1']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['l3']);
-  // CONTROLLER-1's power rank: A Pull, B Shove, X Pin, Y Bomb, LB Plow.
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.breakRoll, ['r1']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.boost, ['l3']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['dRight']);
+  // CONTROLLER-1's power rank: A Pull, B Shove, X Pin, Y Bomb, LB+X Plow.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pull, ['accept']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['cancel']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pin, ['action']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.bomb, ['alt']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.rig, ['l1']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.rig, ['l1+action']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.telekinesis, ['l1']);
   // Interact is D-pad up; R3 is the chase camera.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.dock, ['dUp']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.steeringView, ['r3']);
@@ -216,21 +218,31 @@ test('a chord fires only its own verb; the key solo is suppressed for the hold',
   press(BTN.dUp, false);
 });
 
-test('LB holds the Plow; Y is Bomb, not a rig chord', () => {
+test('LB alone is telekinesis deferred to its release; LB+X is the Plow; Y is Bomb, not a rig chord', () => {
   const gp = createGamepad({ bus: createBus() });
   const state = makeState();
   resetPad();
   gp.tick(1 / 60, state);
-  // LB alone is the Plow. Its edge waits for the release so a chord can claim the bumper;
-  // a plain tap still fires the Plow the moment LB comes up.
+  // LB alone is telekinesis. Its edge waits for the release so a chord can claim the bumper;
+  // a plain tap still opens the box the moment LB comes up.
   press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.held, true, 'LB reports the plow held');
-  assert.equal(gp.actions.rig.pressed, false, 'the Plow edge is held back for the chord layer');
+  assert.equal(gp.actions.telekinesis.held, true, 'LB reports telekinesis held');
+  assert.equal(gp.actions.telekinesis.pressed, false, 'the box edge is held back for the chord layer');
   press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.held, false, 'LB up drops the plow');
-  assert.equal(gp.actions.rig.pressed, true, 'a plain LB tap fires the Plow on release');
+  assert.equal(gp.actions.telekinesis.held, false, 'LB up drops telekinesis');
+  assert.equal(gp.actions.telekinesis.pressed, true, 'a plain LB tap fires telekinesis on release');
+  // LB+X is the Plow.
+  press(BTN.l1, true);
+  state.tick += 1; gp.tick(1 / 60, state);
+  press(BTN.action, true);
+  state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.rig.pressed, true, 'LB+X is the Plow press');
+  assert.equal(gp.actions.telekinesis.pressed, false, 'the chord spends LB: no box opens');
+  press(BTN.action, false); press(BTN.l1, false);
+  state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.telekinesis.pressed, false, 'releasing LB after LB+X stays quiet');
   // Y is Bomb: it never reaches for the plow.
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
@@ -254,8 +266,8 @@ test('the LB shift layer chords independently of the solo verbs', () => {
   assert.equal(gp.actions.tabPrev.held, true, 'tabPrev rides the held modifier');
   press(BTN.l1, false); press(BTN.accept, false);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.pressed, false, 'releasing LB after a chord never fires the Plow');
-  assert.equal(gp.actions.rig.held, false, 'the deferred Plow hold ends with the bumper');
+  assert.equal(gp.actions.telekinesis.pressed, false, 'releasing LB after a chord never opens a box');
+  assert.equal(gp.actions.telekinesis.held, false, 'the deferred telekinesis hold ends with the bumper');
 });
 
 test('R3 is the camera and LB+R3 cycles the target', () => {
@@ -410,7 +422,7 @@ test('each new pad verb merges into state.input.actions like a stock pad verb', 
   }
 });
 
-test('the Gyre Snare lash rides the RB+Y chord and gyre events pulse the pad', () => {
+test('the Gyre Snare lash rides the LB+Y chord and gyre events pulse the pad', () => {
   const bus = createBus();
   const gp = createGamepad({ bus });
   const state = makeState();
@@ -418,29 +430,29 @@ test('the Gyre Snare lash rides the RB+Y chord and gyre events pulse the pad', (
   gp.tick(1 / 60, state);
   assert.equal(gp.isConnected(), true);
 
-  // Hold RB (its solo verb is boost — it stays live under the chord), tap Y: the lash
+  // Hold LB, tap Y: the lash
   // holds while Y's own verb (BOMB) stays suppressed for the hold.
-  press(BTN.r1, true);
+  press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.gyreSnare.held, true, 'RB+Y holds the lash');
+  assert.equal(gp.actions.gyreSnare.held, true, 'LB+Y holds the lash');
   assert.equal(gp.actions.bomb.held, false, 'the chorded Y solo stays silent');
-  assert.equal(gp.actions.boost.held, true, 'the modifier keeps boost');
 
-  press(BTN.alt, false); press(BTN.r1, false);
+  press(BTN.alt, false); press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.gyreSnare.held, false, 'releasing Y sets the lash down');
+  assert.equal(gp.actions.telekinesis.pressed, false, 'a bumper spent on the lash never opens a box');
 
-  // Key-first order stays the solo verbs: Y down BEFORE RB is the bomb, not the
-  // lash — the chord only binds when the modifier (RB) leads.
+  // Key-first order stays the solo verbs: Y down BEFORE LB is the bomb, not the
+  // lash — the chord only binds when the modifier (LB) leads.
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  press(BTN.r1, true);
+  press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.gyreSnare.held, false, 'Y-first never forms the lash chord');
   assert.equal(gp.actions.bomb.held, true, 'the Y-first press stays the bomb');
-  press(BTN.alt, false); press(BTN.r1, false);
+  press(BTN.alt, false); press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
 
   // Gyre events pulse the pad's haptic frame: a queued pulse sets the frame's
@@ -508,11 +520,11 @@ test('the Gyre Snare lash rides the RB+Y chord and gyre events pulse the pad', (
 });
 
 test('the Gyre Snare pad tables are pinned — the lash never silently unbinds', () => {
-  // The three load-bearing pad entries for the verb: the RB+Y chord (below), the
+  // The three load-bearing pad entries for the verb: the LB+Y chord (below), the
   // lifecycle quarantine (deep-pinned in input-lifecycle.test.mjs ~:233 — a dropped
   // entry fails that literal), and the hold-to-toggle whitelist (deep-pinned in
   // fb-hold-to-toggle.test.mjs :88). This asserts the public binding surface so a
   // table edit can't silently regress pad play.
-  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.gyreSnare], ['r1+alt'],
-    'the lash holds RB+Y under the boost hand');
+  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.gyreSnare], ['l1+alt'],
+    'the lash holds LB+Y');
 });

@@ -1,0 +1,6360 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-camera-focus",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.7462657690048218,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        38
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.7462657690048218,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-cargo-ventral",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        -0.7740384340286255,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        39
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        -0.7740384340286255,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-engine-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.520000457763672,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        40
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.520000457763672,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-mining-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.803679943084717,
+        0.6629807949066162,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        41
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.803679943084717,
+        0.6629807949066162,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-rcs-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        -1.2359999418258667,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        42
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        -1.2359999418258667,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-rcs-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        1.2359999418258667,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        1.2359999418258667,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-tether-massline",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.35336971282959,
+        1.225000023841858,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.35336971282959,
+        1.225000023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-trail-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-trail-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        -0.5149999856948853,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        46
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        -0.5149999856948853,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-trail-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0.5149999856948853,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        47
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0.5149999856948853,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-utility-dorsal",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        2.4000000953674316,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        48
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        2.4000000953674316,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.anchor.socket-weapon-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.903679847717285,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        49
+      ],
+      "parentNodeId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.903679847717285,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.hook-frag-aft",
+  "collisions": [
+    {
+      "id": "sf.render.hook-frag-aft.collision",
+      "nodeId": "sf.render.hook-frag-aft.node.collision-hull",
+      "reference": "COLLISION_HULL"
+    }
+  ],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "5e40122d5668c96ccb7aa04dcab8b09f08b5c39e230d503b42305e57837a2a83",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          3.303679943084717,
+          2.449125976566429,
+          2.060214512129962
+        ],
+        "min": [
+          -8.720017433166504,
+          -0.8243932437936019,
+          -2.060214512129962
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "05e48fc5716b3fe3e8dfe1949bd405c2c2c53cfe03430f48771a83581bd0fe4c",
+      "id": "sf.render.hook-frag-aft.node.collision-hull.primitive.0",
+      "indexCount": 900,
+      "indexed": true,
+      "materialHash": null,
+      "materialPipelineKey": "non-render",
+      "meshName": "COLLISION_HULL",
+      "nodeId": "sf.render.hook-frag-aft.node.collision-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 766
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6096407734565927,
+          1.0493459844915205,
+          2.059470003720158
+        ],
+        "min": [
+          -7.500280304023765,
+          -0.6694170440029508,
+          -2.059470003720158
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "62449a9d7a1cb6fd58a8a60dc2b4a280c2915336ed2085146bf3831b02751e98",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.0",
+      "indexCount": 4140,
+      "indexed": true,
+      "materialHash": "1f084366a80bb5de1874c4548ebdd7013217562f41bbf072ce8d8af9f6e02d51",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 1392
+    },
+    {
+      "bounds": {
+        "max": [
+          2.1103350843833013,
+          1.3399651814530111,
+          1.3701667695128856
+        ],
+        "min": [
+          1.6096407734565927,
+          -0.6701509308639648,
+          -1.3701667695128856
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "fd7a5a0904e12101dceb989ad8140ce47604cca217b991af6e2922400d083478",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.1",
+      "indexCount": 1500,
+      "indexed": true,
+      "materialHash": "03800be44221cf132e1fa26dd8b6d67b694621c3c2aea0fc2d8aabe9ad1a863a",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 1,
+      "vertexCount": 664
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6999088573612982,
+          2.449785587021228,
+          1.7204142739317527
+        ],
+        "min": [
+          -5.285042814053414,
+          -0.6195127374540079,
+          -1.7204142739317527
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5203f60854db45bd4d99395332a4023ba48095f1bc9d18cdc3142d62bdb94e27",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.10",
+      "indexCount": 5214,
+      "indexed": true,
+      "materialHash": "55aa9cbc791aa0f6868fd80ef643d5413053a8dafb3d5c8f302e44278b18726c",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 10,
+      "vertexCount": 1452
+    },
+    {
+      "bounds": {
+        "max": [
+          0.3202015586552318,
+          1.0339343604102296,
+          1.9596613906222726
+        ],
+        "min": [
+          0.08003708338844451,
+          0.8658742692380544,
+          -1.9596613906222726
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "dcb8ac9d9e6c16304d85794256d329d8f47beb91701c50192bd03cdb6e0353a2",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.2",
+      "indexCount": 72,
+      "indexed": true,
+      "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 2,
+      "vertexCount": 48
+    },
+    {
+      "bounds": {
+        "max": [
+          3.3036351203918457,
+          1.3399651814530111,
+          1.3701667695128856
+        ],
+        "min": [
+          2.0523580223632063,
+          -0.6701509308639648,
+          -1.3701667695128856
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6b30d1a8ed49d516a4c651d53764df56bc543c17daa80ed595fe70b7baf0bd4a",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.3",
+      "indexCount": 7278,
+      "indexed": true,
+      "materialHash": "b8dfe3919dfd4a7968575daebcb6c538295492bba6d16313ba38bf501e3c51b6",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 3,
+      "vertexCount": 2474
+    },
+    {
+      "bounds": {
+        "max": [
+          1.2001319050108554,
+          1.9498251629555328,
+          1.669042193660782
+        ],
+        "min": [
+          -7.304332512133064,
+          -0.05001653330724887,
+          -1.669042193660782
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1df3d64410600f5a51d10452a46876b26b126ab47bee4126ad2e9c3e29177801",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.4",
+      "indexCount": 6456,
+      "indexed": true,
+      "materialHash": "98deff9e7a83d2cd65e2ea7570495312db06e18899aaca4f1ac0f428d4504a01",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 4,
+      "vertexCount": 2056
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6199151895107864,
+          2.370525806031731,
+          1.7798591096738758
+        ],
+        "min": [
+          -3.9939523538147723,
+          -0.4697998178071796,
+          -1.7798591096738758
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "8b69e57728b6c2ddaf7a08233c473672724e0bc8685852f356b3b267592b7957",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.5",
+      "indexCount": 3774,
+      "indexed": true,
+      "materialHash": "5b046ae2f5d7c690ac7100d0cb4d36e58619893debba6312f494d3d60aba1fc2",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 5,
+      "vertexCount": 1176
+    },
+    {
+      "bounds": {
+        "max": [
+          2.54479610610351,
+          0.5503029190020925,
+          1.2410026819744453
+        ],
+        "min": [
+          -3.8053434305342093,
+          0.5400285029478984,
+          -1.2454060031405285
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "628bfcc65d497d3b5a9935f68c4d6abd94024fe14d97cd185068dfe9ca7466bd",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.6",
+      "indexCount": 708,
+      "indexed": true,
+      "materialHash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 6,
+      "vertexCount": 232
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.879912098795726,
+          0.6097477547442156,
+          1.151468484930754
+        ],
+        "min": [
+          -3.11989310234726,
+          0.5950700175239383,
+          -1.151468484930754
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3ce85225fdbc1e8ec1ad12f3c36e8a86a012da799a527c09a4ee9853e1165b26",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.7",
+      "indexCount": 30,
+      "indexed": true,
+      "materialHash": "a34fa510731880637de17098d3caf7761a6e2ca29645dcb3b9cfeee2ccf01c78",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 7,
+      "vertexCount": 16
+    },
+    {
+      "bounds": {
+        "max": [
+          2.130150029630676,
+          1.9498251629555328,
+          1.7886657520060418
+        ],
+        "min": [
+          -8.720000267028809,
+          -0.8237167565311156,
+          -1.7886657520060418
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "76bde96f4dd9832fe07748cebcb1de4e33a33b211a2dbb451e49fa934fad986f",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.8",
+      "indexCount": 16908,
+      "indexed": true,
+      "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 8,
+      "vertexCount": 5452
+    },
+    {
+      "bounds": {
+        "max": [
+          2.756889408936517,
+          1.8096527725018845,
+          1.8158195658635552
+        ],
+        "min": [
+          -8.720000267028809,
+          -0.7679413550940624,
+          -1.8158195658635552
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "97fbd7a5431d441679b96510c7316e692ddc356a656adce37ab98afeec0ff846",
+      "id": "sf.render.hook-frag-aft.node.lod0-armor.primitive.9",
+      "indexCount": 17496,
+      "indexed": true,
+      "materialHash": "647b3573b7c8c31a116596a3b3c8841fd48e6733ae8401dfc08963712b14e0a8",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.1",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-armor",
+      "primitiveIndex": 9,
+      "vertexCount": 5395
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.4000000059604645,
+          1.0966013900727143,
+          0.5979338612688374
+        ],
+        "min": [
+          -2.0999999046325684,
+          0.5800176628142487,
+          -0.5979338612688374
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f16b2c9d9bb36c6c5e34579c49970a3ea8aa65128d770793bdfaa62b17fe810b",
+      "id": "sf.render.hook-frag-aft.node.lod0-canopy.primitive.0",
+      "indexCount": 1428,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "flight-static:blend:lod0",
+      "meshName": "LOD0_CANOPY",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 330
+    },
+    {
+      "bounds": {
+        "max": [
+          -7.440005867126227,
+          0.935338968535522,
+          1.687830924987793
+        ],
+        "min": [
+          -8.114993961212397,
+          -0.735338980456451,
+          -1.6878306865692139
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "018b3aff319a5fce23362e0076faeae1bd26e895959494cd04afba1b4033092e",
+      "id": "sf.render.hook-frag-aft.node.lod0-hook-drive-core.primitive.0",
+      "indexCount": 3612,
+      "indexed": true,
+      "materialHash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "meshName": "LOD0_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.hook-frag-aft.node.lod0-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 1120
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6097533725661162,
+          1.0488898932449942,
+          2.0581094758985796
+        ],
+        "min": [
+          -7.498885974778674,
+          -0.6690359229554654,
+          -2.05911512546523
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "44ff811c61894a70b19f4b852df08f729699d8f3f6d40057c77a068deca12504",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.0",
+      "indexCount": 954,
+      "indexed": true,
+      "materialHash": "1f084366a80bb5de1874c4548ebdd7013217562f41bbf072ce8d8af9f6e02d51",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 382
+    },
+    {
+      "bounds": {
+        "max": [
+          2.1104175708159083,
+          1.3402254545570755,
+          1.369581540379536
+        ],
+        "min": [
+          -4.99024462378283,
+          -0.6697697656791737,
+          -1.3698533472224783
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a5a7257bcf3de3a1802ed8a6dac4f3825841e2fa6402a2d9c1f8e835f3c8e38c",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.1",
+      "indexCount": 948,
+      "indexed": true,
+      "materialHash": "03800be44221cf132e1fa26dd8b6d67b694621c3c2aea0fc2d8aabe9ad1a863a",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 1,
+      "vertexCount": 433
+    },
+    {
+      "bounds": {
+        "max": [
+          0.3196578642874286,
+          1.034213038770834,
+          1.959774550921706
+        ],
+        "min": [
+          0.08024167567768936,
+          0.8661630550416988,
+          -1.9600463577646483
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ae803b3c9c6949d15ac2679cc6befcdb3eaa1adfd7d2aedca9e7a58ee34a4968",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.2",
+      "indexCount": 72,
+      "indexed": true,
+      "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 2,
+      "vertexCount": 48
+    },
+    {
+      "bounds": {
+        "max": [
+          3.3029119968414307,
+          1.3402254545570755,
+          1.369581540379536
+        ],
+        "min": [
+          2.038500983892523,
+          -0.6697697656791737,
+          -1.3698533472224783
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "e1feb3ad5a53b91bb58f3f1106377a0b29f315b5f18d86a21c7984ffc0a8d1a9",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.3",
+      "indexCount": 2445,
+      "indexed": true,
+      "materialHash": "b8dfe3919dfd4a7968575daebcb6c538295492bba6d16313ba38bf501e3c51b6",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 3,
+      "vertexCount": 1467
+    },
+    {
+      "bounds": {
+        "max": [
+          1.198801447289629,
+          1.9493149152347267,
+          1.6684389896096246
+        ],
+        "min": [
+          -7.304417652996051,
+          -0.04893882142219408,
+          -1.667976953728859
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b0063680976dd33166f1e93b39c0fd51b7d69ce04012caa7055b75a971b19216",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.4",
+      "indexCount": 3144,
+      "indexed": true,
+      "materialHash": "98deff9e7a83d2cd65e2ea7570495312db06e18899aaca4f1ac0f428d4504a01",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 4,
+      "vertexCount": 864
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6192933279743205,
+          2.369256413876638,
+          1.7792492408895346
+        ],
+        "min": [
+          -3.9920350588590043,
+          -0.46943070210688576,
+          -1.779521047732477
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "8066001b318f10c10c55480c9e05ba9f6cdb62e28a394af0ed548318b42bb0e9",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.5",
+      "indexCount": 1812,
+      "indexed": true,
+      "materialHash": "5b046ae2f5d7c690ac7100d0cb4d36e58619893debba6312f494d3d60aba1fc2",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 5,
+      "vertexCount": 507
+    },
+    {
+      "bounds": {
+        "max": [
+          2.544852463251053,
+          0.549876841123545,
+          1.2404252210069255
+        ],
+        "min": [
+          -3.8056390070371693,
+          0.5403368857153408,
+          -1.245100084192116
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7a4de24475e628d63c98d498a1ac080c978ea3bd31dfe1d8823f9beabb226f3e",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.6",
+      "indexCount": 153,
+      "indexed": true,
+      "materialHash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 6,
+      "vertexCount": 75
+    },
+    {
+      "bounds": {
+        "max": [
+          2.128029796184901,
+          1.9493149152347267,
+          1.7880553535740307
+        ],
+        "min": [
+          -8.720000267028809,
+          -0.8240601983387832,
+          -1.787593317693265
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "cc70eb2bc2b4ef34d7c7edb6ebc5ad9646249229a9d5154239a068f70105700c",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.7",
+      "indexCount": 7362,
+      "indexed": true,
+      "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 7,
+      "vertexCount": 2387
+    },
+    {
+      "bounds": {
+        "max": [
+          2.756199167678961,
+          1.8091509550064961,
+          1.8166752197986433
+        ],
+        "min": [
+          -8.720000267028809,
+          -0.7682881513369744,
+          -1.8162131839178777
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "20ff89d9ff7505f4ff082990a5306c8fb9112073d179c40b2230fc90d5d4de50",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.8",
+      "indexCount": 5586,
+      "indexed": true,
+      "materialHash": "647b3573b7c8c31a116596a3b3c8841fd48e6733ae8401dfc08963712b14e0a8",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 8,
+      "vertexCount": 2046
+    },
+    {
+      "bounds": {
+        "max": [
+          1.699282184858494,
+          2.4492452707608106,
+          1.7198079802691857
+        ],
+        "min": [
+          -5.284515555989744,
+          -0.6191346177433206,
+          -1.7193459443884196
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ab8ffb777a5094dcf16015c4f3b212f8dd2aea897ce2b2330f9ec6ca9cc92c29",
+      "id": "sf.render.hook-frag-aft.node.lod1-armor.primitive.9",
+      "indexCount": 2244,
+      "indexed": true,
+      "materialHash": "55aa9cbc791aa0f6868fd80ef643d5413053a8dafb3d5c8f302e44278b18726c",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.2",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-armor",
+      "primitiveIndex": 9,
+      "vertexCount": 732
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.39981624484062195,
+          1.0966572600900335,
+          0.5977537142565396
+        ],
+        "min": [
+          -2.1001391410827637,
+          0.5799753826559382,
+          -0.59792609088923
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "9061be6fd3bb1b9dcf7daf63e322c7f326cdc0d85bb3378c62a1ab47cfc417ef",
+      "id": "sf.render.hook-frag-aft.node.lod1-canopy.primitive.0",
+      "indexCount": 804,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "flight-static:blend:lod1",
+      "meshName": "LOD1_CANOPY",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 201
+    },
+    {
+      "bounds": {
+        "max": [
+          -7.440398097369335,
+          0.9344655671614688,
+          1.6868982315063477
+        ],
+        "min": [
+          -8.115013241436817,
+          -0.7344655790823977,
+          -1.6868982315063477
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b6a94b8a7216b8c574328ae7f5d712582dbd156ecc3e69c5bbb81cff6bc5e108",
+      "id": "sf.render.hook-frag-aft.node.lod1-hook-drive-core.primitive.0",
+      "indexCount": 1884,
+      "indexed": true,
+      "materialHash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "meshName": "LOD1_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.hook-frag-aft.node.lod1-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 512
+    },
+    {
+      "bounds": {
+        "max": [
+          1.610159117035984,
+          1.0429586883368636,
+          2.053248136936409
+        ],
+        "min": [
+          -7.496004625093942,
+          -0.6674393844581936,
+          -2.053248136936409
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6a2eb7ca080192bd5bb1a0daf64fadf496167d7fe89f85f71e0bbc9ec10677ec",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.0",
+      "indexCount": 258,
+      "indexed": true,
+      "materialHash": "1f084366a80bb5de1874c4548ebdd7013217562f41bbf072ce8d8af9f6e02d51",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 158
+    },
+    {
+      "bounds": {
+        "max": [
+          2.110034143673321,
+          1.3393983371610605,
+          1.3699327335514249
+        ],
+        "min": [
+          -4.9971798130375,
+          -0.6696406689791654,
+          -1.3699327335514249
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "dc773c5f53246d31f21d6dafb5a2db077a0835014d241b3730d2d3c820b65cd3",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.1",
+      "indexCount": 741,
+      "indexed": true,
+      "materialHash": "03800be44221cf132e1fa26dd8b6d67b694621c3c2aea0fc2d8aabe9ad1a863a",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 1,
+      "vertexCount": 360
+    },
+    {
+      "bounds": {
+        "max": [
+          0.3202063877465329,
+          1.0341535502529764,
+          1.960060425548604
+        ],
+        "min": [
+          0.08008293458386362,
+          0.8661221651521321,
+          -1.960060425548604
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "16e8a9c33f22aefd06395c00d89d05c5566f79aed2218906b8d13fb50667bdc7",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.2",
+      "indexCount": 72,
+      "indexed": true,
+      "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 2,
+      "vertexCount": 48
+    },
+    {
+      "bounds": {
+        "max": [
+          3.300929069519043,
+          1.340132098668051,
+          1.3699327335514249
+        ],
+        "min": [
+          2.038125515988243,
+          -0.6703744304861559,
+          -1.3699327335514249
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "cc85e8d6cd2e7b27876a46fe3dfa623599ac3c76251b3463a1bd3ac523ff7125",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.3",
+      "indexCount": 1347,
+      "indexed": true,
+      "materialHash": "b8dfe3919dfd4a7968575daebcb6c538295492bba6d16313ba38bf501e3c51b6",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 3,
+      "vertexCount": 821
+    },
+    {
+      "bounds": {
+        "max": [
+          1.1970513886002836,
+          1.946952864949266,
+          1.0778956537691715
+        ],
+        "min": [
+          -0.7974958277768778,
+          -0.04741091105114803,
+          -1.0778956537691715
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7d674aacc9dc6bb328d9b82034508dddc906ddf80190a11b3f52f47a07f45381",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.4",
+      "indexCount": 1296,
+      "indexed": true,
+      "materialHash": "98deff9e7a83d2cd65e2ea7570495312db06e18899aaca4f1ac0f428d4504a01",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 4,
+      "vertexCount": 480
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6167629705988995,
+          2.3668478873246293,
+          1.7780875718149385
+        ],
+        "min": [
+          -3.987340539041705,
+          -0.4671224930497635,
+          -1.7780875718149385
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "875b183316635d8499b082b7f8b6092f4580b52663c60ef2e906492f4e27cc04",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.5",
+      "indexCount": 828,
+      "indexed": true,
+      "materialHash": "5b046ae2f5d7c690ac7100d0cb4d36e58619893debba6312f494d3d60aba1fc2",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 5,
+      "vertexCount": 312
+    },
+    {
+      "bounds": {
+        "max": [
+          2.5451547173187388,
+          0.5498709556391894,
+          1.2407907083210816
+        ],
+        "min": [
+          -3.805367685308039,
+          0.5417995790622929,
+          -1.2451932773630252
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5aea333f1e8033a0736322c5d90c659b72b2f8b01930a72af5acff8e1f96a704",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.6",
+      "indexCount": 141,
+      "indexed": true,
+      "materialHash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 6,
+      "vertexCount": 69
+    },
+    {
+      "bounds": {
+        "max": [
+          2.1239756123061424,
+          1.946952864949266,
+          1.777353810307948
+        ],
+        "min": [
+          -8.72065258026123,
+          -0.8253815488379173,
+          -1.777353810307948
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7ac785cdd16e6b3bf16706322e9379676303d4263569c11e1fe24fb5565a614c",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.7",
+      "indexCount": 2898,
+      "indexed": true,
+      "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 7,
+      "vertexCount": 1154
+    },
+    {
+      "bounds": {
+        "max": [
+          2.752809223797075,
+          1.8075381786210545,
+          1.7215879357766637
+        ],
+        "min": [
+          -8.72065258026123,
+          -0.7666806282786702,
+          -1.7193866512556917
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "00a48899732230bb66f301d3b8c9d2cbef4f79027488bf5bb73729d1a0b94cf5",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.8",
+      "indexCount": 1785,
+      "indexed": true,
+      "materialHash": "647b3573b7c8c31a116596a3b3c8841fd48e6733ae8401dfc08963712b14e0a8",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 8,
+      "vertexCount": 847
+    },
+    {
+      "bounds": {
+        "max": [
+          1.6974767363678644,
+          2.4475616530935937,
+          1.7179191282417106
+        ],
+        "min": [
+          -5.2855480852848,
+          -0.6168098404758431,
+          -1.7179191282417106
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ad0afe8f11e12be45cbce16cb83db8b74779637c51aff09f10bc5162b85ff5c8",
+      "id": "sf.render.hook-frag-aft.node.lod2-armor.primitive.9",
+      "indexCount": 1158,
+      "indexed": true,
+      "materialHash": "55aa9cbc791aa0f6868fd80ef643d5413053a8dafb3d5c8f302e44278b18726c",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "render:sf.render.hook-frag-aft.flight-static-lane.3",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-armor",
+      "primitiveIndex": 9,
+      "vertexCount": 484
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.39926156401634216,
+          1.096653197871688,
+          0.6029502905753583
+        ],
+        "min": [
+          -2.100604772567749,
+          0.5796612752804726,
+          -0.6023776687530011
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "03b792759cfec53cf68fff91559c57114a55c79957ab1157cf9a741d99268e50",
+      "id": "sf.render.hook-frag-aft.node.lod2-canopy.primitive.0",
+      "indexCount": 366,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "flight-static:blend:lod2",
+      "meshName": "LOD2_CANOPY",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 115
+    },
+    {
+      "bounds": {
+        "max": [
+          -7.441901557063599,
+          0.9325156782023561,
+          1.6852431297302246
+        ],
+        "min": [
+          -8.114989407444456,
+          -0.7322041962496889,
+          -1.6850303411483765
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d28fa41fcd86f9b3e11adf62370f8aa6a9d1b828bd52f220f950cc0e9ab63005",
+      "id": "sf.render.hook-frag-aft.node.lod2-hook-drive-core.primitive.0",
+      "indexCount": 636,
+      "indexed": true,
+      "materialHash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "meshName": "LOD2_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.hook-frag-aft.node.lod2-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 240
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "03800be44221cf132e1fa26dd8b6d67b694621c3c2aea0fc2d8aabe9ad1a863a",
+      "id": "material:03800be44221cf132e1fa26d",
+      "name": "Material_Armor_torn",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "id": "material:1ee807a3355d83d28693fa8c",
+      "name": "Material_Canopy",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "1f084366a80bb5de1874c4548ebdd7013217562f41bbf072ce8d8af9f6e02d51",
+      "id": "material:1f084366a80bb5de1874c454",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+      "id": "material:35c00bfb4e1adf84176a4a79",
+      "name": "Material_Emissive_Amber",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "55aa9cbc791aa0f6868fd80ef643d5413053a8dafb3d5c8f302e44278b18726c",
+      "id": "material:55aa9cbc791aa0f6868fd80e",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "5b046ae2f5d7c690ac7100d0cb4d36e58619893debba6312f494d3d60aba1fc2",
+      "id": "material:5b046ae2f5d7c690ac7100d0",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "647b3573b7c8c31a116596a3b3c8841fd48e6733ae8401dfc08963712b14e0a8",
+      "id": "material:647b3573b7c8c31a116596a3",
+      "name": "Material_MechanicalDark",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "98deff9e7a83d2cd65e2ea7570495312db06e18899aaca4f1ac0f428d4504a01",
+      "id": "material:98deff9e7a83d2cd65e2ea75",
+      "name": "Material_BrushedMetal",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a34fa510731880637de17098d3caf7761a6e2ca29645dcb3b9cfeee2ccf01c78",
+      "id": "material:a34fa510731880637de17098",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "accc96276be1d8579e44cc57ad81cf26f424c442f1928d6272b458105e0b8e61",
+      "id": "material:accc96276be1d8579e44cc57",
+      "name": "Material_Emissive_Cyan_sodium",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "af386acd88d6551a3dfc52af02b10b39086bbe0b8f7e5ccefe4f4016763f59b0",
+      "id": "material:af386acd88d6551a3dfc52af",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "b8dfe3919dfd4a7968575daebcb6c538295492bba6d16313ba38bf501e3c51b6",
+      "id": "material:b8dfe3919dfd4a7968575dae",
+      "name": "Material_Emissive_Amber_cut",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
+      "id": "material:f543c846d70e4889bb87a4e1",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.hook-frag-aft.node.collision-hull",
+      "localTransform": [
+        6.01184868812561,
+        0,
+        0,
+        0,
+        0,
+        6.01184868812561,
+        0,
+        0,
+        0,
+        0,
+        6.01184868812561,
+        0,
+        -2.7081687450408936,
+        0.8123663663864136,
+        0,
+        1
+      ],
+      "materialPipelineKey": "non-render",
+      "mergeBoundary": "flight-static:non-render",
+      "nodeName": "COLLISION_HULL",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        6.01184868812561,
+        0,
+        0,
+        0,
+        0,
+        6.01184868812561,
+        0,
+        0,
+        0,
+        0,
+        6.01184868812561,
+        0,
+        -2.7081687450408936,
+        0.8123663663864136,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-armor",
+      "localTransform": [
+        6.011817693710327,
+        0,
+        0,
+        0,
+        0,
+        6.011817693710327,
+        0,
+        0,
+        0,
+        0,
+        6.011817693710327,
+        0,
+        -2.7081825733184814,
+        0.8130344152450562,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Armor",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        6.011817693710327,
+        0,
+        0,
+        0,
+        0,
+        6.011817693710327,
+        0,
+        0,
+        0,
+        0,
+        6.011817693710327,
+        0,
+        -2.7081825733184814,
+        0.8130344152450562,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-armor-torn",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Armor_torn",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-beacon-amber",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Beacon_Amber",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-beacon-amber-cut",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Beacon_Amber_cut",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-brushedmetal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_BrushedMetal",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-canopy",
+      "localTransform": [
+        0.8499999493360519,
+        0,
+        0,
+        0,
+        0,
+        0.8499999493360519,
+        0,
+        0,
+        0,
+        0,
+        0.8499999493360519,
+        0,
+        -1.2499999552965164,
+        0.8383095264434814,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:blend:lod0",
+      "mergeBoundary": "flight-static:blend:lod0",
+      "nodeName": "LOD0_CANOPY",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        0.8499999493360519,
+        0,
+        0,
+        0,
+        0,
+        0.8499999493360519,
+        0,
+        0,
+        0,
+        0,
+        0.8499999493360519,
+        0,
+        -1.2499999552965164,
+        0.8383095264434814,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-hook-drive-core",
+      "localTransform": [
+        1.6878308057785034,
+        0,
+        0,
+        0,
+        0,
+        1.6878308057785034,
+        0,
+        0,
+        0,
+        0,
+        1.6878308057785034,
+        0,
+        -7.7774999141693115,
+        0.09999999403953552,
+        1.1920928955078125e-7,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1.6878308057785034,
+        0,
+        0,
+        0,
+        0,
+        1.6878308057785034,
+        0,
+        0,
+        0,
+        0,
+        1.6878308057785034,
+        0,
+        -7.7774999141693115,
+        0.09999999403953552,
+        1.1920928955078125e-7,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-hull",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-lights-cyan-sodium",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Lights_Cyan_sodium",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-livery",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Livery",
+      "nodePath": [
+        0,
+        10
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-mechanical",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Mechanical",
+      "nodePath": [
+        0,
+        11
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-mechanicaldark",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_MechanicalDark",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod0-warning",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod0",
+      "mergeBoundary": "flight-static:opaque:lod0",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-armor",
+      "localTransform": [
+        6.01145613193512,
+        0,
+        0,
+        0,
+        0,
+        6.01145613193512,
+        0,
+        0,
+        0,
+        0,
+        6.01145613193512,
+        0,
+        -2.708544135093689,
+        0.8125925362110138,
+        -0.0005028247833251953,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Armor",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        6.01145613193512,
+        0,
+        0,
+        0,
+        0,
+        6.01145613193512,
+        0,
+        0,
+        0,
+        0,
+        6.01145613193512,
+        0,
+        -2.708544135093689,
+        0.8125925362110138,
+        -0.0005028247833251953,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-armor-torn",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Armor_torn",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-beacon-amber",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Beacon_Amber",
+      "nodePath": [
+        0,
+        16
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-beacon-amber-cut",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Beacon_Amber_cut",
+      "nodePath": [
+        0,
+        17
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-brushedmetal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_BrushedMetal",
+      "nodePath": [
+        0,
+        18
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-canopy",
+      "localTransform": [
+        0.8501614481210709,
+        0,
+        0,
+        0,
+        0,
+        0.8501614481210709,
+        0,
+        0,
+        0,
+        0,
+        0.8501614481210709,
+        0,
+        -1.2499776929616928,
+        0.8383163213729858,
+        -0.00008618831634521484,
+        1
+      ],
+      "materialPipelineKey": "flight-static:blend:lod1",
+      "mergeBoundary": "flight-static:blend:lod1",
+      "nodeName": "LOD1_CANOPY",
+      "nodePath": [
+        0,
+        19
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        0.8501614481210709,
+        0,
+        0,
+        0,
+        0,
+        0.8501614481210709,
+        0,
+        0,
+        0,
+        0,
+        0.8501614481210709,
+        0,
+        -1.2499776929616928,
+        0.8383163213729858,
+        -0.00008618831634521484,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-hook-drive-core",
+      "localTransform": [
+        1.6868982315063477,
+        0,
+        0,
+        0,
+        0,
+        1.6868982315063477,
+        0,
+        0,
+        0,
+        0,
+        1.6868982315063477,
+        0,
+        -7.777705669403076,
+        0.09999999403953552,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        20
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1.6868982315063477,
+        0,
+        0,
+        0,
+        0,
+        1.6868982315063477,
+        0,
+        0,
+        0,
+        0,
+        1.6868982315063477,
+        0,
+        -7.777705669403076,
+        0.09999999403953552,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-hull",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Hull",
+      "nodePath": [
+        0,
+        21
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-lights-cyan-sodium",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Lights_Cyan_sodium",
+      "nodePath": [
+        0,
+        22
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-mechanical",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Mechanical",
+      "nodePath": [
+        0,
+        23
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-mechanicaldark",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_MechanicalDark",
+      "nodePath": [
+        0,
+        24
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod1-warning",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod1",
+      "mergeBoundary": "flight-static:opaque:lod1",
+      "nodeName": "LOD1_Warning",
+      "nodePath": [
+        0,
+        25
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-armor",
+      "localTransform": [
+        6.010790824890137,
+        0,
+        0,
+        0,
+        0,
+        6.010790824890137,
+        0,
+        0,
+        0,
+        0,
+        6.010790824890137,
+        0,
+        -2.7098617553710938,
+        0.8110900521278381,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Armor",
+      "nodePath": [
+        0,
+        26
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        6.010790824890137,
+        0,
+        0,
+        0,
+        0,
+        6.010790824890137,
+        0,
+        0,
+        0,
+        0,
+        6.010790824890137,
+        0,
+        -2.7098617553710938,
+        0.8110900521278381,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-armor-torn",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Armor_torn",
+      "nodePath": [
+        0,
+        27
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-beacon-amber",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Beacon_Amber",
+      "nodePath": [
+        0,
+        28
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-beacon-amber-cut",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Beacon_Amber_cut",
+      "nodePath": [
+        0,
+        29
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-brushedmetal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_BrushedMetal",
+      "nodePath": [
+        0,
+        30
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-canopy",
+      "localTransform": [
+        0.8506716042757034,
+        0,
+        0,
+        0,
+        0,
+        0.8506716042757034,
+        0,
+        0,
+        0,
+        0,
+        0.8506716042757034,
+        0,
+        -1.2499331682920456,
+        0.8381572365760803,
+        0.00028631091117858887,
+        1
+      ],
+      "materialPipelineKey": "flight-static:blend:lod2",
+      "mergeBoundary": "flight-static:blend:lod2",
+      "nodeName": "LOD2_CANOPY",
+      "nodePath": [
+        0,
+        31
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        0.8506716042757034,
+        0,
+        0,
+        0,
+        0,
+        0.8506716042757034,
+        0,
+        0,
+        0,
+        0,
+        0.8506716042757034,
+        0,
+        -1.2499331682920456,
+        0.8381572365760803,
+        0.00028631091117858887,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-hook-drive-core",
+      "localTransform": [
+        1.6851367354393005,
+        0,
+        0,
+        0,
+        0,
+        1.6851367354393005,
+        0,
+        0,
+        0,
+        0,
+        1.6851367354393005,
+        0,
+        -7.778445482254028,
+        0.10015574097633362,
+        0.00010639429092407227,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        32
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1.6851367354393005,
+        0,
+        0,
+        0,
+        0,
+        1.6851367354393005,
+        0,
+        0,
+        0,
+        0,
+        1.6851367354393005,
+        0,
+        -7.778445482254028,
+        0.10015574097633362,
+        0.00010639429092407227,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-hull",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Hull",
+      "nodePath": [
+        0,
+        33
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-lights-cyan-sodium",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Lights_Cyan_sodium",
+      "nodePath": [
+        0,
+        34
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-mechanical",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Mechanical",
+      "nodePath": [
+        0,
+        35
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-mechanicaldark",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_MechanicalDark",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.lod2-warning",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lod2",
+      "mergeBoundary": "flight-static:opaque:lod2",
+      "nodeName": "LOD2_Warning",
+      "nodePath": [
+        0,
+        37
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_PLACE_HOOK_FRAG_AFT_ROOT",
+      "nodeName": "SF_PLACE_HOOK_FRAG_AFT_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-camera-focus",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.7462657690048218,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Camera_Focus",
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        38
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -1.7462657690048218,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-cargo-ventral",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        -0.7740384340286255,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Cargo_Ventral",
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        39
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        -0.7740384340286255,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-engine-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.520000457763672,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Engine_Main",
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        40
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.520000457763672,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-mining-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.803679943084717,
+        0.6629807949066162,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Mining_Front",
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        41
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.803679943084717,
+        0.6629807949066162,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-rcs-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        -1.2359999418258667,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Port",
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        42
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        -1.2359999418258667,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-rcs-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        1.2359999418258667,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Starboard",
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        0.8129807710647583,
+        1.2359999418258667,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-tether-massline",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.35336971282959,
+        1.225000023841858,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Tether_Massline",
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.35336971282959,
+        1.225000023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-trail-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Main",
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-trail-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        -0.5149999856948853,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Port",
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        46
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        -0.5149999856948853,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-trail-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0.5149999856948853,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Starboard",
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        47
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -8.820000648498535,
+        0.8129807710647583,
+        0.5149999856948853,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-utility-dorsal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        2.4000000953674316,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Utility_Dorsal",
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        48
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.708160161972046,
+        2.4000000953674316,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.hook-frag-aft.node.socket-weapon-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.903679847717285,
+        0.8129807710647583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Weapon_Front",
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        49
+      ],
+      "parentId": "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.hook-frag-aft.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2.903679847717285,
+        0.8129807710647583,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "8fd83ffc6aaf409d421d0e9680af561099473c6f0b0b60a3f301e6993178b82a"
+    },
+    "sourceGlb": {
+      "bytes": 761448,
+      "sha256": "fbd044a9d68ce84754e69a9b679643896f091b6b1253d2e4b125f804f6505e4c",
+      "uri": "place_hook_frag_aft.glb"
+    },
+    "sourceManifest": {
+      "bytes": 530074,
+      "sha256": "0460eb4d0f142dbd1207ef7bc1f48769727098442fc2b76ee9e45e1f1aa9658c",
+      "uri": "pilots.json"
+    }
+  },
+  "render": {
+    "bytes": 625952,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "7c7a10ba02b8468d1a2483d45f8f9856857231408efb146a0bef470a689aefd2",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        -2.708486318588257,
+        0.8122020190916553,
+        0
+      ],
+      "max": [
+        3.303679943084717,
+        2.449785587021228,
+        2.060214512129962
+      ],
+      "min": [
+        -8.72065258026123,
+        -0.8253815488379173,
+        -2.060214512129962
+      ],
+      "size": [
+        12.024332523345947,
+        3.275167135859145,
+        4.120429024259924
+      ]
+    },
+    "hidden": [
+      2
+    ],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -1.7462657690048218,
+          0.8129807710647583,
+          0,
+          1
+        ],
+        "name": "SOCKET_Camera_Focus",
+        "planIndex": 71,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "camera"
+        },
+        "userData": {
+          "name": "SOCKET_Camera_Focus",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "camera",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Camera_Focus",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-camera-focus",
+              "sf.render.hook-frag-aft.node.socket-camera-focus"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.708160161972046,
+          -0.7740384340286255,
+          0,
+          1
+        ],
+        "name": "SOCKET_Cargo_Ventral",
+        "planIndex": 72,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            -1,
+            0
+          ],
+          "socketRole": "cargo"
+        },
+        "userData": {
+          "name": "SOCKET_Cargo_Ventral",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              -1,
+              0
+            ],
+            "role": "cargo",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Cargo_Ventral",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-cargo-ventral",
+              "sf.render.hook-frag-aft.node.socket-cargo-ventral"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -8.520000457763672,
+          0.8129807710647583,
+          0,
+          1
+        ],
+        "name": "SOCKET_Engine_Main",
+        "planIndex": 73,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "engine"
+        },
+        "userData": {
+          "name": "SOCKET_Engine_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "engine",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Engine_Main",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-engine-main",
+              "sf.render.hook-frag-aft.node.socket-engine-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2.803679943084717,
+          0.6629807949066162,
+          0,
+          1
+        ],
+        "name": "SOCKET_Mining_Front",
+        "planIndex": 74,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "mining"
+        },
+        "userData": {
+          "name": "SOCKET_Mining_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "mining",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Mining_Front",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-mining-front",
+              "sf.render.hook-frag-aft.node.socket-mining-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.708160161972046,
+          0.8129807710647583,
+          -1.2359999418258667,
+          1
+        ],
+        "name": "SOCKET_RCS_Port",
+        "planIndex": 75,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            -1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Port",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-rcs-port",
+              "sf.render.hook-frag-aft.node.socket-rcs-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.708160161972046,
+          0.8129807710647583,
+          1.2359999418258667,
+          1
+        ],
+        "name": "SOCKET_RCS_Starboard",
+        "planIndex": 76,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Starboard",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-rcs-starboard",
+              "sf.render.hook-frag-aft.node.socket-rcs-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.35336971282959,
+          1.225000023841858,
+          0,
+          1
+        ],
+        "name": "SOCKET_Tether_Massline",
+        "planIndex": 77,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Tether_Massline",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Tether_Massline",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-tether-massline",
+              "sf.render.hook-frag-aft.node.socket-tether-massline"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -8.820000648498535,
+          0.8129807710647583,
+          0,
+          1
+        ],
+        "name": "SOCKET_Trail_Main",
+        "planIndex": 78,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Main",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-trail-main",
+              "sf.render.hook-frag-aft.node.socket-trail-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -8.820000648498535,
+          0.8129807710647583,
+          -0.5149999856948853,
+          1
+        ],
+        "name": "SOCKET_Trail_Port",
+        "planIndex": 79,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Port",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-trail-port",
+              "sf.render.hook-frag-aft.node.socket-trail-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -8.820000648498535,
+          0.8129807710647583,
+          0.5149999856948853,
+          1
+        ],
+        "name": "SOCKET_Trail_Starboard",
+        "planIndex": 80,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Starboard",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-trail-starboard",
+              "sf.render.hook-frag-aft.node.socket-trail-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.708160161972046,
+          2.4000000953674316,
+          0,
+          1
+        ],
+        "name": "SOCKET_Utility_Dorsal",
+        "planIndex": 81,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            1,
+            0
+          ],
+          "socketRole": "utility"
+        },
+        "userData": {
+          "name": "SOCKET_Utility_Dorsal",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              1,
+              0
+            ],
+            "role": "utility",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Utility_Dorsal",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-utility-dorsal",
+              "sf.render.hook-frag-aft.node.socket-utility-dorsal"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2.903679847717285,
+          0.8129807710647583,
+          0,
+          1
+        ],
+        "name": "SOCKET_Weapon_Front",
+        "planIndex": 82,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "weapon"
+        },
+        "userData": {
+          "name": "SOCKET_Weapon_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "weapon",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Weapon_Front",
+            "recordIds": [
+              "sf.render.hook-frag-aft.anchor.socket-weapon-front",
+              "sf.render.hook-frag-aft.node.socket-weapon-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "accent": 1,
+      "drive": 3,
+      "glass": 3,
+      "hull": 9,
+      "mechanical": 9,
+      "signal": 9,
+      "warning": 3
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 7,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 8,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 9,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 10,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 11,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 12,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 19,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 20,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 28,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 29,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 31,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 32,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 33,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 34,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 35,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 36,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 37,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 42,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 43,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 50,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 51,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 52,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 53,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 54,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 55,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 56,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 57,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 58,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 59,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 64,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 65,
+        "role": "drive"
+      }
+    ],
+    "nodeCount": 83,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_1",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_2",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_3",
+        "planIndex": 7,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_4",
+        "planIndex": 8,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_5",
+        "planIndex": 9,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_6",
+        "planIndex": 10,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_7",
+        "planIndex": 11,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_8",
+        "planIndex": 12,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_9",
+        "planIndex": 13,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          0,
+          0,
+          0,
+          6.011817693710327,
+          0,
+          -2.7081825733184814,
+          0.8130344152450562,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane1_10",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          0.8499999493360519,
+          0,
+          0,
+          0,
+          0,
+          0.8499999493360519,
+          0,
+          0,
+          0,
+          0,
+          0.8499999493360519,
+          0,
+          -1.2499999552965164,
+          0.8383095264434814,
+          0,
+          1
+        ],
+        "name": "LOD0_CANOPY",
+        "planIndex": 19,
+        "tags": {
+          "canopy": true,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.6878308057785034,
+          0,
+          0,
+          0,
+          0,
+          1.6878308057785034,
+          0,
+          0,
+          0,
+          0,
+          1.6878308057785034,
+          0,
+          -7.7774999141693115,
+          0.09999999403953552,
+          1.1920928955078125e-7,
+          1
+        ],
+        "name": "LOD0_HOOK_DRIVE_CORE",
+        "planIndex": 20,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            1.6878308057785034,
+            0,
+            0,
+            0,
+            0,
+            1.6878308057785034,
+            0,
+            0,
+            0,
+            0,
+            1.6878308057785034,
+            0,
+            -7.7774999141693115,
+            0.09999999403953552,
+            1.1920928955078125e-7,
+            1
+          ],
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2",
+        "planIndex": 28,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_1",
+        "planIndex": 29,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_2",
+        "planIndex": 30,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_3",
+        "planIndex": 31,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_4",
+        "planIndex": 32,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_5",
+        "planIndex": 33,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_6",
+        "planIndex": 34,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_7",
+        "planIndex": 35,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_8",
+        "planIndex": 36,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          0,
+          0,
+          0,
+          6.01145613193512,
+          0,
+          -2.708544135093689,
+          0.8125925362110138,
+          -0.0005028247833251953,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane2_9",
+        "planIndex": 37,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          0.8501614481210709,
+          0,
+          0,
+          0,
+          0,
+          0.8501614481210709,
+          0,
+          0,
+          0,
+          0,
+          0.8501614481210709,
+          0,
+          -1.2499776929616928,
+          0.8383163213729858,
+          -0.00008618831634521484,
+          1
+        ],
+        "name": "LOD1_CANOPY",
+        "planIndex": 42,
+        "tags": {
+          "canopy": true,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.6868982315063477,
+          0,
+          0,
+          0,
+          0,
+          1.6868982315063477,
+          0,
+          0,
+          0,
+          0,
+          1.6868982315063477,
+          0,
+          -7.777705669403076,
+          0.09999999403953552,
+          0,
+          1
+        ],
+        "name": "LOD1_HOOK_DRIVE_CORE",
+        "planIndex": 43,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            1.6868982315063477,
+            0,
+            0,
+            0,
+            0,
+            1.6868982315063477,
+            0,
+            0,
+            0,
+            0,
+            1.6868982315063477,
+            0,
+            -7.777705669403076,
+            0.09999999403953552,
+            0,
+            1
+          ],
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3",
+        "planIndex": 50,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_1",
+        "planIndex": 51,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_2",
+        "planIndex": 52,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_3",
+        "planIndex": 53,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_4",
+        "planIndex": 54,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_5",
+        "planIndex": 55,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_6",
+        "planIndex": 56,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_7",
+        "planIndex": 57,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_8",
+        "planIndex": 58,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          0,
+          0,
+          0,
+          6.010790824890137,
+          0,
+          -2.7098617553710938,
+          0.8110900521278381,
+          0,
+          1
+        ],
+        "name": "rendersfrenderhook-frag-aftflight-static-lane3_9",
+        "planIndex": 59,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          0.8506716042757034,
+          0,
+          0,
+          0,
+          0,
+          0.8506716042757034,
+          0,
+          0,
+          0,
+          0,
+          0.8506716042757034,
+          0,
+          -1.2499331682920456,
+          0.8381572365760803,
+          0.00028631091117858887,
+          1
+        ],
+        "name": "LOD2_CANOPY",
+        "planIndex": 64,
+        "tags": {
+          "canopy": true,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.6851367354393005,
+          0,
+          0,
+          0,
+          0,
+          1.6851367354393005,
+          0,
+          0,
+          0,
+          0,
+          1.6851367354393005,
+          0,
+          -7.778445482254028,
+          0.10015574097633362,
+          0.00010639429092407227,
+          1
+        ],
+        "name": "LOD2_HOOK_DRIVE_CORE",
+        "planIndex": 65,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            1.6851367354393005,
+            0,
+            0,
+            0,
+            0,
+            1.6851367354393005,
+            0,
+            0,
+            0,
+            0,
+            1.6851367354393005,
+            0,
+            -7.778445482254028,
+            0.10015574097633362,
+            0.00010639429092407227,
+            1
+          ],
+          "lod": "lod2"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/places/place_hook_frag_aft.glb"
+  },
+  "runtimeHash": "5942745962fb3816ef0f967e8cd455911b71c881701dc653a48a0fa64224c5b3",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          3.303679943084717,
+          2.449785587021228,
+          2.060214512129962
+        ],
+        "min": [
+          -8.72065258026123,
+          -0.8253815488379173,
+          -2.060214512129962
+        ]
+      },
+      "id": "sf.render.hook-frag-aft.body",
+      "nodeIds": [
+        "sf.render.hook-frag-aft.node.collision-hull",
+        "sf.render.hook-frag-aft.node.lod0-armor",
+        "sf.render.hook-frag-aft.node.lod0-armor-torn",
+        "sf.render.hook-frag-aft.node.lod0-beacon-amber",
+        "sf.render.hook-frag-aft.node.lod0-beacon-amber-cut",
+        "sf.render.hook-frag-aft.node.lod0-brushedmetal",
+        "sf.render.hook-frag-aft.node.lod0-canopy",
+        "sf.render.hook-frag-aft.node.lod0-hook-drive-core",
+        "sf.render.hook-frag-aft.node.lod0-hull",
+        "sf.render.hook-frag-aft.node.lod0-lights-cyan-sodium",
+        "sf.render.hook-frag-aft.node.lod0-livery",
+        "sf.render.hook-frag-aft.node.lod0-mechanical",
+        "sf.render.hook-frag-aft.node.lod0-mechanicaldark",
+        "sf.render.hook-frag-aft.node.lod0-warning",
+        "sf.render.hook-frag-aft.node.lod1-armor",
+        "sf.render.hook-frag-aft.node.lod1-armor-torn",
+        "sf.render.hook-frag-aft.node.lod1-beacon-amber",
+        "sf.render.hook-frag-aft.node.lod1-beacon-amber-cut",
+        "sf.render.hook-frag-aft.node.lod1-brushedmetal",
+        "sf.render.hook-frag-aft.node.lod1-canopy",
+        "sf.render.hook-frag-aft.node.lod1-hook-drive-core",
+        "sf.render.hook-frag-aft.node.lod1-hull",
+        "sf.render.hook-frag-aft.node.lod1-lights-cyan-sodium",
+        "sf.render.hook-frag-aft.node.lod1-mechanical",
+        "sf.render.hook-frag-aft.node.lod1-mechanicaldark",
+        "sf.render.hook-frag-aft.node.lod1-warning",
+        "sf.render.hook-frag-aft.node.lod2-armor",
+        "sf.render.hook-frag-aft.node.lod2-armor-torn",
+        "sf.render.hook-frag-aft.node.lod2-beacon-amber",
+        "sf.render.hook-frag-aft.node.lod2-beacon-amber-cut",
+        "sf.render.hook-frag-aft.node.lod2-brushedmetal",
+        "sf.render.hook-frag-aft.node.lod2-canopy",
+        "sf.render.hook-frag-aft.node.lod2-hook-drive-core",
+        "sf.render.hook-frag-aft.node.lod2-hull",
+        "sf.render.hook-frag-aft.node.lod2-lights-cyan-sodium",
+        "sf.render.hook-frag-aft.node.lod2-mechanical",
+        "sf.render.hook-frag-aft.node.lod2-mechanicaldark",
+        "sf.render.hook-frag-aft.node.lod2-warning",
+        "sf.render.hook-frag-aft.node.sf-place-hook-frag-aft-root",
+        "sf.render.hook-frag-aft.node.socket-camera-focus",
+        "sf.render.hook-frag-aft.node.socket-cargo-ventral",
+        "sf.render.hook-frag-aft.node.socket-engine-main",
+        "sf.render.hook-frag-aft.node.socket-mining-front",
+        "sf.render.hook-frag-aft.node.socket-rcs-port",
+        "sf.render.hook-frag-aft.node.socket-rcs-starboard",
+        "sf.render.hook-frag-aft.node.socket-tether-massline",
+        "sf.render.hook-frag-aft.node.socket-trail-main",
+        "sf.render.hook-frag-aft.node.socket-trail-port",
+        "sf.render.hook-frag-aft.node.socket-trail-starboard",
+        "sf.render.hook-frag-aft.node.socket-utility-dorsal",
+        "sf.render.hook-frag-aft.node.socket-weapon-front"
+      ]
+    }
+  ]
+}

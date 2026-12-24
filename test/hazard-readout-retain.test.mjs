@@ -132,6 +132,21 @@ function hazardScene(kinds) {
   return { roots, bus, state, scene, origin, tick };
 }
 
+test('the coil shows its reach by sparking at what is inside it, and only that', () => {
+  const { bus, tick, state } = hazardScene(['arc']);
+  const ship = (id, x) => ({ id, type: 'ship', team: 1, alive: true, pos: { x, z: 0 }, radius: 10 });
+  state.entityList = [ship(20, 200), ship(21, 330)];
+  state.entities.set(1, { id: 1, pos: { x: 0, z: 0 } });
+  bus.emit('hazard:totemMode', { coilId: 1, kind: 'arc', mode: 'charged', latched: true, reachWu: 280 });
+  const ends = new Set();
+  for (let i = 1; i <= 60; i++) {
+    tick(1 + i / 60);
+    for (const { ax, bx } of hazardTotemVisualDiagnostics().bolts) { ends.add(bx); assert.ok(bx - ax <= 40, 'short'); }
+  }
+  assert.ok(ends.has(194), 'one lands on the hull in reach');
+  assert.ok(Math.max(...ends) < 200, 'none for the hull outside it');
+});
+
 test('charge stays local until a real segment, breaks on disconnect and reprojects on a new strike', () => {
   const { roots: [coil], bus, tick, scene, origin } = hazardScene(['arc']);
   const mode = { coilId: 1, kind: 'arc', mode: 'charged', latched: true, reachWu: 280 };
@@ -145,7 +160,7 @@ test('charge stays local until a real segment, breaks on disconnect and reprojec
     assert.equal(read().liveBolts, 0);
   }
   assert.ok(coil.getObjectByName('coil-swirl-0').visible);
-  assert.equal(coil.getObjectByName('coil-reach-ring').scale.x, 280);
+  assert.equal(coil.getObjectByName('coil-reach-ring'), undefined);
   bus.emit('hazard:arcDischarge', strike);
   tick(2.01);
   const before = read();

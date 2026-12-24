@@ -40,6 +40,7 @@ import { injectSaveLoadLayouts } from '../orrery/save-loadLayouts.js';
 import { createSaveFilmstrip } from '../orrery/saveFilmstrip.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
+import { PHONE_SHEET_MEDIA } from '../orrery/mobileScreenLayouts.js';
 import { isPhone, seatPlace } from '../placeBackdrop.js';
 import { rollTo, decrypt } from '../orrery/text.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -988,7 +989,7 @@ export const saveLoadScreen = {
     if (orr) {
       injectSaveLayouts(); injectSaveLoadLayouts(); injectFrontDoorLayouts();
       rootEl.classList.add('orr-saveload');
-      if (!isPhone()) this._place = seatPlace(rootEl, 'save-hall');
+      this._place = seatPlace(rootEl, 'save-hall');
     }
     else { injectSaveLoadLayouts(); installShell(rootEl); }
 
@@ -1013,7 +1014,9 @@ export const saveLoadScreen = {
     rootEl.appendChild(hang);
     // The strip is the screen's instrument: scrub it and the save under the Hand comes up on the berth;
     // a beam runs from the chosen frame to the berth (the ring the hull stands on, or the empty ring).
-    this._film = orr ? createSaveFilmstrip({
+    const swipe = orr && isPhone() && globalThis.matchMedia?.(PHONE_SHEET_MEDIA).matches;
+    if (swipe) hang.classList.add('orr-film');
+    this._film = orr && !swipe ? createSaveFilmstrip({
       host: hang,
       onScrub: (id) => this._select(ctx, id),
       beamTarget: () => {
@@ -1389,7 +1392,7 @@ export const saveLoadScreen = {
       refs._tabTravel = false;
       if (row && !tabTravel && row.dataset.id && row.dataset.id !== refs.selected) this._select(ctx, row.dataset.id, { quiet: true });
     });
-    if (refs.orr && this._film) {
+    if (refs.orr) {
       // The strip runs left to right, so Left/Right walk it too (the list's roving focus keeps
       // Up/Down, Home and End); focus arriving on a frame selects it through focusin above.
       list.addEventListener('keydown', (event) => {
@@ -1411,7 +1414,8 @@ export const saveLoadScreen = {
       if (refs.list && refs.list.parentNode) refs.list.remove();
       refs.hang.appendChild(list);
       refs.list = list;
-      this._film.attach(list, { chosen: refs.selected, arrive: refs.arrive });
+      if (!this._film) list.classList.add('orr-film__list');
+      else this._film.attach(list, { chosen: refs.selected, arrive: refs.arrive });
       refs.arrive = false;
     } else {
       refs.hang.innerHTML = '';
@@ -1558,7 +1562,7 @@ export const saveLoadScreen = {
     const factRows = occupied
       ? [
         ['Credits', fmtCredits(meta.credits) || '—', 'figure'],
-        ['Sector', meta.sectorName || '—'],
+        ['Sector', meta.sectorName || '—', 'sector'],
         ...(headRound != null ? [['Round', 'Round ' + headRound]] : []),
         ['Played', fmtPlaytime(meta.playtimeS).replace(/ played$/, '') || '—'],
         ['Saved', fmtSavedStamp(meta.savedAt || meta.lastSavedAt) || '—'],
@@ -1567,10 +1571,10 @@ export const saveLoadScreen = {
         ? [
           ['Credits', fmtCredits(livePlayer && livePlayer.credits) || '—', 'figure'],
           ['Ship', shipDisplayName(ctx, slotShipId(null, livePlayer)) || '—'],
-          ['Sector', liveSectorName(liveState) || '—'],
+          ['Sector', liveSectorName(liveState) || '—', 'sector'],
           ['Played', fmtPlaytime(liveState && liveState.meta && liveState.meta.playtimeS).replace(/ played$/, '') || '—'],
         ]
-        : [['Credits', '—', 'figure'], ['Sector', '—'], ['Played', '—'], ['Saved', '—']];
+        : [['Credits', '—', 'figure'], ['Sector', '—', 'sector'], ['Played', '—'], ['Saved', '—']];
     if (refs.orr) {
       const creditsN = occupied ? meta.credits : (saveAllowed ? livePlayer && livePlayer.credits : null);
       this._paintFacts(factRows, Number.isFinite(Number(creditsN)) && creditsN != null ? Number(creditsN) : null);
@@ -1805,12 +1809,13 @@ export const saveLoadScreen = {
           dd.appendChild(u);
         }
         refs.facts.appendChild(cell);
-        return { dt, dd, n, u };
+        return { dt, dd, n, u, root: cell };
       });
     }
-    factRows.forEach(([label, value], i) => {
+    factRows.forEach(([label, value, kind], i) => {
       const cell = refs.factCells[i];
       if (!cell) return;
+      cell.root.classList.toggle('sf-ledger-fact--sector', kind === 'sector');
       if (cell.dt.textContent !== label) cell.dt.textContent = label;
       const blank = value === '—';
       cell.dd.classList.toggle('is-blank', blank);

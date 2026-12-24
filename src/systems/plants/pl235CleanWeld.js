@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); one notice window per visit; cooldown after a spook.
 // - Impacts are canonical physics receipts; the module never writes hull values.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
@@ -101,13 +102,8 @@ export const pl235CleanWeld = {
     this._spookedThisVisit = false;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, CLEAN_WELD_TUNING.stationId, true);

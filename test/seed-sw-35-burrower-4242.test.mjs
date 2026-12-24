@@ -182,6 +182,6 @@ test('a burrower hides in the rock and telegraphs before it bursts, seed 4242', 
   };
   const pres = createBroodPresentation(scene, 400);
   pres.update(engine.view, DT, { simTime: state.simTime });
-  assert.equal(scene.objects.length, 10, 'bodies + rings + pools + lines + lanes + lobs + segs + mother links/beams/auras');
+  assert.equal(scene.objects.length, 9, 'bodies + rings + pools + lanes + lobs + segs + mother links/beams/auras');
   assert.equal(scene.objects[0].count, engine.census().alive, 'every live body, including the burrower, draws');
 });

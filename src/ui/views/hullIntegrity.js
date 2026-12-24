@@ -31,7 +31,9 @@ const TRAIL_HOLD = 0.10;
 const CACHE = new WeakMap();
 let serial = 0;
 const clamp = n => n < 0 ? 0 : n > 1 ? 1 : n;
-const quantize = n => Math.round(n * 1024) / 1024;
+// One step is well under a pixel of this small drawing, or an unseen shade. Each write restyles and
+// repaints it, and a shield coming back moved a finer step on every frame.
+const quantize = n => Math.round(n * 128) / 128;
 const finitePositive = n => Number.isFinite(n) && n > 0;
 const LEFT_ENVELOPE = 'M67 25C49 30 31 50 21 79L26 114Q28 123 36 127L58 140';
 const RIGHT_ENVELOPE = 'M73 25C91 30 109 50 119 79L114 114Q112 123 104 127L82 140';
@@ -273,11 +275,11 @@ function figures(c, value) {
 // The compact bars move by transform only, written on change, like the heat bar beside them.
 function barFill(el, fraction) {
   if (!el) return;
-  const pct = Math.round(clamp(fraction) * 1000) / 10;
+  const pct = Math.round(clamp(fraction) * 400) / 4; // a quarter of a percent: under half a pixel
   const m = _attrs(el);
   if (m.get('\0bar') === pct) return;
   m.set('\0bar', pct);
-  el.style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
+  el.style.transform = `translateX(${pct - 100}%)`;
 }
 function cls(el, name, on) {
   const m = _attrs(el);
@@ -290,7 +292,7 @@ function meter(el, label, fraction, maximum, raw, available, absent = false) {
   if (available) {
     attr(el, 'role', 'meter'); attr(el, 'aria-label', label);
     attr(el, 'aria-valuemin', 0); attr(el, 'aria-valuemax', maximum);
-    attr(el, 'aria-valuenow', Math.max(0, Math.min(maximum, raw)));
+    attr(el, 'aria-valuenow', Math.max(0, Math.min(maximum, Math.round(raw))));
     attr(el, 'aria-valuetext', `${percent} percent; ${Math.max(0, Math.min(maximum, Math.round(raw)))} of ${maximum}`);
   } else {
     attr(el, 'role', 'img'); attr(el, 'aria-label', `${label} ${absent ? 'not fitted' : 'telemetry unavailable'}`);
@@ -300,7 +302,7 @@ function meter(el, label, fraction, maximum, raw, available, absent = false) {
 const HULL_WORDS = { stable:'STABLE', damaged:'DAMAGED', critical:'CRITICAL', destroyed:'DESTROYED', unavailable:'NO DATA' };
 const SHIELD_WORDS = { full:'FULL', online:'ONLINE', charging:'RECHARGING', offline:'OFFLINE', absent:'NOT FITTED', unavailable:'NO DATA' };
 /** Shield states the compact flight readout leaves to its bar alone. */
-const COMPACT_SHIELD_QUIET = new Set(['full', 'online']);
+const COMPACT_SHIELD_QUIET = new Set(['full', 'online', 'charging']);
 
 /** Feed from the existing HUD frame. Returns the retained model for diagnostics; no per-frame subtree replacement. */
 export function updateShipCondition(host, entity, dt = 0, reducedMotion = false, reducedFlash = false) {
@@ -355,7 +357,7 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   if (c.hullValue) {
     // The flight glass (compact) is Field Hardware: the bar is the amount, so no percentage prints
     // beside it. The value slot speaks only when the pilot must act: a hull that is hurt, a shield
-    // that is down, recharging or not fitted. A healthy ship reads as two quiet bars.
+    // that is down or not fitted. A shield coming back is its bar climbing. A healthy ship reads as two quiet bars.
     text(c.hullLabel, 'HULL');
     text(c.hullValue, hullWord === HULL_WORDS.stable ? '' : hullWord);
     text(c.shieldValue, COMPACT_SHIELD_QUIET.has(m.shieldState) ? '' : SHIELD_WORDS[m.shieldState]);

@@ -175,6 +175,9 @@ function watch(el) {
   const raf = globalThis.requestAnimationFrame;
   const tick = () => {
     binding.watchFrame = 0;
+    // A screen put away or built ahead of time is not displayed: each look would lay the page out for
+    // nothing, five seconds long, over the fight. Showing it resizes the scroller, which seats it again.
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return;
     const foot = el.nextElementSibling;
     if (!el.isConnected || binding.watchLeft <= 0 || binding.calm >= CALM_FRAMES || !foot || !foot.classList.contains(`${MARK}--foot`)) return;
     // a screen's entrance class often lands a frame after its content mounts: look for its motion once
@@ -241,7 +244,7 @@ export function syncScrollExtent(el) {
     el.insertAdjacentElement('afterend', foot);
   }
   const host = el.parentElement;
-  if (host && getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  if (host && (typeof getComputedStyle !== 'function' || getComputedStyle(host).position === 'static')) host.style.position = 'relative';
   let binding = bound.get(el);
   if (!binding) {
     const onScroll = () => seat(el);

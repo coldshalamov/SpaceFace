@@ -220,7 +220,7 @@ test('the wake table registers every frame updater and has no legacy branch orac
   const missing = [...new Set(Object.values(UPDATER_METHODS))]
     .filter((name) => !registered.includes(`host.${name}(`));
   assert.deepEqual(missing, [], `updaters without a registered entry: ${missing.join(', ')}`);
-  assert.ok(Object.keys(UPDATER_METHODS).length >= 34);
+  assert.ok(Object.keys(UPDATER_METHODS).length >= 33);
   for (const id of ['trails', 'engineFeelPuffs', 'ribbons', 'projectileTrails', 'seekerTells', 'energy']) {
     assert.ok(table.updaters.some((u) => u.id === id), `${id} is a wake-registry entry`);
   }
@@ -241,11 +241,11 @@ const UPDATER_METHODS = {
   masslineChainReadout: '_updateMasslineChainReadout',
   monofilamentBlade: '_updateMonofilamentBlade',
   dockingCradle: '_updateDockingCradle',
-  dockApproachBeacons: '_updateDockApproach',
   freightLane: '_updateFreightLane',
   stormRead: '_updateStormRead',
   stormZones: '_updateStormZones',
-  apronFlood: '_updateApronFlood',
+  berthLights: '_updateBerthLights',
+  haulRims: '_updateHaulRims',
   salvageLamp: '_updateSalvageLamp',
   engineWash: '_updateEngineWash',
   hullDustWake: '_updateHullDustWake',
@@ -255,7 +255,6 @@ const UPDATER_METHODS = {
   environmentMaterial: '_updateEnvironmentMaterialVfx',
   statusAttached: '_updateStatusAttachedVfx',
   doctrineTells: '_updateDoctrineTells',
-  arcPreview: '_updateArcPreview',
   overlayQuartet: '_runOverlayQuartet',
   masslineReleaseArc: '_updateMasslineReleaseArc',
   masslineLatchRim: '_updateMasslineLatchRim',
@@ -281,7 +280,7 @@ const LEGACY_RELEVANT_ON_ENTRY = {
 };
 // Gated updaters: the legacy path calls them only when their relevance gate is true.
 const LEGACY_GATED = new Set([
-  '_updateMiningBeam', '_updateTetherCable', '_updateDoctrineTells', '_updateArcPreview',
+  '_updateMiningBeam', '_updateTetherCable', '_updateDoctrineTells',
   '_updateMasslineReleaseArc', '_updateStationSideEvents',
 ]);
 // Legacy relevance read after the call: the markers were drawn this frame.
@@ -459,7 +458,7 @@ test('lean: idle open flight runs only a handful of updaters per frame', () => {
 // Every wake source, one row each, on the real lean owner: the updater is asleep, the source flips
 // (state only, or one bus event), and the updater is awake / runs on the very next frame.
 const WAKE_ROWS = [
-  { id: 'dockingCradle', also: ['dockApproachBeacons', 'apronFlood'], apply: (o) => {
+  { id: 'dockingCradle', also: ['berthLights'], apply: (o) => {
     o.state.dockingPresentation = { sectorId: 'sx', rows: [{ stationId: 50, proxyId: 1 }], readout: null };
   }, undo: (o) => { delete o.state.dockingPresentation; } },
   { id: 'stormZones', apply: (o) => {
@@ -477,8 +476,8 @@ const WAKE_ROWS = [
   { id: 'brood', apply: (o) => { o.state.swarmBrood = { aliveCount: 3, alive: null, cap: 0 }; },
     undo: (o) => { o.state.swarmBrood = { aliveCount: 0 }; } },
   { id: 'statusAttached', apply: (o) => { o.state.combat.statusNextPendingSeq += 1; } },
-  { id: 'swingTrace', also: ['monofilamentBlade', 'masslineLatchRim', 'tetherCable', 'arcPreview', 'masslineReleaseArc'],
-    awakeOnly: ['tetherCable', 'arcPreview', 'masslineReleaseArc'],
+  { id: 'swingTrace', also: ['monofilamentBlade', 'masslineLatchRim', 'tetherCable', 'masslineReleaseArc'],
+    awakeOnly: ['tetherCable', 'masslineReleaseArc'],
     apply: (o) => { o.state.player.tether = { active: true, targetId: 1, phase: 'latched' }; },
     undo: (o) => { o.state.player.tether = { active: false }; } },
   { id: 'gateEmergence', event: ['jump:arrive', { sectorId: 'sx', pos: { x: 0, z: 0 } }] },
@@ -494,7 +493,7 @@ const WAKE_ROWS = [
   { id: 'miningBeam', awakeOnly: ['miningBeam'], event: ['mining:start', { targetId: 1, verb: 'extract' }] },
   { id: 'tumbleBodyLanguage', event: ['combat:tumbled', { id: 1 }] },
   { id: 'beaconLamps', apply: (o) => { o.index.classifiableVersion++; } },
-  { id: 'stationNightLights', also: ['apronFlood'], apply: (o) => { o.index.stations.push(stationEntity(51)); },
+  { id: 'stationNightLights', also: ['berthLights'], apply: (o) => { o.index.stations.push(stationEntity(51)); },
     undo: (o) => { o.index.stations.length = 0; } },
 ];
 
@@ -541,7 +540,7 @@ test('gated updaters are woken by their source before the frame runs', () => {
     for (const [id, type] of [
       ['miningBeam', 'mining:start'], ['doctrineTells', 'ai:doctrinePhase'],
       ['stationSideEvents', 'station:sideEvent'], ['masslineReleaseArc', 'tether:releaseRated'],
-      ['arcPreview', 'tether:attached'], ['tetherCable', 'tether:attached'],
+      ['tetherCable', 'tether:attached'],
     ]) {
       assert.equal(registry.isAwake(id), false, `${id} asleep`);
       o.bus.emit(type, {});

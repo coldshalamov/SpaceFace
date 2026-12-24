@@ -36,7 +36,7 @@ import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { seatPlace } from '../placeBackdrop.js';
+import { seatPlace, warmPlace } from '../placeBackdrop.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
@@ -61,7 +61,7 @@ const STAGE_ZOOM_RING = 1.55;
 // hull's WebGL context is freed once the shell covers the stage.
 const STAGE_HULL_RELEASE_MS = 900;
 
-// The phone page (no stage, no model ring, one scroll) is laid by the phone sheet, so the screen builds it exactly
+// The phone page (poster, no model ring, one scroll) is laid by the phone sheet, so the screen builds it exactly
 // where that sheet applies: the touch flag and the sheet's own media. A touch tablet held upright gets the page the
 // sheet lays; a touch laptop or a tablet held landscape gets the desk stage and the desk rules with it.
 function phonePage() {
@@ -325,13 +325,14 @@ export const newGameScreen = {
     injectNewGameLayouts();
     injectFrontDoorLayouts();
     installShell(rootEl);
-    // One decision, made once: the phone page (no stage, no model ring, one scroll) or the desk stage. Every
+    // One decision, made once: the phone page (poster, no model ring, one scroll) or the desk stage. Every
     // structural branch below reads it, and the sheet keys its desk rules off the class, never off the touch
     // flag: a tablet held landscape or a touch laptop gets the desk stage and the desk rules together.
     const phone = phonePage();
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
-    // the desk stage stands in the release yard, gates open
-    if (!phone) this._place = seatPlace(rootEl, 'release-yard');
+    // The release yard stays behind the scroll in both layouts.
+    this._place = seatPlace(rootEl, 'release-yard');
+    warmPlace('cell-door'); // the launch picture is up on the press
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
@@ -751,13 +752,8 @@ export const newGameScreen = {
     caption.appendChild(sheetHost);
     this._paintStarterSheet = (starter) => {
       const card = starterAirCard(starter);
-      // TRAITS-UI-1 continue #2: Adventure's door compares the same trio, so the six bars span
-      // the offered set (the same `shipStatSheet()` readings; only the presentation scale
-      // moves) and the starter's one-line strength/weakness sits under them.
-      const comparison = NEW_GAME_STARTERS.map((entry) => starterAirCard(entry).sheet).filter(Boolean);
       sheetHost.innerHTML = shipSheetHtml(card.sheet, {
         compact: true,
-        comparison,
         verdict: starter.summary || '',
       });
       const rootSheet = sheetHost.querySelector('[data-sfs]');
@@ -806,12 +802,15 @@ export const newGameScreen = {
     // SPIN THE YARD: drag the ring; each hull's mass sets how it answers; release settles and picks
     const mass = {};
     for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
-    // Phones show the produced hull portrait and full-width measured dials. Do not mount a
-    // second hidden WebGL model carousel behind the phone's ordinary hull-choice row.
-    // The three hulls are alternatives, so their names stand as ONE row of choices under the hull
-    // (nameRow), apart from the run's rail below: seated round the ring, the two off the front landed on
-    // the rail's stops and read as its milestones.
-    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !phone, nameRow: true,
+    // Touch uses the same selection buttons with portraits instead of a model ring.
+    if (phone) {
+      starterWords.classList.add('sf-ng-ships');
+      pick.appendChild(starterWords);
+      for (const button of starterWords.querySelectorAll('.k-word')) {
+        const url = art[button.dataset.action];
+        if (url) button.style.setProperty('--ship', 'url("' + url + '")');
+      }
+    } else this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: true, nameRow: true,
       onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
       onTurn: (i0, i1, f) => {
         // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
@@ -876,7 +875,7 @@ export const newGameScreen = {
     // The desk stage folds the difficulty under Options, so the note that explains it stands under that key:
     // at the foot it named four presets nothing else on the closed screen shows. The phone page keeps it
     // last in its scroll (mobileScreenLayouts.js orders it there).
-    const insuranceNote = el('div', 'k-fine sf-ng-options-note', 'Casual, Standard and Veteran deaths use insurance. Ironman ends the run.');
+    const insuranceNote = el('div', 'k-fine sf-ng-options-note', 'Insurance covers death. Ironman ends the run.');
     if (phone) rootEl.appendChild(insuranceNote); else options.insertAdjacentElement('afterend', insuranceNote);
 
     if (phone) {
@@ -884,7 +883,7 @@ export const newGameScreen = {
       // last visible difficulty/hull choice. Every field and hull instrument remains reachable.
       const scroll = el('div', 'sf-ng-scroll');
       for (const node of [...rootEl.children]) {
-        if (node !== foot && node !== launchError) scroll.appendChild(node);
+        if (node !== this._place?.el && node !== foot && node !== launchError) scroll.appendChild(node);
       }
       rootEl.insertBefore(scroll, launchError);
     }
@@ -926,11 +925,9 @@ export const newGameScreen = {
       cancelHullRelease();
       setLaunching(false);
       if (wasLaunching) {
-        // The start-failure texts already end with "Retry Launch" (core/newGameStartTransition.js,
-        // simLaneLaunchWait.js). One retry sentence is enough; append only when the text has none.
         const failureText = failure?.text || 'The game could not finish loading.';
-        const saysRetry = /\bretry\b|\btry launch again\b/i.test(failureText);
-        launchError.textContent = saysRetry ? failureText : `${failureText} Try Launch again.`;
+        const saysRetry = /\btry again\b/i.test(failureText);
+        launchError.textContent = saysRetry ? failureText : `${failureText} Try again.`;
         launchError.hidden = false;
       }
       const hull = this.hull;
@@ -1030,7 +1027,7 @@ export const newGameScreen = {
     if (this._paintStats) this._paintStats(starter);
     const ship = shipDefFor(refs.ctx, starter.shipId);
     refs.hullName.textContent = (ship && ship.name) || starter.name;
-    refs.hullBlurb.textContent = starter.blurb;
+    refs.hullBlurb.textContent = refs.phone ? starter.summary : starter.blurb;
     refs.renderLoadout(starter);
     refs.renderWorkPreview(starter);
     // a poster-only stage has no mount but still shows the picked hull

@@ -12,9 +12,10 @@
 // Slice choices reach the sim through the input system's applyWheelVerb — a direct call on the
 // main lane, a 'wheelVerb' DOM descriptor through the lane facade under worker sim.
 
-import { contextActionAllowed } from '../data/inputContexts.js';
+import { contextActionAllowed, contextUiAllowed } from '../data/inputContexts.js';
 import { PLANET_REGION_RANK } from '../data/planets.js';
 import { isSwarmControls } from '../data/swarmControls.js';
+import { swarmCallinById } from '../data/swarmDraft.js';
 import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { injectContextWheelLayouts } from './orrery/contextWheelLayouts.js';
@@ -43,6 +44,8 @@ export const SLICES = Object.freeze([
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },
+  // The pad's way to the bag; the keyboard has its own key. The interface owns it, not the ship.
+  { action: 'cargo',            label: 'Cargo bag',    icon: 'cargo',    phase: 'tap', uiEvent: 'ui:toggleCargo' },
   { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap', needsCloak: true },
   { action: 'countermeasure',   label: 'Counter',      icon: 'shield',   phase: 'tap' },
   { action: 'cycleBomb',        label: 'Bomb type',    icon: 'munitions', phase: 'tap' },
@@ -55,9 +58,8 @@ export const SLICES = Object.freeze([
   { action: 'deployBeacon',     label: 'Beacon',       icon: 'beacon',   phase: 'tap' },
   { action: 'jettisonLot',      label: 'Jettison',     icon: 'cargo',    phase: 'tap' },
   { action: 'deployShieldPylon', label: 'Pylon',       icon: 'energy',   phase: 'tap' },
-  // Swarm only: deploys the next bought called charge (turret, wing, dome, decoy). The slice
-  // exists only while the swarmCallins director holds a pending call — the allowlist alone
-  // would show it in every Swarm round, charged or not.
+  // Swarm only: spends the oldest bought charge, and wears its name. The slice exists only while
+  // the swarmCallins director says one waits — the allowlist alone would show it in every round.
   { action: 'callIn',           label: 'Call-in',      icon: 'hail',     phase: 'tap', needsCallin: true },
 ]);
 
@@ -83,6 +85,7 @@ function cloakFitted(state) {
 /** Is this slice usable in the place the player is standing? Mirrors the tick's gates. */
 function sliceAllowed(state, slice, callinPending = 0) {
   if (slice.mineSlice) return !isSwarmControls(state);
+  if (slice.uiEvent) return !isSwarmControls(state) && contextUiAllowed(state, slice.action);
   if (!contextActionAllowed(state, slice.action)) return false;
   if (slice.needsCloak && !cloakFitted(state)) return false;
   if (slice.needsSite && !selectedWorldSiteTarget(state)) return false;
@@ -97,8 +100,10 @@ function sliceAllowed(state, slice, callinPending = 0) {
 }
 
 /** The live slices, in ring order. Exported so tests can pin reachability. */
-export function contextWheelSlices(state, callinPending = 0) {
-  const live = SLICES.filter((slice) => sliceAllowed(state, slice, callinPending));
+export function contextWheelSlices(state, callinPending = 0, callinId = null) {
+  const callinName = swarmCallinById(callinId)?.name;
+  const live = SLICES.filter((slice) => sliceAllowed(state, slice, callinPending))
+    .map((slice) => (slice.needsCallin && callinName ? { ...slice, label: callinName } : slice));
   const contextual = live.filter((s) => s.needsSite || s.needsCallin || s.needsBand);
   const rest = live.filter((s) => !(s.needsSite || s.needsCallin || s.needsBand));
   return [...contextual, ...rest].slice(0, WHEEL_MAX_SLICES);
@@ -161,6 +166,7 @@ export function createContextWheel(ctx) {
   // Swarm call-in depth, mirrored from the director's swarm:callinQueued publishes — the
   // queue itself is sim-owned, so the slice gates on this signal rather than reaching in.
   let callinPending = 0;
+  let callinId = null;
   const busOffs = [];
 
   function simInput() {
@@ -285,6 +291,7 @@ export function createContextWheel(ctx) {
   }
 
   function applyVerb(slice) {
+    if (slice.uiEvent) { bus.emit(slice.uiEvent); return true; }
     return sendWheelVerb(ctx, { action: slice.action, phase: slice.phase });
   }
 
@@ -307,7 +314,7 @@ export function createContextWheel(ctx) {
     // first, capped at WHEEL_MAX_SLICES, so the slice labels never crowd and the pylon/jettison
     // overflow stays off. A wheel that re-sorts while held would move the aim off the pilot's
     // slice, so the layout is captured at open and only the ON lamps refresh per tick.
-    const slices = contextWheelSlices(state, callinPending);
+    const slices = contextWheelSlices(state, callinPending, callinId);
     if (!slices.length) return false;
     open = true;
     wedgeSlices = slices;
@@ -393,6 +400,7 @@ export function createContextWheel(ctx) {
     // with an empty pile even if the last one ended charged.
     busOffs.push(bus.on('swarm:callinQueued', (p) => {
       callinPending = Math.max(0, (p && Number.isFinite(p.pending) ? p.pending : 0) | 0);
+      callinId = p?.callinId || null;
     }));
     busOffs.push(bus.on('run:started', () => { callinPending = 0; }));
     busOffs.push(bus.on('run:ended', () => { callinPending = 0; }));

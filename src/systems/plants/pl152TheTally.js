@@ -11,6 +11,7 @@
 //   receipt, one burn). A new lost raid can leave a new tally.
 // - One wreck per lost raid; cooldown keeps a raid storm from raining wrecks.
 
+import * as encounter from '../plantSupport.js';
 export const PL_152_TALLY_EVENT = 'plants:pl152:tally';
 export const PL_152_BURNED_EVENT = 'plants:pl152:burned';
 
@@ -73,13 +74,7 @@ export function createPl152TheTally() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       const rm = this.helpers?.removeEntity;
@@ -89,10 +84,7 @@ export function createPl152TheTally() {
       this._lastTallyAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onClaimed(payload) {
       const body = payload.body || {};

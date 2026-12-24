@@ -15,6 +15,7 @@ import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simL
 import { raceRecordKey } from '../src/systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../src/systems/racingGhosts.js';
 import { formatRaceTime } from '../src/ui/chart/chartLayers.js';
+import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 import { fakeDom, findButtons, findAll, textLines } from './helpers/fake-dom.mjs';
 
 const SEED = 4242;
@@ -125,9 +126,10 @@ function mountBoard(ctx, { fit = FIT, storage } = {}) {
   takeRacingLaunch(); // never inherit a staged row from an earlier case
   const previousDocument = globalThis.document;
   const previousStorage = globalThis.localStorage;
+  const previousProfile = racingStorage();
   const doc = boardDocument();
   globalThis.document = doc;
-  if (storage !== undefined) globalThis.localStorage = storage;
+  if (storage !== undefined) { globalThis.localStorage = storage; installRacingProfile(storage); }
   if (fit !== undefined) raceBoardScreen._fit = { ...fit };
   const root = doc.createElement('div');
   raceBoardScreen.mount(root, ctx);
@@ -137,6 +139,7 @@ function mountBoard(ctx, { fit = FIT, storage } = {}) {
       try { raceBoardScreen.unmount(); } catch (_) { /* already unmounted */ }
       if (previousStorage === undefined) delete globalThis.localStorage;
       else globalThis.localStorage = previousStorage;
+      installRacingProfile(previousProfile ?? undefined);
       globalThis.document = previousDocument;
     },
   };
@@ -144,7 +147,9 @@ function mountBoard(ctx, { fit = FIT, storage } = {}) {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const eventCards = (root) => findAll(root, (n) => n.dataset && n.dataset.contractId);
 const pickButtons = (root) => findAll(root, (n) => n.tagName === 'button' && n.dataset && n.dataset.action);
-const startButton = (root) => findButtons(root).find((b) => b.textContent === 'START');
+const startButton = (root) => findButtons(root).find((b) =>
+  b.classList?.contains?.('race-board-launch')
+  || String(b.className || '').split(/\s+/).includes('race-board-launch'));
 const startPanel = (root) => findAll(root, (n) => n.getAttribute?.('aria-label') === 'Selected event')[0];
 const expectedEventIds = () => {
   const ids = [];
@@ -161,35 +166,45 @@ test('seed 4242: every authored contract is a selectable card with its real cour
   const h = harness();
   const b = mountBoard(h.ctx, { storage: memoryStorage() });
   try {
-    const cards = eventCards(b.root);
-    assert.deepEqual(cards.map((card) => card.dataset.contractId), expectedEventIds());
-    assert.equal(cards.length > RACE_LEVELS.length, true, 'story contracts render alongside practices');
-    for (const card of cards) {
-      const row = raceContractById(card.dataset.contractId);
-      assert.ok(row, `catalog contract for ${card.dataset.contractId}`);
-      const svgs = findAll(card, (n) => n.tagName === 'svg');
-      assert.equal(svgs.length, 1, `${row.id} carries exactly one course drawing`);
+    // One card per circuit (the course drawing belongs to the place); every authored
+    // contract is an event row inside its circuit card, in catalog order.
+    const rows = eventCards(b.root);
+    assert.deepEqual(rows.map((row) => row.dataset.contractId), expectedEventIds());
+    assert.equal(rows.length > RACE_LEVELS.length, true, 'story contracts render alongside practices');
+    const circuits = findAll(b.root, (n) => n.dataset && n.dataset.levelId);
+    assert.ok(circuits.length >= 1, 'circuit cards render');
+    for (const circuit of circuits) {
+      const level = raceLevelById(circuit.dataset.levelId);
+      assert.ok(level, `catalog circuit for ${circuit.dataset.levelId}`);
+      const svgs = findAll(circuit, (n) => n.tagName === 'svg');
+      assert.equal(svgs.length, 1, `${level.id} carries exactly one course drawing`);
       assert.equal(svgs[0].getAttribute('role'), 'img');
       assert.ok(svgs[0].getAttribute('aria-label'));
       // ORRERY §3.1: the route is a wide dim bloom under a core stroke — two strokes of ONE path.
       const polylines = findAll(svgs[0], (n) => n.tagName === 'polyline');
-      assert.equal(polylines.length, 2, `${row.id} draws one route as bloom + core`);
+      assert.equal(polylines.length, 2, `${level.id} draws one route as bloom + core`);
       assert.equal(polylines[0].getAttribute('points'), polylines[1].getAttribute('points'),
         'bloom and core trace the same course');
       const points = String(polylines[1].getAttribute('points')).trim().split(/\s+/)
         .map((pair) => pair.split(',').map(Number));
       assert.ok(points.length >= 2, 'the drawn course is nonempty');
       assert.ok(points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)), 'finite XZ course');
-      const lines = textLines(card);
-      assert.ok(lines.includes(row.summary), `${row.id} shows its terms`);
-      assert.ok(lines.some((line) => /\d+ laps? · /.test(line)
-        && /view optional|chase view required/.test(line)
-        && (/best across fits/.test(line) || /no clean fit record yet/.test(line))), `${row.id} shows laps, view and best time`);
-      const pick = findAll(card, (n) => n.tagName === 'button' && n.dataset?.action === row.id)[0];
+    }
+    for (const rowEl of rows) {
+      const row = raceContractById(rowEl.dataset.contractId);
+      assert.ok(row, `catalog contract for ${rowEl.dataset.contractId}`);
+      const lines = textLines(rowEl);
+      if (!row.practice) assert.ok(lines.includes(row.summary), `${row.id} shows its terms`);
+      assert.ok(lines.some((line) => line.startsWith(`${row.laps} lap`)
+        && /(your camera setting|third-person camera)/.test(line)
+        && (/best /.test(line) || /no clean time yet/.test(line))), `${row.id} shows laps, view and best time`);
+      const pick = findAll(rowEl, (n) => n.tagName === 'button' && n.dataset?.action === row.id)[0];
       assert.ok(pick, `${row.id} has a selection control`);
       assert.ok(pick.getAttribute('aria-label').includes('Select'), 'the control names its event');
     }
-    assert.equal(findButtons(b.root).filter((btn) => btn.textContent === 'START').length, 1, 'exactly one START');
+    assert.equal(findButtons(b.root).filter((btn) => btn.classList?.contains?.('race-board-launch')
+      || String(btn.className || '').split(/\s+/).includes('race-board-launch')).length, 1, 'exactly one launch button');
+    assert.match(startButton(b.root).textContent, /^Start( Heat \d+)?$/, 'the launch button reads Start');
     const pressed = pickButtons(b.root).filter((btn) => btn.getAttribute('aria-pressed') === 'true');
     assert.equal(pressed.length, 1, 'one selected event');
     assert.equal(pressed[0].dataset.action, practiceContractForLevel(RACE_LEVELS[0].id).id);
@@ -426,7 +441,7 @@ test('seed 4242: active races disable START, records and ghosts keep rendering o
     assert.equal(h.emitted.filter((e) => e.event === 'game:new').length, 0);
     assert.equal(h.accepted.length, 0);
     assert.equal(takeRacingLaunch(), null);
-    assert.ok(textLines(b.root).some((line) => line.includes(`best across fits ${formatRaceTime(55.5)}`)));
+    assert.ok(textLines(b.root).some((line) => line.includes(`best ${formatRaceTime(55.5)}`)));
     // exactly one ghost row for the course, independent of its contract count
     assert.equal(findButtons(b.root).filter((btn) => btn.textContent === 'Export ghost').length, 1);
     assert.equal(findButtons(b.root).filter((btn) => btn.textContent === 'Delete ghost').length, 1);
@@ -434,7 +449,7 @@ test('seed 4242: active races disable START, records and ghosts keep rendering o
     // a record update is picked up on refresh
     storage.setItem(RECORD_KEY, JSON.stringify({ [`${prefix}:fit5-abc`]: 42.25 }));
     raceBoardScreen.refresh(h.ctx);
-    assert.ok(textLines(b.root).some((line) => line.includes(`best across fits ${formatRaceTime(42.25)}`)));
+    assert.ok(textLines(b.root).some((line) => line.includes(`best ${formatRaceTime(42.25)}`)));
     // mounting and selecting never touched campaign state
     const h2 = harness();
     h2.state.player.credits = 4242;
@@ -510,7 +525,7 @@ test('seed 4242: Retry keeps the Time Trial format and restores focus after a re
   installSimCommandSink((descriptor) => { descriptors.push(descriptor); return deferred ? deferred.promise : null; });
   const b = mountBoard(h.ctx, { fit: { ...FIT, raceMode: 'race' }, storage: memoryStorage() });
   trackFocus(b);
-  const retryButton = (root) => findButtons(root).find((btn) => btn.textContent === 'Retry in this flight');
+  const retryButton = (root) => findButtons(root).find((btn) => btn.textContent === 'Try again');
   try {
     const oldRetry = retryButton(b.root);
     assert.ok(oldRetry, 'the last-result receipt offers Retry');

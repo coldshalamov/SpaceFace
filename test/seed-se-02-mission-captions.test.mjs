@@ -37,7 +37,7 @@ function ear() {
 // completion and failure are no longer left silent to comms.
 test('missionMomentCaption names every contract outcome', () => {
   assert.equal(missionMomentCaption('mission:accepted'), 'Mission accepted.');
-  assert.equal(missionMomentCaption('mission:completed'), 'Mission complete.');
+  assert.equal(missionMomentCaption('mission:completed'), 'Contract complete.');
   assert.equal(missionMomentCaption('mission:failed'), 'Mission failed.');
   assert.equal(missionMomentCaption('mission:expired'), 'Mission expired.');
 });

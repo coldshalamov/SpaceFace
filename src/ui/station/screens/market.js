@@ -1,8 +1,9 @@
+import { localPortraitForContact } from '../../../data/localPortraits.js';
 import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../../data/pilotWork.js';
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
 import { maxAffordableQuantity, fullQuantityQuote } from '../../../economy/tradePlanning.js';
-import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
+import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
 // src/ui/station/screens/market.js — "Market": the dense register (Frontend Task C §1.3).
 // Left half: the commodity table — name, buy, sell, stock, held — twelve rows visible with hairlines,
@@ -991,44 +992,22 @@ function plainStationTypes(roles) {
   return `${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}`;
 }
 
-function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandText, stationType }) {
-  const cr = (v) => (v != null && Number.isFinite(Number(v)) ? `${Math.round(Number(v)).toLocaleString('en-US')} cr` : '—');
-  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Normal');
-  const avgText = cr(avg);
-
-  const produced = plainStationTypes(def && def.producedBy);
-  const consumed = plainStationTypes(def && def.consumedBy);
-  const chain = presentSupplyChain({ producedBy: def && def.producedBy, consumedBy: def && def.consumedBy, stationType });
-
-  const memory = state && state.player && state.player.marketMemory;
-  const best = memory && def ? bestKnownSell(memory, def.id, state && state.simTime) : null;
-  let buyerText = '';
-  if (best && best.stationId && best.stationId !== sid && Number.isFinite(Number(best.sell))) {
-    const name = STATION_NAME_BY_ID.get(best.stationId) || String(best.stationId).replace(/^station_/, '').replace(/_/g, ' ');
-    const age = best.ageLabel === 'fresh' ? 'just seen' : `seen ${best.ageLabel} ago`;
-    const gain = buy != null && Number.isFinite(Number(buy)) ? Math.round(Number(best.sell) - Number(buy)) : null;
-    const gainBit = gain != null && gain > 0 ? ` (+${gain.toLocaleString('en-US')} cr/unit)` : '';
-    buyerText = `${cr(best.sell)} at ${name}${gainBit} · ${age}`;
-  } else {
-    buyerText = 'Only checked here so far — dock at other stations to record their prices.';
-  }
-
-  const lines = [];
-  if (produced) lines.push(['Produced at', produced]);
-  if (consumed) lines.push(['Sells best at', consumed]);
-  if (chain.dock && chain.dockRole !== 'neither') lines.push(['At this dock', chain.dock]);
-  lines.push(['Known buyers', buyerText]);
-
-  // The dock's own two prices (Buy here / Sell here) stand at the head of the trade ticket, beside the
-  // control that acts on them (marketTradeHtml); this card keeps what the prices are measured against.
-  return `<section class="sx-mkt-brief" aria-label="Trade brief">`
-    + `<dl class="sx-mkt-brief__grid">`
-    + `<div class="sx-mkt-brief__cell"><dt>Average</dt><dd>${escapeHtml(avgText)}</dd></div>`
-    + `<div class="sx-mkt-brief__cell"><dt>Demand</dt><dd>${escapeHtml(cap(demandText))}</dd></div>`
-    + `</dl>`
-    + `<dl class="sx-mkt-brief__lines">`
-    + lines.map(([k, v]) => `<div class="sx-mkt-brief__row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')
-    + `</dl></section>`;
+function sellerHtml(state, sid, def, buy, sell, stock, mode) {
+  const face = localPortraitForContact({ id: `contact_${sid}_6`, role: 'merchant' });
+  const best = bestKnownSell(state.player?.marketMemory || {}, def.id, state.simTime);
+  const buyers = plainStationTypes(def.consumedBy).toLowerCase();
+  const remote = best && best.stationId !== sid && STATION_NAME_BY_ID.get(best.stationId);
+  const lead = remote && Number.isFinite(best.sell)
+    ? `${remote} offered ${fmt(best.sell)} cr each${best.ageLabel === 'fresh' ? '.' : ' · ' + best.ageLabel + ' ago.'}`
+    : buyers ? `${buyers[0].toUpperCase() + buyers.slice(1)} buy these.` : '';
+  const price = buy && def.basePrice ? Math.round(def.basePrice - buy) : 0;
+  const terms = mode === 'sell' && sell != null ? `I’ll pay ${fmt(sell)} cr each.`
+    : buy == null ? (sell != null ? `I’ll pay ${fmt(sell)} cr each.` : 'No offers today.')
+    : price > 0 ? `${price} cr below the usual price.`
+    : price < 0 ? `${-price} cr above the usual price.` : 'Usual price.';
+  return `<div class="sx-seller"><img alt="" src="${escapeHtml(face)}">
+    <div><b>Dock trader${stock != null ? ' · ' + fmt(stock) + ' in stock' : ''}</b>
+    <p>${escapeHtml(terms)} ${escapeHtml(lead)}</p></div></div>`;
 }
 
 function marketDecisionHtml(state, stationId) {
@@ -1784,7 +1763,6 @@ export function createMarketScreen(ctx) {
 
   function commodityRowHtml(r, state, tracked_, selected, order = 0) {
     const sid = stationId(state);
-    const hist = priceHistory(laneHistoryPoints(sid, r.id, r.entry), r.entry, r.def, state && state.simTime, traderHistorySpanS(state));
     const buy = unitBuy(r.entry, r.def);
     const sell = unitSell(r.entry, r.def);
     const stock = Math.max(0, Math.floor(Number(r.entry && r.entry.stock) || 0));
@@ -1795,7 +1773,7 @@ export function createMarketScreen(ctx) {
     // glyph set (distinct silhouette per category + a rare-grade keel bar). Class and
     // data-commodity-glyph are preserved, so the row's CSS contract is unchanged.
     return applyCommodityGlyph(marketRowHtml({ id: r.id, name: r.def.name, category: r.def.category,
-      buy, sell, stock, held, hist, demandWord: demandWord(demand),
+      buy, sell, stock, held, demandWord: demandWord(demand),
       ...marketStockStatus(state, sid, r.id),
       profitPct: heldProfitPct(state, r.id, sell, r.def),
       // The same average the instrument's avg line and the brief's Average cell read: the side the
@@ -1941,6 +1919,17 @@ export function createMarketScreen(ctx) {
       if (marketFilter !== 'all' && marketFilter !== 'hold' && family !== marketFilter) return false;
       return !query || `${r.def.name} ${r.def.category || ''}`.toLocaleLowerCase().includes(query);
     });
+    // Offer a contract lot first, then the deepest discount the pilot can actually buy.
+    if (!selectedId && mode === 'buy') {
+      let discount = 0;
+      for (const row of visible) {
+        const cost = unitBuy(row.entry, row.def);
+        if (!(cost > 0 && cost <= credits(state)) || row.def.legality && row.def.legality !== 'legal') continue;
+        if (row.id === tracked_) { selectedId = row.id; break; }
+        const saving = 1 - cost / row.def.basePrice;
+        if (saving > discount) { discount = saving; selectedId = row.id; }
+      }
+    }
     const decision = resolveMarketSelection({
       selectedId,
       visibleIds: visible.map((r) => r.id),
@@ -1952,14 +1941,6 @@ export function createMarketScreen(ctx) {
       qty = mode === 'sell' ? heldQty(state, selectedId) : 1;
       pinSealedSellQuantity(state, selectedId);
     }
-    // Unknown stock prints no column of dashes: when no visible row carries a stock figure or
-    // held cargo, the STOCK column yields.
-    // A stock of 0 is a dash too, so a column of zeros yields like a column of unknowns.
-    const stockKnown = visible.some((r) => Number(r.entry && r.entry.stock) > 0 || heldQty(state, r.id) > 0);
-    if (listEl && listEl.classList && typeof listEl.classList.toggle === 'function') {
-      listEl.classList.toggle('is-stockless', !stockKnown);
-    }
-
     if (!tbodyEl) buildBrowserChrome();
 
     // `tracked_` is rendered into every row (the ◆ flag), so it belongs in the signature; the
@@ -2086,6 +2067,7 @@ export function createMarketScreen(ctx) {
     const dispositionText = [mode === 'sell' ? sellDispositionText(state, r.id, heldQty(state, r.id)) : '',
       bestBuyerLine(state, sid, r.id, heldQty(state, r.id))].filter(Boolean).join(' ');
     const demandLabel = demandWord(demand);
+    const historyOpen = quoteEl.querySelector('.sx-market-history')?.open;
     quoteEl.innerHTML = (dispositionText
       ? `<p class="k-sentence sx-mkt-disposition" data-disposition="sell">${escapeHtml(dispositionText)}</p>`
       : '') + marketQuoteHtml({ id: r.id, name: def.name, category: def.category, legal,
@@ -2098,17 +2080,13 @@ export function createMarketScreen(ctx) {
       survey: rememberedSurveyFreshness(state, r.id),
       cause,
       saleQty: qty,
-      saleQuote: contemplatedSaleQuote(sid, r.id, qty) })
-      // The berth's trade brief is the intelligence card. It reads beside the trade, never
-      // between the price and the Buy key: the first glance is the commodity, its price, and
-      // the action. A frame without the side slot keeps it under the quote as before.
-      + (decisionEl ? '' : marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandLabel, stationType: resolveDockStationType(state) })
-        + marketDecisionHtml(state, sid));
+      saleQuote: contemplatedSaleQuote(sid, r.id, qty) });
+    const history = quoteEl.querySelector('.sx-market-history');
+    if (history && historyOpen) history.open = true;
     marketHistoryNotice(sid, r.id, entry);
     if (decisionEl) {
-      const briefHtml = marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: demandLabel, stationType: resolveDockStationType(state) });
-      const decisionHtml = marketDecisionHtml(state, sid) + briefHtml;
-      if (decisionEl.innerHTML !== decisionHtml) decisionEl.innerHTML = decisionHtml;
+      const offer = sellerHtml(state, sid, def, buy, sell, entry?.stock, mode) + marketDecisionHtml(state, sid);
+      if (decisionEl.innerHTML !== offer) decisionEl.innerHTML = offer;
     }
     dressStage();
     renderLaunderLedger(state);
@@ -2121,17 +2099,11 @@ export function createMarketScreen(ctx) {
   // demand becomes an arc, the trace gains its band and the trade's price-impact ghost. Cosmetic
   // only — every reading it moves stays in the DOM for assistive technology and the checks.
   function instrumentStage(state, r, info) {
-    const heroEl = quoteEl.querySelector('.sx-mkt__hero');
-    const instrumentEl = quoteEl.querySelector('.sx-mkt-instrument');
-    const plot = quoteEl.querySelector('.sx-mkt-instrument__plot');
-    if (heroEl && instrumentEl && quoteEl.children && typeof getComputedStyle === 'function') {
-      heroEl.style.gridColumn = '2';
-      heroEl.style.gridRow = String(quoteHeroRow(quoteEl, heroEl, instrumentEl));
-    }
     dissolveDrivers(quoteEl);
     const demandVal = quoteEl.querySelector('.sx-mkt-readouts__item--demand dd');
     if (demandVal) demandVal.innerHTML = demandArcHtml(info.demandLevel, info.demandWord);
     syncDemandKey(info);
+    const plot = quoteEl.querySelector('.sx-mkt-instrument__plot');
     if (plot) {
       syncTraceBand(plot);
       syncSpreadBracket(plot, info.buy, info.sell);
@@ -2159,23 +2131,6 @@ export function createMarketScreen(ctx) {
     const html = `<span class="orr-mkt-demand-key__k">Demand</span>`
       + demandArcHtml(info.demandLevel, info.demandWord);
     if (host.innerHTML !== html) host.innerHTML = html;
-  }
-
-  // The hero numeral's grid row: the instrument's own row, counting only the siblings that take
-  // part in grid auto-placement (the essay and cone read are absolutely placed, the drivers are
-  // folded, the tracked line carries order 20, the hero is explicitly placed and takes no slot).
-  function quoteHeroRow(quoteRoot, heroEl, instrumentEl) {
-    let row = 1;
-    for (const sib of quoteRoot.children) {
-      if (sib === instrumentEl) break;
-      if (sib === heroEl) continue;
-      if (sib.classList && sib.classList.contains('sx-mkt-tracked')) continue;
-      let cs = null;
-      try { cs = getComputedStyle(sib); } catch (_) { cs = null; }
-      if (cs && (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed')) continue;
-      row += 1;
-    }
-    return row;
   }
 
   // The driver grid dissolves: its words join the instrument's foot key while the spread's
@@ -2503,9 +2458,9 @@ export function createMarketScreen(ctx) {
     const shortLine = mode === 'buy' && total > cr
       ? counterLine(stationId(state), 'short', { short: total - cr, item: def.name }, r.id) : '';
     const note = pendingTrade && pendingTrade.status === 'pending' ? 'Trade sent. Waiting for the station to confirm what settled.'
-      : retryPending ? 'The result is unknown. Retry the original confirmed order with the same terms and ID. If it already committed, the station returns its saved result without another charge.'
-      : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station to retry these same confirmed terms; do not place a fresh order.'
-      : pendingTrade ? 'A trade result is still unknown. Its original lot and quantity stay selected so you can safely retry the same order.'
+      : retryPending ? 'The result is unknown. Try again with the same order. You won’t be charged twice.'
+      : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station and try again.'
+      : pendingTrade ? 'A trade result is still unknown. Try again with the same order.'
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
       : mode === 'sell' && quote?.reason === 'contamination_refusal'
@@ -2519,7 +2474,7 @@ export function createMarketScreen(ctx) {
       : !quoteReady ? (quote && quote.partial ? 'The board cannot fill this quantity. Lower it before confirming.' : 'Live quote unavailable.')
       : mode === 'buy' && quote && quote.total > cr ? shortLine || 'Not enough credits for this quantity.'
       : '';
-    const goLabel = (side) => retryPending ? 'Retry order'
+    const goLabel = (side) => retryPending ? 'Try again'
       : pendingTrade ? (pendingTrade.status === 'pending' ? 'Waiting for result' : 'Return to original station')
         : `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}`;
     if (receiptOnly && tradeEl.querySelector('[data-market-intel]')) {

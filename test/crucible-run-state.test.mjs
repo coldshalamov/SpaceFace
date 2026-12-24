@@ -19,6 +19,8 @@ import {
 } from '../src/runtime/authoritativeSystemManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
+import { normalizeSwarmResume, recordRulesFor } from '../src/systems/survivalRecords.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createBus } from '../src/core/eventBus.js';
 
 const EXPECTED_PHASES = Object.freeze([
@@ -469,7 +471,6 @@ test('a new-game boot resets combat input and calls the auto-target owner public
     await host.send(0, { kind: 'mode', mode: 'loading' });
     resetCalls = 0;
     state.input.autoFire = true;
-    state.input.pursuitSlot = { active: true };
     const reply = await host.send(0,
       { kind: 'rpc', id: 'crucible-input-reset-new-game', op: 'newGameBoot', args: { opts: { seed: 47 } } });
     const ack = reply.rpcAcks?.find(row => row.id === 'crucible-input-reset-new-game');
@@ -477,23 +478,13 @@ test('a new-game boot resets combat input and calls the auto-target owner public
     await host.send(0, { kind: 'mode', mode: 'flight' });
     assert.equal(resetCalls, 1, 'exactly one assist reset per new-game boot');
     assert.equal(state.input.autoFire, false);
-    // Public boot replaces state.input wholesale (fresh
-    // input, which has no pursuitSlot key) before resetCombatInputMode runs,
-    // so its guarded inactive/'runtime-reset' write never materializes on
-    // this route: the slot is absent, not an inactive object. Accept exactly
-    // that absent shape, or an inactive runtime-reset slot if one is ever
-    // materialized — never an active one.
-    assert.ok(
-      state.input.pursuitSlot === undefined
-        || (state.input.pursuitSlot.active === false && state.input.pursuitSlot.reason === 'runtime-reset'),
-      'pursuit slot cleared by new-game boot');
   } finally { host.dispose(); }
 });
 
 test('worker input resets without looking up the main-side assist facade', () => {
   const workerState = {
     tick: 13,
-    input: { autoFire: true, pursuitSlot: { active: true } },
+    input: { autoFire: true },
   };
   let workerGetCalls = 0;
   resetCombatInputMode(workerState, {
@@ -502,5 +493,28 @@ test('worker input resets without looking up the main-side assist facade', () =>
   });
   assert.equal(workerGetCalls, 0, 'main-side worker resets do not probe for a missing assist facade');
   assert.equal(workerState.input.autoFire, false);
-  assert.equal(workerState.input.pursuitSlot.active, false);
+});
+
+test('PLAY-PRACTICE-STAYS-PRACTICE: a practice run saved through the live producer resumes as practice; an old save without the flag resumes as a normal run', () => {
+  const practiceSlot = {
+    wave: 3, seed: 1234, arenaId: 'helios_core', ruleset: 'swarm',
+    ship: { defId: 'ship_kestrel', loadout: [] },
+    run: { wave: 2, practice: true },
+  };
+  const resume = normalizeSwarmResume(practiceSlot);
+  assert.ok(resume, 'the practice slot normalizes');
+  assert.equal(resume.practice, true, 'the producer lifts practice to the resume top level');
+  const { state } = bootSession(1234);
+  runSession.begin({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1234, resume });
+  assert.equal(state.run.practice, true, 'the resumed run is still practice');
+  assert.equal(recordRulesFor({}, state.run).mode, 'practice', 'and it records as practice');
+
+  const oldSlot = { ...practiceSlot, run: { wave: 2 } };
+  const oldResume = normalizeSwarmResume(oldSlot);
+  assert.ok(oldResume, 'the old slot normalizes');
+  assert.equal(oldResume.practice, false, 'no flag on an old save');
+  const again = bootSession(1234);
+  runSession.begin({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1234, resume: oldResume });
+  assert.equal(again.state.run.practice, false, 'an old save resumes as a normal run');
+  assert.notEqual(recordRulesFor({}, again.state.run).mode, 'practice');
 });

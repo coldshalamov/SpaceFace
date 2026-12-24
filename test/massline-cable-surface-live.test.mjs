@@ -73,10 +73,10 @@ function reload(state, rock) {
 
 // Read the centre of the cord's first/last vertex pair actually submitted, in world units.
 // The grains and the bite follow the cord in the same draw.
-function drawnEnd({ mesh, core }, last, origin) {
+function drawnEnd({ mesh, centerline }, last, origin) {
   const geo = mesh.geometry;
-  assert.ok(mesh.visible && mesh.parent && geo.drawRange.start === 0 && geo.drawRange.count > core.segments * 6);
-  const i = last ? core.segments * 6 - 2 : 0;
+  assert.ok(mesh.visible && mesh.parent && geo.drawRange.start === 0 && geo.drawRange.count > centerline.segments * 6);
+  const i = last ? centerline.segments * 6 - 2 : 0;
   const p = geo.attributes.position;
   assert.equal(geo.attributes.aAlong.getX(geo.index.getX(i)), last ? 1 : 0);
   assert.equal(geo.attributes.aAlong.getX(geo.index.getX(i + 1)), last ? 1 : 0);
@@ -139,16 +139,16 @@ test('six seconds of a latched swing stay bolted to the displayed bow fairlead a
       assert.ok(Math.abs(across.dot(ray.clone().normalize())) < 0.001, 'the ribbon faces the eye even in Chase');
       return { world: across.length(), angular: across.length() / ray.length() };
     };
-    const { segments } = cable.core;
+    const { segments } = cable.centerline;
     assert.ok(Math.abs(widthAt(segments >> 1).world - 2 * cable.profile.coreHalfWidth) < 0.001);
     const ends = [widthAt(0).angular, widthAt(segments).angular];
     assert.ok(Math.max(...ends) / Math.min(...ends) < 1.7,
       'the near end stays about as fine on screen as the far one, even in Chase');
     const a = frame.presented(ship.id, {}), b = frame.presented(rock.id, {});
     // The pilot pays the Line out through the fairlead at the bow. The drawn end sits
-    // under the keel, a quarter of the way in, so the hull covers it.
+    // under the keel, half of the way in, so the hull covers it.
     const fairlead = visualLineMount(ship, null, true);
-    const tow = new THREE.Vector3(fairlead.x, 0, fairlead.z).multiplyScalar(0.75)
+    const tow = new THREE.Vector3(fairlead.x, 0, fairlead.z).multiplyScalar(0.5)
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rot).add(new THREE.Vector3(a.x, -6, a.z));
     const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
     const bite = new THREE.Vector3(joint.targetAnchorLocal.x, 0, joint.targetAnchorLocal.z)
@@ -252,7 +252,7 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   assert.ok(!cable.mesh.visible && wake.active && wake.chain === chain);
   for (const [i, end] of ends.entries()) {
     // The wake starts at the hull's edge; the drawn end was tucked a little further in, under the keel.
-    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < (i ? .001 : ship.radius * .3));
+    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < (i ? .001 : ship.radius * .6));
   }
   assert.equal(bomb.data.hostId, rock.id);
   assert.ok(bomb.data.armed);
@@ -288,6 +288,8 @@ test('slack opens the hook, then an empty cast cannot manufacture another throw'
   const { state, fx, rock, step, events } = flight(t);
   rock.pos.x = state.player.tether.restLength * .7;
   step();
+  const nick = fx._tetherCable.mesh.material.uniforms.uRopeNick;
+  assert.equal(nick.value[0], -1, 'a slack catch has no load for a light to announce');
   step(true);
   assert.equal(fx._apexFlare.ending, 'detach');
   assert.equal(fx._masslineChainReadout.record.active, false);
@@ -303,6 +305,7 @@ test('slack opens the hook, then an empty cast cannot manufacture another throw'
 test('an authority snap leaves six broken tips and no flying chain', t => {
   const { state, fx, attachments, ship, swing } = flight(t);
   swing();
+  assert.ok(Number.isFinite(fx._tetherCable.nickAge), 'the load coming on sent a nick of light down the line');
   attachments.cut(state.player.tether.attachmentId, ship.id, 'overload');
   fx._t += .04;
   fx._updateApexFlare(.04);
@@ -346,7 +349,7 @@ for (const [name, settings, motion, flash] of [
     swing();
     assert.ok(cable.mesh.visible && Math.abs(cable.bow) < 1.2, `load pulls it straight (${cable.bow})`);
     assert.equal(cable.ropeFrame.travel > grains, !!motion, 'the loose grains hang still when motion is reduced');
-    assert.equal(cable.mesh.material.uniforms.uRopeNick.value, -1, 'no light runs down it in either mode');
+    assert.equal(cable.mesh.material.uniforms.uRopeNick.value[0], -1, 'no light runs down it in either mode');
     step(true);
     fx._t += .06;
     fx._updateApexFlare(.06);

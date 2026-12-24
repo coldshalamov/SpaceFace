@@ -595,7 +595,7 @@ export const survivalDraft = {
     }
     const price = (info && info.price) || 0;
     const credits = (info && info.credits) || 0;
-    return `A re-roll costs ${price} cr. The run wallet holds ${credits} cr.`;
+    return `A re-roll costs ${price} Scrap. The run wallet holds ${credits} Scrap.`;
   },
 
   /** Replay the draft's own inputs at a given round. Pure: no state is touched by a peek. */

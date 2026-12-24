@@ -14,7 +14,6 @@ import * as THREE from 'three';
 import { LOOK_BASE } from '../src/data/lookMoods.js';
 import { render } from '../src/render/renderer.js';
 import { presentUiStage } from '../src/render/uiStage.js';
-import { createPipSpannerPreview } from '../src/ui/orrery/pipSpannerPreview.js';
 
 // Flight's base exposure: pipelineReadiness.js's composite default and the renderer's own fallback value.
 // Sector profiles only trim it by a few percent either side.
@@ -173,24 +172,8 @@ test('the hull pad draws through the shared renderer, on PBR Neutral at flight\'
   } finally { mount.dispose(); }
 });
 
-test('the Pip and Spanner crew canvas draws with PBR Neutral at flight\'s exposure', () => {
-  const renderer = { setPixelRatio() {}, setClearColor() {}, setSize() {}, render() {},
-    info: { programs: [] }, getContext: () => ({ isContextLost: () => false }), dispose() {}, forceContextLoss() {},
-    toneMapping: THREE.NoToneMapping, toneMappingExposure: 0, outputColorSpace: '' };
-  const canvas = { getContext() {}, clientWidth: 360, clientHeight: 216, addEventListener() {}, removeEventListener() {} };
-  const view = createPipSpannerPreview({ canvas, doc: { defaultView: {} }, rendererFactory: () => renderer,
-    leaseFactory: () => ({ load: () => new Promise(() => {}), release() {} }) });
-  try {
-    assert.ok(view, 'the crew preview mounted');
-    assert.equal(renderer.toneMapping, THREE.NeutralToneMapping,
-      'the armory crew uses flight\'s Neutral curve, not ACES Filmic');
-    assert.equal(renderer.toneMappingExposure, FLIGHT_BASE_EXPOSURE);
-    assert.equal(renderer.outputColorSpace, THREE.SRGBColorSpace);
-  } finally { view.dispose(); }
-});
-
 test('no canvas that draws the world or a hull is left on ACES Filmic', () => {
-  for (const file of ['src/render/renderer.js', 'src/ui/orrery/pipSpannerPreview.js']) {
+  for (const file of ['src/render/renderer.js']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /ACESFilmicToneMapping/,
       `${file} must not select ACES Filmic: PBR Neutral is the one curve for the world and for hulls`);

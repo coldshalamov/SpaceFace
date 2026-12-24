@@ -66,12 +66,10 @@ import {
   PROJECTILE_FIELD_PROMOTION_LIMIT,
   promoteAsteroidFieldRock,
   queryAsteroidFieldCorridor,
-  queryAsteroidFieldCorridors,
 } from '../world/asteroidField.js';
 import {
   promoteFarActor,
   queryFarActorCorridor,
-  queryFarActorCorridors,
 } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
@@ -232,7 +230,7 @@ export const physics = {
     this._projectileSweepEnd = { x: 0, z: 0 };
     this._projectileFlightCtx = { ...projectileFlightDefaults };
     this._projectileVisited = [];
-    this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0 };
+    this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0, projectile: null };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
     this._segmentHitScratch = createSegmentHitRecord();
     this._bestSegmentHitScratch = createSegmentHitRecord();
@@ -1152,7 +1150,6 @@ export const physics = {
     const drained = this._sg02.drainContactImpacts();
     const fresh = Array.isArray(drained) ? drained : [];
     if (impactProfile) { impactProfile.fresh = fresh.length; impactProfile.carried = 0; }
-    const consequences = this.registry?.get?.('collisionConsequences');
     // Force events recur while bodies press together. Retain each emitted pair until
     // the native narrow phase reports separation, including quiet force-free steps.
     const owner = this._sg02;
@@ -1161,26 +1158,21 @@ export const physics = {
       this._impactContacts = new Map();
     }
     const contacts = this._impactContacts || (this._impactContacts = new Map());
-    for (const [key, pair] of contacts) {
+    for (const pair of contacts.values()) {
       const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
-      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b)) contacts.delete(key);
+      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b)) contacts.delete(pair.key);
     }
-    const endpoints = this._sg02FreshImpactEndpoints || (this._sg02FreshImpactEndpoints = []);
-    // Capture generations before any listener can recycle a body.
-    for (let i = 0; i < fresh.length; i++) {
-      const receipt = fresh[i];
-      const a = impactBodyForReceipt(state, receipt.aId);
-      const b = impactBodyForReceipt(state, receipt.bId);
-      if (a?.occupantGeneration === receipt.aGeneration && a?.alive !== false
-        && b?.occupantGeneration === receipt.bGeneration && b?.alive !== false) {
-        endpoints[i * 2] = a; endpoints[i * 2 + 1] = b;
-      }
+    if (!fresh.length) {
+      if (impactProfile) impactProfile.emitted = 0;
+      return 0;
     }
+    const consequences = this.registry?.get?.('collisionConsequences');
+    const endpoints = this._sg02FreshImpactEndpoints ??= [];
+    let captured = false;
     let emitted = 0;
     try {
       for (let i = 0; i < fresh.length; i++) {
         const receipt = fresh[i];
-        const a = endpoints[i * 2], b = endpoints[i * 2 + 1];
         const key = impactPairKeyFor(idKey(receipt.aId), idKey(receipt.bId));
         const prior = contacts.get(key);
         const closingSpeed = Number.isFinite(receipt.preSolveClosingSpeed) ? receipt.preSolveClosingSpeed : 0;
@@ -1190,13 +1182,28 @@ export const physics = {
           prior.tick = state.tick;
           if (closingSpeed < 8 || closingSpeed < previousSpeed * 1.5) continue;
         }
-        if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile, a, b, key)) {
+        // Sustained contacts often suppress the whole batch. Resolve the first
+        // admitted pair live and pin only later lives before listeners can recycle them.
+        if (!captured && i + 1 < fresh.length) {
+          for (let j = i + 1; j < fresh.length; j++) {
+            const pending = fresh[j];
+            const a = impactBodyForReceipt(state, pending.aId);
+            const b = impactBodyForReceipt(state, pending.bId);
+            if (a?.occupantGeneration === pending.aGeneration && a?.alive !== false
+                && b?.occupantGeneration === pending.bGeneration && b?.alive !== false) {
+              endpoints[j * 2] = a; endpoints[j * 2 + 1] = b;
+            }
+          }
+          captured = true;
+        }
+        if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile,
+          endpoints[i * 2], endpoints[i * 2 + 1], key)) {
           emitted++;
           const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
-          if (ra && rb) contacts.set(key, { aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
+          if (ra && rb) contacts.set(key, { key, aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
         }
       }
-    } finally { endpoints.fill(null, 0, fresh.length * 2); }
+    } finally { if (captured) endpoints.length = 0; }
     if (impactProfile) impactProfile.emitted = emitted;
     return emitted;
   },
@@ -1484,59 +1491,42 @@ export const physics = {
     wake.length = 0;
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
     const useOrdered = store.adopted && !(store.active.length === 0 && projectiles.length > 0);
-    const extra = this._sweepExtraCandidates || (this._sweepExtraCandidates = []);
-    // Dormant-body admit pre-pass: group every live projectile's corridor query by the
-    // occupied asteroid/far-actor grid cells it overlaps. Each occupied cell is read once
-    // per sweep and candidates are handed back per projectile in row-major cell order;
-    // only cells along the shot corridors are requested, never the field between distant
-    // volleys. A rec promoted by an earlier projectile self-skips in the live checks;
-    // bank/pierce continuations request only cells still uncovered for this sweep.
-    const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
     const start = this._prevPosScratch;
     const flightEnd = this._projectileSweepEnd;
     const limit = this._projectileSweepLimitScratch;
-    const sweepStates = this._sweepActiveStates || (this._sweepActiveStates = []);
-    const sweepRockLists = this._sweepActiveRockLists || (this._sweepActiveRockLists = []);
-    const sweepActorLists = this._sweepActiveActorLists || (this._sweepActiveActorLists = []);
-    sweepStates.length = 0;
-    sweepRockLists.length = 0;
-    sweepActorLists.length = 0;
-    const sweepStateByProj = this._sweepStateByProj || (this._sweepStateByProj = new Map());
-    sweepStateByProj.clear();
-    const rockCellCache = this._sweepRockCells || (this._sweepRockCells = new Map());
-    const actorCellCache = this._sweepActorCells || (this._sweepActorCells = new Map());
-    rockCellCache.clear();
-    actorCellCache.clear();
+    const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
+    const prepared = this._sweepStateByProj ??= new Map();
+    prepared.clear();
+    this._sweepRockCells?.clear();
+    this._sweepActorCells?.clear();
+    if (!profile && (useOrdered ? store.active.length : projectiles.length) === 0) return;
     if (hasDormant) {
-      const statePool = this._sweepStatePool || (this._sweepStatePool = []);
-      let stateCount = 0;
-      const prepareCorridor = (proj) => {
-        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-        projectileSegmentInto(start, flightEnd, proj, dt, store);
-        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) return;
-        const reach = Math.hypot(limit.x - start.x, limit.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
-        if (!(reach > 0)) return;
-        let sweepState = statePool[stateCount];
-        if (!sweepState) sweepState = statePool[stateCount] = { x: 0, z: 0, r: 0, rocks: [], actors: [], used: false };
-        stateCount++;
-        sweepState.x = (start.x + limit.x) * 0.5;
-        sweepState.z = (start.z + limit.z) * 0.5;
-        sweepState.r = reach;
-        sweepState.used = false;
-        sweepState.rocks.length = 0;
-        sweepState.actors.length = 0;
-        sweepStates.push(sweepState);
-        sweepRockLists.push(sweepState.rocks);
-        sweepActorLists.push(sweepState.actors);
-        sweepStateByProj.set(proj, sweepState);
-      };
-      if (useOrdered) store.visitOrdered(prepareCorridor);
-      else for (const proj of projectiles) prepareCorridor(proj);
-      if (sweepStates.length > 0) {
-        queryAsteroidFieldCorridors(state, sweepStates, sweepRockLists, rockCellCache);
-        queryFarActorCorridors(state, sweepStates, sweepActorLists, actorCellCache);
-      }
+      this._sweepRockCells ??= new Map();
+      this._sweepActorCells ??= new Map();
     }
+    // Before the first promotion or listener, a direct read is the volley-start
+    // snapshot. Only a hit can change the field under the remaining shots.
+    let frozen = false, current = null;
+    const freezeRemainder = () => {
+      if (!hasDormant || frozen) return;
+      frozen = true;
+      const pool = this._sweepStatePool ??= [];
+      const a = this._snapshotStart ??= {}, b = this._snapshotEnd ??= {};
+      const clipped = this._snapshotLimit ??= {};
+      let count = 0, pastCurrent = false;
+      const prepare = proj => {
+        if (!pastCurrent) { pastCurrent = proj === current; return; }
+        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
+        const slot = projectileSegmentInto(a, b, proj, dt, store);
+        if (!projectileSweepLimitInto(clipped, proj, a, b)) return;
+        const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
+        const row = pool[count++] ??= { rocks: [], actors: [] };
+        this._collectProjectileCorridor(state, row, a, clipped, radius);
+        prepared.set(proj, row);
+      };
+      if (useOrdered) store.visitOrdered(prepare);
+      else for (const proj of projectiles) prepare(proj);
+    };
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
     // next covering sweep. Reset here, not per projectile.
     this._sweepPromoteBudget = PROJECTILE_FIELD_PROMOTION_LIMIT;
@@ -1559,6 +1549,9 @@ export const physics = {
     // Split children join the live list with their own birth segment.
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
+    const swarmArena = this.registry?.get?.('swarmArena');
+    const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
+      && state.run.phase === 'active' && state.run.ruleset === 'swarm';
     const sweepOne = (proj) => {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
       const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
@@ -1568,6 +1561,8 @@ export const physics = {
       visited.length = 0;
       // A slow penetrator can spend several ticks inside one hull. Carry the
       // physical overlap across ticks, independently of the attack cooldown.
+      current = proj;
+      let corridor = frozen ? prepared.get(proj) : null;
       const crossings = slot >= 0 && store.crossings[slot];
       if (crossings?.length) {
         let retained = 0;
@@ -1593,23 +1588,28 @@ export const physics = {
         const ownerId = slot >= 0 ? store.owner[slot] : proj.ownerId;
         const end = limit;
         const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out);
-        extra.length = 0;
-        if (hasDormant) this._admitProjectileSweepBodies(state, proj, start, end, extra);
+        if (hasDormant && this._sweepPromoteBudget > 0) {
+          this._admitProjectileSweepBodies(state, corridor, start, end, radius, freezeRemainder);
+          corridor = null; // banks and pierces have a new segment
+        }
         let bestTarget = this._bestProjectileTarget(
           proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding, orbitHolder, radius, ownerId, visited);
-        if (extra.length) bestTarget = this._bestProjectileTarget(
-          proj, start, end, extra, bestTarget, honorAuthored, -1, orbitHolder, radius, ownerId, visited);
+        // The target pass already rejects retired lives. Use the shared wake directly.
+        if (wake.length) bestTarget = this._bestProjectileTarget(
+          proj, start, end, wake, bestTarget, honorAuthored, -1, orbitHolder, radius, ownerId, visited);
         let broodOwner = null;
         let broodCandidate = null;
-        if (shouldQuerySwarmBroodProjectile(proj, state)) {
-          broodOwner = this.registry && typeof this.registry.get === 'function'
-            ? this.registry.get('swarmArena') : null;
+        if (swarmRoundIsLive) {
+          broodOwner = swarmArena;
+          // The pilot's own rounds and his allies' strike the pack; an enemy's fly through it.
+          if (proj.ownerId !== state.playerId && !broodOwner?.creditsBroodHit?.(proj.ownerId)) broodOwner = null;
         }
         if (typeof broodOwner?.queryBroodProjectileHit === 'function') {
           const request = this._broodSweepRequestScratch;
           request.from.x = start.x; request.from.z = start.z;
           request.to.x = end.x; request.to.z = end.z;
           request.radius = radius;
+          request.projectile = proj;
           broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
@@ -1619,9 +1619,14 @@ export const physics = {
         if (hasBlockingPanels(state)) {
           const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
             start.x, start.z, end.x, end.z, radius, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
-          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
+          // A held shield's disc sits exactly on its body's own collider, so the two contacts
+          // tie: the shield wins the tie or the round would hit the body without ever being
+          // recorded as intercepted (SIM-HELD-BODY-BLOCKS).
+          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
+            || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')));
           const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
           if (wallBeatsEntity && wallBeatsBrood) {
+            freezeRemainder();
             const publishStart = profile ? nowNs() : 0;
             proj.pos.x = wall.cx;
             proj.pos.z = wall.cz;
@@ -1635,12 +1640,14 @@ export const physics = {
             break;
           }
         }
+        if (bestTarget || broodCandidate) freezeRemainder();
+        const vx = proj.vel?.x, vz = proj.vel?.z;
+        let hitPos = null, continuation = null, struck = null, publishStart = 0;
         if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
-          const publishStart = profile ? nowNs() : 0;
+          publishStart = profile ? nowNs() : 0;
           const previousX = proj.pos.x, previousZ = proj.pos.z;
           proj.pos.x = broodCandidate.x;
           proj.pos.z = broodCandidate.z;
-          retireContinuingProjectile(proj);
           const broodReceipt = broodOwner.commitBroodProjectileHit(broodCandidate, {
             projectileId: proj.id,
             ownerId: proj.ownerId,
@@ -1650,22 +1657,21 @@ export const physics = {
           });
           if (broodReceipt?.ok === true) {
             this._diag.sweptProjectileHits++;
-            // Reuse the ordinary physical-contact presentation/audio path. The virtual target has
-            // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
-            // committed its typed-array life through the canonical owner above.
-            const receiptStart = profile ? nowNs() : 0;
-            publishProjectileHit(this.bus, weapons, proj, `brood:${broodReceipt.targetId}`,
-              broodReceipt.pos, broodReceipt, start, dispatchProfile, receiptStart);
-            if (profile) publicationNs += nowNs() - publishStart;
-            break;
+            // The ordinary contact path: pierce, chains, splits, bounces and splash all answer a mite.
+            // It has no entity, so nothing downstream can land the shot's own damage a second time;
+            // the pack already committed that through its owner above.
+            struck = broodReceipt.target;
+            hitPos = { x: broodReceipt.pos.x, z: broodReceipt.pos.z };
+            continuation = publishProjectileHit(this.bus, weapons, proj, struck, hitPos,
+              { ...broodReceipt, tick: state.tick }, start, dispatchProfile, publishStart);
+          } else {
+            proj.pos.x = previousX;
+            proj.pos.z = previousZ;
           }
-          proj.alive = true;
-          proj.pos.x = previousX;
-          proj.pos.z = previousZ;
           if (profile) publicationNs += nowNs() - publishStart;
         }
-        if (!bestTarget) {
-          this._considerProjectileNearMiss(proj, start, end, state);
+        if (!struck && !bestTarget) {
+          this._considerProjectileNearMiss(proj, start, end, state, freezeRemainder);
           if (limit.expired) {
             proj.pos.x = end.x;
             proj.pos.z = end.z;
@@ -1673,25 +1679,26 @@ export const physics = {
           }
           break;
         }
-        const bestHit = this._bestSegmentHitScratch;
-        const vx = proj.vel?.x, vz = proj.vel?.z;
-        const publishStart = profile ? nowNs() : 0;
-        proj.pos.x = bestHit.x;
-        proj.pos.z = bestHit.z;
-        const hitPos = { x: proj.pos.x, z: proj.pos.z };
-        // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
-        // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
-        const receipt = surfaceContactFromBodies(proj, bestTarget, {
-          point: hitPos,
-          // The narrow phase already picked the exact face (or shield).
-          // Reconstructing from the centre turns long flat plates into spheres.
-          normal: { x: bestHit.nx, z: bestHit.nz },
-          velocity: proj.vel,
+        if (!struck) {
+          const bestHit = this._bestSegmentHitScratch;
+          publishStart = profile ? nowNs() : 0;
+          proj.pos.x = bestHit.x;
+          proj.pos.z = bestHit.z;
+          hitPos = { x: proj.pos.x, z: proj.pos.z };
+          // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
+          // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
+          const receipt = surfaceContactFromBodies(proj, bestTarget, {
+            point: hitPos,
+            // The narrow phase already picked the exact face (or shield).
+            // Reconstructing from the centre turns long flat plates into spheres.
+            normal: { x: bestHit.nx, z: bestHit.nz },
+            velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
-        const continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
+        continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
           hitPos, receipt, start, dispatchProfile, publishStart, this._sg02);
         this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
+        }
         // A hit callback may tear down the world or recycle the slot. Do not
         // retire a newly bound occupant or spend the old segment on its row.
         if (slot >= 0 && (this.state !== state || projectileStoreOf(proj) !== store
@@ -1702,11 +1709,11 @@ export const physics = {
         if (!continuation) retireContinuingProjectile(proj);
         else if (!continuation.keepAlive) proj.alive = false;
         if (slot < 0 || !proj.alive || !proj.collides) break;
-        if (continuation?.pierce) {
+        if (continuation?.pierce && !struck) {
           const crossed = store.crossings[slot] ??= [];
           crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
         }
-        visited.push(bestTarget);
+        if (!struck) visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z;
         if (proj.vel.x !== vx || proj.vel.z !== vz) {
           // A bank already offset the bolt from the surface. Use the time left
@@ -1862,7 +1869,7 @@ export const physics = {
       const haulBlocks = isHaul && orbitHolder && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!orbitBlocks && !haulBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
+      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
       if (!(isHaul && !haulBlocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
         : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
@@ -1873,82 +1880,49 @@ export const physics = {
     return bestTarget;
   },
 
-  /**
-   * Field rocks and shelved far actors are not combat bodies until something
-   * touches them. A projectile segment is that touch: promote the body this
-   * tick so the same sweep can hit it, on the glass or past it.
-   */
-  _admitProjectileSweepBodies(state, proj, start, end, into) {
-    const wake = this._projectileWake || (this._projectileWake = []);
-    const radius = projectileRadius(proj) || 0;
-    for (let i = 0; i < wake.length; i++) {
-      const entity = wake[i];
-      if (!entity || entity.alive === false) continue;
-      into.push(entity);
+  _collectProjectileCorridor(state, row, start, end, radius) {
+    row.ax = start.x; row.az = start.z; row.bx = end.x; row.bz = end.z; row.radius = radius;
+    const reach = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + radius + 120;
+    const x = (start.x + end.x) * 0.5, z = (start.z + end.z) * 0.5;
+    queryAsteroidFieldCorridor(state, x, z, reach, row.rocks, this._sweepRockCells);
+    queryFarActorCorridor(state, x, z, reach, row.actors, this._sweepActorCells);
+  },
+
+  _admitProjectileSweepBodies(state, row, start, end, radius, freezeRemainder) {
+    // A hit can move a later shot or spawn a child. Re-query only that changed segment.
+    if (!row || row.ax !== start.x || row.az !== start.z
+        || row.bx !== end.x || row.bz !== end.z || row.radius !== radius) {
+      row = this._sweepFresh ??= { rocks: [], actors: [] };
+      this._collectProjectileCorridor(state, row, start, end, radius);
     }
-    const dx = end.x - start.x;
-    const dz = end.z - start.z;
-    const reach = Math.hypot(dx, dz) * 0.5 + radius + 120;
-    if (!(reach > 0)) return;
-    const cx = (start.x + end.x) * 0.5;
-    const cz = (start.z + end.z) * 0.5;
-    const ids = this._sweepAdmitIds || (this._sweepAdmitIds = []);
-    const hit = this._segmentHitScratch;
-    // The pre-pass grouped each projectile's initial corridor query by occupied grid
-    // cells, so the first admission reads that prepared row in row-major order. A
-    // projectile spawned mid-sweep or a bank/pierce continuation requests the cells
-    // along its changed corridor again; covered cells are reused from the sweep cache.
-    const stateByProj = this._sweepStateByProj;
-    let sweepState = stateByProj ? stateByProj.get(proj) : null;
-    let rocks;
-    let actors;
-    if (sweepState && !sweepState.used
-        && sweepState.x === cx && sweepState.z === cz && sweepState.r === reach) {
-      sweepState.used = true;
-      rocks = sweepState.rocks;
-      actors = sweepState.actors;
-    } else {
-      if (sweepState) sweepState.used = true;
-      rocks = this._sweepFreshRocks || (this._sweepFreshRocks = []);
-      actors = this._sweepFreshActors || (this._sweepFreshActors = []);
-      queryAsteroidFieldCorridor(state, cx, cz, reach, rocks, this._sweepRockCells || null);
-      queryFarActorCorridor(state, cx, cz, reach, actors, this._sweepActorCells || null);
-    }
-    ids.length = 0;
-    for (let i = 0; i < rocks.length; i++) {
-      const rec = rocks[i];
-      if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
-      if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-      ids.push(rec.id);
-    }
-    const helpers = this.helpers;
-    for (let i = 0; i < ids.length; i++) {
-      // Over budget: leave the rock dormant; the shot re-tests it on a later sweep.
-      if (this._sweepPromoteBudget <= 0) break;
-      const entity = promoteAsteroidFieldRock(state, ids[i], helpers, 'projectile');
-      if (!entity || entity.alive === false) continue;
-      this._sweepPromoteBudget--;
-      wake.push(entity);
-      into.push(entity);
-    }
-    ids.length = 0;
-    for (let i = 0; i < actors.length; i++) {
-      const rec = actors[i];
-      if (!rec || rec.alive === false || rec.collides === false || !rec.pos) continue;
-      if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-      ids.push(rec.id);
-    }
-    for (let i = 0; i < ids.length; i++) {
-      if (this._sweepPromoteBudget <= 0) break;
-      const entity = promoteFarActor(state, ids[i], helpers);
-      if (!entity || entity.alive === false) continue;
-      this._sweepPromoteBudget--;
-      wake.push(entity);
-      into.push(entity);
+    if (row.rocks.length) this._promoteSweepHits(state, row.rocks, true, start, end, radius, freezeRemainder);
+    if (row.actors.length && this._sweepPromoteBudget > 0) {
+      this._promoteSweepHits(state, row.actors, false, start, end, radius, freezeRemainder);
     }
   },
 
-  _considerProjectileNearMiss(proj, start, end, state) {
+  _promoteSweepHits(state, records, rocks, start, end, radius, freezeRemainder) {
+    // Promotion mutates the field. Freeze the hit ids first, then spend the
+    // shared budget on successful promotions in the original order.
+    const ids = this._sweepAdmitIds ??= [];
+    ids.length = 0;
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i];
+      if (!rec || rec.alive === false || !rec.pos
+          || (rocks ? rec.liveEntityId != null : rec.collides === false)) continue;
+      if (segmentCircleHitInto(null, start, end, rec.pos, radius + (rec.radius || 0))) ids.push(rec.id);
+    }
+    if (ids.length) freezeRemainder();
+    for (let i = 0; i < ids.length && this._sweepPromoteBudget > 0; i++) {
+      const entity = rocks ? promoteAsteroidFieldRock(state, ids[i], this.helpers, 'projectile')
+        : promoteFarActor(state, ids[i], this.helpers);
+      if (!entity || entity.alive === false) continue;
+      this._sweepPromoteBudget--;
+      this._projectileWake.push(entity);
+    }
+  },
+
+  _considerProjectileNearMiss(proj, start, end, state, beforeEmit) {
     if (!this.bus || this._nearMissEmitted.has(proj)) return;
     const player = state && state.entities && state.entities.get(state.playerId);
     if (!player || !player.alive || !player.pos || proj.ownerId === player.id) return;
@@ -1956,6 +1930,7 @@ export const physics = {
     const hitRadius = (projectileRadius(proj) || 0) + (player.radius || 0);
     const closest = closestPointOnSegmentInto(this._nearMissClosestScratch, start, end, player.pos);
     if (closest.distance <= hitRadius || closest.distance > hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN) return;
+    beforeEmit?.();
     this._nearMissEmitted.add(proj);
     const pd = proj.data || {};
     // INF-049 — relative speed at the crossing: a railgun and a lobbed shell at the same
@@ -2024,19 +1999,6 @@ export const physics = {
   },
 
 };
-
-function shouldQuerySwarmBroodProjectile(projectile, state) {
-  const run = state?.run;
-  if (state?.mode !== 'flight' || run?.kind !== 'survival' || run.phase !== 'active'
-    || run.ruleset !== 'swarm' || projectile?.data?.kind === 'missile'
-    || projectile?.type !== 'projectile' || projectile.alive === false) return false;
-  if (state.playerId != null && projectile.ownerId === state.playerId) return true;
-  const owner = state.entities?.get?.(projectile.ownerId);
-  const fortify = owner?.data?.swarmFortify;
-  return owner?.alive !== false && owner?.hull > 0 && owner?.type === 'beacon'
-    && owner.ownerId === state.playerId && fortify?.schemaVersion === 1
-    && fortify.deviceId === 'kinetic_turret' && fortify.operational === true && fortify.offline !== true;
-}
 
 function usesSg02DynamicAuthority() { return true; }
 
@@ -2365,11 +2327,15 @@ export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, s
     to: Object.freeze({ x: pos.x, z: pos.z }),
   });
   const continuation = weapons?.resolveProjectileHit?.(payload);
-  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos) {
+  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos && target.type !== 'brood') {
     payload.receipt = penetratingReceipt(proj, target, payload, owner);
   }
   if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
   else bus.emit('projectile:hit', payload);
+  // Combat settles the exact bolt's hull damage synchronously. A lethal shot
+  // can spend the rest of its swept segment without creating a second body.
+  if ((payload.brood ? receipt.killed : payload.hullDamage > 0 && payload.after?.hull === 0)
+    && weapons?.continueLethalBolt?.(payload)) return { keepAlive: true, pierce: true };
   return continuation;
 }
 
@@ -2427,6 +2393,7 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
     impulse: null,
   };
   if (receipt) payload.receipt = receipt;
+  if (target?.type === 'brood') payload.brood = target; // no entity to look up: the contact carries the mite
   if (pd.weaponId != null) payload.weaponId = pd.weaponId;
   payload.damagePacket = pd.damagePacket
     ? cloneDamagePacketWithHit(pd.damagePacket, pos, approach, normal)
@@ -2783,10 +2750,11 @@ function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit =
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
   const manifest = (!hullExit && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
     ? null : resolveCollisionProxyManifest(tgt);
-  return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
+  return segmentCircleHitInto(manifest ? null : hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }
 
+// A null output requests overlap only. Build a contact normal only for a real circle hit.
 function segmentCircleHitInto(out, start, end, center, radius) {
   const sx = start.x, sz = start.z;
   const ex = end.x, ez = end.z;
@@ -2796,9 +2764,10 @@ function segmentCircleHitInto(out, start, end, center, radius) {
     const ox = sx - center.x, oz = sz - center.z;
     const d = Math.hypot(ox, oz) || 0.0001;
     if (d > radius) {
-      out.hit = false;
+      if (out) out.hit = false;
       return false;
     }
+    if (!out) return true;
     out.hit = true;
     out.t = 0;
     out.x = sx;
@@ -2812,6 +2781,7 @@ function segmentCircleHitInto(out, start, end, center, radius) {
   const r2 = radius * radius;
   const startDist2 = relX * relX + relZ * relZ;
   if (startDist2 <= r2) {
+    if (!out) return true;
     const d = Math.sqrt(startDist2);
     const len = Math.sqrt(len2);
     const nx = d > 0.0001 ? relX / d : -dx / len;
@@ -2829,7 +2799,7 @@ function segmentCircleHitInto(out, start, end, center, radius) {
   const c = startDist2 - r2;
   const disc = b * b - 4 * len2 * c;
   if (disc < 0) {
-    out.hit = false;
+    if (out) out.hit = false;
     return false;
   }
 
@@ -2839,11 +2809,12 @@ function segmentCircleHitInto(out, start, end, center, radius) {
   if (t < 0 || t > 1) {
     t = (-b + sqrtDisc) * invDenom;
     if (t < 0 || t > 1) {
-      out.hit = false;
+      if (out) out.hit = false;
       return false;
     }
   }
 
+  if (!out) return true;
   const x = sx + dx * t;
   const z = sz + dz * t;
   const ox = x - center.x, oz = z - center.z;

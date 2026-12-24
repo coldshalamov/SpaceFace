@@ -60,7 +60,7 @@ export function installGameStartRecovery(bus, {
     bus.emit('game:startFailed', {
       code: SIM_WORKER_UNAVAILABLE_CODE, stage: laneFailure.site || 'sim-worker-ready',
       error: laneFailure.error, retryable: true, transitionGeneration: currentGeneration?.(),
-      text: enteredFlight ? 'The flight simulation stopped. Retry to reconnect or return to the menu.'
+      text: enteredFlight ? 'The flight simulation stopped. Try again or return to the menu.'
         : SIM_WORKER_UNAVAILABLE_TEXT,
     });
   }

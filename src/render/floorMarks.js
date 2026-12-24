@@ -8,7 +8,7 @@
 //      at the tip. All kinds share a single draw and a footprint atlas.
 //   2. Floor marks. One capped instanced batch of quads, one draw, alive for the whole run. When full,
 //      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind. A
-//      scorch is soot and never glows; only slag, the glow trail and the press rim carry heat.
+//      scorch is soot and never glows; only slag and the press rim carry heat.
 //      Instance `i` is ring slot `i`, so a frame rewrites only the marks that changed.
 //
 // Presentation only: reads the bus, never writes the sim, saved nowhere. Nothing on the frame path
@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { createBufferPublisher } from './dynamicBufferRanges.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
+import { blowStrength } from './vfx/crushRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -46,7 +47,6 @@ export const FLOOR_MARK_WAKE_CHAR_MAX_WU = 56;
 // The cap counts live and fading marks together. Live marks stop at the cap minus this reserve, so a mark
 // pushed out has room to fade; a burst that outruns the reserve waits for a fading slot.
 export const FLOOR_MARK_TOTEM_FADE_RESERVE = 8;
-export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
 export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
 const FROST_LIFE_S = 1.0;
@@ -72,11 +72,6 @@ export const FLOOR_MARK_SCRAPE_MIN_SPEED_WU = 60;
 export const FLOOR_MARK_SCRAPE_WIDTH_WU = 8;
 export const FLOOR_MARK_SCRAPE_STEP_WU = 40;
 export const FLOOR_MARK_SCRAPE_OBSTACLE_DIST_WU = 20;
-
-// The Line reaches its amber at 0.55 (vfx.js load colour: cool to warm over 0..0.55).
-export const FLOOR_MARK_GLOW_MIN_LOAD = 0.55;
-export const FLOOR_MARK_GLOW_WIDTH_WU = 10;
-export const FLOOR_MARK_GLOW_STEP_WU = 18;
 
 export const FLOOR_MARK_SLAG_SIZE_WU = 60;
 export const FLOOR_MARK_PRESS_DEFAULT_W = 48;
@@ -108,13 +103,12 @@ export const FLOOR_MARK_KIND = Object.freeze({
   scorch: 0,
   scrape: 1,
   dent: 2,
-  glowTrail: 3,
-  slagSplash: 4,
-  pressPrint: 5,
-  frost: 6,
+  slagSplash: 3,
+  pressPrint: 4,
+  frost: 5,
 });
 export const FLOOR_MARK_KIND_NAMES = Object.freeze([
-  'scorch', 'scrape', 'dent', 'glowTrail', 'slagSplash', 'pressPrint', 'frost',
+  'scorch', 'scrape', 'dent', 'slagSplash', 'pressPrint', 'frost',
 ]);
 export const FLOOR_MARK_KIND_COUNT = FLOOR_MARK_KIND_NAMES.length;
 export const FLOOR_MARK_SHAPES_PER_KIND = 6;
@@ -685,7 +679,6 @@ export class FloorMarkRing {
       const k = this.kind[i];
       if ((k === FLOOR_MARK_KIND.slagSplash && prevAge < FLOOR_MARK_SLAG_COOL_S)
         || (k === FLOOR_MARK_KIND.pressPrint && prevAge < FLOOR_MARK_PRESS_GLOW_S)
-        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)
         || k === FLOOR_MARK_KIND.frost) {
         // Cooling: its instance changes every step until it is cold.
         this._touch(i);
@@ -765,8 +758,7 @@ export class FloorMarkRing {
 
     let heat = 0;
     let steelMix = 0;
-    // A scorch is soot from its first frame and never glows: only slag, the glow trail and the
-    // press rim carry heat.
+    // A scorch is soot from its first frame and never glows: only slag and the press rim carry heat.
     if (k === FLOOR_MARK_KIND.scorch) {
       steelMix = 0;
       // The room keeps the story: a settled scorch eases to 55% by 40 s and never below it.
@@ -777,16 +769,6 @@ export class FloorMarkRing {
       steelMix = 1.0;
     } else if (k === FLOOR_MARK_KIND.dent) {
       steelMix = 1.0;
-    } else if (k === FLOOR_MARK_KIND.glowTrail) {
-      // Orange-white to dull red for 1.2 s, then a faint scrape for the rest of the run.
-      if (age < FLOOR_MARK_GLOW_TRAIL_S) {
-        const rem = 1.0 - age / FLOOR_MARK_GLOW_TRAIL_S;
-        heat = h0 * rem * Math.sqrt(rem);
-        alpha *= 1.0 - 0.45 * smoothstep(0.75, 1.0, 1.0 - rem);
-      } else {
-        alpha *= 0.55;
-      }
-      steelMix = 0.55;
     } else if (k === FLOOR_MARK_KIND.slagSplash) {
       if (age < FLOOR_MARK_SLAG_COOL_S) {
         const rem = 1.0 - age / FLOOR_MARK_SLAG_COOL_S;
@@ -981,7 +963,7 @@ const TAU = Math.PI * 2;
 
 /**
  * Paint the six shapes of one kind into `data` (RGBA, 6 x 6 tiles of `tilePx`, one row per kind).
- * Channels: R dark stain, G bare steel, B hot (molten slag, glowing rim, hot trail), A coverage.
+ * Channels: R dark stain, G bare steel, B hot (molten slag, glowing rim), A coverage.
  * Coordinates run -1..1 across a tile; the mark's nominal extent is 1.
  * `onlyVariant` paints just that one of the six shapes (the idle slices paint a shape at a time).
  */
@@ -1055,14 +1037,13 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
       continue;
     }
 
-    if (kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.glowTrail) {
-      // Long, straight interrupted scratches (bare steel) with a faint haze; the glow trail adds a
-      // hot core. Each mark is one segment of a body's path, so the lines run true along the tile.
-      const glow = kind === FLOOR_MARK_KIND.glowTrail;
-      const offsets = glow ? [-0.30, 0.34] : [-0.5, 0.02, 0.46];
-      const widths = glow ? [0.11, 0.09] : [0.10, 0.15, 0.09];
-      const weights = glow ? [0.7, 0.55] : [0.6, 1, 0.7];
-      const taperEnd = glow ? 0.62 : 0.74;
+    if (kind === FLOOR_MARK_KIND.scrape) {
+      // Long, straight interrupted scratches (bare steel) with a faint haze. Each mark is one
+      // segment of a body's path, so the lines run true along the tile.
+      const offsets = [-0.5, 0.02, 0.46];
+      const widths = [0.10, 0.15, 0.09];
+      const weights = [0.6, 1, 0.7];
+      const taperEnd = 0.74;
       const lines = offsets.length;
       for (let py = 0; py < N; py++) {
         const dy = (py + 0.5) * inv - 1;
@@ -1082,21 +1063,11 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
           }
           const haze = (1 - smoothstep(0.40, 0.96, Math.abs(dy))) * taper;
           const o = ((oy + py) * size + (ox + px)) * 4;
-          if (glow) {
-            const core = Math.exp(-(dy * dy) / 0.0225);
-            const sheath = Math.exp(-(dy * dy) / 0.30) * taper;
-            const hot = Math.min(1, core * 0.95 + sheath * 0.5) * (0.82 + 0.18 * n1(u, v));
-            data[o] = 0;
-            data[o + 1] = clamp01(steel * 0.85) * 255;
-            data[o + 2] = clamp01(hot) * 255;
-            data[o + 3] = clamp01(Math.max(sheath, steel)) * 255;
-          } else {
-            const grime = (1 - smoothstep(0.05, 0.40, Math.abs(dy))) * taper * 0.16 * n2(u * 0.5, v * 0.5);
-            data[o] = clamp01(haze * 0.10 + grime) * 255;
-            data[o + 1] = clamp01(steel * (0.7 + 0.3 * n1(u, v))) * 255;
-            data[o + 2] = 0;
-            data[o + 3] = clamp01(Math.max(steel, haze * 0.5)) * 255;
-          }
+          const grime = (1 - smoothstep(0.05, 0.40, Math.abs(dy))) * taper * 0.16 * n2(u * 0.5, v * 0.5);
+          data[o] = clamp01(haze * 0.10 + grime) * 255;
+          data[o + 1] = clamp01(steel * (0.7 + 0.3 * n1(u, v))) * 255;
+          data[o + 2] = 0;
+          data[o + 3] = clamp01(Math.max(steel, haze * 0.5)) * 255;
         }
       }
       continue;
@@ -1371,16 +1342,10 @@ export const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
       rgb = ${glslVec3(FLOOR_MARK_COLORS.dentDish)} * shade * dish + steelCol * lip;
       alpha = dish + lip * 0.85;
     } else if (vKind < 3.5) {
-      // Glow trail: a hot smear that cools into a faint scrape.
-      float line = steel * 0.5;
-      float hot = tex.b * vHeat;
-      rgb = steelCol * line + glow * 1.6;
-      alpha = line + hot * 0.26;
-    } else if (vKind < 4.5) {
       // Slag splash: molten, then a true black stain.
       alpha = dark * 0.88;
       rgb = ${glslVec3(FLOOR_MARK_COLORS.slagStain)} * alpha + glow * 1.9;
-    } else if (vKind < 5.5) {
+    } else if (vKind < 4.5) {
       // Press print: a flat dark plate, the throat's own rectangle, with one thin rim that is
       // briefly hot. The plate is the mark; the rim only edges it.
       float plate = dark * 0.80;
@@ -2141,10 +2106,6 @@ export function createFloorMarksSystem(scene, options = {}) {
   const scrapeTouchedFrame = new Uint32Array(SCRAPE_TRACKER_CAPACITY);
   const scrapeThrownUntil = new Float64Array(SCRAPE_TRACKER_CAPACITY);
   let frameCounter = 0;
-  let glowTargetId = null;
-  let glowPrevX = 0;
-  let glowPrevZ = 0;
-  let glowHasPrev = false;
 
   const _light = { awayX: 0, awayZ: 1, shear: FLOOR_MARK_SHADOW_MIN_SHEAR, strength: 1, lamp: 1 };
   const _key = { x: DEFAULT_KEY_LIGHT_X, y: DEFAULT_KEY_LIGHT_Y, z: DEFAULT_KEY_LIGHT_Z };
@@ -2938,8 +2899,16 @@ export function createFloorMarksSystem(scene, options = {}) {
     }
   }
 
+  // The body dragged along the wall it banked off: a short bright scrape at the foot of the plate.
+  function onWallBank(p) {
+    if (!active || !p?.pos || !p.normal) return;
+    const size = 16 + 44 * blowStrength(p.mass, p.speed);
+    ring.add(FLOOR_MARK_KIND.scrape, p.pos.x + p.normal.x * 2, p.pos.z + p.normal.z * 2, size,
+      Math.atan2(p.normal.x, -p.normal.z), 0.6, FLOOR_MARK_SCRAPE_WIDTH_WU * 1.6);
+  }
+
   function onCrushed(p) {
-    if (!active || !p) return;
+    if (!active || !p || p.bounceSpeed > 0) return;
     const id = p.victimId || p.entityId || p.targetId;
     const pos = p.pos || entityPos(boundState, id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
@@ -3056,8 +3025,6 @@ export function createFloorMarksSystem(scene, options = {}) {
     totemFading = 0;
     scrapeEntityIds.fill(null);
     scrapeThrownUntil.fill(0);
-    glowTargetId = null;
-    glowHasPrev = false;
     // The run clock starts over here: a kind still holding a time from the old run would never
     // come out of its fade. Every kind fades in again with the new run.
     for (let i = 0; i < bucketList.length; i++) bucketList[i].appearedAt = 0;
@@ -3085,6 +3052,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     sub('chain:detonated', onExplosion);
     sub('environment:detonated', onExplosion);
     sub('swarm:broodBurst', onExplosion);
+    sub('swarm:smartBomb', (p) => onExplosion({ pos: p?.pos, radius: 90 }));
+    sub('swarm:callinStrike', onExplosion);
     sub('combat:shockwavePass', onExplosion);
     // Dents (Heavy/Massive blows >= 6,000 momentum against the floor, a machine's foot or a wall's foot).
     sub('physics:floorLanding', onFloorLanding);
@@ -3092,7 +3061,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     sub('combat:collisionConsequence', onCollisionConsequence);
     sub('combat:shattered', (p) => {
       const pos = p?.pos;
-      if (active && inFoundry() && p.count > 0 && pos && insideHall(pos.x, pos.z)) {
+      if (active && inFoundry() && p.count >= 0 && pos && insideHall(pos.x, pos.z)) {
         ring.add(FLOOR_MARK_KIND.frost, pos.x, pos.z, 46, deterministicAngle(pos.x, pos.z), 0, 38);
       }
     });
@@ -3104,14 +3073,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     // Line throws & releases: a release only scrapes when the body leaves fast enough to be a throw.
     sub('massline:throw', (p) => onBodyLeftLine(p && (p.payloadId ?? p.targetId), p && p.exitAngle, p && p.payloadSpeed));
     sub('tether:released', (p) => {
-      glowTargetId = null;
-      glowHasPrev = false;
       onBodyLeftLine(p && (p.targetId ?? p.payloadId), p && p.exitAngle, p && (p.speed ?? p.releaseSpeed), FLOOR_MARK_SCRAPE_MIN_SPEED_WU);
     });
-    sub('tether:broken', () => { glowTargetId = null; glowHasPrev = false; });
     // Room kills (the Adventure room killers) and the Foundry's presses.
     sub('stageKiller:kill', onStageKillerKill);
     sub('combat:crushed', onCrushed);
+    sub('combat:wallBank', onWallBank);
     // Which bodies are on fire: a death while Burning is the Foundry's kill by fire.
     sub('combat:statusApplied', onStatusApplied);
     sub('combat:statusExpired', onStatusExpired);
@@ -3218,48 +3185,16 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
-    // 3. The towed body: a glow trail on a loaded swing (the Line's amber, load >= 0.55), 10 WU wide
-    //    along the arc, and a scrape when towed > 60 WU/s within 20 WU of the floor's obstacles.
+    // 3. The towed body scrapes when it is dragged fast within 20 WU of the floor's obstacles.
     const player = state.player;
     const tether = (player && player.tether) || state.tether;
-    if (!tether || !tether.active || tether.targetId == null) {
-      glowTargetId = null;
-      glowHasPrev = false;
-      return;
-    }
-    const towed = ents.get(tether.targetId);
-    if (!towed || towed.alive === false || !towed.pos) {
-      glowTargetId = null;
-      glowHasPrev = false;
-      return;
-    }
-    const x = towed.pos.x;
-    const z = towed.pos.z;
+    const towed = tether && tether.active && tether.targetId != null ? ents.get(tether.targetId) : null;
+    if (!towed || towed.alive === false || !towed.pos) return;
     const speed = Math.hypot(finite(towed.vel && towed.vel.x, 0), finite(towed.vel && towed.vel.z, 0));
-    if (speed > FLOOR_MARK_SCRAPE_MIN_SPEED_WU && isWithinObstacleMargin(x, z, finite(towed.radius, 10))) {
-      scrapeSegment(towed.id, x, z, 0);
+    if (speed > FLOOR_MARK_SCRAPE_MIN_SPEED_WU
+      && isWithinObstacleMargin(towed.pos.x, towed.pos.z, finite(towed.radius, 10))) {
+      scrapeSegment(towed.id, towed.pos.x, towed.pos.z, 0);
     }
-
-    const load = Math.max(finite(tether.load, 0), finite(player && player.masslineTelemetry && player.masslineTelemetry.load, 0));
-    if (load < FLOOR_MARK_GLOW_MIN_LOAD) {
-      glowHasPrev = false;
-      return;
-    }
-    if (glowTargetId !== towed.id || !glowHasPrev) {
-      glowTargetId = towed.id;
-      glowPrevX = x;
-      glowPrevZ = z;
-      glowHasPrev = true;
-      return;
-    }
-    const dx = x - glowPrevX;
-    const dz = z - glowPrevZ;
-    const dist = Math.hypot(dx, dz);
-    if (dist < FLOOR_MARK_GLOW_STEP_WU) return;
-    ring.add(FLOOR_MARK_KIND.glowTrail, glowPrevX + dx * 0.5, glowPrevZ + dz * 0.5,
-      Math.min(dist + 4, FLOOR_MARK_GLOW_STEP_WU * 2.2), Math.atan2(dz, dx), 1.0, FLOOR_MARK_GLOW_WIDTH_WU);
-    glowPrevX = x;
-    glowPrevZ = z;
   }
 
   // ---- Per-frame GPU writes ----

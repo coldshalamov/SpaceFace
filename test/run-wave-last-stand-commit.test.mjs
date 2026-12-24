@@ -180,8 +180,6 @@ test('a stalled admission ledger cannot keep a late swarm tail orbiting', () => 
   killAllBut(h, [survivor.id]);
   // Keep the tail in frame: S10's last-three commit (97fd0ecebfc) owns an off-screen tail
   // before the budget ever matters. On frame, the past-budget last stand is the rule under test.
-  survivor.pos.x = h.player.pos.x + 100;
-  survivor.pos.z = h.player.pos.z;
   // The swarm-repaired stall, minimized: the quota ledger is still owed one body and a
   // batch sits in _pending forever (a refused arrival retrying), which also holds the
   // reinforcement gate — exactly the trap that left round 2's tail untouched for 150+ s.
@@ -191,7 +189,13 @@ test('a stalled admission ledger cannot keep a late swarm tail orbiting', () => 
   survivalWave._pending.length = 0;
   survivalWave._plannedBodies = survivalWave._admittedTotal + 1;
   survivalWave._pending.push({ entry: { count: 20, atTick: Number.MAX_SAFE_INTEGER } });
-  tick(h, BUDGET_TICKS); // elapsed ≈ 70 s — past the finite round budget
+  // The opening arrivals may already have been called in from off screen; ask the budget afresh.
+  Object.assign(survivor.data.ai, { combatDoctrineId: 'interceptor_flyby', swarmLastStand: false });
+  for (let i = 0; i < BUDGET_TICKS; i++) { // about 70 s, past the finite round budget
+    survivor.pos.x = h.player.pos.x + 100;
+    survivor.pos.z = h.player.pos.z;
+    tick(h);
+  }
   assert.equal(survivor.data.ai.combatDoctrineId, 'brawler_commit',
     'owed quota is debt, not arrival — the late tail still commits to the pilot');
   assert.equal(survivor.data.ai.swarmLastStand, true);

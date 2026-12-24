@@ -63,7 +63,7 @@ test('a held rope stays thin and blue until its rated load warns, then turns red
     const halfWidth = profile.coreHalfWidth;
     const pixelSize = worldSizeForPixels(144, 1, 50, 1080);
     assert.ok(Math.abs(masslineCableScreenWidthPx(halfWidth, pixelSize) - 2.5) < 0.001);
-    return mesh.material.uniforms.uColor.value.getHex();
+    return mesh.material.uniforms.uRopeColor.value[0].getHex();
   }
 
   assert.equal(draw(0, 0, 'slack'), 0x39d0ff);

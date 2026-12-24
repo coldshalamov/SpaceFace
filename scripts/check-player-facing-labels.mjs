@@ -69,4 +69,86 @@ assert.doesNotMatch(
   'drill yield copy must not leak ore ids through prefix replacement',
 );
 
+// STRUCT-ONE-NAME glossary: one name for each thing everywhere the player reads.
+// The Rope (never Massline on screen), Pull/Shove (never Well/Repulsor as power
+// names), no world units shorthand, and a short banned-phrase list. Only string
+// literals in the named player-text sources are scanned; internal ids, event
+// names and comments keep their names.
+const GLOSSARY_SOURCES = [
+  'src/ui/captions.js',
+  'src/ui/controlPrompts.js',
+  'src/ui/masslineHud.js',
+  'src/ui/hud.js',
+  'src/ui/station/cinderDepartureConversation.js',
+  'src/data/swarmMods.js',
+  'src/data/swarmRanks.js',
+  'src/data/frontierRumors.js',
+  'src/data/achievements.js',
+  'src/data/pilotTree.js',
+  'src/data/lineProgression.js',
+  'src/features/counterweightCircuit/readModel.js',
+  'src/systems/asteroidSites.js',
+  'src/missions/compostRoute.js',
+  'src/onboarding/firstUse.js',
+  'src/data/survivalWaves.js',
+  'src/data/encounters/8302-the-insurance-hull.js',
+  'src/data/encounters/8304-ceres-freight-disaster.js',
+  'src/localization/firstHourOverlay.js',
+  'src/audio/masslineInstrument.js',
+  'src/systems/presentationAdapters.js',
+  'src/data/fields.js',
+  'src/data/encounters/358-the-press-camp.js',
+];
+const GLOSSARY_BANNED = [
+  [/\bMassline\b/, 'Massline (the tool is the Rope)'],
+  [/\bMASSLINE\b(?![_A-Z])/, 'MASSLINE (the tool is the Rope)'],
+  [/\bWU\b|\bwu\b/, 'wu / WU (world units print as m outside a fight)'],
+  [/\bWell\b|\b[Gg]ravity well\b/, 'Well as a power name (the power is Pull)'],
+  [/\bRepulsor\b|\bRepulsion ring\b|\bRepulsion\b/, 'Repulsor as a power name (the power is Shove)'],
+  [/Select a\b/, "'Select a'"],
+  [/Mission complete/, "'Mission complete'"],
+  [/\bsuccessfully\b/i, "'successfully'"],
+  [/\bTutorial\b/, "'Tutorial'"],
+];
+function stringLiterals(source) {
+  // Blank comments first (respecting strings) so quoted words in prose do not count.
+  let code = '';
+  let quote = null;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1] || '';
+    if (quote) {
+      code += ch;
+      if (ch === '\\') { code += next; i++; }
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '/' && next === '/') { while (i < source.length && source[i] !== '\n') i++; code += '\n'; continue; }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
+      i++;
+      code += ' ';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') quote = ch;
+    code += ch;
+  }
+  const out = [];
+  const re = /'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`((?:\\.|[^`\\])*)`/g;
+  let m;
+  while ((m = re.exec(code))) out.push(m[1] ?? m[2] ?? m[3] ?? '');
+  return out;
+}
+for (const rel of GLOSSARY_SOURCES) {
+  const source = readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+  for (const literal of stringLiterals(source)) {
+    // Pure machine ids (event names, def ids) are not player text.
+    if (/^[a-z0-9_.:-]+$/i.test(literal) && literal.length < 48) continue;
+    for (const [pattern, what] of GLOSSARY_BANNED) {
+      assert.doesNotMatch(literal, pattern, `${rel}: player text must not say ${what}: ${JSON.stringify(literal.slice(0, 90))}`);
+    }
+  }
+}
+
 console.log('Player-facing label polish checks OK');

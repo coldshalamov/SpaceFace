@@ -46,12 +46,17 @@ test('No Settings or Power Rail text says Shove sets off bombs; Shove is an outw
   for (const line of shoves) assert.equal(line, "shove: 'Shove: tap for an outward blast'");
 });
 
-test('Video: Screen Shake is still the one shake control and the screen mounts without a preview', (t) => {
+test('Video: Hero moments is still the one shake control and the screen mounts without a preview', (t) => {
   const { dom, ctx, root } = mount('Video');
   const pane = () => root.querySelector('#sf-settings-pane');
   t.after(() => dom.restore());
   pane().querySelector('[data-sf-row="video-advanced"]').click();
-  assert.ok(rowKeys(pane()).includes('screen-shake'), 'Screen Shake row exists under Advanced video');
+  assert.ok(pane().textContent.includes('Hero moments'), 'the Hero moments mirror shows under Advanced video');
+  assert.ok(pane().textContent.includes('Set in Access'), 'the mirror points at its Access home');
+  settingsScreen._select(ctx, 'Access');
+  assert.ok(rowKeys(pane()).includes('hero-moments'), 'the one editable Hero moments slider lives on Access');
+  assert.ok(pane().querySelector('[data-sf-row="hero-moments"] input'), 'the Access home is a real slider');
+  assert.ok(!rowKeys(pane()).includes('screen-shake'), 'the old Screen Shake row key is gone');
   assert.doesNotThrow(() => settingsScreen._set(ctx, 'video', 'screenShake', 0.5));
 });
 
@@ -59,11 +64,11 @@ test('Controls: one sentence says which steering scheme is active, and follows t
   const { dom, ctx, root } = mount('Controls');
   t.after(() => dom.restore());
   const read = () => root.querySelector('#sf-settings-pane').querySelectorAll('p')
-    .map((n) => String(n.textContent || '').trim()).filter((x) => x.startsWith('Steering:'));
-  assert.deepEqual(read(), ['Steering: Standard. The ship faces your cursor; A and D strafe.']);
-  settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'pilot');
+    .map((n) => String(n.textContent || '').trim()).filter((x) => /A and D/.test(x));
+  assert.deepEqual(read(), ['A and D turn the ship; the mouse aims the guns.']);
+  settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'classic');
   settingsScreen._render(ctx);
-  assert.deepEqual(read(), ['Steering: Pilot. A and D turn the ship; the mouse aims the guns.']);
+  assert.deepEqual(read(), ['W and S thrust forward and back; A and D turn the ship.']);
 });
 
 test('Audio has no instrument: the preview panel hides and the screen is marked for the wide list', (t) => {

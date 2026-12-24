@@ -20,7 +20,7 @@ const SCAN_S = 6;
 const STRANGER_RETRY_S = 600;
 const STRANGER_SCAN_S = 1;
 const STRANGER_INNER_R = 400;
-const STRANGER_HOLD_R = 1500;
+const STRANGER_HOLD_R = 2200;
 const GAP_S = 90;
 const AMBIENT_GAP_S = 15;
 

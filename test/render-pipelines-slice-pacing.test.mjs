@@ -19,6 +19,7 @@ const { flightBindings } = await import('../src/render/programTable.js');
 
 const SLICE_MS = 6; // flightCook.js: the census pace of the cook and of the exact submission
 const HOP_MS = 4; // a nested setTimeout never fires sooner
+const ISSUES = [3, 3, 8, 8, 8, 8, 2].map(units => ['issue', units]);
 
 // One material a mesh: flightBindings keeps one draw per material and layout.
 function bindingScene(count) {
@@ -69,8 +70,8 @@ function slicedPace(clock, order, afterConsultation = () => {}) {
 }
 
 test('a program-table issue no longer buys a presented-frame yield for the device turn it already waited for', async () => {
-  // Forty bindings at eight units a turn: five turns, four idle 4 ms hops between them. A clock
-  // that ran through the hops read 4 ms by the second turn and 8 ms by the third.
+  // Forty bindings: three a turn while a new program is linking, then eight: seven turns, six idle 4 ms hops
+  // between them. A clock that ran through the hops read 4 ms by the second turn and 8 ms by the third.
   for (const workMs of [0, 3]) {
     const scene = bindingScene(40);
     const expected = flightBindings([scene]).draws;
@@ -79,16 +80,16 @@ test('a program-table issue no longer buys a presented-frame yield for the devic
     const order = [];
     const { renderer, issued } = issueRenderer(order, () => { clock += workMs; });
     const { pace, counts } = slicedPace(() => clock, order, consultation => {
-      if (consultation <= 4) clock += HOP_MS;
+      if (consultation <= 6) clock += HOP_MS;
     });
     const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene], { yieldToMain: pace });
 
-    assert.deepEqual(order, [['issue', 8], ['issue', 8], ['issue', 8], ['issue', 8], ['issue', 8], 'reflect'],
-      `${workMs} ms of issue work a turn: five eight-unit turns in order, the reflection last, `
-      + 'and no frame wait on top of the four hops the queue already paid');
+    assert.deepEqual(order, [...ISSUES, 'reflect'],
+      `${workMs} ms of issue work a turn: the turns in order, the reflection last, `
+      + 'and no frame wait on top of the hops the queue already paid');
     assert.ok(issued.length === expected.length && issued.every((draw, index) => draw === expected[index]),
       'every binding is issued exactly once, in table order');
-    assert.deepEqual(counts, { consultations: 4, restarts: 4 },
+    assert.deepEqual(counts, { consultations: 6, restarts: 6 },
       'the pacer is still asked once between every two turns and is told about each resume');
     assert.equal(receipt.skipped, false);
     assert.equal(receipt.bindings, 40);
@@ -106,8 +107,7 @@ test('a program-table issue still yields to the presented frame once its own wor
   const { renderer } = issueRenderer(order, () => { clock += 7; });
   const { pace } = slicedPace(() => clock, order);
   const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene], { yieldToMain: pace });
-  assert.deepEqual(order, [['issue', 8], ['frame'], ['issue', 8], ['frame'], ['issue', 8], ['frame'],
-    ['issue', 8], ['frame'], ['issue', 8], 'reflect'],
+  assert.deepEqual(order, [...ISSUES.flatMap((issue, i) => (i ? [['frame'], issue] : [issue])), 'reflect'],
   'a full slice still yields before the next turn is queued');
   assert.equal(receipt.bindings, 40);
 });

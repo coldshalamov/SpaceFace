@@ -112,40 +112,6 @@
       }
     },
     {
-      "id": "helios-amber-estuary",
-      "title": "Helios amber estuary",
-      "file": "assets/background/helios-amber-estuary-x3.png",
-      "source": null,
-      "imported": true,
-      "note": "Gold-green estuary repaint (2026-12-13, master art/masters/helios). No editable source; measured and budget-checked, never re-baked.",
-      "width": 1672,
-      "height": 941,
-      "sha256": "8fbe8da53056e6e1968089beb76b563371e929f3b343395cae1988c4124da283",
-      "fileBytes": 1180860,
-      "residentBytes": 8387888,
-      "stats": {
-        "mean": 0.0589,
-        "median": 0.0337,
-        "coverage10": 0.1179,
-        "coverage25": 0.0299,
-        "corridorCoverage05": 0.003,
-        "edgeMean": 0.0307,
-        "quadrantMean": {
-          "upperLeft": 0.05,
-          "upperRight": 0.1049,
-          "lowerLeft": 0.0321,
-          "lowerRight": 0.0488
-        }
-      },
-      "budgets": {
-        "median": 0.06,
-        "coverage10": 0.32,
-        "coverage25": 0.16,
-        "corridorCoverage05": 0.02,
-        "edgeMean": 0.05
-      }
-    },
-    {
       "id": "sky-ashfall-burn-front",
       "title": "Ashfall - the scoured burn front",
       "file": "assets/background/deep-sky/sky-ashfall-burn-front.png",

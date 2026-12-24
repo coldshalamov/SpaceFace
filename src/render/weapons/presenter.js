@@ -13,7 +13,7 @@ import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
 import { WeaponLightPool } from './weaponLights.js';
 import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS, onVisiblePlate } from './contactMarks.js';
-import { createScarHistory, noteHullScorchStrike, resetScarHistory } from './scarHistory.js';
+import { createScarHistory, noteHullScorchStrike, resetScarHistory, SCAR_HISTORY_AFTER_HITS } from './scarHistory.js';
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
@@ -31,6 +31,7 @@ import {
 import {
   FLIGHT_MODE,
   WEAPON_SOCKET_NAME,
+  boltHueFamily,
   flightColorsForEntity,
   recipeUsesSweptMuzzle,
   recipeUsesRibbonWake,
@@ -49,6 +50,7 @@ export function projectileRecipe(entity) {
 }
 
 const _color = new THREE.Color();
+const _tint = new THREE.Color();
 const _local = { x: 0, z: 0 };
 const _headCap = { length: 0, width: 0 };
 const _ribbonWorld = { x: 0, z: 0 };
@@ -377,7 +379,15 @@ export class WeaponVfxPresenter {
       ? boltRankWidthScale(this._rankTotal()) : 1;
     const flash = this._flashSpec(muzzle.life, muzzle.width * rankScale, muzzle.height * rankScale, 1.35);
     flash.pxw = this._pixelWorldAt(pose.x, pose.y, pose.z);
-    hexColor(muzzle.coreColor, _color);
+    // A hostile gun's tongue, light and sparks burn the colour of the bolt it throws: a red shot must
+    // not leave a pale blue flash on the hull. Your guns, and flame cones, keep their authored colours.
+    const owner = ownerId != null ? this.state?.entities?.get(ownerId) : null;
+    const hostile = !coneRange && boltHueFamily(owner?.team) === 'warm';
+    if (hostile) {
+      flightColorsForEntity(recipe, owner, this._flightColors);
+      hexColor(this._flightColors.sheath, _tint).lerp(hexColor(this._flightColors.core, _color), 0.7);
+    }
+    const tint = hostile ? _tint : null;
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
     // A mount displaced from the generic nose socket must stay on that mount
@@ -389,9 +399,12 @@ export class WeaponVfxPresenter {
       : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
-      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange);
+      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange, tint);
     const a11y = this._a11y();
-    if (muzzle.haze > 0 && !reducedMotionProfile(a11y)) {
+    // Haze bends whatever is behind it, and it stays where the shot was. Around a small enemy that is
+    // the enemy's own hull, so only your guns and the heavy ones heat the air.
+    const heavy = HEAVY_LIGHT_VARIANTS.has(recipe.variant);
+    if (muzzle.haze > 0 && (!hostile || heavy) && !reducedMotionProfile(a11y)) {
       this.distortion.spawn({
         x: pose.x, y: pose.y, z: pose.z,
         radius: 3.2 + muzzle.haze * 2,
@@ -403,12 +416,12 @@ export class WeaponVfxPresenter {
     // A muzzle is the source, not the hero event. Keep the two-slot weapon pool able to
     // seat the contact that follows; a player contact outranks their own muzzle.
     let priority = ownerId === playerId ? 0.72 : 0.35;
-    if (HEAVY_LIGHT_VARIANTS.has(recipe.variant)) priority = Math.min(0.84, priority + 0.12);
+    if (heavy) priority = Math.min(0.84, priority + 0.12);
     if (muzzle.lightPeak > 0 && a11y.eventLightPeakScale > 0
       && !this._lightCulled(origin && origin.x, origin && origin.z, priority)) {
       this.lights.spawn({
         x: pose.x, y: pose.y, z: pose.z,
-        color: muzzle.lightColor,
+        color: hostile ? this._flightColors.sheath : muzzle.lightColor,
         intensity: muzzle.lightPeak * a11y.eventLightPeakScale,
         distance: muzzle.lightDistance,
         life: Math.max(0.08, muzzle.life),
@@ -421,6 +434,7 @@ export class WeaponVfxPresenter {
         pose.ax, pose.ay, pose.az,
         recipe.flight.boltVariant,
         !!recipe.muzzle.casings,
+        tint, owner?.vel,
       );
     }
     return true;
@@ -855,7 +869,8 @@ export class WeaponVfxPresenter {
         _ribbonLookAt,
         from,
       );
-      const ribbon = !entity.terminal && recipeUsesRibbonWake(recipe);
+      const threaded = entity.goldThread === true || entity.data?.goldThread === true;
+      const ribbon = !entity.terminal && (threaded || recipeUsesRibbonWake(recipe));
       const sampleRow = seatProjectile(sample, count++, entity.id);
       const generation = entity.occupantGeneration ?? 0;
       const worldEpoch = entity.worldEpoch ?? 0;
@@ -869,6 +884,9 @@ export class WeaponVfxPresenter {
         this.ribbons.release(entity.id);
         sampleRow.firerRadius = undefined;
       }
+      // Leave the old wake to fade where it was cut. Only the continuing shot sews gold.
+      if (sampleRow.threaded !== threaded && sampleRow.threaded != null) this.ribbons.release(entity.id);
+      sampleRow.threaded = threaded;
       sampleRow.entity = entity;
       sampleRow.life = generation;
       sampleRow.worldEpoch = worldEpoch;
@@ -924,7 +942,7 @@ export class WeaponVfxPresenter {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
-            flightColorsForEntity(recipe, entity, this._flightColors);
+            if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
             ribbon.occupantGeneration = generation;
@@ -935,14 +953,14 @@ export class WeaponVfxPresenter {
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
               ? exceptionalSpeed : 0;
-            ribbon.width = recipe.flight.ribbonWidth * Math.min(1.15, 1 + amplify * 0.15);
-            ribbon.linger = recipe.flight.ribbonLinger * Math.min(1.4, 1 + amplify * 0.4);
+            ribbon.width = threaded ? 0.82 : recipe.flight.ribbonWidth * Math.min(1.15, 1 + amplify * 0.15);
+            ribbon.linger = threaded ? 0.16 : recipe.flight.ribbonLinger * Math.min(1.4, 1 + amplify * 0.4);
             // Authored wake cross-section. Without this the pool falls back to a width-derived
             // guess, which is right for ten of the twelve families but cannot tell a motor's
             // vapour sheet from a plasma braid, so missile and torpedo wakes read as plasma.
             ribbon.profile = recipe.flight.ribbonProfile;
-            ribbon.colorHead = this._flightColors.core;
-            ribbon.colorTail = this._flightColors.sheath;
+            ribbon.colorHead = threaded ? 0xffed86 : this._flightColors.core;
+            ribbon.colorTail = threaded ? 0xff880d : this._flightColors.sheath;
             this.ribbons.spawn(ribbon);
           }
           this.ribbons.pushHead(entity.id, currLocal.x, y, currLocal.z);
@@ -978,10 +996,10 @@ export class WeaponVfxPresenter {
       let vz = Number.isFinite(rawVz) ? rawVz : 0;
       let speed = Math.hypot(vx, vz);
       if (speed < 1e-5) { vx = 1; vz = 0; speed = 1; }
-      flightColorsForEntity(recipe, entity, this._flightColors);
-      hexColor(this._flightColors.core, _color);
+      if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
+      hexColor(threaded ? '#fff8d6' : this._flightColors.core, _color);
       const cr = _color.r; const cg = _color.g; const cb = _color.b;
-      hexColor(this._flightColors.sheath, _color);
+      hexColor(threaded ? '#ffae18' : this._flightColors.sheath, _color);
       const dist = camPos
         ? Math.hypot(camPos.x - currLocal.x, camPos.y - y, camPos.z - currLocal.z)
         : 80;
@@ -1456,6 +1474,34 @@ export class WeaponVfxPresenter {
       opacity: 1,
       heat: 0.8,
     });
+  }
+
+  /** A body slammed into this hull: a burn on the struck plates, as wide as the blow was hard. */
+  slamHull(targetId, worldX, worldZ, nx, nz, size, heat) {
+    if (this._disposed) return -1;
+    const at = this.toLocalXZ(worldX, worldZ, _local);
+    const seat = this._captureTargetLocal(targetId, at.x, 0.35, at.z, nx, 0, nz);
+    if (!seat.attached || !seat.part?.isMesh) return -1;
+    const slots = this.scorches.slots;
+    const near = findScarSeat(slots, targetId, seat.boundKey, seat.x, seat.y, seat.z);
+    if (near >= 0 && slots[near].part === seat.part) {
+      slots[near].heat0 = Math.max(slots[near].heat0, heat);
+      slots[near].width = Math.max(slots[near].width, size);
+      slots[near].height = Math.max(slots[near].height, size * 0.7);
+      reinforceScarSeat(slots[near], seat.x, seat.y, seat.z);
+      return near;
+    }
+    const history = noteHullScorchStrike(this._scarHistory, targetId, worldNowFor(this.state), (grant) => {
+      const s = slots[grant.slot];
+      return !!s && s.alive === 1 && s.targetId === targetId && s.boundKey === seat.boundKey;
+    }, seat.boundKey, SCAR_HISTORY_AFTER_HITS);
+    const slot = this.scorches.spawn({
+      targetId, localX: seat.x, localY: seat.y, localZ: seat.z, nx: seat.nx, ny: seat.ny, nz: seat.nz,
+      attached: true, boundKey: seat.boundKey, part: seat.part, width: size, height: size * 0.7,
+      life: history.life ?? 8, heatLife: 5, persistent: history.persistent, opacity: 1, heat, r: 1, g: 0.42, b: 0.12,
+    });
+    if (slot >= 0 && history.grantRef) history.grantRef.slot = slot;
+    return slot;
   }
 
   releasePooledTransientMarks(entityId) {

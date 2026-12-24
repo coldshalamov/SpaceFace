@@ -44,6 +44,7 @@ function freshState(job, done = 0) {
 function postFromCurrentBoard(state) {
   const board = state.missions.boards[STATION];
   missionBoardOps._injectStarterJob.call({
+    ...missionBoardOps,
     state,
     _rollOffer: (type) => ({ type, params: {} }),
   }, { id: STATION, sectorId: SECTOR }, board.slots, 9);
@@ -68,7 +69,7 @@ for (const job of STARTER_JOBS) {
       assert.equal(result.missionOffer, offer);
       assert.ok(result.text.includes(offer.title));
       assert.ok(result.text.includes(offer.brief));
-      if (done > 0) assert.ok(result.text.includes(`ticket ${done} is settled`));
+      if (done > 0) assert.ok(result.text.includes(`job ${done} paid`));
       assert.equal(JSON.stringify(state), before, 'asking Kessler writes no state');
     });
   }
@@ -176,11 +177,11 @@ test('wrong station, undocked/stale click, and a non-starter hull fail closed', 
   state.ui.docked = false;
   const stale = kesslerStarterWorkReply(state, STATION, CHOICE);
   assert.equal(stale.missionOffer, undefined);
-  assert.match(stale.text, /Come back to the Helios desk/);
+  assert.match(stale.text, /Come back to Helios/);
   state.ui.docked = true;
   state.player.ownedShips[0].defId = 'ship_unrelated';
   assert.equal(kesslerStarterWorkReply(state, STATION, CHOICE).missionOffer, undefined);
-  assert.match(kesslerStarterWorkReply(state, STATION, CHOICE).text, /No local starter ticket/);
+  assert.match(kesslerStarterWorkReply(state, STATION, CHOICE).text, /Nothing here for that hull/);
   assert.equal(offer.params.starterJobId, job.id);
 });
 
@@ -191,7 +192,7 @@ test('an active ticket blocks duplicates; a failed/lost ticket does not advance 
   const before = JSON.stringify(state);
   const active = kesslerStarterWorkReply(state, STATION, CHOICE);
   assert.equal(active.missionOffer, undefined);
-  assert.match(active.text, /already have a local ticket open/);
+  assert.match(active.text, /still got a job open/);
   assert.equal(JSON.stringify(state), before);
 
   const lost = postedState(job);
@@ -207,8 +208,8 @@ test('a ticket left open on another hull is not duplicated after switching ships
   state.player.activeShipIndex = 1;
   const result = kesslerStarterWorkReply(state, STATION, CHOICE);
   assert.equal(result.missionOffer, undefined);
-  assert.match(result.text, /Hitch ticket open/);
-  assert.match(result.text, /Changing hulls does not settle it/);
+  assert.match(result.text, /Hitch job’s still yours/);
+  assert.match(result.text, /Changing ships won’t shake it/);
 });
 
 test('missing fit cannot surface a ticket, while the authored scarred Wasp plate remains valid', () => {
@@ -217,7 +218,7 @@ test('missing fit cannot surface a ticket, while the authored scarred Wasp plate
   const before = JSON.stringify(hitch.state);
   const result = kesslerStarterWorkReply(hitch.state, STATION, CHOICE);
   assert.equal(result.missionOffer, undefined);
-  assert.match(result.text, /Drill Amp fitted/);
+  assert.match(result.text, /(?:Drill Amp|Mining Laser) fitted/);
   assert.equal(JSON.stringify(hitch.state), before);
 
   const wasp = postedState(STARTER_JOBS.find((job) => job.id === 'starter_wasp'));
@@ -244,7 +245,7 @@ test('stale, wrong-hull, malformed, missing, or duplicate board rows never becom
     mutate(offer);
     const result = kesslerStarterWorkReply(state, STATION, CHOICE);
     assert.equal(result.missionOffer, undefined);
-    assert.match(result.text, /one current next-step ticket/);
+    assert.match(result.text, /No fresh job/);
   }
   const missing = freshState(STARTER_JOBS[0]);
   assert.equal(kesslerStarterWorkReply(missing, STATION, CHOICE).missionOffer, undefined);
@@ -259,14 +260,14 @@ test('a completed or corrupt local book does not issue a ticket or claim a 47-A 
   const before = JSON.stringify(completed);
   const result = kesslerStarterWorkReply(completed, STATION, CHOICE);
   assert.equal(result.missionOffer, undefined);
-  assert.match(result.text, /no later step/);
+  assert.match(result.text, /last one/);
   assert.doesNotMatch(result.text, /47-A|unlock|repaired|restored/);
   assert.equal(JSON.stringify(completed), before);
 
   const corrupt = freshState(job, 999);
   const bad = kesslerStarterWorkReply(corrupt, STATION, CHOICE);
   assert.equal(bad.missionOffer, undefined);
-  assert.match(bad.text, /does not match/);
+  assert.match(bad.text, /doesn’t match/);
 });
 
 test('missing or malformed conversation state is read-only and fails without throwing', () => {
@@ -302,10 +303,10 @@ for (const method of ['tow_in', 'sling_in']) {
       assert.equal(receipt.starterBuoyRecovery.step, step);
       const before = JSON.stringify(state);
       const reply = kesslerStarterWorkReply(state, STATION, CHOICE);
-      assert.match(reply.text, /Kessler turns the receiving slip toward you/);
+      assert.match(reply.text, /buoy.*accepted/);
       assert.ok(reply.text.includes(['44-C', 'Claim-rim', 'Outer-yard'][step - 1] + ' buoy.'));
       assert.ok(reply.text.includes(method === 'tow_in' ? 'Tow-in accepted.' : 'Sling-in accepted.'));
-      assert.ok(reply.text.includes(`ticket ${step} is settled`));
+      assert.ok(reply.text.includes(`job ${step} paid`));
       assert.equal(reply.missionOffer, offer || undefined, 'next ticket remains the exact board object');
       assert.deepEqual(kesslerStarterWorkReply(state, STATION, CHOICE), reply, 'repeat is read-only');
       const continued = JSON.parse(JSON.stringify(state));

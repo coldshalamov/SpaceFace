@@ -22,6 +22,7 @@ export const BACKDROPS = Object.freeze({
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
+  { id: 'title-stopped', screen: 'mainMenu', backdrop: 'title', stopped: true },
   { id: 'title-save', screen: 'mainMenu', backdrop: 'title', saves: 'filed' },
   { id: 'mainMenu', screen: 'mainMenu', backdrop: 'title' },
   { id: 'new-game', screen: 'newGame', backdrop: 'title' },
@@ -29,6 +30,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // fh2-feel-swarm-curve-31: a Swarm run mid-flight holding ranked picks, so the held-ranks
   // strip under the brief stats is in the photograph (tools/ui-bench.js seedCrucibleShot).
   { id: 'pause', screen: 'pause', backdrop: 'title', heldRanks: true },
+  { id: 'pause-slow-machine', screen: 'pause', backdrop: 'title', heldRanks: true, slowOffer: true },
   // The Adventure pause carries sixteen rows, so it is the one that runs out of height at 720p.
   { id: 'pause-adventure', screen: 'pause', backdrop: 'world' },
   // fh2-converge-photo-mode-way-in: pause over the held world with Photo entered the way a
@@ -128,6 +130,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'popup-cargo', screen: 'flight', overlay: 'cargo', backdrop: 'world' },
   { id: 'popup-receipt', screen: 'flight', overlay: 'receipt', backdrop: 'world' },
   { id: 'popup-story-choice', screen: 'flight', overlay: 'story-choice', backdrop: 'world' },
+  { id: 'popup-confirm-retire', screen: 'pause', heldRanks: true, overlay: 'confirm-retire', backdrop: 'title' },
   { id: 'popup-confirm', screen: 'station', overlay: 'confirm', backdrop: 'shell' },
   { id: 'swarm-run-card', screen: 'station', overlay: 'swarm-card', backdrop: 'shell' },
   { id: 'popup-confirm-danger', screen: 'station', overlay: 'confirm-danger', backdrop: 'shell' },
@@ -138,12 +141,20 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
-  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate.
+  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate;
+  // then the pilot who is stuck: a dead ship to rope, and the ship his haul bounced off.
   { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach-haul', backdrop: 'foundry' },
+  { id: 'swarm-teach-wreck', screen: 'crucibleHud', overlay: 'teach-wreck', backdrop: 'foundry' },
+  { id: 'swarm-teach-bounce', screen: 'crucibleHud', overlay: 'teach-bounce', backdrop: 'foundry' },
   { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
+  { id: 'swarm-practice', screen: 'crucibleHud', overlay: 'practice', backdrop: 'foundry' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
+  { id: 'swarm-edges', screen: 'crucibleHud', overlay: 'swarm-edges', backdrop: 'foundry' },
+  { id: 'swarm-level', screen: 'crucibleHud', overlay: 'swarm-level', backdrop: 'foundry' },
+  { id: 'swarm-roped-hit', screen: 'crucibleHud', overlay: 'swarm-roped-hit', backdrop: 'foundry' },
   { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
-  { id: 'swarm-line-technique', screen: 'crucibleHud', overlay: 'swarm-line-technique', backdrop: 'foundry' },
+  { id: 'swarm-haul-word', screen: 'crucibleHud', overlay: 'swarm-haul-word', backdrop: 'foundry' },
+  { id: 'swarm-haul-burst', screen: 'crucibleHud', overlay: 'swarm-haul-burst', backdrop: 'foundry' },
   { id: 'swarm-combo', screen: 'crucibleHud', overlay: 'swarm-combo', backdrop: 'foundry' },
   { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'foundry' },
   { id: 'swarm-slam-1', screen: 'crucibleHud', overlay: 'swarm-slam-1', backdrop: 'foundry' },
@@ -153,6 +164,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // stencil with its banked stars, the debut line and Kiln's chapter line on the slam.
   { id: 'swarm-slam-11', screen: 'crucibleHud', overlay: 'swarm-slam-11', backdrop: 'foundry' },
   { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'foundry' },
+  { id: 'swarm-floor', screen: 'crucibleHud', overlay: 'swarm-floor', backdrop: 'foundry' },
   { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'foundry' },
   // fh2-feel-swarm-curve-17: the round's affixed champion wearing its stencilled
   // name + trick over its hull (and on the boss plate), fed through the live
@@ -172,6 +184,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'popup-recovery', screen: 'flight', overlay: 'prompt-recovery', backdrop: 'world' },
   // TIDY-3E: the live Ratchet bench card (8 choices) on page 2, reached with the real MORE key.
   { id: 'popup-rig-bench', screen: 'flight', overlay: 'prompt-rig-bench', backdrop: 'world' },
+  { id: 'popup-rig-field', screen: 'flight', overlay: 'prompt-rig-field', backdrop: 'world' },
   { id: 'flight-focus-loss', screen: 'flight', overlay: 'focus-loss', backdrop: 'world' },
   { id: 'flight-world-hold', screen: 'flight', overlay: 'world-hold', backdrop: 'world' },
   { id: 'station-trade-cleared', screen: 'station', tab: 'market', overlay: 'trade-cleared', backdrop: 'shell' },
@@ -261,6 +274,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
     ['mule', 'ship_mule', 1.44, 2.42],
     ['shiv', 'ship_wasp', 1.18, 2.12],
     ['hornet', 'ship_hornet', 1.52, 1.88],
+    ['hawser', 'ship_hawser', 1.95, 2.75],
+    ['ironback', 'ship_ironback', 1.8, 2.75],
+    ['atlas', 'ship_atlas', 1.28, 2.32],
+    ['ranger', 'ship_ranger', 1.75, 2.55],
   ].flatMap(([name, demoHull, before, after]) => [before, after].map((demoAt, index) => ({
     id: `crucible-door-demo-${name}-${index + 1}`, screen: 'crucible', backdrop: 'world', demoHull, demoAt,
   }))),
@@ -274,6 +291,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards', screen: 'pilotCards', backdrop: 'world' },
   { id: 'pilot-cards-short', screen: 'pilotCards', backdrop: 'world', pilot: 'short' },
   { id: 'pilot-cards-two', screen: 'pilotCards', backdrop: 'world', pilot: 'two' },
+  { id: 'pilot-cards-work', screen: 'pilotCards', backdrop: 'world', pilot: 'work' },
   { id: 'pilot-cards-capstone', screen: 'pilotCards', backdrop: 'world', pilot: 'capstone' },
   // fh2-feel-swarm-curve-05: a hand of three rank-2 picks that all compose with each other,
   // and a hand carrying a rare-framed legendary (job 12 deals those in a run).
@@ -297,6 +315,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },
   // fh2-feel-swarm-curve-31: the Run Over plate carrying its held-ranks strip under the build.
   { id: 'run-over-test-flight', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
+  { id: 'run-over-flown', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm' },
   { id: 'run-over', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
 
   { id: 'asteroid-works', screen: 'drill', backdrop: 'world', drill: 'claimed' },
@@ -316,9 +335,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // The boot overlay mid-load: ring at 62% with 4 stage ticks over the tableaux field.
   // Not a screen — the bench stages #boot-overlay directly (mountLoadingShot).
   // `loading` is Continue (the Helios harbour); -swarm is the Swarm door's Foundry room; -adventure a
-  // New Game; -boot the cold boot's film and ring (LOADING-02: launches show their place).
+  // New Game; -boot and -pressed share the title hangar.
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
-  { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
+  { id: 'runtime-reconnecting', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
+  { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'interrupted' },
+  { id: 'startup-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'startup-failed' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
   // The same Swarm launch, then the simulation dies: one message over the dark.
   { id: 'loading-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'failed' },
@@ -327,6 +348,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).
   { id: 'loading-counted', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure', counted: true },
   { id: 'loading-boot', screen: 'bootOverlay', backdrop: 'title', loading: 'boot' },
+  { id: 'loading-pressed', screen: 'bootOverlay', backdrop: 'title', loading: 'opening-screen' },
   { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'stocked' },
   { id: 'automation-outposts', screen: 'automation', backdrop: 'shell', outposts: 'stocked', focus: 'outposts' },
 

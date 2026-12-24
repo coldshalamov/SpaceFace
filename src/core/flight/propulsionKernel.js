@@ -907,7 +907,9 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   const limits = reactionLimits(rcsProfile, 1);
   const localVelocity = body.localVelocity;
   const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile);
-  const governor = manualReverseCap(manualInput, rcsProfile) > 0
+  // Its jets answer to the same cruise cap as every other drive. Without one, holding the throttle made
+  // the heaviest barge the fastest ship there is; the plate's own pulses are still free of it.
+  const governor = manualReverseCap(manualInput, rcsProfile) > 0 || (manualLocal.forward > 0 && !manualInput.brake)
     ? applySpeedGovernor(manualLocal, manualInput, limits, localVelocity, rcsProfile, dt) : null;
   const assist = reactionAssistAcceleration(body, axes, manualInput, rcsProfile, false);
   clampLocalInto(manualLocal.forward + assist.local.forward, manualLocal.lateral + assist.local.lateral, limits, _localClampScratch);

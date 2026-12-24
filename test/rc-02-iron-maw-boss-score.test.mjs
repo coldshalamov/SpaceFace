@@ -563,8 +563,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       // Put the normally acquired body on a valid incoming line to isolate the outcome.
       let mouth = readIronMawMouth(state);
       const { boss, fight, forwardX, forwardZ } = mouth;
-      assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30, refit to the 28-radius body');
-      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 58) < 1e-8, 'W-2 2026-12-06: its centre is 58 ahead, so its near edge is the bow');
+      assert.equal(mouth.radius, 40, 'SIM-MAW-BIG: the mouth is radius 40, refit to the 56-radius Swarm hull');
+      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 96) < 1e-8, 'its centre is 96 ahead, so its near edge (96 - 40) is the bow');
       const facade = paintedState();
       const painted = readIronMawMouth(facade);
       assert.deepEqual([painted?.x, painted?.z, painted?.radius], [mouth.x, mouth.z, mouth.radius],
@@ -600,21 +600,23 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const openedRecovery = fight.recovery;
       const previousRecoveryDuration = openedRecovery?.durationTicks;
       if (lethal) boss.hull = boss.hullMax * 0.25;
+      const hullBefore = boss.hull;
       const incomingSpeed = 160;
-      // W-2 2026-12-06: the body starts on the far rim of the refit mouth (58 + 30 ahead), the same
-      // 'already at the lip' place 110 was for the old 70/40 mouth, so the lethal row swallows before the act change.
-      const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius;
+      // Let go two ticks before it touches the far rim, so it is known as a throw when the jaw has it.
+      // The lethal row starts at the lip: a Maw this hurt changes act, and shuts, on the next tick.
+      const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius
+        + (lethal ? 0 : body.radius + 2 * incomingSpeed * DT);
       Object.assign(body.pos, { x: boss.pos.x + startAhead * forwardX, z: boss.pos.z + startAhead * forwardZ });
       Object.assign(body.vel, { x: -incomingSpeed * forwardX, z: -incomingSpeed * forwardZ });
       Object.assign(player.pos, { x: body.pos.x + 126 * forwardZ, z: body.pos.z - 126 * forwardX });
-      state.input.aimWorld = { x: mouth.x, z: mouth.z };
-      state.input.actions.throwTap = true;
-      thrower.update(DT, state);
-      state.input.actions.throwTap = false;
+      // The Rope only lets go: F again, and what was on it keeps the speed it had.
+      const incoming = { x: body.vel.x, z: body.vel.z };
+      state.input.actions.tetherFire = true;
+      tether.update(DT, state);
+      state.input.actions.tetherFire = false;
       assert.equal(release?.payloadId, body.id);
-      assert.equal(release.mode, 'snap');
-      assert.equal(release.prediction.onSolution, true);
-      assert.equal(release.aimSynthetic, true, 'the shared jaw geometry drives throw prediction');
+      assert.equal(release.mode, 'release');
+      assert.deepEqual({ x: body.vel.x, z: body.vel.z }, incoming, 'letting go adds nothing to the body');
       assert.equal(blasts.length, 0, 'release alone never spends the Dart');
       assert.doesNotThrow(() => {
         for (let i = 0; i < 100 && body.alive; i++) step(true);
@@ -626,7 +628,10 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const meals = swallows.filter(event => event.bodyId === body.id);
       assert.equal(meals.length, 1);
       assert.equal(meals[0].credit, 'full', 'a body released from the player\'s Line is the full feed');
-      assert.ok(Math.abs(meals[0].damage - boss.hullMax * (lethal ? 0.25 : (liveDart ? 0.25 : 0.10) * 3)) < 1e-8);
+      // Thrown food pays three times over, and one blow finishes no more than the part it is in, to a whole point of hull.
+      const part = IRON_MAW.swarmMouth.parts.find(({ endsAt }) => hullBefore > endsAt * boss.hullMax);
+      const paid = Math.min((liveDart ? 0.25 : 0.10) * 3 * boss.hullMax, hullBefore - part.endsAt * boss.hullMax);
+      assert.ok(Math.abs(meals[0].damage - paid) < 1, `the meal took ${meals[0].damage}, not ${paid}`);
       if (lethal) {
         step(true);
         assert.equal(swallows.filter(event => event.bodyId === meals[0].bodyId).length, 1);
@@ -789,87 +794,27 @@ function swallowBites(swallows, bodies) {
   return swallows.filter(event => bodies.some(body => body.id === event.bodyId)).map(event => event.damage);
 }
 
-test('the act structure is the authored one: act II calls the maw screen wing', () => {
+test('in Swarm the Maw comes alone at every act: no screen wing is ever called', () => {
   const h = boot(5);
   startWave(h, 5);
   const boss = capitalBody(h);
   tick(h, 400);
   const fight = fightStore(h).fights[MAW_FIGHT_ID];
   assert.equal(fight.started, true);
-
-  // Push the hull under act II's authored threshold — II · THE BROKEN RUDDER requests the
-  // warden screen the score wrote for itself.
-  const plannedBeforeScreen = survivalWave._plannedBodies;
   boss.hull = Math.floor(boss.hullMax * 0.5);
   tick(h, 40);
   assert.equal(fight.actIndex, 1, 'act II entered on the hull threshold');
-  const wings = named(h, 'capitalBoss:wingRequested');
-  assert.ok(wings.length > 0, 'the score requested its screen');
-  assert.equal(wings[0].payload.wing.id, 'maw_screen');
-
-  // The wing materializes through the survival port as real run-cohort bodies.
+  boss.hull = Math.floor(boss.hullMax * 0.2);
+  tick(h, 40);
+  assert.equal(fight.actIndex, 2, 'act III entered on the hull threshold');
+  const wings = named(h, 'capitalBoss:wingRequested').filter((e) => e.payload.wing?.id === 'maw_screen');
+  assert.equal(wings.length, 0, 'Swarm never calls the Maw screen');
+  assert.equal(fight.wings.maw_screen, undefined, 'no screen wing is admitted at any act');
   const joins = named(h, 'survivalWave:cohortJoined');
-  assert.ok(joins.length > 0, 'wing members were registered into the wave cohort');
-  const memberIds = joins.flatMap((e) => e.payload.ids);
-  assert.equal(memberIds.length, 2, 'the maw screen is the authored two-ship wedge');
-  assert.equal(survivalWave._plannedBodies, plannedBeforeScreen + 2,
-    'the screen joins the visible round count instead of holding the round open at zero left');
+  assert.equal(joins.flatMap((e) => e.payload.ids).length, 0, 'no screen ships join the round');
 });
 
-test('pressure calls one whole Maw screen, gated until ingress and counted through wave clear', () => {
-  const h = boot(5);
-  const { helpers } = h.ctx;
-  aiPorts.init(h.ctx);
-  aiEncounter.init(h.ctx);
-  startWave(h, 5);
-  tick(h, 300);
-  const boss = capitalBody(h);
-  const fight = fightStore(h).fights[MAW_FIGHT_ID];
-  assert.equal(fight.actIndex, 0);
-  const budget = helpers.spawnBudget;
-  const maximum = budget.max();
-  const owner = 'survival-wave:5';
-  const occupied = budget.request(budget.available() - 1, owner);
-  assert.equal(helpers.capitalScreen().available, false);
-  assert.equal(helpers.callCapitalScreen('maw_screen', () => assert.fail('short reserve')), null);
-  assert.equal(fight.wings.maw_screen, undefined);
-  budget.releaseSome(owner, occupied);
-  const screen = helpers.capitalScreen();
-  assert.equal(screen.available, true);
-  assert.equal(budget.max(), maximum);
-  const calledAt = fight.clock;
-  helpers.aiEncounter.issue({ type: 'request_reinforcement', tick: h.state.tick, packageId: screen.packageId });
-  aiEncounter.update(DT, h.state);
-  const wing = fight.wings.maw_screen;
-  assert.equal(wing.readyAt, calledAt + 180);
-  assert.equal(named(h, 'ai:reinforcementScheduled')[0].payload.reserved, 2);
-  assert.deepEqual(named(h, 'ai:reinforcementSpawned').map(e => e.payload.typeId), ['pd_screen_escort', 'reaver_pirate']);
-  assert.deepEqual(named(h, 'survivalWave:cohortJoined').flatMap(e => e.payload.ids), wing.ids);
-  assert.ok(wing.ids.every(id => budget.ownerForEntity(id) === owner));
-  const armed = () => wing.ids.filter(id => !fightStore(h).orders[capitalOrderKey(id)].suppressStockFire);
-  boss.hull = Math.floor(boss.hullMax * 0.5);
-  for (let i = 0; i < 180; i++) {
-    assert.equal(armed().length, 0);
-    assert.equal(helpers.capitalScreen().inbound, 2);
-    tick(h);
-  }
-  assert.equal(helpers.capitalScreen().inbound, 0);
-  assert.equal(fight.actIndex, 1);
-  assert.equal(named(h, 'capitalBoss:wingRequested').length, 1, 'act II cannot call the pressure screen twice');
-  for (let i = 0; i < 600 && !armed().length; i++) tick(h);
-  assert.equal(fight.phase, 'recovery');
-  assert.equal(armed().length, 1, 'one recovery token belongs to the wing');
-  for (const entity of h.spawned) {
-    if (entity.data?.runCohort !== SURVIVAL_COHORT_TAG || !entity.alive) continue;
-    entity.hull = 0;
-    entity.alive = false;
-    h.bus.emit('entity:killed', { id: entity.id, killerId: h.state.playerId });
-    h.bus.emit('entity:destroyed', { id: entity.id });
-  }
-  tick(h, 6);
-  assert.equal(named(h, 'run:waveCleared').length, 1);
-  assert.equal(named(h, 'run:waveCleared')[0].payload.survivors, 0);
-});
+
 
 test('killing the champion resolves the score as a victory, not a disappearance', () => {
   const h = boot(5);
@@ -894,8 +839,7 @@ test('killing the champion resolves the score as a victory, not a disappearance'
 
 import { IRON_MAW, IRON_MAW_THROW_WINDOW, IRON_MAW_JAW_BEATS } from '../src/data/encounters/capital-boss/iron-maw.js';
 import { SWARM_MAW_OFFCUT_TAG } from '../src/data/swarmMawOffcut.js';
-import { KILN_FIGHT_LINES } from '../src/data/swarmJuice.js';
-import { KILN_BOSS_LINES } from '../src/data/swarmJuice.js';
+import { KILN_BOSS_EVENT_LINES } from '../src/data/barks.js';
 import { createBodyImpactCompressionBook } from '../src/render/bodyImpactCompression.js';
 import { MAW_SEAM_FIRE_TICKS, MAW_DEATH_SEAM_TICKS } from '../src/presentation/capitalBossPresentation.js';
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -999,7 +943,7 @@ test('CX-113 after 120 s the jaw never shuts, even between beats', () => {
     const mouth = readIronMawMouth(h.state);
     assert.ok(mouth, 'at 120 s the weak point stays open');
     assert.equal(mouth.stuckOpen, true);
-    assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30');
+    assert.equal(mouth.radius, 40, 'SIM-MAW-BIG: the mouth is radius 40 on the 56-radius Swarm hull');
     const readout = capitalBossReadouts(h.state)[0];
     assert.equal(readout?.move?.mouth, true, 'the permanent mercy opening still tells the pilot what to do');
     assert.equal(readout?.move?.title, 'Jaw open');
@@ -1169,7 +1113,7 @@ test('CX-113 the death splits the hull, fountains sixty scrap and takes the hous
     assert.equal(events[0].payload.seamFireSeconds, 0.8, 'the keel seam burns for 0.8 s');
     assert.equal(MAW_DEATH_SEAM_TICKS, 48);
     assert.equal(events[0].payload.killFeedLine, 'Iron Maw · opened for inspection');
-    assert.ok(named(h, 'toast').some((event) => event.payload.text === 'Indigestion.'), 'Kiln says Indigestion.');
+    assert.equal(named(h, 'toast').some((event) => event.payload.text === 'Indigestion.'), false, 'Indigestion retired; the death is quiet');
     tick(h, 2);
     const moved = death.scrap.some((id, index) => {
       const piece = state.entities.get(id);
@@ -1179,11 +1123,10 @@ test('CX-113 the death splits the hull, fountains sixty scrap and takes the hous
   } finally { h.capSys.destroy(); }
 });
 
-test('CX-113 Kiln has her three fight lines and the round-five answer is the jaw', () => {
-  assert.deepEqual({ ...KILN_FIGHT_LINES }, {
-    firstSwallow: 'Seconds?', liveDartSwallow: 'Spicy.', death: 'Indigestion.',
-  });
-  assert.ok(KILN_BOSS_LINES.includes('Somebody feed it.'), 'the shipped intro line stays');
+test('CX-113 Kiln has her fight lines in the bank and the round-five answer is the jaw', () => {
+  assert.deepEqual({ ...KILN_BOSS_EVENT_LINES.iron_maw }, {
+    firstSwallow: 'Seconds?', liveDartSwallow: 'Spicy.',
+  }, "the Maw's Kiln lines live in the line bank; Indigestion retired");
   assert.equal(swarmCastFor(5).answer, 'Throw anything in.');
 });
 

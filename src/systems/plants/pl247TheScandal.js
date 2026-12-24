@@ -18,6 +18,7 @@
 // - Bounded ledgers (tuning.memoryCap); one weigh at a time; the argument is the cooldown.
 // - The number is a deterministic hash of the wreck, stamped as what the yard makes of it.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
@@ -103,16 +104,7 @@ export const pl247TheScandal = {
     on('game:newGame', () => this._clear());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndClear,
 
   _clear() {
     const s = this.state;
@@ -127,17 +119,13 @@ export const pl247TheScandal = {
     this._scandalIds = new Map();
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _station(s) {
     return plantStationById(s, SCANDAL_TUNING.stationId, true);
   },
 
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _entity: encounter.entityOf,
 
   _ensureScale(s) {
     const station = syncPlantAnchor(this, this._station(s), this._clear);

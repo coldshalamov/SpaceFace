@@ -13,7 +13,7 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 const DT = 1 / 60;
 
-test('holding F keeps reeling the same spring when a cryo spar fractures', async (t) => {
+test('holding the reel key keeps reeling the same spring when a cryo spar fractures', async (t) => {
   const sim = createSimulation({ seed: 47, systems: [input, actions, fields, physics, reactiveMatter, combat, tetherGameplay] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -42,7 +42,11 @@ test('holding F keeps reeling the same spring when a cryo spar fractures', async
   const id = state.player.tether.attachmentId;
   const initialSpring = { ...owner.attachments.get(id).spring };
   assert.equal(initialSpring.mode, 'spring');
-  assert.equal(state.input.actions.massline.lineControl, true);
+  // F latches and then does nothing (owner ruling 2026-12-13); the reel key winds.
+  controls.ingestLaneDomEvent({ type: 'keydown', code: 'BracketLeft', pressed: true });
+  sim.step(DT);
+  assert.ok(state.input.actions.reelDelta < 0, 'the held reel key winds in');
+  assert.equal(state.player.tether.reeling, true);
 
   assert.ok(sim.registry.get('fields').registerThermal({
     id: 'frost-break', kind: 'well', center: { x: spar.pos.x, z: spar.pos.z },
@@ -71,7 +75,8 @@ test('holding F keeps reeling the same spring when a cryo spar fractures', async
   assert.equal(state.player.tether.targetId, shard.id);
   assert.equal(line.targetId, shard.id);
   assert.deepEqual(line.spring, initialSpring);
-  assert.equal(state.input.actions.massline.lineControl, true);
+  assert.ok(state.input.actions.reelDelta < 0, 'the reel key is still held after the retarget');
+  assert.equal(state.player.tether.reeling, true);
   assert.ok(line.restLength < rebound.restLength, 'the held key continues reeling the rebound Line');
   assert.equal(owner.world.impulseJoints.len(), 0);
 });

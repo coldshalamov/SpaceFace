@@ -358,13 +358,11 @@ test('prepass retires idle workers and respawns them for a later stream', async 
   });
   t.after(() => prepasser.dispose());
   const glb = readAb(PACKAGE);
-  const first = prepasser.prepass(glb.slice(0));
-  const second = prepasser.prepass(glb.slice(0));
-  await Promise.all([first, second]);
-  assert.equal(constructed, 2, 'the burst uses parallel decode workers');
+  await Promise.all([0, 1, 2, 3].map(() => prepasser.prepass(glb.slice(0))));
+  assert.equal(constructed, 4, 'the burst uses parallel decode workers');
   fireIdleTimers();
-  assert.equal(terminated, 2, 'idle decode isolates do not stay resident forever');
-  assert.deepEqual(prepasser.trimIdleWorkers(), { retired: 0, instantiated: 0 });
+  assert.equal(terminated, 2, 'a quiet pool goes back to two warm workers');
   await prepasser.prepass(glb.slice(0));
-  assert.equal(constructed, 3, 'a later stream creates a replacement worker on demand');
+  assert.equal(constructed, 4, 'the next stream finds a warm worker');
+  assert.deepEqual(prepasser.trimIdleWorkers(), { retired: 2, instantiated: 2 });
 });

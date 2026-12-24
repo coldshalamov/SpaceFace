@@ -192,7 +192,7 @@ function installMiniDom() {
     addEventListener(type, listener) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(listener); }
     removeEventListener() {}
     dispatch(type) { for (const listener of this.listeners.get(type) || []) listener({ target: this, type, preventDefault() {} }); }
-    focus() { globalThis.document.activeElement = this; }
+    focus() { if (globalThis.document) globalThis.document.activeElement = this; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     querySelectorAll(selector) {
       const matches = (node) => {
@@ -252,12 +252,9 @@ test('pause offers Ending Archive only when the ending is filed, and picking it 
   const withEnding = mountPause(filedEndingRecord());
   const entry = byLabel(withEnding, ENDING_ARCHIVE_LABEL);
   assert.ok(entry, 'Ending Archive is reachable when a written finale exists');
-  assert.ok(byLabel(withEnding, 'Photo'), 'Photo is on the sheet beside Ending Archive (fh2-converge-photo-mode-way-in)');
-  // WONKY-3 item 6: Reference verbs form one contiguous run, so the sheet prints one REFERENCE
-  // legend even when the Ending Archive row is present.
-  const referenceLegends = withEnding.root.querySelectorAll('.dp-lit__group')
-    .filter((head) => head.textContent.trim() === 'Reference');
-  assert.equal(referenceLegends.length, 1, 'one REFERENCE legend after an ending is filed');
+  byLabel(withEnding, 'More').dispatch('click');
+  byLabel(withEnding, 'Archives').dispatch('click');
+  assert.equal(entry.hidden, false);
   assert.deepEqual(
     withEnding.emitted.filter((e) => e.event === 'ui:endingArchiveOpen'),
     [],
@@ -299,7 +296,10 @@ test('a finale filed after mount opens the row on the next pause show (the mount
 
     state.story.writtenFinale = filedEndingRecord();
     pauseScreen.onShow(ctx);
-    const entry = byLabel({ buttons: root.querySelectorAll('button') }, ENDING_ARCHIVE_LABEL);
+    const menu = { buttons: root.querySelectorAll('button') };
+    byLabel(menu, 'More').dispatch('click');
+    byLabel(menu, 'Archives').dispatch('click');
+    const entry = byLabel(menu, ENDING_ARCHIVE_LABEL);
     assert.ok(entry, 'the next show re-gates the mounted sheet and the row appears');
     entry.dispatch('click');
     assert.equal(emitted.filter((e) => e.event === 'ui:endingArchiveOpen').length, 1,

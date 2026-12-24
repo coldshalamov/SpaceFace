@@ -437,9 +437,9 @@ export function swarmDoctrineStamp(enemyId, { swarm = false, champion = false } 
 }
 
 /**
- * WHAT SHOWS UP ON A TENTH WAVE.
+ * WHAT SHOWS UP ON A FIFTH WAVE.
  *
- * It was the same Dreadnought, forever. Wave 10 and wave 90 were the same fight with bigger
+ * It was the same Dreadnought, forever. Wave 5 and wave 90 were the same fight with bigger
  * numbers, which is the exact failure the authored arc was careful to avoid inside its own ten.
  *
  * FB-024: the capital rows are not compositions at all — they are AUTHORED CAPITAL SCORES
@@ -466,7 +466,7 @@ export function swarmDoctrineStamp(enemyId, { swarm = false, champion = false } 
 export const SWARM_BOSS_ROTATION = Object.freeze([
   {
     id: 'iron_maw',
-    label: "Dreadnought 'Iron Maw'",
+    label: 'Iron Maw',
     line: 'Cross its bow before it fires.',
     room: 'flank_berm',
     // RC-02 — the round-5 champion is the FIRST capital row: the same dreadnought_boss hull it

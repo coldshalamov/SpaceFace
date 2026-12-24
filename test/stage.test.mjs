@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createStage, STAGE_SLOTS, stagePriority } from '../src/ui/stage.js';
+import { publishSeat } from '../src/ui/hudSeat.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
@@ -440,6 +441,22 @@ test('G16-03: the one-voice floor is a banner item — a danger voice preempts a
   } finally { f.restore(); }
 });
 
+test('Dock shows over a state that simply goes on, and waits for a missile lock', () => {
+  const f = alertsFixture();
+  try {
+    f.host.raise({ key: 'wanted', sev: 'danger', text: 'WANTED', ttl: Infinity });
+    f.host.raise({ key: 'low-fuel', sev: 'warn', text: 'FUEL LOW', ttl: Infinity });
+    f.bus.emit('dock:range', { inRange: true, stationId: 'station_helios' });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:dock']);
+    f.host.raise({ key: 'lock', sev: 'danger', text: 'MISSILE LOCK', ttl: Infinity });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:lock']);
+    f.host.clear('lock');
+    assert.deepEqual(f.stage.visible('banner'), ['alert:dock']);
+    f.bus.emit('dock:range', { inRange: false });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:wanted']);
+  } finally { f.restore(); }
+});
+
 function toastsFixture() {
   const dom = installDom();
   const stage = createStage({ document: dom.doc });
@@ -512,6 +529,8 @@ test('G16-03: the prompt deck claims the prompt seat — a rival queues behind i
     });
     // A rival panel on the prompt slot first — contactHailPrompt's real call shape.
     stage.show('prompt', 'PIRATE DEMAND — pay or be boarded', { id: 'contact-hail', severity: 'info' });
+    publishSeat('--sf-rightdock-left', '940px');
+    assert.equal(stage.slotEl('prompt').style['--sf-rightdock-left'], '940px', 'the rival clears the right dock too');
     assert.deepEqual(stage.visible('prompt'), ['contact-hail']);
     // A live decision claims the seat — the hail is demoted and waits, never drawn over.
     deck.offerDecision({

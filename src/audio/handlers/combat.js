@@ -8,6 +8,7 @@ import { _collisionCueArg, resolveCollisionCue, _collisionPlayOpts, _collisionDu
 import { isEnvironmentalKillPayload } from '../combatJuiceCues.js';
 import { combatVerbRecipe } from '../combatVerbCues.js';
 import { selfHitPriorityCue } from '../cuePriorityBus.js';
+import { haulAtKill } from '../feelVerbCues.js';
 import { resolveVisualEventCue, visualEventAudioAllowed, weightDuckEnvelope } from '../environmentMix.js';
 import { impactVoicePerformance, damageLayer, admitSelfHitVoice, layerRecipeId, admitLayerVoice } from '../hitVoice.js';
 import { RAILGUN_SPOOL } from '../minimalActionAudio.js';
@@ -139,10 +140,12 @@ export function onFire(host, p) {
       return;
     }
     const playerGun = p.ownerId != null && p.ownerId === host.state.playerId;
+    // The band has stopped dead for a big release. The guns do not fill the hole.
+    const hole = host.rt.band?.stopping ? 0.4 : 1;
     const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
     const voice = host.play(signature.recipeId, {
       position: cueOrigin,
-      gain: signature.gain,
+      gain: signature.gain * hole,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
       entity: owner,
@@ -614,17 +617,23 @@ export function onKilled(host, p, mass) {
     const body = resolveKillMassVoice({
       mass: mass ?? p.mass, type: p.type, victimClass: p.victimClass, killedByPlayer,
     });
-    const roomKill = body.band !== 'capital' && isEnvironmentalKillPayload(p, host.state.playerId);
+    // With a haul up the clank keeps the count, so the kill ladder stops climbing. A ship the haul itself
+    // broke sounds lower the more is aboard, never quieter; a gun's kill steps back behind it.
+    const aboard = killedByPlayer ? haulAtKill(host, p) : 0;
+    const brokeBy = aboard > 0 ? p.provenance?.kind : null;
+    const haulKill = brokeBy === 'collision' || brokeBy === 'massline_whip';
+    const ladder = haulKill ? Math.max(0.7, 1 - 0.05 * aboard) : aboard > 0 ? 1 : swarmKillPitch(rt && rt._swarmChain);
+    const roomKill = body.band !== 'capital' && !haulKill && isEnvironmentalKillPayload(p, host.state.playerId);
     const signatureBundle = !roomKill && killedByPlayer && body.recipeId === 'sfx.killMedium';
     let recipeId = body.recipeId;
     let rate = body.rate;
     if (roomKill) recipeId = 'sfx_room_kill_punch';
     else if (signatureBundle) {
       recipeId = signature.recipeId;
-      rate = swarmKillPitch(rt && rt._swarmChain);
+      rate = ladder;
     } else if (killedByPlayer && (body.band === 'light' || body.band === 'heavy')) {
       recipeId = body.band === 'light' ? 'sfx.killLightConfirmed' : 'sfx.killHeavyConfirmed';
-      rate *= swarmKillPitch(rt && rt._swarmChain);
+      rate *= ladder;
     }
     if (body.hush && ctx) {
       host._duckMusic(undefined, { source: 'collision' });
@@ -642,7 +651,7 @@ export function onKilled(host, p, mass) {
     }
     host.play(recipeId, {
       position: p.presentation?.position || p.pos,
-      gain: roomKill ? 0.85 : body.gain,
+      gain: roomKill ? 0.85 : body.gain * (brokeBy === 'weapon' && body.band !== 'capital' ? 0.5 : 1),
       rate,
       critical: killedByPlayer,
       primary: killedByPlayer,

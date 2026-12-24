@@ -1,9 +1,10 @@
-// 13_JOBS_AND_HEISTS.md — Vesta, Heist: The Plate Straight from the Pour (Line Class V).
-// A colossal warship plate, still glowing, fresh out of the Pour. A thin line burns and
-// holds; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
+// 13_JOBS_AND_HEISTS.md — Vesta, Heist: The Plate Straight from the Pour (wants Line Class V).
+// A colossal warship plate, still glowing, fresh out of the Pour. A thin line drags
+// it out with the yard on you; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { heavyHaulPace } from '../../data/lineProgression.js';
 
 export const J13_WARSHIP_COMPLETED = 'jobs13:warshipPlate:completed';
 
@@ -12,17 +13,12 @@ export const J13_WARSHIP_TUNING = Object.freeze({
   sector: 'sector_vesta_forge',
   activationRadiusWu: 640,
   clearWu: 360,
-  requiredLineClass: 5,
+  wantsLineClass: 5,
   payoutCr: 9500,
 });
 
 function dist(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
-
-function playerLineClass(state) {
-  const lc = state.player && state.player.lineClass;
-  return Number.isFinite(lc) ? lc : 1;
 }
 
 export const heistWarshipPourPlate = {
@@ -37,7 +33,7 @@ export const heistWarshipPourPlate = {
     this.helpers = ctx.helpers || {};
     this._spawned = false;
     this._plateId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._alarmRaised = false;
     this._done = false;
   },
@@ -81,23 +77,18 @@ export const heistWarshipPourPlate = {
       return;
     }
 
-    if (playerLineClass(state) < T.requiredLineClass) {
-      if (!this._underClassWarned) {
-        this._underClassWarned = true;
-        if (this.bus) {
-          this.bus.emit('jobs13:warshipPlate:underClass', { lineClass: playerLineClass(state), t: now });
-          this.bus.emit('toast', { text: 'Too much for this Line — it needs a Class V Line.', kind: 'warn', ttl: 3.6 });
-        }
-      }
-      return;
+    const pace = heavyHaulPace(state, T.wantsLineClass);
+    if (pace < 1 && !this._slowNoted) {
+      this._slowNoted = true;
+      this.bus?.emit('toast', { text: 'It moves. Slowly.', kind: 'info', ttl: 3 });
     }
 
-    // Class V: the plate comes out of the cradle, slow and burning.
+    // The plate comes out of the cradle, slow and burning.
     const dx = player.pos.x - plate.pos.x;
     const dz = player.pos.z - plate.pos.z;
     const d = Math.hypot(dx, dz) || 1;
-    plate.vel.x = (dx / d) * 22;
-    plate.vel.z = (dz / d) * 22;
+    plate.vel.x = (dx / d) * 22 * pace;
+    plate.vel.z = (dz / d) * 22 * pace;
     plate.pos.x += plate.vel.x * dt;
     plate.pos.z += plate.vel.z * dt;
 
@@ -127,7 +118,7 @@ export const heistWarshipPourPlate = {
     this.helpers = null;
     this._spawned = false;
     this._plateId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._alarmRaised = false;
     this._done = false;
   },

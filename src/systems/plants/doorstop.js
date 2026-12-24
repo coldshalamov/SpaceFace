@@ -19,6 +19,7 @@
 //   leased deflection, aborted when refused.
 // - Cooldowns per station key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStationById, plantStations } from '../plantEntityViews.js';
@@ -50,11 +51,6 @@ export const DOORSTOP_TUNING = Object.freeze({
 export const DOORSTOP_TAG_LINE = 'Chalking your tag. Thanks.';
 export const DOORSTOP_NUMBER_LINE = 'That gets a number, not a tag.';
 export const DOORSTOP_REROUTE_LINE = 'Reroute in force.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): door geometry for a station — the door point and the two pin marks.

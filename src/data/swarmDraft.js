@@ -34,7 +34,7 @@ import { SWARM_RANK_MAX, SWARM_RANK_PLATING_HULL, SWARM_RANK_PLATING_ID, swarmRu
 export const SWARM_TUMBLER_OFFER = Object.freeze({
   id: 'tumbler', defId: 'wpn_tumbler_m', verb: 'Tumble',
   kind: 'verb', shape: null, fromWave: 4,
-  blurb: 'Hits spin enemies into the pack behind them.',
+  blurb: 'Gravity bolts send ships tumbling backward.',
 });
 
 /**
@@ -216,7 +216,7 @@ const SWARM_ROOM_LEGENDARIES_BASE = Object.freeze([
     fromWave: 3,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Every credited kill shoves nearby bodies outward.',
+    blurb: 'Your kills shove nearby ships apart.',
   }),
   Object.freeze({
     id: 'graviton_heart',
@@ -227,7 +227,7 @@ const SWARM_ROOM_LEGENDARIES_BASE = Object.freeze([
     fromWave: 5,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'A weak gravity well follows your ship and pulls nearby bodies inward.',
+    blurb: 'Your ship pulls nearby rocks and ships toward it.',
   }),
 ]);
 
@@ -244,7 +244,7 @@ export const SWARM_ROOM_LEGENDARIES = Object.freeze(SWARM_ROOM_LEGENDARIES_BASE.
     fromWave: 4,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Anything you throw detonates on its first solid impact, credited to you.',
+    blurb: 'Rope throws explode on first impact.',
   }),
   Object.freeze({
     id: 'bumper_walls',
@@ -255,7 +255,7 @@ export const SWARM_ROOM_LEGENDARIES = Object.freeze(SWARM_ROOM_LEGENDARIES_BASE.
     fromWave: 3,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Arena cover throws the pack back like a pinball table. Your own contacts unchanged.',
+    blurb: 'Enemies bounce hard off asteroids.',
   }),
   Object.freeze({
     id: 'second_sun',
@@ -266,7 +266,7 @@ export const SWARM_ROOM_LEGENDARIES = Object.freeze(SWARM_ROOM_LEGENDARIES_BASE.
     fromWave: 5,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Every kill ignites whatever stood close to it — ships and brood alike.',
+    blurb: 'Your kills set nearby ships on fire.',
   }),
   Object.freeze({
     id: 'chain_feeder',
@@ -277,7 +277,7 @@ export const SWARM_ROOM_LEGENDARIES = Object.freeze(SWARM_ROOM_LEGENDARIES_BASE.
     fromWave: 4,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Your guns eat the kill chain: +1% damage per live chain point.',
+    blurb: 'The longer your kill chain, the harder your guns hit.',
   }),
   Object.freeze({
     id: 'echo',
@@ -288,7 +288,7 @@ export const SWARM_ROOM_LEGENDARIES = Object.freeze(SWARM_ROOM_LEGENDARIES_BASE.
     fromWave: 4,
     category: 'Service',
     slotLabel: 'Legendary · lasts this run · uses no hardpoint',
-    blurb: 'Every fifth shot from a fitted gun fires twice — no extra heat, no extra capacitor.',
+    blurb: 'Your guns fire every fifth bolt twice.',
   }),
 ]));
 
@@ -409,8 +409,8 @@ export const SWARM_CALLIN_CATALOG = Object.freeze([
     price: 64,
     fromWave: 1,
     category: 'Service',
-    slotLabel: 'Call-in charge · one Bomb press · spends one',
-    blurb: 'One Bomb press detonates a room-clearing blast that throws and breaks the pack, never you.',
+    slotLabel: 'Call-in charge · goes off around you · spends one',
+    blurb: 'Call it in and a room-clearing blast throws and breaks the pack, never you.',
   }),
   Object.freeze({
     id: 'orbital_lance',
@@ -494,6 +494,20 @@ export function swarmCallinCount(run, callinId) {
     if (Number.isFinite(n) && n > 0) total += Math.floor(n);
   }
   return total;
+}
+
+/** Every charge the run still holds, bought first goes first: how many, and which is next. */
+export function swarmCallinPile(run) {
+  let pending = 0;
+  let next = null;
+  if (run?.ruleset === SWARM_RULESET && Array.isArray(run.modifiers)) {
+    for (const record of run.modifiers) {
+      if (record?.kind !== SWARM_CALLIN_RECORD_KIND || !CALLIN_BY_ID.has(record.callinId) || !(record.count >= 1)) continue;
+      pending += Math.floor(record.count);
+      next ??= record.callinId;
+    }
+  }
+  return { pending, next };
 }
 
 // ── the hull patch ──

@@ -12,22 +12,22 @@ export const CAPTIONS_SEED = 16501;
 // and it does not scan src/audio, so these rows are the inventory source for the
 // accessibility cues and for MASSLINE_CAPTIONS.
 export const ACCESSIBILITY_CAPTION_COPY = Object.freeze({
-  well: Object.freeze({ text: 'Gravity well' }),
-  repulsor: Object.freeze({ text: 'Repulsion ring deployed' }),
+  well: Object.freeze({ text: 'Pull deployed' }),
+  repulsor: Object.freeze({ text: 'Shove deployed' }),
   cone: Object.freeze({ text: 'Wedge deployed' }),
   skim: Object.freeze({ text: 'Skim sheet deployed' }),
   seed: Object.freeze({ text: 'Anchor deployed' }),
-  taut: Object.freeze({ text: 'Line taut' }),
+  taut: Object.freeze({ text: 'Rope taut' }),
   telegraph: Object.freeze({ text: 'Incoming telegraph' }),
 });
 
 export const MASSLINE_CAPTION_COPY = Object.freeze({
-  attach: Object.freeze({ text: "Line's on." }),
+  attach: Object.freeze({ text: "Rope's on." }),
   strain: Object.freeze({ text: "Easy — she's straining." }),
   reel: Object.freeze({ text: 'Reeling in.' }),
-  release: Object.freeze({ text: "Line's away." }),
-  break: Object.freeze({ text: "Line's gone." }),
-  bridle: Object.freeze({ text: 'Two lines singing.' }),
+  release: Object.freeze({ text: "Rope's away." }),
+  break: Object.freeze({ text: "Rope's gone." }),
+  bridle: Object.freeze({ text: 'Ropes singing.' }),
 });
 
 export const AUDIO_CUE_CAPTIONS = Object.freeze({
@@ -187,10 +187,8 @@ const UI_BLIP_IDS = new Set([
   'sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover',
 ]);
 
-// SHIFT-13: the jump spool's one short caption. Both spool voices carry it — the live
-// gate-align voice (presentation.travel.gate_align -> sfx_travel_gate_align) and the
-// ui_charge_start-mapped dive charge (sfx_jump_charge) — so whichever voice plays, the
-// words are the spool's, never a countdown.
+// SHIFT-13: the jump spool's one short caption, on its one voice (presentation.travel.gate_align ->
+// sfx_travel_gate_align). The words are the spool's, never a countdown.
 export const JUMP_SPOOL_CAPTION_TEXT = 'Drive winding up.';
 
 const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
@@ -232,6 +230,10 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_fuel_empty: Object.freeze({ text: 'Fuel empty.', urgency: 'high', event: 'fuel.empty' }),
   sfx_work_motor: Object.freeze({ text: 'Machine working.', urgency: 'normal', event: 'work.running' }),
   sfx_work_jam: Object.freeze({ text: 'Machine jammed.', urgency: 'warn', event: 'work.jam' }),
+  sfx_lagrange_star_burst: Object.freeze({ text: 'The star lets go of everything.', urgency: 'high', event: 'lagrange.starBurst' }),
+  sfx_launch_totem_crack: Object.freeze({ text: 'The post throws you.', urgency: 'high', event: 'launchTotem.fired' }),
+  sfx_launch_totem_out: Object.freeze({ text: 'The post goes dark.', urgency: 'normal', event: 'launchTotem.dark' }),
+  sfx_launch_totem_lit: Object.freeze({ text: 'A post lights up.', urgency: 'normal', event: 'launchTotem.lit' }),
   sfx_anomaly_swell: Object.freeze({ text: 'Anomaly evidence.', urgency: 'normal', event: 'anomaly.evidence' }),
   sfx_kill_sine: Object.freeze({ text: 'Light kill.', urgency: 'high', event: 'kill.light' }),
   sfx_kill_noise: Object.freeze({ text: 'Heavy kill.', urgency: 'high', event: 'kill.heavy' }),
@@ -242,8 +244,8 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_kill_confirm: Object.freeze({ text: 'Kill confirmed.', urgency: 'high', event: 'kill.confirm' }),
   'sfx.killConfirmed': Object.freeze({ text: 'Kill confirmed.', urgency: 'high', event: 'kill.confirm' }),
   'sfx.killCapital': Object.freeze({ text: 'Capital destroyed.', urgency: 'high', event: 'kill.capital' }),
-  sfx_massline_release: Object.freeze({ text: 'The line lets go.', urgency: 'normal', event: 'massline.release' }),
-  'sfx.tetherSnap': Object.freeze({ text: 'The line snaps.', urgency: 'high', event: 'massline.break' }),
+  sfx_massline_release: Object.freeze({ text: 'The rope lets go.', urgency: 'normal', event: 'massline.release' }),
+  'sfx.tetherSnap': Object.freeze({ text: 'The rope snaps.', urgency: 'high', event: 'massline.break' }),
   sfx_firsthour_coldopen: Object.freeze({ text: 'The shift begins.', urgency: 'normal', event: 'onboarding.open' }),
   sfx_moment_stinger: Object.freeze({ text: 'A moment lands.', urgency: 'normal', event: 'onboarding.moment' }),
   sfx_accel_transition: Object.freeze({ text: 'Thrusters come up.', urgency: 'normal', event: 'flight.thrust' }),
@@ -265,31 +267,29 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_wanted_clear: Object.freeze({ text: 'The warrant clears.', urgency: 'normal', event: 'heat.clear' }),
   'sfx.shieldBreak': Object.freeze({ text: 'Shields down.', urgency: 'high', event: 'shield.break' }),
   sfx_shield_blowout_discharge: Object.freeze({ text: 'Shields blow out.', urgency: 'high', event: 'shield.blowout' }),
-  sfx_reactor_overload: Object.freeze({ text: 'The reactor runs away.', urgency: 'high', event: 'kill.overload' }),
-  'sfx.tetherLatch': Object.freeze({ text: "Line's on.", urgency: 'normal', event: 'massline.attach' }),
+  'sfx.tetherLatch': Object.freeze({ text: "Rope's on.", urgency: 'normal', event: 'massline.attach' }),
   sfx_tether_latch_lock: Object.freeze({ text: 'The latch locks.', urgency: 'normal', event: 'massline.latch' }),
   sfx_tether_strain_creak: Object.freeze({ text: "Easy — she's straining.", urgency: 'warn', event: 'massline.strain' }),
   sfx_massline_reel_whine: Object.freeze({ text: 'The winch reels in.', urgency: 'normal', event: 'massline.reel' }),
   sfx_tether_crack: Object.freeze({ text: 'The cable cracks.', urgency: 'high', event: 'massline.crack' }),
-  sfx_tether_twang: Object.freeze({ text: 'The line cuts free.', urgency: 'high', event: 'massline.cut' }),
+  sfx_tether_twang: Object.freeze({ text: 'The rope cuts free.', urgency: 'high', event: 'massline.cut' }),
   sfx_massline_throw: Object.freeze({ text: 'The throw leaves the hand.', urgency: 'normal', event: 'massline.throw' }),
   sfx_dock_clunk: Object.freeze({ text: 'Docking clamp seats.', urgency: 'normal', event: 'dock.clamp' }),
   sfx_undock_release: Object.freeze({ text: 'Leaving the dock.', urgency: 'normal', event: 'dock.undock' }),
   sfx_dock_capture: Object.freeze({ text: 'The capture lane holds.', urgency: 'normal', event: 'dock.capture' }),
   sfx_station_hum: Object.freeze({ text: 'The station hums.', urgency: 'normal', event: 'dock.hum' }),
   sfx_pocket_beat_wake: Object.freeze({ text: 'Work wakes nearby.', urgency: 'normal', event: 'world.beat' }),
-  sfx_field_deploy_well: Object.freeze({ text: 'Gravity well deploys.', urgency: 'normal', event: 'field.well' }),
-  sfx_field_deploy_repulsor: Object.freeze({ text: 'Repulsion ring deploys.', urgency: 'normal', event: 'field.repulsor' }),
+  sfx_field_deploy_well: Object.freeze({ text: 'Pull deploys.', urgency: 'normal', event: 'field.well' }),
+  sfx_field_deploy_repulsor: Object.freeze({ text: 'Shove deploys.', urgency: 'normal', event: 'field.repulsor' }),
   sfx_field_deploy_cone: Object.freeze({ text: 'Wedge deploys.', urgency: 'normal', event: 'field.cone' }),
   sfx_encounter_escalation: Object.freeze({ text: 'Incoming telegraph.', urgency: 'high', event: 'encounter.telegraph' }),
   sfx_cash_register: Object.freeze({ text: 'Credits received.', urgency: 'normal', event: 'money.register' }),
   sfx_mission_accept: Object.freeze({ text: 'Mission accepted.', urgency: 'normal', event: 'mission.accept' }),
-  sfx_jump_charge: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
   sfx_travel_gate_align: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
-  sfx_mission_complete: Object.freeze({ text: 'Mission complete.', urgency: 'normal', event: 'mission.complete' }),
+  sfx_mission_complete: Object.freeze({ text: 'Contract complete.', urgency: 'normal', event: 'mission.complete' }),
   'sfx.cruiseEngaged': Object.freeze({ text: 'Cruise engaged.', urgency: 'normal', event: 'cruise' }),
-  sfx_field_loop_well: Object.freeze({ text: 'Gravity well holding.', urgency: 'normal', event: 'field.well' }),
-  sfx_field_loop_repulsor: Object.freeze({ text: 'Repulsion ring holding.', urgency: 'normal', event: 'field.repulsor' }),
+  sfx_field_loop_well: Object.freeze({ text: 'Pull holding.', urgency: 'normal', event: 'field.well' }),
+  sfx_field_loop_repulsor: Object.freeze({ text: 'Shove holding.', urgency: 'normal', event: 'field.repulsor' }),
   sfx_field_loop_cone: Object.freeze({ text: 'Wedge holding.', urgency: 'normal', event: 'field.cone' }),
   // inf-lane-horn: a buzzed civilian's horn says which class answered and how far it escalated.
   sfx_lane_horn_tap: Object.freeze({ text: 'A pilot honks.', urgency: 'warn', event: 'traffic.horn' }),

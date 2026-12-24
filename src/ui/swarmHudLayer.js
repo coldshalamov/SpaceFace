@@ -3,7 +3,7 @@
 // Layout (1280x720, middle 60% completely open; shared bottom-left flight cluster, power rail
 // and bottom-right radar untouched):
 //   1. Top edge, full width — 6 px molten Foundry orange XP bar with white-hot leading tip;
-//      `LV N` in the display face at the left end; `LEVEL N` riding centre ~1.2 s on level-up;
+//      `LV N` in the display face at the left end,
 //      `+1 pick` pulsing once at the right end, settling to quiet `1 pick` / `2 picks`.
 //   2. Top centre — the Round Plate: small-caps `ROUND N` over the authored round name in the
 //      display face, plus hostiles left (`12 left`) or `NEXT ROUND` countdown between rounds.
@@ -13,7 +13,7 @@
 //   3. Directly under the Round/Boss plate — the Chain, only while live: a multiplier (`×2`,
 //      `×3`, ...) that climbs visibly, a quiet "· Scrap" once that multiplier pays, and at
 //      most one short line in Madame Kiln's voice.
-//   4. Top right — Scrap (machined chip icon + big tabular numeral), quiet Score beneath it,
+//   4. Top right — Scrap (machined chip icon + big tabular numeral),
 //      and a transient room-kill multiplier (`×2.5`) flash beside Scrap when the room pays.
 //
 // Engineering contracts:
@@ -24,6 +24,8 @@
 //   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
 
+import { SHIPS } from '../data/ships.js';
+import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
@@ -31,6 +33,7 @@ import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { createHudLeanSlice } from './hudLeanInputs.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { publishSeat } from './hudSeat.js';
 
 export const SWARM_HUD_STYLE_ID = 'sf-swhud-css';
 export const SWARM_HUD_BODY_CLASS = 'sf-swarm-hud';
@@ -109,7 +112,7 @@ const SCRAP_CHIP_SVG = '<svg class="sf-swhud__chip-svg" viewBox="0 0 20 20" widt
   + '<rect x="8.1" y="8.1" width="3.8" height="3.8" fill="#120b07"/>'
   + '</svg>';
 
-export function createSwarmHudLayer() {
+export function createSwarmHudLayer(onNextShip = null) {
   let dom = null;
   const cache = Object.create(null);
   let lastStateRef = null;
@@ -120,7 +123,6 @@ export function createSwarmHudLayer() {
     out[i++] = v.xpFracQ;
     out[i++] = v.xpFlashAt;
     out[i++] = v.xpFlashing;
-    out[i++] = v.levelRideText;
     out[i++] = v.look;
     out[i++] = v.pilotQuip;
     out[i++] = v.banked;
@@ -137,6 +139,8 @@ export function createSwarmHudLayer() {
     out[i++] = v.bossAria;
     out[i++] = v.bossPips;
     out[i++] = v.bossTicks;
+    out[i++] = v.bossTickNear;
+    out[i++] = v.bossOpenTo;
     out[i++] = v.bossBuildName;
     out[i++] = v.bossInst;
     out[i++] = v.roundKicker;
@@ -154,9 +158,7 @@ export function createSwarmHudLayer() {
     out[i++] = v.chainDepleteQ;
     out[i++] = v.chainAria;
     out[i++] = v.scrapVal;
-    out[i++] = v.scoreVal;
     out[i++] = v.scrapText;
-    out[i++] = v.scoreText;
     out[i++] = v.roomMultText;
     out[i++] = v.roomFlashAt;
     out[i++] = v.awardText;
@@ -243,18 +245,23 @@ export function createSwarmHudLayer() {
     }
   }
 
-  function setPhaseTicks(node, ticks) {
+  function setPhaseTicks(node, ticks, near) {
     const value = ticks || '';
     const key = `${node.__swKey}:ticks`;
-    if (cache[key] === value) return;
-    cache[key] = value;
-    while (node.firstChild) node.removeChild(node.firstChild);
-    for (const fraction of value.split(',').map(Number)) {
-      if (!(fraction > 0 && fraction < 1)) continue;
-      const tick = document.createElement('span');
-      tick.className = 'sf-swhud__boss-tick';
-      tick.style.left = `${fraction * 100}%`;
-      node.appendChild(tick);
+    if (cache[key] !== value) {
+      cache[key] = value;
+      while (node.firstChild) node.removeChild(node.firstChild);
+      for (const fraction of value.split(',').map(Number).filter(n => n > 0 && n < 1).sort((a, b) => a - b)) {
+        const tick = document.createElement('span');
+        tick.style.left = `${fraction * 100}%`;
+        tick.style.animationDelay = `${600 + node.children.length * 40}ms`;
+        tick._threshold = fraction;
+        node.appendChild(tick);
+      }
+    }
+    for (const tick of node.children) {
+      const cls = 'sf-swhud__boss-tick' + (tick._threshold === near ? ' is-near' : '');
+      if (tick.className !== cls) tick.className = cls;
     }
   }
 
@@ -312,37 +319,20 @@ export function createSwarmHudLayer() {
   // grows when the chain chip is live. Publish its measured foot on <html> so the plate's CSS can
   // seat below whatever is actually there. The foot is viewport-space, so a chain chip that wraps
   // pushes the plate rather than being written over. Written only when the rounded value changes,
-  // the way hud.js publishes --sf-swarm-receipt-top.
-  let centreFoot = -1;
+  // the way hud.js publishes --sf-swarm-receipt-top (hudSeat.js).
   let centreFootObserver = null;
   // While a Swarm event line owns the top centre, its seat is frozen: a chip that appears under a
   // live plate must not shove that plate across the glass. The next beat seats on the new foot.
   let centreFootHeld = false;
   function publishCentreFoot() {
-    if (typeof document === 'undefined') return;
-    const rootEl = document.documentElement;
     const el = dom && dom.centre;
-    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
     if (centreFootHeld) return;
     let foot = 0;
     if (el && dom.root && !dom.root.hidden && typeof el.getBoundingClientRect === 'function') {
       const r = el.getBoundingClientRect();
       if (r && r.height > 1) foot = Math.round(r.bottom);
     }
-    if (foot === centreFoot) return;
-    centreFoot = foot;
-    if (rootEl.dataset) rootEl.dataset.sfSwhudCentreFoot = String(foot);
-    rootEl.style.setProperty('--sf-swhud-centre-foot', `${foot}px`);
-  }
-  function clearCentreFoot() {
-    if (typeof document === 'undefined') return;
-    const rootEl = document.documentElement;
-    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
-    if (centreFoot === 0) return;
-    centreFoot = 0;
-    if (rootEl.dataset) delete rootEl.dataset.sfSwhudCentreFoot;
-    if (typeof rootEl.style.removeProperty === 'function') rootEl.style.removeProperty('--sf-swhud-centre-foot');
-    else rootEl.style.setProperty('--sf-swhud-centre-foot', '0px');
+    publishSeat('--sf-swhud-centre-foot', `${foot}px`);
   }
   function observeCentreFoot(el) {
     if (typeof ResizeObserver === 'undefined' || !el) return;
@@ -405,7 +395,7 @@ export function createSwarmHudLayer() {
     const xpFlash = mk('div', 'sf-swhud__xp-flash', xpRail);
     xpFlash.setAttribute('aria-hidden', 'true');
 
-    // XP bar flanks: LV N (left), LEVEL N ride (centre, transient ~1.2 s), +1 pick / N picks (right).
+    // XP bar flanks: LV N (left),  +1 pick / N picks (right).
     const xpFlanks = mk('div', 'sf-swhud__xp-flanks', root);
     const lv = mk('div', 'sf-swhud__lv', xpFlanks);
     const pilotFace = mk('img', 'sf-swhud__face', lv);
@@ -413,6 +403,7 @@ export function createSwarmHudLayer() {
     pilotFace.decoding = 'async';
     const lvK = mk('span', 'sf-swhud__lv-k', lv);
     lvK.textContent = 'LV';
+    lv.setAttribute('aria-live', 'polite');
     const lvN = mk('span', 'sf-swhud__lv-n', lv);
     lvN.textContent = '1';
 
@@ -478,6 +469,8 @@ export function createSwarmHudLayer() {
     const bossBar = mk('div', 'sf-swhud__boss-bar', boss);
     const bossBurn = mk('div', 'sf-swhud__boss-burn', bossBar);
     const bossFill = mk('div', 'sf-swhud__boss-fill', bossBar);
+    const bossWindow = mk('div', 'sf-swhud__boss-window', bossBar);
+    bossWindow.hidden = true;
     const bossSegs = mk('div', 'sf-swhud__boss-segs', bossBar);
     bossSegs.setAttribute('aria-hidden', 'true');
     const bossInst = mk('div', 'sf-swhud__boss-inst', boss);
@@ -499,16 +492,16 @@ export function createSwarmHudLayer() {
     const chainTrack = mk('div', 'sf-swhud__chain-track', chain);
     const chainFill = mk('div', 'sf-swhud__chain-fill', chainTrack);
 
-    // 4. Top-right Scrap + Score.
+    // 4. Top-right Scrap.
     const purse = mk('div', 'sf-swhud__purse', root);
-    purse.setAttribute('aria-label', 'Scrap and score');
+    purse.setAttribute('aria-label', 'Scrap');
     const scrapRow = mk('div', 'sf-swhud__scrap-row', purse);
     const roomMult = mk('span', 'sf-swhud__room-mult', scrapRow);
     roomMult.hidden = true;
     const chipIcon = mk('span', 'sf-swhud__chip-icon', scrapRow);
     chipIcon.setAttribute('aria-hidden', 'true');
     chipIcon.innerHTML = SCRAP_CHIP_SVG;
-    const scrapWord = mk('span', 'sf-swhud__score-label sf-swhud__scrap-word', scrapRow);
+    const scrapWord = mk('span', 'sf-swhud__scrap-word', scrapRow);
     scrapWord.setAttribute('aria-hidden', 'true');
     scrapWord.textContent = 'Scrap';
     const scrapNum = mk('span', 'sf-swhud__scrap-num', scrapRow);
@@ -517,24 +510,24 @@ export function createSwarmHudLayer() {
     award.setAttribute('aria-hidden', 'true');
     award.hidden = true;
 
-    const scoreRow = mk('div', 'sf-swhud__score-row', purse);
-    const scoreLabel = mk('span', 'sf-swhud__score-label', scoreRow);
-    scoreLabel.textContent = 'Score';
-    const scoreNum = mk('span', 'sf-swhud__score-num', scoreRow);
-    scoreNum.textContent = '0';
-
+    const nextShip = mk('button', 'sf-swhud__next-ship', root);
+    nextShip.hidden = true;
+    nextShip.type = 'button';
+    if (onNextShip) nextShip.addEventListener?.('click', onNextShip);
+    const shipStamp = mk('strong', 'sf-swhud__ship-stamp', root);
+    shipStamp.hidden = true;
     host.appendChild(root);
     resetCache();
     root._sfObstacles = [xpRail, lv, lvRide, picks, notes, centre, purse];
     dom = {
-      root,
+      root, nextShip, shipStamp,
       xpRail, xpFill, xpTipRail, xpFlash,
       lv, lvN, lvRide, pilotFace, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
-      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
+      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossWindow, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
-      purse, roomMult, award, scrapNum, scoreNum,
+      purse, roomMult, award, scrapNum,
     };
     observeCentreFoot(centre);
     return dom;
@@ -543,7 +536,7 @@ export function createSwarmHudLayer() {
   function hide() {
     centreFootHeld = false;
     if (dom && dom.root) setHidden(dom.root, true);
-    clearCentreFoot();
+    publishSeat('--sf-swhud-centre-foot', '');
   }
 
   function destroy() {
@@ -558,7 +551,7 @@ export function createSwarmHudLayer() {
     dom = null;
     lastStateRef = null;
     resetCache();
-    clearCentreFoot();
+    publishSeat('--sf-swhud-centre-foot', '');
   }
 
   /**
@@ -614,12 +607,8 @@ export function createSwarmHudLayer() {
         d.pilotFace.src = view.look.portrait;
       }
     }
-    const ride = view.levelRideText || view.pilotQuip;
-    setHidden(d.lvRide, !ride);
-    if (ride) {
-      setData(d.lvRide, 'quip', view.pilotQuip ? '1' : '0');
-      setText(d.lvRide, ride);
-    }
+    setHidden(d.lvRide, !view.pilotQuip);
+    if (view.pilotQuip) setText(d.lvRide, view.pilotQuip);
 
     const showPicks = !!view.pickText;
     setHidden(d.picks, !showPicks);
@@ -668,10 +657,14 @@ export function createSwarmHudLayer() {
       setText(d.bossKicker, view.bossKicker);
       setTextSwap(d.bossName, view.bossName, view.reduced, freshMount);
       setPips(d.bossPips, view.bossPips);
-      setPhaseTicks(d.bossSegs, view.bossTicks);
+      setPhaseTicks(d.bossSegs, view.bossTicks, view.bossTickNear);
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
+      const open = view.bossOpenTo != null && view.bossOpenTo < view.bossFracQ;
+      setHidden(d.bossWindow, !open);
+      setData(d.boss, 'open', open ? '1' : '');
+      if (open) d.bossWindow.style.clipPath = 'inset(0 ' + (100 - view.bossFracQ * 100) + '% 0 ' + view.bossOpenTo * 100 + '%)';
       setAttr(d.boss, 'aria-valuenow', Math.round(view.bossFracQ * 100));
       setAttr(d.boss, 'aria-label', view.bossAria);
       const hasInst = !!view.bossInst;
@@ -714,10 +707,9 @@ export function createSwarmHudLayer() {
       lastChainBump = 0;
     }
 
-    // --- 4. Top-right Scrap + Score + room-kill multiplier flash -----------------------
+    // --- 4. Top-right Scrap + room-kill multiplier flash -----------------------
     // The totals are final the moment they are known; only the notch travels.
     setText(d.scrapNum, view.scrapText);
-    setText(d.scoreNum, view.scoreText);
     const showAward = !!view.awardText;
     setHidden(d.award, !showAward);
     if (showAward) {
@@ -807,11 +799,51 @@ export function createSwarmHudLayer() {
  * the plate leaves. A new run, an exit or a restore retires the old picture at once.
  */
 export function createSwarmRunHud({ bus = null, readView }) {
-  const layer = createSwarmHudLayer();
+  let active = null;
+  let loading = false;
+  let stampUntil = null;
+  async function cycle() {
+    const state = active;
+    if (!state || loading || state.mode !== 'flight' || state.ui?.screenStack?.length) return;
+    loading = true;
+    try {
+      const { tryAnotherShip } = await import('./screens/crucible.js');
+      if (state === active && tryAnotherShip(bus, state.run)) active = null;
+    } finally {
+      loading = false;
+    }
+  }
+  const layer = createSwarmHudLayer(cycle);
   const unsubs = ['run:started', 'game:exitToMenu', 'save:restoring']
-    .map((event) => bus?.on?.(event, () => layer.hide()));
+    .map((event) => bus?.on?.(event, () => { active = null; stampUntil = null; layer.hide(); }));
+  unsubs.push(bus?.on?.('ui:nextPracticeShip', cycle));
   return {
-    update(state) { layer.update(state, readView(state)); },
+    update(state) {
+      const view = readView(state);
+      layer.update(state, view);
+      const d = layer.dom;
+      const run = state.run;
+      active = view?.visible && run?.practice && !run.telemetry?.saucerFlight
+        && (run.phase === 'active' || run.phase === 'wave_intro') ? state : null;
+      if (!d) return;
+      if (d.nextShip.hidden === !!active) d.nextShip.hidden = !active;
+      if (active) {
+        const device = getPromptDevice();
+        const key = device === 'touch' ? '' : device === 'gamepad' ? gamepadGlyphForAction('mine') : 'N';
+        if (d.nextShip.textContent !== 'Next ship') d.nextShip.textContent = 'Next ship';
+        if (d.nextShip.getAttribute?.('data-key') !== key) d.nextShip.setAttribute?.('data-key', key);
+        if (stampUntil == null) {
+          const id = state.entities?.get(state.playerId)?.data?.defId || state.player?.ownedShips?.[state.player.activeShipIndex]?.defId;
+          const hull = SHIPS.find(s => s.id === id);
+          if (hull) {
+            d.shipStamp.textContent = hull.name;
+            stampUntil = state.simTime + 1;
+          }
+        }
+      }
+      const showStamp = !!active && stampUntil != null && state.simTime < stampUntil;
+      if (d.shipStamp.hidden === showStamp) d.shipStamp.hidden = !showStamp;
+    },
     hide: layer.hide,
     destroy() {
       for (const off of unsubs.splice(0)) if (typeof off === 'function') off();
@@ -837,6 +869,21 @@ export const SWARM_HUD_LAYER_CSS = `
   font-variant-numeric: tabular-nums lining-nums;
 }
 .sf-swhud[hidden] { display: none; }
+.sf-swhud__next-ship, .sf-swhud__ship-stamp {
+  position:absolute; bottom:calc(16px + var(--sf-safe-inset-bottom, 0px)); left:50%;
+  translate:-50% 0; background:#090d10e8; color:#f7b83d;
+  border:1px solid #f7b83d; padding:8px 16px; text-transform:uppercase;
+  font:800 15px/1 var(--dp-face-stencil, sans-serif); }
+.sf-swhud__next-ship { min-height:44px; pointer-events:auto; touch-action:manipulation; cursor:pointer; }
+.sf-swhud__next-ship:not([data-key=""])::after { content:attr(data-key); display:inline-block; margin-left:12px; padding:4px 7px;
+  border:1px solid; border-radius:3px; font:700 13px/1 var(--dp-face-read, sans-serif); }
+.sf-swhud__next-ship:is(:hover,:focus-visible) { background:#f7b83d; color:#080a0d; }
+.sf-swhud__ship-stamp { bottom:calc(68px + var(--sf-safe-inset-bottom, 0px));
+  font-size:clamp(24px,3vw,44px); background:#f7b83d; color:#080a0d; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
+}
+@keyframes sf-hull-hit { from { transform:scale(1.14); } 56% { transform:scale(.97); } to { transform:none; } }
 
 /* ── 1. Top edge, full-width molten Foundry XP bar ── */
 .sf-swhud__xp-rail {
@@ -897,7 +944,7 @@ export const SWARM_HUD_LAYER_CSS = `
 @keyframes sf-swhud-xpflash-a { 0% { opacity: .92; } 100% { opacity: 0; } }
 @keyframes sf-swhud-xpflash-b { 0% { opacity: .92; } 100% { opacity: 0; } }
 
-/* ── XP bar flanks: LV N left, LEVEL N centre ride, +1 pick / N picks right ── */
+/* ── XP bar flanks: LV N left,  +1 pick / N picks right ── */
 .sf-swhud__xp-flanks {
   position: fixed;
   top: calc(9px + var(--sf-safe-inset-top, 0px));
@@ -917,7 +964,6 @@ export const SWARM_HUD_LAYER_CSS = `
   background:linear-gradient(90deg,rgb(5 12 20 / .72),transparent);
 }
 .sf-swhud__face { width: 23px; height: 23px; object-fit: cover; object-position: 50% 25%; align-self: center; border-radius: 3px; }
-.sf-swhud__lv-ride[data-quip="1"] { max-width: calc(100% - 180px); letter-spacing: .01em; text-align: center; white-space: normal; }
 .sf-swhud__lv-k {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
@@ -935,20 +981,16 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__lv-ride {
   position: absolute;
-  left: 50%;
-  top: -3px;
-  transform: translateX(-50%);
-  padding: 1px 16px 2px;
+  left: 0;
+  top: 28px;
+  max-width: 21vw;
+  padding: 2px 5px;
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
   font-size: 12px;
   line-height: 1.25;
-  letter-spacing: .16em;
   color: #fff4dc;
   background: var(--visor-glass, rgb(8 19 27 / .91));
-  border-bottom: 1px solid var(--dp-lamp, #f2b950);
-  text-shadow: 0 1px 4px rgb(4 6 9 / .95);
-  white-space: nowrap;
 }
 .sf-swhud__lv-ride[hidden] { display: none; }
 
@@ -1123,7 +1165,8 @@ export const SWARM_HUD_LAYER_CSS = `
 
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
-  width: 18vw;
+  /* Wide enough to say who it is: at 18vw the name never fitted beside the round and the count. */
+  width: clamp(18vw, 400px, 44vw);
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
@@ -1228,8 +1271,25 @@ export const SWARM_HUD_LAYER_CSS = `
   background: var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
   transition: transform 180ms var(--dp-ease-out, ease-out);
 }
+.sf-swhud__boss-window {
+  position: absolute; inset: 1px; background: linear-gradient(#fffde3, #ffe467 45%, #ffab13);
+  box-shadow: inset 0 1px white, inset 0 -1px white;
+}
+.sf-swhud__boss[data-open="1"] .sf-swhud__boss-inst { color: #fff3ad; font-weight: 800; }
 .sf-swhud__boss-segs { position: absolute; inset: 0; }
 .sf-swhud__boss-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff2d2; }
+.sf-swhud__boss-tick.is-near { background: white; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick {
+    animation: sf-notch-drop 70ms linear backwards;
+  }
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick.is-near::after {
+    content: ""; position: absolute; inset: 0 -1px; background: white;
+    animation: sf-notch-near 500ms ease-in-out infinite;
+  }
+}
+@keyframes sf-notch-drop { from { transform:translateY(-5px); } 50%, to { transform:none; } }
+@keyframes sf-notch-near { 0%, 100% { opacity:.5; } 50% { opacity:1; } }
 .sf-swhud__build-plate { padding: 6px 12px; color: #ffd98c; background: rgb(8 10 14 / .9); border: 1px solid #d89c4b; font-weight: 700; text-align: center; }
 .sf-swhud__build-plate[hidden] { display: none; }
 .sf-swhud__boss-inst {
@@ -1322,7 +1382,7 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain[data-tier="5"] .sf-swhud__chain-fill { background: var(--fh-hazard, #ff6a2b); }
 .sf-swhud__chain[data-urgency="final"] .sf-swhud__chain-fill { background: var(--dp-danger, #ff5038); }
 
-/* ── 4. Top-right Scrap + Score ── */
+/* ── 4. Top-right Scrap ── */
 .sf-swhud__purse {
   position: fixed;
   top: calc(34px + var(--sf-safe-inset-top, 0px));
@@ -1401,25 +1461,12 @@ export const SWARM_HUD_LAYER_CSS = `
   letter-spacing: -.01em;
   color: var(--dp-lamp-hot, #ffd98c);
 }
-/* the word sits before the numeral so the purse reads Scrap 0 / Score 0 */
-.sf-swhud__scrap-word { align-self: center; }
-.sf-swhud__score-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-.sf-swhud__score-label {
+.sf-swhud__scrap-word {
+  align-self: center;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 500;
   font-size: 12px;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
-}
-.sf-swhud__score-num {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
 }
 
 /* ── 9. Short laptop (1366x650): slightly tighter top band ── */
@@ -1449,8 +1496,6 @@ export const SWARM_HUD_LAYER_CSS = `
   }
   .sf-swhud__scrap-num { font-size: 20px; }
   .sf-swhud__chip-svg { width: 15px; height: 15px; }
-  .sf-swhud__score-label,
-  .sf-swhud__score-num { font-size: 12px; }
   /* Picks chip moves cleanly beside LV so it never collides with Scrap on narrow screens */
   .sf-swhud__picks {
     margin-left: 8px;
@@ -1520,6 +1565,10 @@ export const SWARM_HUD_LAYER_CSS = `
   padding: 2px 10px;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
   background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
+}
+/* A boss line takes the row the chain stands on; below that is the BOOST key. */
+:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__boss:has(.sf-swhud__boss-inst:not([hidden])) ~ .sf-swhud__chain {
+  visibility: hidden;
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));

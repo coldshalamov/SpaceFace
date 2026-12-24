@@ -47,7 +47,7 @@ const ALL_ROSTER_IDS = [
 test('Foundry prepares the next cast and its champion once, two rounds ahead', () => {
   const run = { ruleset: 'swarm', seed: 73311, arenaId: 'helios_core', modifiers: [], telemetry: {} };
   const opening = swarmOpeningFamilies(1, run.arenaId);
-  assert.deepEqual([...opening].sort(), ['corsair_raider', 'detonator_dart', 'lancer_sniper', 'reaver_pirate', 'wasp_swarmer']);
+  assert.deepEqual([...opening].sort(), ['corsair_raider', 'detonator_dart', 'reaver_pirate', 'wasp_swarmer']);
   const prepared = [];
   const host = {
     state: { run }, _swarmWarmCoveredEnemyIds: opening, _rosterPrewarmIds: new Set(),
@@ -72,7 +72,11 @@ test('Foundry prepares the next cast and its champion once, two rounds ahead', (
   assert.deepEqual(prepared, ['bruiser_brawler', 'load_tug']);
   advance(3);
   assert.ok(prepared.includes('dreadnought_boss'));
-  for (let wave = 4; wave <= 30; ++wave) {
+  advance(4);
+  assert.ok(!prepared.includes('lancer_sniper'), 'no Lancer is built for rounds that have none');
+  advance(5);
+  assert.ok(prepared.includes('lancer_sniper'), 'the Lancer is ready two rounds before round 7');
+  for (let wave = 6; wave <= 30; ++wave) {
     advance(wave);
     for (const id of swarmEligibleEnemyIds(wave + 2)) {
       assert.ok(opening.has(id) || prepared.includes(id), 'missing ' + id + ' at wave ' + wave);
@@ -91,7 +95,7 @@ test('wave 1 fields only the wasp', () => {
 });
 
 test('eligibility is cumulative and boss packages join on their wave', () => {
-  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['corsair_raider', 'lancer_sniper', 'wasp_swarmer']);
+  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['corsair_raider', 'wasp_swarmer']);
   // C01-01: the first champion is the wave-5 Iron Maw; wave 10 is the Corsair Wing's round.
   const wave5 = swarmEligibleEnemyIds(5);
   assert.ok(wave5.has('dreadnought_boss'), 'the first champion wave fields the dreadnought');

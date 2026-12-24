@@ -207,7 +207,7 @@ test('SW-12 second sun: a credited death ignites the bodies that stood close', (
   survivalArena.update(1 / 60, h.state);
   const burns = h.routed.filter((r) => r.origin && r.origin.id === 'swarm_second_sun');
   assert.ok(burns.some((r) => r.targetId === near.id), 'the body standing close to the kill is ignited');
-  assert.ok(burns.every((r) => r.packet.statuses.some((st) => st.id === 'burn')), 'the ignition rides a burn status');
+  assert.ok(burns.every((r) => r.packet.statuses.some((st) => st.id === 'status_burning')), 'the ignition rides a burn status');
   assert.ok(!burns.some((r) => r.targetId === far.id), 'a body far from the kill is not ignited');
   assert.ok(!burns.some((r) => r.targetId === h.player.id), 'the player is never ignited');
 });

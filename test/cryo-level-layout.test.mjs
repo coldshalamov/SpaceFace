@@ -16,6 +16,7 @@ import { THERMAL_SHOCK_IMPULSE } from '../src/combat/thermalShock.js';
 import {
   applyCryoDrift, cryoZoneAt, planCryoInstall, planCryoSpaceInstall,
 } from '../src/systems/cryoDriftArena.js';
+import { ICE_CEILING_Y } from '../src/render/arenaSets/cryoIce.js';
 import { createCryoSet, stageGeometryKinds } from '../src/render/arenaSets/cryoSet.js';
 import { createSpaceArenaPrecompileGroup } from '../src/render/arenaSets/spaceArenaKit.js';
 
@@ -230,6 +231,32 @@ test('all four perimeter gates have inward 300 WU runways with an entirely clear
   }
 });
 
+test('Cryo keeps both ice draws below flight and reuses one fading map for a throw and a shatter', t => {
+  const stage = createCryoSet(new THREE.Scene());
+  t.after(() => stage.dispose());
+  Object.assign(stage.center, ANCHORS[1]);
+  const meshes = stage.root.children.filter(node => node.name.startsWith('cryo-'));
+  assert.equal(meshes.length, 2);
+  assert.ok(ICE_CEILING_Y <= -70);
+  for (const mesh of meshes) {
+    assert.ok(mesh.isMesh && !Array.isArray(mesh.material));
+    assert.ok(new THREE.Box3().setFromObject(mesh).max.y <= ICE_CEILING_Y + 1e-6);
+  }
+  const frost = stage.root.getObjectByName('cryo-ice').material.uniforms.uFrost;
+  const { data, width, height } = frost.value.image;
+  const at = (x, z) => data[Math.floor(width / 2 + x / 4) + width * Math.floor(height / 2 + z / 4)];
+  const body = { id: 12, type: 'asteroid', pos: worldPoint({ x: -90, z: 2 }, stage.center) };
+  stage.ice.release(body);
+  body.pos.x += 180;
+  stage.frame(0.1, { entities: [body] });
+  assert.ok(at(2, 2) > 200, 'no gap between samples of a fast load');
+  assert.equal(at(90, 10), 0);
+  stage.ice.shatter({ pos: body.pos, count: 3 });
+  assert.ok(at(90, 10) > 0, 'the break spreads off the track at the world hit');
+  for (let i = 0; i < 180; i++) stage.frame(0.1);
+  assert.ok(frost.value.image.data === data && !data.some(Boolean));
+});
+
 test('the live stage graph mounts the ice planet, amber plume and cathedral guides in its four-light stage', async () => {
   const lights = [];
   const scene = new THREE.Scene();
@@ -251,7 +278,7 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     });
     const planet = stage.root.getObjectByName('space-arena-planet-body');
     assert.equal(planet.scale.x, 1150);
-    assert.equal(planet.position.y + planet.scale.y, -60, 'the ice limb stays below the western flight lane');
+    assert.equal(planet.position.y + planet.scale.y, -450, 'the western limb stays below the frozen convoy');
     const plume = stage.root.getObjectByName('space-arena-thermal-plume');
     assert.equal(plume.children.length, 1, 'the thermal envelope and streak share one mesh');
     const exhaust = plume.children[0];
@@ -315,7 +342,7 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     stage.root.traverse((node) => {
       if (node.geometry) {
         assert.ok(!['RingGeometry', 'TorusGeometry'].includes(node.geometry.type));
-        assert.ok(stageGeometryKinds().includes(node.geometry.type));
+        assert.ok(stageGeometryKinds().includes(node.geometry.type), node.name + ' ' + node.geometry.type);
       }
     });
   } finally {

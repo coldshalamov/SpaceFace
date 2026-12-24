@@ -16,11 +16,14 @@
 //   Strong Mind -> telekinesisLevelFor   (telekinesis), one table row per rank
 //   Wide Mind -> telekinesisMaxBoxes     (telekinesis), +1 box per rank to the cast maximum
 //   Long Reel -> tetherReachScale        (combat/attachments), +25% reach per rank
-//   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank
+//   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank; a beam burns that much hotter
+//
+// The top rank of a card is a thing you see happen, never only a bigger number. Those effects and
+// the pairs below are run by systems/swarmCardTricks.js unless the line says where else.
 
 export const SWARM_RANK_MAX = 3;
 /** Hull each Plating rank adds. */
-export const SWARM_RANK_PLATING_HULL = 14;
+export const SWARM_RANK_PLATING_HULL = 40;
 /** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
 export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
 
@@ -33,7 +36,7 @@ export const SWARM_RANK_BOUNCE_ID = 'gunner_bounce';
 export const SWARM_RANK_PIERCE_ID = 'gunner_pierce';
 export const SWARM_RANK_FLAME_ID = 'gunner_flame';
 /** Shield each Shield rank adds. */
-export const SWARM_RANK_SHIELD_PER_RANK = 12;
+export const SWARM_RANK_SHIELD_PER_RANK = 25;
 export const SWARM_RANK_SHIELD_ID = 'juggernaut_shield';
 export const SWARM_RANK_KNOCK_ID = 'bruiser_knockback';
 export const SWARM_RANK_PLATING_ID = 'juggernaut_plating';
@@ -56,13 +59,34 @@ export const SWARM_RANK_LONG_REEL_PER_RANK = 0.25;
 /** Rapid Fire: the card that replaces the retired gun_cycler passive shelf. */
 export const SWARM_RANK_RAPID_ID = 'gunner_rapid_fire';
 export const SWARM_CHAIN_REACTOR_ID = 'chain_reactor';
-export const SWARM_OVERCLOCK_ID = 'overclock';
+/** One-pick cards of the line and the powers. */
+export const SWARM_CHEESE_WIRE_ID = 'rigger_cheese_wire';
+export const SWARM_PULL_CARD_ID = 'conjurer_pull_rank';
+export const SWARM_SHOVE_CARD_ID = 'conjurer_shove_rank';
+export const SWARM_RANK_PIN_ID = 'conjurer_pin_rank';
+export const SWARM_RANK_BOMB_ID = 'conjurer_bomb_rank';
+/** Knockback rank at which a ship you shoved knocks the next one flying (collisionConsequences). */
+export const SWARM_KNOCK_ON_RANK = 3;
+/** Plating rank that makes the ship heavier (playerModifiers), and the one that hangs a ram blade on it. */
+export const SWARM_PLATING_HEAVY_RANK = 2;
+export const SWARM_PLATING_BLADE_RANK = 3;
+/** Plating 3's blade (combat/ramBlade.js): the Mule's rule on any hull, armed for as long as boost is held. */
+export const SWARM_PLATING_BLADE = Object.freeze({
+  armS: 0.25, minClosing: 90, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 2,
+  throwMult: 1.25, speedCost: 0.08, recoil: 0.1, halfWidth: 0.45, showTicks: 6,
+});
+/** Rapid Fire rank whose kills open the guns up (swarmElites), and the one that winds up (weapons). */
+export const SWARM_RAPID_KILL_RANK = 2;
+export const SWARM_RAPID_SPIN_RANK = 3;
 /** Gun rate each Rapid Fire rank adds, as a fraction of the authored rate. */
 export const SWARM_RANK_RAPID_PER_RANK = 0.12;
 
+const ONE_PICK = new Set([SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID,
+  SWARM_SHOVE_CARD_ID, SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID]);
+
 /** One card's rank cap: Shot, Wide Mind and Strong Mind stop early (each for its own stated reason), the rest run to SWARM_RANK_MAX. */
 export function swarmRankCapFor(id) {
-  if (id === SWARM_CHAIN_REACTOR_ID || id === SWARM_OVERCLOCK_ID) return 1;
+  if (ONE_PICK.has(id)) return 1;
   if (id === SWARM_RANK_SHOT_ID) return SWARM_RANK_SHOT_MAX;
   if (id === SWARM_RANK_WIDE_ID) return SWARM_RANK_WIDE_MAX;
   if (id === SWARM_RANK_MIND_ID) return SWARM_RANK_MIND_MAX;
@@ -82,62 +106,68 @@ export const SWARM_RANK_TRAITS = Object.freeze({
  * Index 0 is rank 1. Kept short on purpose; it is the whole body of the card.
  */
 export const SWARM_RANK_STEPS = Object.freeze({
-  [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['Your kills chain into the nearest hull.']),
-  [SWARM_OVERCLOCK_ID]: Object.freeze(['Each kill: 3 s of faster fire and faster shots.']),
+  [SWARM_CHAIN_REACTOR_ID]: Object.freeze([
+    'Your kills blast the nearest enemy in reach.',
+  ]),
   [SWARM_RANK_SHOT_ID]: Object.freeze([
-    'Fire two bolts at once, side by side.',
-    'Fire three bolts at once, side by side.',
-    'Fire four bolts at once, side by side.',
+    'Fire two bolts side by side.',
+    'Fire three bolts side by side.',
+    'Fire four bolts side by side.',
   ]),
   [SWARM_RANK_BOUNCE_ID]: Object.freeze([
-    'Your shots bounce once off rock and walls.',
-    'Your shots bounce twice.',
-    'Your shots bounce three times.',
+    'Shots bounce once off rocks and walls.',
+    'Shots bounce twice off rocks and walls.',
+    'Three bounces, and each one turns toward a ship.',
   ]),
   [SWARM_RANK_PIERCE_ID]: Object.freeze([
-    'Your shots pass through one ship.',
-    'Your shots pass through two ships.',
-    'Your shots pass through three ships.',
+    'Shots punch through one ship.',
+    'Shots punch through two ships.',
+    'Shots punch through three ships and burst in the fourth.',
   ]),
   [SWARM_RANK_FLAME_ID]: Object.freeze([
-    'Your shots set ships alight.',
-    'Burning ships burn twice as hard and light what they touch.',
-    'Burning ships burn three times as hard, light what they touch, and leave a trail of fire.',
+    'Your shots set ships on fire.',
+    'Burning ships spread fire on contact.',
+    'Burning ships leave trails of fire.',
   ]),
   [SWARM_RANK_KNOCK_ID]: Object.freeze([
-    'Your shots knock a third harder.',
-    'Your shots knock two thirds harder.',
-    'Your shots knock twice as hard.',
+    'Your shots shove ships back.',
+    'Your shots shove ships farther.',
+    'Ships you shove knock the next one flying.',
   ]),
   [SWARM_RANK_PLATING_ID]: Object.freeze([
-    `+${SWARM_RANK_PLATING_HULL} hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull.`,
+    'Bolt extra plate onto your hull.',
+    'More plate, more weight: you win every shove.',
+    'Boost: ships fly off your bow and walls cannot hurt you.',
   ]),
   [SWARM_RANK_SHIELD_ID]: Object.freeze([
-    `+${SWARM_RANK_SHIELD_PER_RANK} shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
+    'A shield takes the first hits.',
+    'Every kill puts some shield back.',
+    'When your shield breaks, it blows the room back.',
   ]),
   [SWARM_RANK_MIND_ID]: Object.freeze([
-    'Throws launch 340 instead of 260. Recharge 7 s, down from 8.',
-    'Throws launch 430 instead of 340. Recharge 6 s, down from 7.',
-    'Throws launch 540 instead of 430. Recharge 5 s, down from 6.',
+    'Throw ships harder and grab again sooner.',
+    'Ships freeze in your grip and fly harder.',
+    'Whatever your mind throws flies frozen.',
   ]),
   [SWARM_RANK_WIDE_ID]: Object.freeze([
-    'One more box in a cast: five.',
-    'One more box in a cast: six, the most a cast can hold.',
+    'Draw a fifth box before you throw.',
+    'Draw a sixth box before you throw.',
   ]),
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
-    'Your Line reaches a quarter farther.',
-    'Your Line reaches a quarter farther again.',
-    'Your Line reaches a quarter farther again.',
+    'Your Rope catches ships farther out.',
+    'Your Rope reaches even farther.',
+    'Light ships fly at you the moment you rope them.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
-    'Your guns fire an eighth faster.',
-    'Your guns fire an eighth faster again.',
-    'Your guns fire an eighth faster again.',
+    'Your guns fire faster and beams burn hotter.',
+    "Every kill opens your guns' throttle for a moment.",
+    'Hold the trigger and your guns keep winding faster.',
   ]),
+  [SWARM_CHEESE_WIRE_ID]: Object.freeze(['Your Rope cuts whatever you sweep it across.']),
+  [SWARM_PULL_CARD_ID]: Object.freeze(['Your Pull swallows enemy shots.']),
+  [SWARM_SHOVE_CARD_ID]: Object.freeze(['Your Shove bats enemy shots back at them.']),
+  [SWARM_RANK_PIN_ID]: Object.freeze(['Shoot a pinned hull to arc shots into three nearby ships.']),
+  [SWARM_RANK_BOMB_ID]: Object.freeze(['Bomb kills plant new Bombs, up to three blasts deep.']),
 });
 
 const RANKED_IDS = new Set(Object.keys(SWARM_RANK_STEPS));
@@ -205,6 +235,8 @@ export function swarmRankAttackStacks(run) {
     const rank = Math.min(swarmRankCapFor(cardId), pilotRankIn(run.pilot, cardId));
     if (rank > 0) out.push([traitId, rank]);
   }
+  // Bounce 3: a bounced bolt turns toward a ship.
+  if (pilotRankIn(run.pilot, SWARM_RANK_BOUNCE_ID) >= SWARM_RANK_MAX) out.push(['mod_smart_bank', 1]);
   STACK_CACHE.set(nodes, out);
   return out;
 }
@@ -212,12 +244,9 @@ export function swarmRankAttackStacks(run) {
 /** The sum of held ranks that counts as god mode. Nobody else hard-codes it. */
 export const GOD_RANK_TOTAL = 12;
 
-const SPIN_UP_ID = 'gunner_spin_up';
-
 /** Per ranked card: which family it is and which Pilot branch it scores for. */
 export const SWARM_RANK_META = Object.freeze({
   [SWARM_CHAIN_REACTOR_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
-  [SWARM_OVERCLOCK_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_SHOT_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_BOUNCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
   [SWARM_RANK_PIERCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
@@ -229,94 +258,66 @@ export const SWARM_RANK_META = Object.freeze({
   [SWARM_RANK_WIDE_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze({ family: 'line', branch: 'rigger' }),
   [SWARM_RANK_RAPID_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_CHEESE_WIRE_ID]: Object.freeze({ family: 'line', branch: 'rigger' }),
+  [SWARM_PULL_CARD_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_SHOVE_CARD_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_PIN_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_BOMB_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
 });
 
-/** Combinations, each said once and read both ways: [a, b, the plain line for the pair]. */
-export const SWARM_RANK_PAIRS = Object.freeze([
-  [SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bolt in the spread bounces.'],
-  [SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Every bolt in the spread pierces.'],
-  [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Knocked ships fly on fire.'],
-  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt sets a whole line alight.'],
-  [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Thrown bodies hit harder and fly further.'],
-  [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, 'More boxes, each thrown harder.'],
-  [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Reel far, throw hard.'],
-  [SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Shield soaks the first hits; plating keeps you flying.'],
-  [SPIN_UP_ID, SWARM_RANK_SHOT_ID, 'A wound-up gun fires every bolt faster.'],
+/**
+ * The pairs. Holding one of each card is enough, and every row is something neither card does
+ * alone: { id, name, needs: [a, b], line }. The card face prints the name and the line; the system
+ * that does it announces `swarm:pair { id, x, z }` and swarmCardTricks stencils the name.
+ */
+const pair = (id, name, a, b, line) => Object.freeze({ id, name, needs: Object.freeze([a, b]), line });
+export const SWARM_PAIRS = Object.freeze([
+  pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'A shot that bounces comes off as two.'),
+  pair('pinball', 'PINBALL', SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, 'Your shot goes through, then comes back through.'),
+  pair('lance_wall', 'LANCE WALL', SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Two bolts through one ship break its back.'),
+  pair('firestorm', 'FIRESTORM', SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Burning ships you send flying blow up where they land.'),
+  pair('burn_through', 'BURN THROUGH', SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'Shots blow fire out the back of what they hit.'),
+  pair('fuse', 'FUSE', SWARM_RANK_LONG_REEL_ID, SWARM_RANK_FLAME_ID, 'Your Rope burns whatever it touches.'),
+  pair('strike', 'STRIKE', SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Ships you throw send the next one flying.'),
+  pair('flail', 'FLAIL', SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Throw what is on your Rope and it swings back.'),
+  pair('battering_ram', 'BATTERING RAM', SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Ram with your shield up and it goes off.'),
+  pair('spit_back', 'SPIT BACK', SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, 'Pull catches their shots and Shove fires them back.'),
 ]);
 
+const PAIR_BY_ID = new Map(SWARM_PAIRS.map((row) => [row.id, row]));
 const PARTNERS = new Map();
-for (const [a, b, line] of SWARM_RANK_PAIRS) {
+for (const row of SWARM_PAIRS) {
+  const [a, b] = row.needs;
   for (const [x, y] of [[a, b], [b, a]]) {
     if (!PARTNERS.has(x)) PARTNERS.set(x, []);
-    PARTNERS.get(x).push(Object.freeze({ id: y, composes: line }));
+    PARTNERS.get(x).push(Object.freeze({ id: y, pair: row.name, composes: row.line }));
   }
 }
 
-/** The cards that combine with `id`, as `{ id, composes }` rows (both ways round). */
+/** The cards that combine with `id`, as `{ id, pair, composes }` rows (both ways round). */
 export function partnersOf(id) {
   return PARTNERS.get(id) || NO_STACKS;
 }
 
-/**
- * Named combos (fh2-feel-swarm-curve-32): the first live occurrence of a pair of ranked
- * primitives in a run gets a stencil name, once per combo per run. Table data only — the
- * run owner (runSession) watches the named sim receipt, gates on `needs`, and emits
- * `run:comboSeen { id, name }`; the kill-word surface draws the name. `needs` rows are
- * `[ranked card id, minimum capped rank]`, each attainable under that card's landed cap.
- */
-export const SWARM_COMBOS = Object.freeze([
-  Object.freeze({
-    id: 'firestorm',
-    name: 'FIRESTORM',
-    needs: Object.freeze([
-      Object.freeze([SWARM_RANK_FLAME_ID, 2]),
-      Object.freeze([SWARM_RANK_KNOCK_ID, 1]),
-    ]),
-    event: 'combat:statusApplied',
-  }),
-  Object.freeze({
-    id: 'ricochet_wall',
-    name: 'RICOCHET WALL',
-    needs: Object.freeze([
-      Object.freeze([SWARM_RANK_SHOT_ID, 2]),
-      Object.freeze([SWARM_RANK_BOUNCE_ID, 1]),
-    ]),
-    event: 'projectile:bounced',
-  }),
-  Object.freeze({
-    id: 'lance_wall',
-    name: 'LANCE WALL',
-    needs: Object.freeze([
-      Object.freeze([SWARM_RANK_SHOT_ID, 2]),
-      Object.freeze([SWARM_RANK_PIERCE_ID, 1]),
-    ]),
-    event: 'projectile:pierced',
-  }),
-  Object.freeze({
-    id: 'burn_through',
-    name: 'BURN THROUGH',
-    needs: Object.freeze([
-      Object.freeze([SWARM_RANK_FLAME_ID, 1]),
-      Object.freeze([SWARM_RANK_PIERCE_ID, 2]),
-    ]),
-    event: 'projectile:pierced',
-  }),
-]);
-
-const COMBO_BY_ID = new Map(SWARM_COMBOS.map((combo) => [combo.id, combo]));
-
-/** The named-combo row for `id`, or null. */
-export function swarmComboById(id) {
-  return COMBO_BY_ID.get(id) || null;
+/** The pair row for `id`, or null. */
+export function swarmPairById(id) {
+  return PAIR_BY_ID.get(id) || null;
 }
 
-/** True when the run holds every ranked primitive this combo needs, at its capped rank. */
-export function swarmComboNeedsMet(run, combo) {
-  if (!run || !combo || !Array.isArray(combo.needs)) return false;
-  for (const [id, minRank] of combo.needs) {
-    if (Math.min(swarmRankCapFor(id), swarmRunRank(run, id)) < minRank) return false;
+// Which pairs a run holds: derived once per nodes array, like the attack stacks above.
+const PAIR_CACHE = new WeakMap();
+
+/** Does this run hold both cards of pair `id`? */
+export function swarmPairLive(run, id) {
+  const nodes = run && run.pilot && Array.isArray(run.pilot.nodes) ? run.pilot.nodes : null;
+  if (!nodes || nodes.length < 2) return false;
+  let live = PAIR_CACHE.get(nodes);
+  if (!live || live.length !== nodes.length) {
+    live = { length: nodes.length, ids: new Set() };
+    for (const row of SWARM_PAIRS) if (row.needs.every((need) => nodes.includes(need))) live.ids.add(row.id);
+    PAIR_CACHE.set(nodes, live);
   }
-  return true;
+  return live.ids.has(id);
 }
 
 /** Sum of held ranks across every ranked card in the run (each card capped at its own max). */

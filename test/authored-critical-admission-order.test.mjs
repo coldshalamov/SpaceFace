@@ -432,6 +432,8 @@ test('post-flight admission is priority-aware, frame-staggered and bounded by th
         entity,
         assetUrls: [`assets/${id}.glb`],
         estimatedBytes,
+        // Four kinds: brothers of one kind wait for the first of them to load.
+        options: { initialLodFile: `${id}.glb` },
         run: () => new Promise((resolve) => {
           starts.push(id);
           inFlight++;

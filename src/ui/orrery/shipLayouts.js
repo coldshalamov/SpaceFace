@@ -317,7 +317,6 @@ ${W} .sx-sw-flow > .k-row__num { grid-column:2; text-align:right; ${NUM} font-si
 ${W} .sx-sw-flow > .k-row__num .k-38 { color:rgb(${BONE} / .55) !important; font-size:12px !important; }
 ${W} .sx-sw-flow:is(:hover, :focus-within) .k-row__name { color:${INK} !important; }
 ${W} .sx-sw-flow.is-selected .k-row__name { color:var(--dp-hand-hot, #ffd98c) !important; }
-${W} .sx-sw-circuit__instruction { font-size:12.5px !important; color:rgb(${BONE} / .62) !important; }
 ${W} .sx-sw__side .k-t-fine, ${W} .sx-sw__side .k-sentence { color:rgb(${BONE} / .7) !important; }
 
 /* the bomb rack: sockets on a scale, a dashed ring where nothing is loaded */

@@ -109,3 +109,25 @@ test('unchanged inputs serve an identical bundle and digest', async (t) => {
   assert.equal(second.digest, first.digest);
   assert.deepEqual(second.bytes, first.bytes);
 });
+
+test('the builder process leaves when the last build in this process is done, and comes back for the next', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-worker-bundle-stop-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFixture(root);
+  let running = 0;
+  const stopsWhile = [];
+  const buildApi = {
+    async build(options) {
+      running += 1;
+      try { return await esbuild.build(options); } finally { running -= 1; }
+    },
+    async stop() { stopsWhile.push(running); await esbuild.stop(); },
+  };
+  const one = createDevSimWorkerBundleProvider({ root, buildApi });
+  const two = createDevSimWorkerBundleProvider({ root, buildApi });
+  await Promise.all([one.prewarm(), two.prewarm()]);
+  assert.ok(stopsWhile.length >= 1, 'nothing is left running after the build');
+  assert.ok(stopsWhile.every((n) => n === 0), 'a build in progress is never cut off');
+  await writeFile(join(root, 'src', 'core', 'dep.js'), `export const dep = 'dep-v2';\n`);
+  assert.match((await one.getBundle()).code, /dep-v2/, 'a later edit still builds');
+});

@@ -51,6 +51,7 @@ function beginSwarm(harness, seed) {
 
 /** XP through the award intent until the run reaches `level` (each level past 1 banks a pick). */
 function awardToLevel(harness, level) {
+  harness.state.run.phase = 'active';
   const delta = runXpForLevel(level) - harness.state.run.xp;
   if (delta > 0) harness.bus.emit('run:awardRequested', { xp: delta, reason: 'kill' });
   assert.equal(harness.state.run.level, level);
@@ -58,6 +59,7 @@ function awardToLevel(harness, level) {
 
 /** The round break: the transition the phase machine emits into `draft`, which deals the hand. */
 function roundBreak(harness) {
+  harness.state.run.phase = 'draft';
   harness.bus.emit('run:transitioned', { previousPhase: 'active', phase: 'draft' });
 }
 

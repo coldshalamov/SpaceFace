@@ -8,16 +8,14 @@
 // The vocabulary is deliberately louder than Adventure's restraint — that is the point
 // of the mode. Words, thresholds and counters live here so tests pin language, not CSS.
 
-import { swarmBossKilnLineFor } from './swarmBossTricks.js';
-import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from './swarmMode.js';
 
 /** Named chain tiers (§5.1). Order matters: ascending. */
 export const SWARM_CHAIN_TIERS = Object.freeze([
   { at: 10, id: 'ignition', name: 'STREAK ×10' },
   { at: 25, id: 'flare', name: 'STREAK ×25' },
   { at: 50, id: 'nova', name: 'STREAK ×50' },
-  { at: 100, id: 'supernova', name: 'SUPERNOVA' },
-  { at: 200, id: 'singularity', name: 'SINGULARITY' },
+  { at: 100, id: 'supernova', name: 'STREAK ×100' },
+  { at: 200, id: 'singularity', name: 'STREAK ×200' },
 ]);
 
 /** The highest tier at or below `chain`, or null under the first mark. Pure. */
@@ -48,26 +46,13 @@ export function swarmChainTierCrossed(chain, previous) {
 
 // --- Kill cause words (§5.2) -----------------------------------------------------
 
-/**
- * The word a kill popup carries. `cause` is the style family from styleCauseFromKill
- * (direct | explosive | terrain | collision); `surface` is the presentation receipt's
- * contact surface (terrain | craft | structure) when the emitter said one.
- *
- *   SLAMMED — a body put through arena terrain (a rock, the wall, the berm)
- *   BANKED  — a body put through the arena structure: ricocheted off the built shell
- *   SLUNG   — a body thrown into another hull
- *   MINED   — an explosive end (mine, charge, cookoff)
- *   SHREDDED — shot down, plain and loud
- *   WASTED  — a burn or corrosive DoT ticked it down (attrition, never a gun kill)
- *   FRIENDLY FIRE — the room killed one of its own
- */
 export const SWARM_KILL_WORDS = Object.freeze({
   slammed: 'SLAMMED',
-  banked: 'BANKED',
-  slung: 'SLUNG',
-  mined: 'MINED',
-  shredded: 'SHREDDED',
-  wasted: 'WASTED',
+  banked: 'WALL HIT',
+  slung: 'SMASHED',
+  mined: 'BLASTED',
+  shredded: 'SHOT DOWN',
+  wasted: 'WORE IT DOWN',
   friendlyFire: 'FRIENDLY FIRE',
   down: 'DOWN',
 });
@@ -79,6 +64,9 @@ export const SWARM_ROOM_KILL_PAY = 2.5;
 // A kill's physical end, by provenance tag. Being a key here is what makes a kill a room
 // kill; the value is only the phrase the earn line shows and may be reworded freely.
 export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
+  // The pilot's ball, on the Rope and let go (HAUL_BALL_TAG, HAUL_THROW_TAG).
+  haul_ball: 'Wrecking ball',
+  haul_throw: 'Thrown ball',
   direct_contact: 'Ram',
   environment: 'The environment',
   massline_throw: 'Thrown mass',
@@ -110,68 +98,14 @@ export function swarmRoomPayForPhrase(causePhrase) {
   return typeof causePhrase === 'string' && ROOM_KILL_PHRASES.has(causePhrase) ? SWARM_ROOM_KILL_PAY : 1;
 }
 
-// Row 481 — the room decides what a kill is CALLED.
-//
-// SWARM_KILL_WORDS above is the room-agnostic fallback; each live Swarm arena names the same
-// six ends in its own language, so the popup and the stunt line teach the room the player is
-// standing in (the Foundry presses, the Crucible wells, the Sluice washes, Cryo shatters, the
-// Lattice grounds, the Mill grinds, the Hive eats). Arena identity comes from the run
-// (`run.arenaId`, switched at kill time on the Circuit); these values are presentation only —
-// scoring never reads them.
-//
-// family keys mirror SWARM_KILL_WORDS minus `friendlyFire`: "the room killed one of its own"
-// is the same law in every room, and the friendly-fire check runs before the table lookup.
-export const SWARM_ARENA_KILL_WORDS = Object.freeze({
-  helios_core: Object.freeze({
-    slammed: 'PRESSED', banked: 'CAROMED', slung: 'SHUNTED',
-    mined: 'COOKED', shredded: 'PUNCHED', wasted: 'TEMPERED', down: 'SCRAPPED',
-  }),
-  lagrange_crucible: Object.freeze({
-    slammed: 'SPIKED', banked: 'PYLONED', slung: 'SLINGSHOT',
-    mined: 'DROWNED', shredded: 'PINNED', wasted: 'SOLDERED', down: 'WELLED',
-  }),
-  cinder_sluice: Object.freeze({
-    slammed: 'ASHED', banked: 'SLUICED', slung: 'WASHED',
-    mined: 'BURNED', shredded: 'SCORED', wasted: 'SINGED', down: 'DRIFTED',
-  }),
-  cryo_drift: Object.freeze({
-    slammed: 'SHATTERED', banked: 'SKIDDED', slung: 'PLATED',
-    mined: 'ICED', shredded: 'CHIPPED', wasted: 'THAWED', down: 'FROSTED',
-  }),
-  storm_lattice: Object.freeze({
-    slammed: 'GROUNDED', banked: 'ARCED', slung: 'CIRCUITED',
-    mined: 'SHORTED', shredded: 'ZAPPED', wasted: 'SURGED', down: 'FRIED',
-  }),
-  asteroid_mill: Object.freeze({
-    slammed: 'MILLED', banked: 'BELTED', slung: 'CRUSHED',
-    mined: 'BLASTED', shredded: 'GOUGED', wasted: 'SLAGGED', down: 'GROUND',
-  }),
-  the_hive: Object.freeze({
-    slammed: 'SWALLOWED', banked: 'WEBBED', slung: 'LASHED',
-    mined: 'DIGESTED', shredded: 'BITTEN', wasted: 'SCALDED', down: 'EATEN',
-  }),
-});
-
-/** The word table for `arenaId`, or the room-agnostic fallback for a missing/unknown room. */
-function arenaKillWords(arenaId) {
-  if (typeof arenaId !== 'string' || arenaId.length === 0) return SWARM_KILL_WORDS;
-  if (!Object.prototype.hasOwnProperty.call(SWARM_ARENA_KILL_WORDS, arenaId)) return SWARM_KILL_WORDS;
-  return SWARM_ARENA_KILL_WORDS[arenaId] || SWARM_KILL_WORDS;
-}
-
-/**
- * `arenaId` names the live room (`run.arenaId`) so the same cause speaks that arena's word;
- * omit it (or pass a room with no table) for the generic vocabulary. `killLabel` is the
- * emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
- * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
- * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
- * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
- */
+/** Keep the kill's style family for pay. This word names the impact. */
 export function swarmKillCauseWord({
-  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false,
+  cause = null, surface = null, friendlyFire = false, killLabel = null, thrown = false, ball = null,
 } = {}) {
-  const words = arenaKillWords(arenaId);
+  const words = SWARM_KILL_WORDS;
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
+  if (ball === 'haul_throw') return 'THREW THE BALL';
+  if (ball === 'haul_ball') return 'WRECKING BALL';
   if (killLabel === 'wasted') return words.wasted;
   if (thrown === true) return words.slung;
   if (cause === 'terrain') {
@@ -216,7 +150,7 @@ export function swarmMachineKillWord({ cause = null, machineId = null, machineKi
   const kindRow = (kind) => (kind && Object.prototype.hasOwnProperty.call(SWARM_MACHINE_KILL_WORDS, kind)
     ? SWARM_MACHINE_KILL_WORDS[kind] : null);
   if (typeof machineId === 'string' && machineId.length > 0) {
-    const byId = kindRow(SWARM_MACHINE_ID_KIND[machineId]);
+    const byId = kindRow(machineId.startsWith('foundry_shop_press_ram_') ? 'press' : SWARM_MACHINE_ID_KIND[machineId]);
     if (byId) return byId;
   }
   const byKind = kindRow(machineKind);
@@ -241,7 +175,7 @@ export const SWARM_PILEUP_CAUSES = Object.freeze(['collision', 'terrain']);
 
 export function swarmMultiKillWord(count) {
   const n = Number.isFinite(count) ? Math.trunc(count) : 0;
-  if (n >= 5) return 'SWARM WIPE';
+  if (n >= 5) return n + ' DOWN';
   if (n === 4) return 'QUAD';
   if (n === 3) return 'TRIPLE';
   if (n === 2) return 'DOUBLE';
@@ -260,10 +194,8 @@ export function swarmPileUp(causes) {
 
 // --- Beats that need a threshold ---------------------------------------------------
 
-/** The player hull fraction under which a kill reads as CLOSE CALL (§5.3). */
+/** The player hull fraction under which a kill reads as KILL AT LOW HULL (§5.3). */
 export const SWARM_CLOSE_CALL_HULL = 0.10;
-/** How fresh the last hit on the player must be for a kill on the hitter to read REVENGE. */
-export const SWARM_REVENGE_WINDOW_S = 8;
 /** A kill this close to the wave clear is the round's LAST ONE. */
 export const SWARM_LAST_ONE_WINDOW_S = 1.0;
 
@@ -289,53 +221,32 @@ export function swarmRoundTally({ flawless = false, durationS = null, kills = 0,
   }
   const n = Number.isFinite(kills) ? Math.trunc(kills) : 0;
   // A count reads as a count (DEMO-SWARM-UX-2): '×' belongs to multipliers only.
-  if (n > 0) rows.push({ id: 'kills', label: 'Room kills', value: `${n}` });
+  if (n > 0) rows.push({ id: 'kills', label: 'Kills', value: `${n}` });
   const chain = Number.isFinite(bestChain) ? Math.trunc(bestChain) : 0;
   if (chain > 0) rows.push({ id: 'chain', label: 'Best chain', value: `${chain}` });
   return rows;
 }
 
-// --- Recovery and weather names (§5.8) ---------------------------------------------------
-//
-// A recovery is named when it happens — the sim reports the receipt (`shieldRestored`,
-// `swarm:supplyCollected`, `service:completed`, `swarm:broodCounter`), the juice layer speaks
-// these words through the announcer. Every name is four words or fewer by contract.
-
-/** The announcer's words for the player's own recoveries and the room's shed hazards. */
-export const SWARM_RECOVERY_WORDS = Object.freeze({
-  shield: 'SHIELD BACK',
-  hull: 'HULL PATCHED',
-  shell: 'SHELL BROKEN',
-});
+// --- Weather names (§5.8) ----------------------------------------------------------------
 
 /**
- * A grip scraped off on a wall names its family — the leecher's shed is the authored
- * lesson; anything else that dies the same way sheds as a grip.
- */
-export const SWARM_SCRAPE_WORDS = Object.freeze({
-  leecher: 'LEECHER SHED',
-  default: 'GRIP SHED',
-});
-
-/**
- * Cryo Drift's portable weather, named. The room (`swarm:cryoWeather`) reports the cue id
- * and role; the juice layer speaks these words — COLD FRONT when a tank's pocket leaves its
- * berth, FRONT PASSED when the vented pocket is spent.
+ * Cryo Drift's two loose machines. The room (`swarm:cryoWeather`) reports the cue id and role;
+ * the juice layer says which machine it is and what just happened to it.
  */
 export const SWARM_CRYO_CUES = Object.freeze({
   coolant: Object.freeze({
-    moved: 'COLD FRONT',
-    spent: 'FRONT PASSED',
-    lost: 'TANK LOST',
-    refilled: 'RECHARGED',
-    low: 'CHARGE LOW',
+    moved: 'COLD TANK LOOSE',
+    spent: 'TANK EMPTY',
+    lost: 'TANK BROKEN',
+    refilled: 'TANK FULL',
+    low: 'TANK NEARLY OUT',
   }),
   heat: Object.freeze({
-    moved: 'HEAT FRONT',
-    spent: 'FRONT PASSED',
-    lost: 'MANIFOLD LOST',
-    refilled: 'RECHARGED',
-    low: 'CHARGE LOW',
+    moved: 'HEATER LOOSE',
+    spent: 'HEATER EMPTY',
+    lost: 'HEATER BROKEN',
+    refilled: 'HEATER FULL',
+    low: 'HEATER NEARLY OUT',
   }),
 });
 
@@ -344,7 +255,7 @@ export const SWARM_CRYO_CUES = Object.freeze({
 /**
  * The counter card's five words — what the debut archetype does and the one move that
  * answers it. Roster rows that never debut past wave 1 need no line. The spec's own
- * example ("It explodes. Throw it.") sets the register: body part, then verb.
+ * example ("Shove it back.") sets the register: body part, then verb.
  */
 export const SWARM_NEWCOMER_COUNTERS = Object.freeze({
   wasp_swarmer: 'It packs the room first. Thin it early.',
@@ -409,23 +320,6 @@ export const KILN_START_POOL = Object.freeze([
   'Lights up. Look at you.',
 ]);
 
-/** The boss intro beat, rotating by which boss it is. */
-export const KILN_BOSS_LINES = Object.freeze([
-  'Somebody feed it.',
-  'That\u2019s coming out of your deposit.',
-  'Nobody\u2019s done that. Do it again.',
-]);
-
-/**
- * CX-113 — Kiln's three fight lines for the Iron Maw, one per moment, never repeated. The round
- * start and the boss intro beat are the shipped two and do not count against these three.
- */
-export const KILN_FIGHT_LINES = Object.freeze({
-  firstSwallow: 'Seconds?',
-  liveDartSwallow: 'Spicy.',
-  death: 'Indigestion.',
-});
-
 /** What she says when the round clears, rotating by round. */
 export const KILN_CLEAR_LINES = Object.freeze([
   'Clean. Almost boring.',
@@ -437,7 +331,7 @@ export const KILN_CLEAR_LINES = Object.freeze([
 
 /**
  * Kiln's one line for the moment, pure from the wave: 'start' (the round-slam beat; null on
- * a boss round, where the boss card carries her line), 'boss', 'clear'. Deterministic — no
+ * a boss round, which has its own billing), 'clear'. Deterministic — no
  * clock, no dice — so the same round always gets the same line.
  */
 export function kilnMomentLine(kind, { wave = 0 } = {}) {
@@ -449,48 +343,10 @@ export function kilnMomentLine(kind, { wave = 0 } = {}) {
     if (KILN_START_LINES[w]) return KILN_START_LINES[w];
     return KILN_START_POOL[Math.max(0, w - 1) % KILN_START_POOL.length];
   }
-  if (kind === 'boss') {
-    // SWARM-BOSSES-1 — the five late champions each carry their own boss-card line
-    // (src/data/swarmBossTricks.js, all marked DRAFT copy for the lead). Rounds without one
-    // keep the old dry rotation.
-    const authored = swarmBossKilnLineFor(w);
-    if (authored) return authored;
-    const bossIndex = w > 0 ? Math.floor(w / 5) - 1 : -1;
-    return KILN_BOSS_LINES[(bossIndex >= 0 ? bossIndex : 0) % KILN_BOSS_LINES.length];
-  }
   if (kind === 'clear') {
     return KILN_CLEAR_LINES[Math.max(0, w - 1) % KILN_CLEAR_LINES.length];
   }
   return null;
-}
-
-// --- Champion preview at the break (fh2-feel-swarm-curve-35) --------------------------------
-//
-// One short line under the held-ranks strip while the pilot cards are up: the next champion
-// and its trick, in the same words the combat net already speaks (swarmNextBossFor —
-// test/swarm-champion-preview.test.mjs pins label, wave and line, arena-local dreadnought
-// names included). The voice preview lands once, SWARM_CHAMPION_LEAD_WAVES rounds before the
-// boss wave; the break window is one round wider, because the break after round 5 is the
-// first pick planned for the stretch the round-10 champion closes, and it stands four rounds
-// out from there. Pure read of the run: no clock, no dice, no new copy of the rotation.
-
-/** Rounds out the upcoming round may be from its champion for the break line to speak. */
-export const SWARM_CHAMPION_PREVIEW_WINDOW = SWARM_CHAMPION_LEAD_WAVES + 1;
-
-/**
- * The break's champion-preview line for `run` ("Next champion: Corsair Wing waits at round
- * 10. Five raider aces…"), or null when no champion is coming inside the window. Only a
- * Swarm run at a between-round break (wave = the round just cleared) previews: the champion
- * asked for is the next boss at-or-after the upcoming round, never the one just beaten.
- */
-export function swarmChampionPreviewLine(run) {
-  if (!run || run.ruleset !== 'swarm') return null;
-  if (!Number.isInteger(run.wave) || run.wave < 1) return null;
-  const boss = swarmNextBossFor(run.wave + 1, run.arenaId || null);
-  if (!boss || typeof boss.label !== 'string' || !boss.label) return null;
-  if (!Number.isInteger(boss.wave) || boss.wave - (run.wave + 1) > SWARM_CHAMPION_PREVIEW_WINDOW) return null;
-  const trick = typeof boss.line === 'string' && boss.line ? ` ${boss.line}` : '';
-  return `Next champion: ${boss.label} waits at round ${boss.wave}.${trick}`;
 }
 
 // --- The one setting (§5 preamble) -------------------------------------------------------

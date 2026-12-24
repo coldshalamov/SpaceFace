@@ -35,11 +35,13 @@ function workingCutterIdentity(s, e) {
 }
 
 function homeboundReceipt(state) {
-  if (state.missions?.starterJobStep?.starter_hitch !== 1
+  // The iron ticket is the Hitch's second job; older saves settled it first.
+  const done = state.missions?.starterJobStep?.starter_hitch;
+  if (!(done === 1 || done === 2)
     || state.missions?.active?.some(m => m.status === 'active' && m.params?.starterJobId === 'starter_hitch')
     || !(sellableCargoQuantity(state, 'cmdty_ore_iron') > 0)) return null;
   const rows = (state.missions?.receipts || []).filter(r => r.source === 'starterJob'
-    && r.sourceOfferId === 'starter-starter_hitch-1' && r.type === 'mining_quota'
+    && r.sourceOfferId === `starter-starter_hitch-${done}` && r.type === 'mining_quota'
     && r.outcome === 'completed' && r.stationId === 'station_helios' && r.destSectorId === SECTOR
     && typeof r.missionId === 'string' && r.missionId.length > 0
     && Number.isFinite(r.at_s) && r.at_s >= 0 && r.at_s <= state.simTime);
@@ -57,11 +59,10 @@ function ironBuyer(state) {
 export function firstIronContactIdentity(state, worker) {
   const identity = workingCutterIdentity(state, worker), ship = activeOwnedShip(state);
   if (!identity || !Number.isSafeInteger(identity.playerGeneration) || identity.playerGeneration < 1
-    || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_drill_amp')
-    || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
+    || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
   const missions = (state.missions?.active || []).filter(m => m.status === 'active'
     && m.source === 'starterJob' && m.type === 'mining_quota' && m.destSectorId === SECTOR
-    && m.params?.starterJobId === 'starter_hitch' && m.params.starterStep === 1
+    && m.params?.starterJobId === 'starter_hitch'
     && m.params.starterWorkdayVersion === 1 && m.params.cmdtyId === 'cmdty_ore_iron');
   if (missions.length === 1) return { ...identity, missionId: missions[0].id,
     enterSerial: state.world.enterSerial ?? 0 };
@@ -206,13 +207,13 @@ export function firstIronContactReply(state, worker, offer) {
   }
   const fix = firstIronWorkingPosition(state, worker);
   if (!fix) return { lines: ['SEAM CUTTER · No clear position right now.',
-    'Any Helios iron counts for your ticket.'] };
+    'Scoop the iron you cut at Helios.'] };
   const bearing = playerBearingHyphen(fix.facePos.x - fix.pos.x, fix.facePos.z - fix.pos.z);
   const mission = state.missions.active.find(row => row.id === identity.missionId);
   const target = Number(mission?.objectiveTarget), progress = Number(mission?.objectiveProgress);
   const tally = Number.isFinite(target) && target > 0 && Number.isFinite(progress) && progress >= 0
-    ? ` Ticket: ${Math.min(target, progress)}/${target} iron cut. A small face may run out; track the ticket for another Helios iron face.` : '';
-  const reason = `Brake there; aim ${bearing}. Hold the beam; collect loose ore.${tally}`;
+    ? ` Ticket: ${Math.min(target, progress)}/${target} iron cut. A small face may run out. Track the ticket for another.` : '';
+  const reason = `Brake there. Aim ${bearing}. Hold the beam and scoop your chips.${tally}`;
   return { lines: [fix.sharedFace
       ? 'SEAM CUTTER · My side yields. Take the iron.'
       : 'SEAM CUTTER · Iron close. Here is a position.', reason],

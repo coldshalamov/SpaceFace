@@ -13,6 +13,7 @@ const B = `${P}.orr-station`;
 const M = `${B} .sx-mkt.orr-market`;
 const C = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-galaxymap';
 const W = `${P} :is(.sx-sw)`;
+const YARD = `${B} .sx-sw.orr-sw--jig:not(.sx-sw--buying):not(.is-choosing)`;
 const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
@@ -38,93 +39,45 @@ export const MOBILE_SCREEN_CSS = `
   ${P} :is(.k-title > h1, .dp-title__name) { font-size:clamp(28px, 8vw, 42px) !important; }
   ${P} :is(.k-title > p, .dp-title__sub) { font-size:14px !important; line-height:1.4 !important; }
 
-  /* New Game: retain the selected hull, its loadout and its measured dials below the form. */
-  ${N} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:hidden !important; }
-  ${N} > * { position:relative !important; inset:auto !important; grid-area:auto !important; flex:none;
-    width:100% !important; max-width:100% !important; min-width:0 !important; }
-  ${N} > .sf-ng-scroll { display:flex; flex-direction:column; gap:14px; flex:1 1 0 !important;
-    min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important; overscroll-behavior:contain; }
-  ${N} .sf-ng-scroll > * { position:relative !important; inset:auto !important; width:100% !important;
-    max-width:100% !important; min-width:0 !important; flex:none; }
-  ${N} .sf-ng-header { order:0; }
-  ${N} .sf-ng-body { order:1; height:auto !important; max-height:none !important; overflow:visible !important; }
-  ${N} .sf-ng-difficulty-choices { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    grid-auto-flow:row !important; gap:6px 14px !important; padding:4px 0 !important; }
-  ${N} .sf-ng-difficulty-choices > li { grid-column:auto !important; grid-row:auto !important; width:auto !important; }
-  ${N} .sf-ng-difficulty-choices .k-word { width:100%; min-height:44px !important; font-size:13px !important;
-    padding:4px 0 !important; white-space:normal; letter-spacing:.12em !important; }
-  ${N} .sf-ng-difficulty-choices .k-word[aria-pressed="true"] { color:var(--dp-hand-hot) !important; }
-  ${N} .orr-yard { order:2; margin:0 !important; }
-  ${N} .orr-ng-pick { display:none !important; }
-  ${N} .k-stage { display:block !important; order:3; min-height:0 !important; height:auto !important; padding:0 !important; overflow:visible !important; }
+  ${N} { display:flex !important; flex-direction:column; gap:8px !important; overflow:hidden !important; padding-block:10px !important; }
+  ${N} > .sf-ng-scroll { position:relative; display:grid; flex:1; min-height:0; overflow:auto; gap:8px;
+    grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(250px,1fr) auto auto; }
+  ${N} .sf-ng-scroll > * { position:relative !important; inset:auto !important; min-width:0; width:auto !important; margin:0 !important; }
+  ${N} .sf-ng-header { grid-area:1/1; }
+  ${N} .sf-ng-header .k-t-title { font-size:38px !important; line-height:1 !important; }
+  ${N} :is(.sf-ng-pitch,.sf-ng-options-note,.orr-ng-hero-box,.orr-ng-caption > :nth-child(n+3),.orr-ng-pick > :first-child,.sf-ng-ships .k-word-sub) { display:none !important; }
+  ${N} .sf-ng-body { grid-area:4/1; height:auto !important; overflow:visible !important; }
+  ${N} .sf-ng-options__sum { min-height:44px; }
+  ${N} .k-stage { grid-area:2/1; display:flex !important; flex-direction:column; min-height:0 !important; height:auto !important; padding:0 !important; }
   ${N} .k-stage::before { display:none !important; }
-  ${N} .orr-ng-caption { position:relative !important; inset:auto !important; width:100% !important;
-    max-width:100% !important; padding:0 !important; gap:8px !important; }
-  ${N} .orr-ng-caption .sf-slot-card-title { font-size:28px !important; }
-  ${N} .orr-ng-caption .orr-ng-stats { position:static !important; display:flex !important;
-    justify-content:space-around; gap:12px; margin:6px 0 !important; }
-  ${N} .k-stage > :is(.k-stage__poster, .k-world--stage) { position:relative !important; inset:auto !important;
-    display:block !important; width:100% !important; height:170px !important; transform:none !important;
-    opacity:1 !important; visibility:visible !important; object-fit:contain; }
-  ${N} .k-stage > .orr-ng-hero-box { display:none !important; }
-  ${N} .orr-ng-caption > div.orr-ng-loadout { margin-top:8px !important; }
-  ${N} .orr-ng-caption ul[aria-label="Loadout"] { display:flex !important; flex-direction:column !important; gap:5px !important; }
-  ${N} .sf-ng-route { position:relative !important; inset:auto !important; width:100% !important; margin-top:12px !important; }
-  ${N} .sf-ng-route .sf-ng-route__steps { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:12px 18px !important; padding:12px 0 0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__step { padding:8px 0 0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__steps::after { display:none !important; }
-  ${N} .sf-ng-route .sf-ng-route__step::before { top:0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__step .k-row__sub { opacity:1 !important; }
-  ${N} > .sf-ng-footer { order:4; position:relative !important; bottom:auto !important; z-index:8;
-    margin-top:4px !important; padding:10px 0 !important; }
-  /* ≤380px: BACK ESC and LAUNCH are 331px side by side in a 288–324px foot, so LAUNCH ran past the right edge
-     (cut off at 320). Tighter gap, ESC margin and key padding/tracking bring them to ~280px. */
-  @media (max-width:380px) {
-    ${N} > .sf-ng-footer { gap:12px !important; }
-    ${N} > .sf-ng-footer .k-word.sf-back::after { margin-left:12px !important; }
-    ${N} > .sf-ng-footer .sf-ng-launch:has(> .orr-lampkey__word) { padding:0 22px 0 16px !important; letter-spacing:.1em !important; margin-left:auto !important; }
-  }
-  ${N} .sf-ng-scroll > .k-fine { order:5; }
-  ${N} > .sf-ng-launch-error { order:4; margin:0 !important; width:100%; }
-  ${N} .orr-stopscale .k-word { min-height:44px !important; }
-
-  /* Short landscape phone: the 390px height cannot hold the portrait stack. Lay the same form out
-     across the width, keep the hull row on the first paint, and keep Launch outside the scroll. */
-  @media (orientation:landscape) and (max-height:520px) {
-    ${N} { gap:6px !important; overflow-y:auto !important; padding-top:8px !important; padding-bottom:8px !important; }
-    ${N} .sf-ng-header { display:block !important; grid-column:3; grid-row:1; margin:0 !important; align-self:start !important; }
-    ${N} .sf-ng-header .k-t-title { font-size:clamp(26px,4.2vw,34px) !important; line-height:.95 !important; margin:0 !important; }
-    ${N} .sf-ng-header .sf-ng-pitch { display:none !important; }
-    ${N} > .sf-ng-scroll { display:grid !important; grid-template-columns:minmax(200px,.9fr) minmax(280px,1.15fr) minmax(190px,.85fr) !important;
-      grid-auto-rows:min-content !important; column-gap:18px !important; row-gap:5px !important; overflow-y:auto !important; }
-    ${N} .sf-ng-scroll > * { width:auto !important; }
-    ${N} .sf-ng-body { display:contents !important; }
-    ${N} .sf-ng-body > .orr-ng-gap { display:none !important; }
-    ${N} .sf-ng-body > :has(input#sf-ng-pilot-name) { grid-column:1; grid-row:1; }
-    ${N} .sf-ng-body > :has(select#sf-ng-difficulty) { grid-column:2; grid-row:1 / span 2; }
-    ${N} .sf-ng-body > :has([aria-label="First flight"]) { grid-column:1; grid-row:2; }
-    ${N} .sf-ng-body > .orr-ng-seed-field { grid-column:1; grid-row:3; }
-    ${N} .sf-ng-scroll > .orr-yard { grid-column:3; grid-row:2 / span 2; margin:0 !important; align-self:start !important; width:100% !important; position:relative !important; inset:auto !important; height:auto !important; overflow:visible !important; }
-    ${N} .sf-ng-scroll > .k-stage, ${N} .sf-ng-scroll > .orr-ng-pick, ${N} .sf-ng-scroll > .k-fine { display:none !important; }
-    ${N} .fh-legend, ${N} .orr-ng-label { font-size:12px !important; line-height:1.15 !important; margin-bottom:1px !important; }
-    ${N} .k-input { min-height:44px !important; font-size:16px !important; padding-top:4px !important; padding-bottom:4px !important; }
-    ${N} .k-sentence, ${N} .k-t-fine { font-size:12px !important; line-height:1.2 !important; margin:2px 0 !important; }
-    ${N} .sf-ng-difficulty-choices { gap:3px 8px !important; padding:1px 0 !important; }
-    ${N} .sf-ng-difficulty-choices .k-word { min-height:44px !important; font-size:12px !important; padding:2px 0 !important; }
-    ${N} [aria-label="First flight"] .k-word, ${N} .orr-ng-seed-row .k-word { min-height:44px !important; font-size:12px !important; }
-    ${N} .orr-ng-seed-row { display:flex !important; gap:6px !important; }
-    ${N} .orr-ng-seed-row .k-input { flex:1 1 auto !important; min-width:0 !important; }
-    ${N} .orr-turntable::before { font-size:12px !important; margin-bottom:2px !important; }
-    ${N} .orr-turntable > .orr-turntable__row { display:flex !important; flex-direction:column !important; gap:4px !important; width:100% !important; }
-    ${N} .orr-turntable > .orr-turntable__row > li { position:static !important; transform:none !important; left:auto !important; top:auto !important; flex:0 0 auto !important; width:100% !important; opacity:1 !important; pointer-events:auto !important; }
-    ${N} .orr-turntable .k-word { min-height:44px !important; width:100% !important; font-size:14px !important; line-height:1.1 !important; padding:2px 4px !important; }
-    ${N} .orr-turntable .k-word-sub { display:none !important; }
-    ${N} > .sf-ng-footer { padding:4px 0 !important; margin-top:0 !important; }
-    ${N} > .sf-ng-footer .k-word { min-height:44px !important; }
-  }
-  @media (orientation:landscape) and (max-height:360px) {
-    ${N} #sf-ng-difficulty-desc, ${N} .sf-ng-body > :has([aria-label="First flight"]) .k-sentence { display:none !important; }
+  ${N} .orr-ng-caption { position:absolute !important; inset:0 0 auto !important; z-index:2; width:100% !important; max-width:100% !important; padding:0 !important; }
+  ${N} .sf-slot-card-title { font-size:36px !important; line-height:1 !important; }
+  ${N} .orr-ng-caption > p { font-size:15px !important; line-height:1.3 !important; margin:0 !important; text-shadow:0 1px 4px #000; }
+  ${N} .k-stage > .k-stage__poster { position:absolute !important; inset:88px 0 0 !important; width:100% !important;
+    height:calc(100% - 88px) !important; min-height:0; filter:drop-shadow(0 8px 5px #0009) !important; transform:translateY(-8%) !important; opacity:1 !important; object-fit:contain; }
+  ${N} .orr-ng-pick { grid-area:3/1; display:block !important; height:auto !important; pointer-events:auto !important; }
+  ${N} .sf-ng-ships { width:100% !important; display:flex !important; gap:6px !important; padding:0 !important; }
+  ${N} .sf-ng-ships li { flex:1; min-width:0; width:100% !important; }
+  ${N} .sf-ng-ships .k-word { width:100% !important; max-width:none !important; display:flex !important; flex-direction:column; align-items:center; padding:4px !important;
+    font-size:16px !important; background:rgb(5 8 10 / .84) !important; color:var(--dp-bone) !important; }
+  ${N} .sf-ng-ships .k-word::before { content:""; display:block; position:static !important; width:84px; height:50px;
+    background:var(--ship) center / 115% auto no-repeat !important; opacity:1 !important; }
+  ${N} .sf-ng-ships .k-word[aria-pressed=true] { background:var(--dp-hand) !important; color:#100d08 !important; }
+  ${N} > .sf-ng-footer { width:100% !important; position:relative !important; inset:auto !important; flex:none; display:flex !important; justify-content:space-between; padding:0 !important; }
+  ${N} .sf-ng-difficulty-choices { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px !important; }
+  ${N} .sf-ng-difficulty-choices > li { grid-column:auto !important; grid-row:auto !important; width:auto !important; }
+  ${N} .sf-ng-difficulty-choices .k-word { width:100%; font-size:13px !important; padding:4px 0 !important; white-space:normal; }
+  @media (orientation:landscape) {
+    ${N} > .sf-ng-scroll { grid-template-columns:36% 1fr; grid-template-rows:auto 1fr auto; gap:10px 20px; }
+    ${N} .k-stage { grid-area:1/2/4; }
+    ${N} .orr-ng-pick { grid-area:2/1; align-self:center; }
+    ${N} .sf-ng-body { grid-area:3/1; }
+    ${N} .sf-ng-ships { flex-direction:column; }
+    ${N} .sf-ng-ships .k-word { flex-direction:row; gap:14px; justify-content:flex-start !important; padding-inline:12px !important; }
+    ${N} .sf-ng-scroll:has(.sf-ng-options[open]) > :is(.sf-ng-header,.orr-ng-pick) { display:none !important; }
+    ${N} .sf-ng-body:has(.sf-ng-options[open]) { grid-area:1/1/4; min-height:0; overflow:auto !important; align-self:stretch !important; }
+    ${N} .sf-ng-options[open] { width:100%; background:#090e12; }
+    ${N} .sf-ng-options .orr-ng-label { font-size:14px !important; line-height:1.3 !important; }
   }
 
   /* The navigation bar has its own space. It stays reachable while scrolling
@@ -696,9 +649,18 @@ export const MOBILE_SCREEN_CSS = `
   @media (max-height:560px) {
     ${W} .sx-sw__stage { height:min(268px, 68vh) !important; min-height:200px !important; }
   }
-  /* Phone jig callouts: columns are ~88–128px. Drop the leading numeral (SVG dial already marks
-     the socket) so the name + EMPTY line keep their glyphs instead of clipping mid-letter. */
-  ${W} .orr-sw-node__num { display:none !important; }
+  ${YARD} > .sx-sw__main { display:contents !important; }
+  ${YARD} .sx-sw__stage { order:-2 !important; height:min(312px, 62dvh) !important; min-height:200px !important; }
+  ${YARD} .sx-sw__stage::before, ${YARD} .sx-sw__stage::after { content:none !important; }
+  ${YARD} .sx-sw__poster { mask-image:none !important; }
+  ${YARD} > .sx-sw__side { order:-1 !important; }
+  /* on its side: the ship on the left, its keys beside it */
+  @media (orientation:landscape) and (max-height:560px) and (min-width:660px) {
+    ${YARD} { display:grid !important; grid-template:none / minmax(0, 1.7fr) minmax(0, 1fr) !important; }
+    ${YARD} > *, ${YARD} > .sx-sw__main > * { grid-area:auto / 1 / auto / -1 !important; }
+    ${YARD} .sx-sw__stage { grid-area:1 / 1 !important; }
+    ${YARD} > .sx-sw__side { grid-area:1 / 2 !important; padding:12px !important; }
+  }
   ${W} .orr-sw-node { gap:0 !important; padding:2px 0 3px !important; }
   ${W} .orr-sw-node__name { font-size:12.5px !important; }
   ${W} .orr-sw-node__state { font-size:12px !important; letter-spacing:.1em !important;
@@ -742,7 +704,6 @@ export const MOBILE_SCREEN_CSS = `
   ${C} .gm-rail { grid-column:1 / -1 !important; grid-row:4 !important; }
   /* the tracked line sits under the weather and the scale keys, the head's own last row
      (journalStrip.js's sheet would put it on the QUIET reading's row 3) */
-  ${C} .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:5 !important; align-self:start !important; margin:2px 0 0 !important; }
   /* Zoom strip: on phone --gm-foot clears the stacked inspector + foot; +28px sits the strip
      in the map stage just above OVERVIEW/ROUTE, fully clear of the foot rail and detail lines. */
   ${C} .gmh-tools { bottom:calc(var(--gm-foot, 220px) + 28px) !important; left:calc(var(--gm-stage-x, 14px) + 8px) !important; }
@@ -767,18 +728,26 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="narrow"] .gmh-tool[data-tip]:is(:hover, :focus-visible)::after {
     transform:translate(0, 0) !important;
   }
-  ${C} .gm-navfoot { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px !important; }
-  ${C} .gm-navfoot .gm-nav-row { flex-direction:column !important; align-items:flex-start !important; gap:4px !important; min-width:0; }
-  ${C} .gm-navfoot .gm-nav-row-v { max-width:100%; white-space:normal !important; overflow-wrap:anywhere; }
   /* Portrait phone: the sky is a real window between the lenses and the inspector, and the page
      scrolls past it. Squeezed into one 844px frame, the inspector was a 64px box (ENGAGE ROUTE hid
      inside it) printed over a dimmed map, and the foot rails crossed the readings. */
   ${C}[data-layout="narrow"] { grid-template-rows:repeat(3, max-content) !important; align-content:start !important; }
   ${C}[data-layout="narrow"] .gm-body-container { grid-template-rows:repeat(3, max-content) !important; row-gap:10px !important; }
+  ${C}[data-layout] .gm-close.k-word::after { content:none !important; display:none !important; }
   ${C}[data-layout="narrow"] :is(.gm-left-rail, .gm-right-inspector) { position:relative; z-index:1; }
-  ${C}[data-layout="narrow"] .gm-left-rail { max-height:44px !important; }
+  ${C}[data-layout] .gm-left-rail {
+    display:flex !important; flex-wrap:wrap; gap:4px !important; align-items:center;
+    max-height:38dvh !important; padding:0 !important; mask-image:none !important; overflow:auto !important;
+  }
+  ${C}[data-layout] .gm-left-rail > * { flex:1 0 auto; width:auto !important; margin:0 !important; padding:0 !important; }
+  ${C}[data-layout] .gm-left-rail > details[open] { flex-basis:100%; order:1; }
+  ${C}[data-layout] .gm-left-rail :is(summary,button) { min-height:44px !important; padding:0 6px !important; font-size:14px !important; }
+  ${C}[data-layout] .gm-left-rail > details > summary,
+  ${C}[data-layout] .gm-left-rail > button:not([hidden]) { display:flex !important; align-items:center !important; justify-content:center; align-content:center !important; }
+  ${C}[data-layout] .gm-left-rail > details > summary::before { display:none !important; }
+  ${C}[data-layout] .gm-lens-chips { grid-template-columns:repeat(2,1fr); }
   ${C}[data-layout="narrow"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
-    grid-area:stage; height:clamp(260px, 44dvh, 420px); margin:0 -14px; }
+    grid-area:stage; height:clamp(260px, 63dvh, 610px); margin:0 -14px; }
   ${C}[data-layout="narrow"] .gm-right-inspector { max-height:none !important; overflow:visible !important; }
   ${C}[data-layout="narrow"] .gm-inspector-content,
   ${C}[data-layout="narrow"] .gm-frame-group { width:100% !important; max-width:100% !important; min-width:0 !important; }
@@ -795,19 +764,6 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="narrow"] .gm-tab.k-word { flex:0 0 auto !important; }
   /* The page owns the scroll, so its glass runs the full length instead of stopping at the first fold. */
   ${C}[data-layout="narrow"] { background-attachment:local !important; }
-  /* The foot is two rows of two: each row carries its own run of the tape (the one-row tape sat over
-     POSITION/TRACKING only, and the lit leg's band ran off the left edge from DESTINATION). */
-  ${C}[data-layout="narrow"] .gm-navfoot { background:none !important; padding-top:0 !important; row-gap:14px !important; column-gap:16px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row { padding-top:24px !important;
-    background:linear-gradient(180deg, transparent 6px, rgb(236 230 216 / .56) 6px, rgb(236 230 216 / .56) 7.5px, transparent 7.5px) 0 0 / 100% 100% no-repeat,
-      linear-gradient(180deg, transparent 3px, rgb(236 230 216 / .34) 3px, rgb(236 230 216 / .34) 11px, transparent 11px) 0 0 / 100% 100% no-repeat,
-      repeating-linear-gradient(90deg, rgb(236 230 216 / .28) 0 1.5px, transparent 1.5px 10px) 0 12px / 100% 4px no-repeat !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row:nth-child(odd) { margin-right:-16px; padding-right:16px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row::before { top:2px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]::before { top:1px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]:not(:first-child)::after { top:5px !important;
-    left:calc(-100% - 16px) !important; width:calc(100% + 16px) !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]:nth-child(odd)::after { left:0 !important; width:0 !important; display:none !important; }
   /* The window's edges fade into the page instead of cutting the sky with a hard line. */
   ${C}[data-layout="narrow"] .gm-viewport { -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); }
@@ -866,24 +822,46 @@ export const MOBILE_SCREEN_CSS = `
   ${H} .orr-help-factions__orbit { width:100% !important; height:250px !important; }
   ${H} .orr-help-factions__orbit .orr-crest:not(.is-chosen, :hover, :focus-visible) .orr-crest__name { visibility:hidden; }
 
-  /* ui-polish-453: saveFilmstrip.js lays the stations out on an arc, setting each row's left and width from
-     the strip's pitch (~59px for five on a 390 phone). The old flex-rail rule forced every station to 150px,
-     so five 150px stations sat 59px apart and their names, run lines and credits printed over each other.
-     Stations keep the strip's own width; the strip runs out to 12px gutters (~70px pitch, 60px stations); a
-     filed station reads name + credits, its run line and badges already being in the ledger card above (as on
-     the narrow desktop page). The name sets on Archivo's 75 width and the credits on its 88, so RECOVERY,
-     SLOT 1 and "42,150 CR" each stay whole instead of breaking mid-word. */
-  ${V} .orr-film { height:auto !important; min-height:280px !important; overflow:hidden !important;
-    width:calc(100% + 56px) !important; max-width:none !important; margin-inline:-28px !important; }
-  ${V} .orr-film__list .k-row:not(.empty) :is(.sf-slot-badges, .k-row__sub.sf-slot-sub) { display:none !important; }
-  ${V} .orr-film__list .k-row__name.sf-slot-name { font-size:12px !important; letter-spacing:0 !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 650; }
-  ${V} .orr-film__list .k-row__num { font-size:12px !important; font-variation-settings:"wght" 520, "wdth" 88; }
-  /* ui-polish-420 kept: a pilot-authored long title clamps to two lines instead of stacking a word per line. */
-  ${V} .orr-film__list .k-row__name.sf-slot-name {
-    display:-webkit-box !important; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
-    overflow:hidden !important; text-overflow:ellipsis !important; white-space:normal !important;
-    overflow-wrap:anywhere !important; max-width:100% !important; 
-    line-height:1.25 !important; }
+  /* A native horizontal slot list leaves the selected ship and verbs in place. */
+  ${V} { display:grid !important; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) 100px 44px !important; grid-template-areas:"page ship" "slots slots" "foot foot" !important;
+    gap:8px !important; padding:12px 20px !important; overflow:hidden !important; }
+  ${V} > .k-title, ${V} :is(.sf-save-portrait,.sf-slot-detail,.sf-slot-badges,.sf-slot-sub,.sf-slot-berth) { display:none !important; }
+  ${V} > .sf-save-stage { grid-area:ship !important; position:relative !important; inset:auto !important; display:block !important;
+    width:100% !important; height:100% !important; min-height:0 !important; }
+  ${V} > .sf-save-stage::after { display:none; }
+  ${V} .sf-save-stage .k-stage__poster:not([hidden]) { display:block !important; opacity:1 !important; visibility:visible !important; z-index:1; inset:0 !important; width:100% !important; height:100% !important; transform:none !important; object-fit:contain; }
+  ${V} > .sf-save-ledger { grid-area:page !important; margin:0 !important; width:100% !important; max-width:none !important;
+    align-self:stretch !important; height:auto !important; min-height:0 !important; overflow:auto !important; padding:6px !important; }
+  ${V} .sf-save-ledger > div { gap:4px !important; }
+  ${V} .sf-slot-card-title { font-size:30px !important; }
+  ${V} .sf-ledger-facts { display:flex !important; align-items:center; gap:18px; margin:0 !important; padding:0 !important; }
+  ${V} .sf-ledger-fact:not(.sf-ledger-fact--figure,.sf-ledger-fact--sector), ${V} .sf-ledger-fact dt, ${V} .sf-slot-label span { display:none !important; }
+  ${V} .sf-slot-label { height:44px; }
+  ${V} .sf-slot-label input { width:100%; padding:2px !important; font-size:16px !important; }
+  ${V} .sf-fact-n { font-size:23px !important; }
+  ${V} .sf-fact-u { padding:0 !important; }
+  ${V} .sf-ledger-fact dd { margin:0 !important; }
+  ${V} .sf-slot-context { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  ${V} .sf-save-actions { margin:4px 0 0 !important; }
+  ${V} .sf-save-actions > .k-words { gap:12px !important; }
+  ${V} .sf-save-actions .orr-lampkey { font-size:20px !important; padding-inline:20px !important; }
+  ${V} > .orr-film { grid-area:slots !important; position:relative !important; height:100% !important; min-height:0 !important;
+    overflow:auto hidden !important; touch-action:pan-x !important; background:rgb(5 8 10 / .8) !important; }
+  ${V} .orr-film__list { display:flex !important; position:static !important; gap:6px; width:max-content !important; padding:4px !important; }
+  ${V} .orr-film__list > .k-row { position:relative !important; inset:auto !important; flex:0 0 144px; width:144px !important;
+    height:92px !important; padding:4px !important; gap:0 !important; background:#080c10ce; touch-action:pan-x; }
+  ${V} .sf-slot-frame { width:100%; height:44px !important; margin:0 !important; transform:none !important; opacity:1; background:url("assets/ui/generated/places/save-bay-open.webp") center / cover; }
+  ${V} .empty .sf-slot-frame { background-image:url("assets/ui/generated/places/save-bay-shut.webp"); }
+  ${V} .sf-slot-frame::before, ${V} .sf-slot-frame::after { display:none !important; }
+  ${V} .sf-slot-frame > img { height:100%; }
+  ${V} .sf-slot-name { display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px !important; line-height:1.1 !important; white-space:normal !important; }
+  ${V} .k-row__num { display:none !important; }
+  ${V} > .k-foot { grid-area:foot !important; position:static !important; display:flex !important; justify-content:space-between; margin:0 !important; padding:0 !important; }
+  @media (orientation:portrait) {
+    ${V} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"ship" "page" "slots" "foot" !important;
+      grid-template-rows:minmax(0,1fr) minmax(250px,auto) 120px 44px !important; }
+  }
 
   /* Operations keeps all four tabs, purchasing prerequisites and flow instruments readable. */
   ${A} { width:100% !important; height:100% !important; min-width:0 !important; max-width:100% !important;
@@ -916,19 +894,6 @@ export const MOBILE_SCREEN_CSS = `
   ${P} .aw-key { display:none; }
   ${P} .aw-guide { max-width:calc(100% - 20px) !important; }
 
-  /* ui-polish-454: the Save/Load reading grows out past the page by its face inset (saveLayouts'
-     margin:0 -var(--sv-face-x)), but the phone page sets every child to width:100%, so the card kept
-     the page's width and slid 12px left: 28px of gutter on the left, 52px on the right. It takes the
-     page plus both insets, so both gutters match and the text keeps the title's left edge. On a
-     portrait phone Sector and Played share a row and Saved gets its own, so the stamp (Sep 22, 2026,
-     03:41 PM) reads on one line instead of breaking into two or three with PM on its own. On its side
-     the three readings already fit on one row, so they keep it. */
-  ${V} > .k-stage__foot.sf-save-ledger { width:calc(100% + 2 * var(--sv-face-x, 12px)) !important; max-width:none !important; }
-  @media (max-width:560px) {
-    ${V} .sf-save-ledger .sf-ledger-facts { grid-template-columns:repeat(2, minmax(0, max-content)); }
-    ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child { grid-column:1 / -1; }
-    ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child > dd { white-space:nowrap; overflow-wrap:normal; }
-  }
 }
 /* TITLE ON A PHONE (short side up to 600, the line isPhoneLayout draws; 750x340 and 915x412 are typical).
    The wordmark is one short line with the strap and the spray tag beside it, the two bay doors take all the room
@@ -1031,6 +996,12 @@ export const MOBILE_SCREEN_CSS = `
   ${TS} > .dp-frame__foot .dp-menu__item--fine { min-width:44px !important; min-height:44px !important; margin:0 !important; padding:0 6px !important;
     pointer-events:auto !important; }
   ${TS} .of-title-fs__key { display:none !important; }
+  /* the crash note stands in the foot row, between Help and Full screen */
+  ${TS} > .of-title-stopped { left:calc(var(--ts-l) + 214px) !important; right:auto !important; bottom:var(--ts-b) !important;
+    gap:0 4px !important; flex-wrap:nowrap !important; font-size:14px !important; white-space:nowrap; }
+  ${TS} > .of-title-stopped button { min-width:44px !important; min-height:44px !important; font-size:14px !important; }
+  /* a small phone on its side has room for one of them: the fine links wait until the note is dismissed */
+  @media (max-width:839px) and (orientation:landscape) { ${TS}:has(> .of-title-stopped) > .dp-frame__foot { visibility:hidden; } }
   /* iPhone Safari has no full-screen call, so the word there was a button that did nothing */
   @supports (-webkit-touch-callout:none) {
     ${TS} [data-action="fullscreen"], ${TS} [data-action="fullscreen"] + .of-title-foot__dot { display:none !important; }
@@ -1048,6 +1019,7 @@ export const MOBILE_SCREEN_CSS = `
   ${TS} .dp-logotype { width:min(76vw, 340px) !important; }
   ${TS} .dp-title__eyebrow:not(:empty) { flex-basis:100%; }
   ${TS} .of-title-strap { flex:0 0 100%; }
+  ${TS} > .of-title-stopped { position:relative !important; left:auto !important; bottom:auto !important; align-self:center !important; flex:none; }
   ${TS} .sf-title-plate { top:calc(var(--ts-t) + 29px); left:var(--ts-l); right:calc(var(--ts-r) + 52px); }
   ${TS_LIST} > li.of-title-door { flex:0 0 100% !important; height:calc((100% - 52px) / 2) !important; }
   ${TS} > .dp-frame__foot { position:relative !important; right:auto !important; bottom:auto !important;
@@ -1070,27 +1042,22 @@ export const MOBILE_SCREEN_CSS = `
   /* the two head keys size to their words (never a fixed square), and the Esc chip is a keyboard hint a phone has no use for */
   ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
     padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
-  ${C}[data-layout="compact"] .gm-close.k-word::after { content:none !important; display:none !important; }
-  /* the find-on-chart key is one 44px row, not a card with empty lines in it */
-  ${C}[data-layout="compact"] .gm-locate-goal:not([hidden]) { min-height:44px !important; height:auto !important; padding:0 12px !important;
-    display:flex !important; align-items:center !important; margin:0 !important; }
-  ${C}[data-layout="compact"] .gm-locate-goal .gm-locate-action { font-size:14px !important; line-height:44px !important; margin:0 !important; padding:0 !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
-  ${C}[data-layout="compact"] .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:3 !important; align-self:start !important; margin:2px 0 0 !important; }
-  ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:repeat(3, max-content) !important;
-    grid-template-areas:"hang" "stage" "inspector" !important; row-gap:10px !important; }
-  ${C}[data-layout="compact"] .gm-left-rail { max-height:44px !important; position:relative; z-index:1; }
+  ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
+    grid-template-areas:"hang stage" "inspector inspector" !important; gap:8px !important; }
+  ${C}[data-layout="compact"] .gm-left-rail { position:relative; z-index:1; max-height:60dvh !important; }
+  ${C}[data-layout="compact"] .gm-left-rail > * { flex-basis:100%; }
+  ${C}[data-layout="compact"] .gm-left-rail:has(details[open]) { width:300px !important; }
+  ${C}[data-layout="compact"] .gm-left-rail > details[open] { order:-1; }
+  ${C}[data-layout="compact"]:has(.gm-left-rail details[open]) .gmh-tools { margin-left:190px !important; }
   ${C}[data-layout="compact"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
-    grid-area:stage; height:clamp(220px, 72dvh, 300px); margin:0 -14px;
+    grid-area:stage; height:clamp(220px, 60dvh, 340px); margin:0 -14px 0 0;
     -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
   ${C}[data-layout="compact"] .gm-right-inspector { grid-area:inspector; max-height:none !important; overflow:visible !important; position:relative; z-index:1; }
   ${C}[data-layout="compact"] .gm-apron { max-height:none !important; }
-  /* 816px holds the four answers on one run of the tape, as on desktop; two-by-two sent the lit leg's
-     band off the left edge from DESTINATION. */
-  ${C}[data-layout="compact"] .gm-navfoot { grid-template-columns:repeat(4, minmax(0,1fr)) !important; column-gap:var(--k-gap, 18px) !important; }
-  ${C}[data-layout="compact"] .gmh-tools { left:auto !important; right:14px; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 60px); }
+  ${C}[data-layout="compact"] .gmh-tools { left:136px !important; right:auto; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 78px); }
 }
 /* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
    own cap rule outranked it. */
@@ -1140,17 +1107,6 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
-}
-/* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
-   and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */
-@media (orientation:landscape) and (max-height:520px) {
-  ${V} > .k-foot { order:-1 !important; position:sticky !important; top:0 !important; align-self:flex-end !important;
-    margin:0 0 -56px auto !important; padding:0 !important; z-index:20 !important; background:transparent !important;
-    display:flex !important; justify-content:flex-end !important; gap:8px !important; width:auto !important; }
-  ${V} > .k-foot .k-word { min-height:44px !important; min-width:72px !important; background:rgb(5 7 10 / .92) !important; border-radius:2px !important; }
-  ${V} .sf-save-ledger { display:flex !important; flex-direction:column !important; }
-  ${V} .sf-save-actions { order:-1 !important; margin:4px 0 8px !important; padding:0 !important; }
-  ${V} .sf-save-actions .k-word { min-height:44px !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }

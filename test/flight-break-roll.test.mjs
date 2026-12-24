@@ -1,7 +1,7 @@
 /**
- * FND-PLAY-BREAK-ROLL — double-tap a strafe key (or flick the stick twice) and the ship snaps a
- * lateral roll that breaks a guided missile's lock through the countermeasures lock-break path.
- * A locked missile misses after a break and hits without one; the cooldown holds.
+ * FND-PLAY-BREAK-ROLL — one press (or two flicks of the stick) snaps the ship through a lateral roll
+ * that breaks a guided missile's lock through the countermeasures lock-break path. A locked missile
+ * misses after a roll and hits without one; the cooldown holds.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -16,15 +16,16 @@ import {
   SEEKER_TELL_JAWS_MEET_S, seekerTellClampJaws, seekerTellDangerTone, seekerTellLit, seekerTellUrgency,
 } from '../src/render/seekerTell.js';
 import { SWARM_FLIGHT_ACTIONS, SWARM_HELP_ROWS } from '../src/data/swarmControls.js';
-import { BINDINGS, BREAK_PAD_ACTION_NAMES } from '../src/ui/bindings.js';
+import { BINDINGS } from '../src/ui/bindings.js';
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
-import { GAMEPAD_REBINDABLE, GAMEPAD_REBIND_LABELS } from '../src/ui/screens/settings.js';
+import { GAMEPAD_REBINDABLE, GAMEPAD_REBIND_LABELS, REBINDABLE, REBIND_LABELS } from '../src/ui/screens/settings.js';
 import { COMBAT_ACTIONS, FLIGHT_ACTIONS } from '../src/data/inputContexts.js';
 import { combatVerbRecipe, playAuthoredVerbCue } from '../src/audio/combatVerbCues.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { input } from '../src/systems/input.js';
+import { resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 
 const DT = 1 / 60;
@@ -122,19 +123,14 @@ test('a locked missile hits a ship that does not break', () => {
   assert.equal(missile.data.targetId, 1, 'missile keeps its lock without a break');
 });
 
-test('double-tapping a strafe key breaks the lock and the missile sails past', () => {
+test('one press breaks the lock and the missile sails past', () => {
   const { state, bus, cm, guns, player, missile } = boot();
   const dist = breakRollDistance(player);
   assert.equal(dist, 24, 'radius 10 -> 20 wide -> 1.2 hull widths = 24 wu, inside the 14..30 clamp');
 
-  // First tap right at t=0, second tap right at t=0.18 (inside the 0.25 s window).
-  // input.js publishes a held strafe key as breakStickX ±1 (the pilot's own device channel).
-  let step = stepBreakRoll(player, { turnIntent: 1, breakStickX: 1 }, DT, state, { bus });
-  assert.equal(step.started, false);
-  stepBreakRoll(player, { turnIntent: 0 }, DT, state, { bus });
-  state.simTime = 0.18;
-  step = stepBreakRoll(player, { turnIntent: 1, breakStickX: 1 }, DT, state, { bus });
-  assert.equal(step.started, true, 'second tap inside 0.25 s starts the break');
+  // input.js raises breakRight for the one tick of a press.
+  const step = stepBreakRoll(player, { breakRight: true }, DT, state, { bus });
+  assert.equal(step.started, true, 'the press starts the roll');
   assert.equal(step.dir, 1);
   assert.ok(bus.events.some((e) => e.name === 'ship:breakRoll' && e.payload.shipId === 1 && e.payload.dir === 1),
     'the break start is presented (roll pose + vapour)');
@@ -240,6 +236,16 @@ test('a pad double-flick past 0.9 on the raw move-stick axis breaks the same way
   // Two left flicks inside the window break left.
   flick(0.3, -0.95); flick(0.35, 0);
   assert.equal(flick(0.45, -0.95).dir, -1);
+});
+
+test('a button pressed in the middle of a double flick is one roll', () => {
+  const { state, bus, player } = boot();
+  const at = (t, input) => { state.simTime = t; return stepBreakRoll(player, input, DT, state, { bus }); };
+  at(0, { breakStickX: 1 }); at(0.06, {});
+  assert.equal(at(0.1, { breakStickX: 1, breakRight: true }).started, true);
+  at(0.12, {}); at(0.16, { breakStickX: 1 }); at(0.2, {});
+  assert.equal(bus.events.filter((e) => e.name === 'ship:breakRoll').length, 1);
+  assert.equal(bus.events.some((e) => e.name === 'ship:breakDenied'), false, 'the flick under the press does not sputter');
 });
 
 test('hull-frame moveX alone and aim-derived turnIntent never trip the gesture', () => {
@@ -390,25 +396,22 @@ test('the seeker tell pulses faster inside 1.2 s of impact and the clamp jaws cl
   assert.ok(toneHi.rate > toneLo.rate && toneLo.rate > 1, 'danger tone pitch climbs with urgency');
 });
 
-test('the break is in the Swarm action list, the help card and the binding registry', () => {
-  assert.ok(SWARM_FLIGHT_ACTIONS.includes('breakLeft') && SWARM_FLIGHT_ACTIONS.includes('breakRight'));
-  assert.ok(SWARM_HELP_ROWS.some((row) => /[Bb]reak/.test(row[1])),
-    'the Swarm help card teaches the break');
-  assert.ok(BINDINGS.breakLeft && BINDINGS.breakRight, 'prompts can print the break gesture');
-  assert.deepEqual([...BREAK_PAD_ACTION_NAMES], ['breakLeft', 'breakRight']);
-});
-
-test('the pad break actions are registered, rebindable, admitted and voiced', () => {
-  // Registered pad actions with no default button (the gesture is the default); Settings
-  // offers both rows with labels; both contexts admit the verbs.
-  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.breakLeft], [], 'no default break-left button');
-  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.breakRight], [], 'no default break-right button');
-  for (const action of BREAK_PAD_ACTION_NAMES) {
+test('the roll has a key, a pad button, a Settings row and a help line in both doors', () => {
+  assert.deepEqual(resolveActionCodes({ settings: {} }, 'breakRoll'), ['Space']);
+  assert.deepEqual([...GAMEPAD_DEFAULT_BINDINGS.breakRoll], ['r1']);
+  assert.ok(REBINDABLE.includes('breakRoll') && REBIND_LABELS.breakRoll === 'Roll');
+  assert.ok(SWARM_HELP_ROWS.some((row) => row[2] === 'breakRoll'), 'the Swarm help card teaches the roll');
+  assert.ok(BINDINGS.breakLeft && BINDINGS.breakRight, 'prompts can print the flick');
+  for (const action of ['breakRoll', 'breakLeft', 'breakRight']) {
+    assert.ok(SWARM_FLIGHT_ACTIONS.includes(action), `${action} admitted in Swarm`);
     assert.ok(GAMEPAD_REBINDABLE.includes(action), `${action} has a Settings pad row`);
     assert.ok(GAMEPAD_REBIND_LABELS[action]?.length > 0, `${action} has a Settings label`);
     assert.ok(FLIGHT_ACTIONS.includes(action), `${action} admitted in flight`);
     assert.ok(COMBAT_ACTIONS.includes(action), `${action} admitted in combat`);
   }
+});
+
+test('the roll is voiced for the pilot and nobody else', () => {
   // Voiced through the verb-cue table, gated to the pilot's own hull.
   assert.equal(combatVerbRecipe('ship:breakRoll'), 'sfx_tumble_whoosh');
   assert.equal(combatVerbRecipe('ship:breakDenied'), '', 'a refused break is the drawn RCS sputter only: no refusal tick or caption');
@@ -521,48 +524,82 @@ test('the live pad producer publishes a clean break axis at 45 degrees and the r
     pad.timestamp += 1;
   }, { bindings: { breakLeft: ['dLeft'] } });
   assert.equal(bound.input.breakLeft, true, 'a rebound pad button publishes breakLeft');
-  // Keyboard: a held strafe key reaches the gesture on the same device channel (±1), and a
-  // released key leaves no field behind (an idle record matches a reloaded one). The strafe
-  // seats default to Comma/Period (< >) in both schemes — KeyQ is the context wheel and KeyE
-  // is interact, so neither may publish a break axis. The turn keys never publish either:
-  // A/D steer all fight, and a feathering pilot must not roll by accident.
-  const runKeys = (codes) => {
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { getGamepads: () => [] }, configurable: true, writable: true,
-    });
-    const state = createGameState(7108);
-    state.mode = 'flight';
-    state.playerId = 1;
-    state.ui = { screenStack: [], dockInRange: false };
-    state.player = {
-      id: 1, targetId: null,
-      tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' },
-    };
-    state.entities = new Map([[1, {
-      id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
-    }]]);
-    const host = Object.create(input);
-    host._keys = Object.create(null);
-    for (const code of codes) host._keys[code] = true;
-    host._ndc = { x: 0, y: 0 };
-    host._screen = { x: 0, y: 0, active: false };
-    host._m0 = host._m1 = host._m2 = false;
-    host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
-    host.bus = { emit() {} };
-    host.gamepad = createGamepad({ bus: createBus(), state });
-    host.touch = null;
-    state.tick += 1;
-    host.update(1 / 60, state);
-    return state.input;
+});
+
+/** The real input owner on a keyboard, stepped a tick at a time beside the real roll. */
+function keyboardPilot({ sightZ = 0, sightX = 100, bindings = null } = {}) {
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { getGamepads: () => [] }, configurable: true, writable: true,
+  });
+  const state = createGameState(7108);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.ui = { screenStack: [], dockInRange: false };
+  state.player = {
+    id: 1, targetId: null,
+    tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' },
   };
-  assert.equal(runKeys(['Period']).breakStickX, 1, 'a held right strafe key publishes breakStickX +1');
-  assert.equal(runKeys(['Comma']).breakStickX, -1, 'a held left strafe key publishes breakStickX -1');
-  assert.equal(Object.prototype.hasOwnProperty.call(runKeys(['KeyA']), 'breakStickX'), false,
-    'a held left turn key publishes no breakStickX');
-  assert.equal(Object.prototype.hasOwnProperty.call(runKeys(['KeyD']), 'breakStickX'), false,
-    'a held right turn key publishes no breakStickX');
-  assert.equal(Object.prototype.hasOwnProperty.call(runKeys([]), 'breakStickX'), false,
-    'no key held: the field is absent');
+  const ship = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 10 };
+  state.entities = new Map([[1, ship]]);
+  if (bindings) state.settings.controls.bindings = bindings;
+  const host = Object.create(input);
+  host.state = state;
+  host._keys = Object.create(null);
+  host._ndc = { x: 0, y: 0 };
+  host._screen = { x: 0, y: 0, active: true };
+  host._m0 = host._m1 = host._m2 = false;
+  host.helpers = { raycastToPlane: () => ({ x: sightX, z: sightZ }) };
+  host.bus = { emit() {} };
+  host.gamepad = createGamepad({ bus: createBus(), state });
+  host.touch = null;
+  const bus = makeBus();
+  const step = (n = 1) => {
+    for (let i = 0; i < n; i++) {
+      state.tick += 1; state.simTime += DT;
+      host.update(DT, state);
+      stepBreakRoll(ship, state.input, DT, state, { bus });
+    }
+  };
+  return {
+    state, host, step,
+    rolls: () => bus.events.filter((e) => e.name === 'ship:breakRoll').map((e) => e.payload.dir),
+    denied: () => bus.events.filter((e) => e.name === 'ship:breakDenied').length,
+  };
+}
+
+test('Space rolls toward the turn key held, otherwise away from the sight', () => {
+  const press = (codes, options) => {
+    const pilot = keyboardPilot(options);
+    pilot.step();
+    for (const code of codes) pilot.host._keys[code] = true;
+    pilot.step(3);
+    return pilot.rolls();
+  };
+  assert.deepEqual(press(['KeyA', 'Space']), [-1], 'A rolls left');
+  assert.deepEqual(press(['KeyD', 'Space']), [1], 'D rolls right');
+  assert.deepEqual(press(['Space'], { sightZ: 80 }), [-1], 'a sight to the right rolls left');
+  assert.deepEqual(press(['Space'], { sightZ: -80 }), [1], 'a sight to the left rolls right');
+  assert.deepEqual(press(['Space']), [-1], 'a sight dead ahead rolls left');
+  assert.deepEqual(press(['KeyD', 'Space'], { sightZ: 80 }), [1], 'the held key beats the sight');
+  assert.deepEqual(press(['Period']), [], 'a strafe key only strafes');
+  assert.deepEqual(press(['Space'], { bindings: { shove: ['Space'] } }), [], 'a player who gave Space to something else keeps it');
+});
+
+test('holding Space rolls once, and a tap inside one tick still rolls', () => {
+  const held = keyboardPilot();
+  held.step();
+  held.host._keys.Space = true;
+  held.step(180);
+  assert.deepEqual(held.rolls(), [-1]);
+  assert.equal(held.denied(), 0, 'a held key does not keep asking');
+  const tapped = keyboardPilot();
+  tapped.step();
+  const key = (type) => ({ type, code: 'Space', key: ' ', pressed: type === 'keydown' });
+  tapped.host.ingestLaneDomEvent(key('keydown'));
+  tapped.host.ingestLaneDomEvent(key('keyup'));
+  tapped.step(3);
+  assert.deepEqual(tapped.rolls(), [-1]);
+  assert.equal(tapped.state.input.breakLeft, undefined, 'the press lasts one tick');
 });
 
 function mockHullMesh() {
@@ -654,4 +691,64 @@ test('a break pressed as the chase-view jaws meet shakes the missile, head-on an
     assert.ok(onCue.jawsAtBreak <= 0.16, `${name}: the jaws have met when the break is pressed (${onCue.jawsAtBreak})`);
     assert.equal(onCue.hit, -1, `${name}: a break pressed as the jaws meet shakes the round`);
   }
+});
+
+// PLAY-PAD-TELEKINESIS: LB is telekinesis alone, deferred to its release. A left-stick double
+// flick under a held LB still rolls (the flick spends nothing), and the LB release afterwards
+// still opens the box.
+test('a left-stick double flick while LB is held rolls, and releasing LB still opens the box', () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+  const pad = {
+    id: 'break-roll LB synthetic pad', index: 0, connected: true, mapping: 'standard', timestamp: 1,
+    axes: [0, 0, 0, 0], buttons,
+    vibrationActuator: { playEffect() { return Promise.resolve('complete'); }, reset() {} },
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { getGamepads: () => [pad] }, configurable: true, writable: true,
+  });
+  const state = createGameState(7119);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.ui = { screenStack: [], dockInRange: false };
+  state.player = {
+    id: 1, targetId: null, pilot: { nodes: ['conjurer_telekinesis'] },
+    tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' },
+  };
+  const ship = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI / 4, radius: 10 };
+  state.entities = new Map([[1, ship]]);
+  state.entityList = [ship];
+  const gp = createGamepad({ bus: createBus(), state });
+  const host = Object.create(input);
+  host._keys = Object.create(null);
+  host._ndc = { x: 0, y: 0 };
+  host._screen = { x: 0, y: 0, active: false };
+  host._m0 = host._m1 = host._m2 = false;
+  host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
+  host.bus = { emit() {} };
+  host.gamepad = gp;
+  host.touch = null;
+  const bus = makeBus();
+  const step = (mutate) => {
+    if (mutate) mutate(pad);
+    state.tick += 1; state.simTime += DT;
+    host.update(DT, state);
+    stepBreakRoll(ship, state.input, DT, state, { bus });
+  };
+  const flick = (v) => (p) => { p.axes = [v, 0, 0, 0]; p.timestamp += 1; };
+  step();
+  step(flick(0.5));
+  step(flick(0));
+  step((p) => { p.buttons[4] = { pressed: true, value: 1, touched: true }; p.timestamp += 1; });
+  assert.equal(gp.actions.telekinesis.pressed, false, 'LB held: the box edge waits for the release');
+  step(flick(0.98));
+  step(flick(0));
+  for (let n = 0; n < 8; n++) step();
+  step(flick(0.98));
+  assert.ok(bus.events.some((e) => e.name === 'ship:breakRoll'),
+    `the double flick under held LB rolls (breakStickX ${state.input.breakStickX}, events ${bus.events.map((e) => e.name).join(',')})`);
+  step(flick(0));
+  step((p) => { p.buttons[4] = { pressed: false, value: 0, touched: false }; p.timestamp += 1; });
+  assert.equal(gp.actions.telekinesis.pressed, true, 'releasing LB after the flicks still opens the box');
+  assert.ok((state.input.telekinesisEdges || []).some((e) => e.kind === 'right' && e.pressed),
+    'the box edge reaches the telekinesis input');
 });

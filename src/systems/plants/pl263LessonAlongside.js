@@ -17,6 +17,7 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game-new via RESET not unsubscribe.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_LESSON_EVENT = 'plants:pl263:lesson';
@@ -36,11 +37,6 @@ export const LESSON_TUNING = Object.freeze({
 });
 
 export const PL_263_LEARNED_STAMP = 'plantsPl263LearnedAt';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: a worn civilian hauler counts as the older hand. */
 export function isOlderHauler(e, rec = null, state = null) {

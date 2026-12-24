@@ -117,9 +117,15 @@ test('PQ-164.04 drive scheme keeps the wheel map unchanged', () => {
     state.settings.controls.gamepad.scheme = 'drive';
     const host = bootInput(state);
     pad.axes[0] = 1;  // full right on the left stick = yaw, not strafe
-    pad.axes[1] = -1; // stick up = forward throttle
+    pad.axes[1] = 0;
     host.update(1 / 60, state);
     assert.equal(state.input.turnIntent, 1);
+    assert.equal(state.input.moveZ, 0);
+    assert.equal(state.input.moveX, 0);
+    pad.axes[0] = 0;
+    pad.axes[1] = -1; // stick up = forward throttle
+    host.update(1 / 60, state);
+    assert.equal(state.input.turnIntent, 0);
     assert.equal(state.input.moveZ, 1);
     assert.equal(state.input.moveX, 0);
   } finally { restore(); }
@@ -159,7 +165,9 @@ test('PQ-164.04 pad connect points a legacy drive profile at twin-stick exactly 
     gp.tick(1 / 60, live, null);
     assert.equal(gp.isConnected(), true, 'the test must actually reacquire the controller');
     assert.ok(events.some((e) => e.name === 'gamepad:connected'));
-    assert.equal(events.filter((e) => e.name === 'toast').length, 0, 'no second suggestion');
+    // A reconnect earns the plain 'Controller connected.' toast, never a second twin-stick suggestion.
+    assert.equal(events.filter((e) => e.name === 'toast' && /twin-stick/i.test(e.payload.text)).length, 0, 'no second suggestion');
+    assert.equal(events.filter((e) => e.name === 'toast' && e.payload.text === 'Controller connected.').length, 1, 'the reconnect toast still fires once');
 
     // A twin-stick profile is never suggested — it already flies the default — and neither is
     // a still-unset one (the pad layer already treats unset as twin-stick).
@@ -180,15 +188,13 @@ test('PQ-164.04 the scheme survives save/profile settings normalization', () => 
   save._restoreSettings({ controls: { gamepad: { scheme: 'twinstick' } } });
   assert.equal(state.settings.controls.gamepad.scheme, 'twinstick', 'a saved twin-stick choice restores');
 
-  // CONTROLLER-1: twin-stick is the shipping default — a new profile boots it, a save that
-  // never named a scheme inherits it, and garbage resolves to it. Only an explicit stored
-  // 'drive' keeps the legacy seat (and the connect toast points that profile forward).
+  // Explicit old schemes survive. Missing and invalid values use the new default.
   const fresh = createGameState(16405);
-  assert.equal(fresh.settings.controls.gamepad.scheme, 'twinstick', 'a new profile ships twin-stick');
+  assert.equal(fresh.settings.controls.gamepad.scheme, 'independent');
   const legacy = createGameState(16406);
   save.init({ state: legacy, bus: createBus(), helpers: {}, registry: { get: () => null } });
   save._restoreSettings({ controls: {} });
-  assert.equal(legacy.settings.controls.gamepad.scheme, 'twinstick',
+  assert.equal(legacy.settings.controls.gamepad.scheme, 'independent',
     'a save with no scheme inherits the shipping default');
   assert.equal(legacy.settings.controls.gamepad.schemeSuggested, false);
 
@@ -200,7 +206,7 @@ test('PQ-164.04 the scheme survives save/profile settings normalization', () => 
   const bogus = createGameState(16408);
   save.init({ state: bogus, bus: createBus(), helpers: {}, registry: { get: () => null } });
   save._restoreSettings({ controls: { gamepad: { scheme: 'sideways' } } });
-  assert.equal(bogus.settings.controls.gamepad.scheme, 'twinstick', 'an unknown scheme resolves to the default');
+  assert.equal(bogus.settings.controls.gamepad.scheme, 'independent', 'an unknown scheme resolves to the default');
 });
 
 // The PQ-141 60-second scenario on twin-stick alone. Env-gated like the keyboard suite:

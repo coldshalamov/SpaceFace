@@ -48,17 +48,24 @@ const stamps = (h) => h.emitted.filter((e) => e.event === 'swarm:masteryStamp').
 const cues = (h) => h.emitted.filter((e) => e.event === 'audio:cue').map((e) => e.payload);
 
 const STAMPS = Object.freeze({
-  clean_tow: 'CLEAN TOW',
-  hopper_swing: 'HOPPER SWING',
-  tug_won: 'TUG WON',
-  first_rope: 'FIRST ROPE',
-  first_throw: 'FIRST THROW',
-  razor_release: 'FIRST RAZOR RELEASE',
-  throw_kill_heavy: 'HEAVY GOES DOWN',
-  plough_kill: 'PLOUGH KILL',
-  tk_box_3: 'BIG BOX',
+  clean_tow: 'TOWED IT INTACT',
+  hopper_swing: 'SWUNG IT IN',
+  tug_won: 'TOOK THE CRATE',
+  first_rope: 'HOOKED ONE',
+  first_throw: 'THREW ONE',
+  razor_release: 'THROW LANDED',
+  throw_kill_heavy: 'DROPPED A HEAVY',
+  plough_kill: 'RAN ONE OVER',
+  tk_box_3: 'GRABBED THREE',
 });
 const HERO = Object.freeze(['razor_release', 'throw_kill_heavy', 'plough_kill']);
+
+/** The body F let go in the best band slams into an enemy. */
+function landRazor(h) {
+  h.state.entities.set(900, { id: 900, alive: true, pos: { x: 5, z: 6 } });
+  h.bus.emit('tether:releaseRated', { targetId: 77, targetGeneration: 1, classification: 'razor', deliberate: true });
+  h.bus.emit('combat:collisionConsequence', { otherId: 77, otherGeneration: 1, targetId: 900, targetHostile: true, damageApplied: true });
+}
 
 test('the stamp table includes Adventure marks and the verb firsts', () => {
   assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).filter((id) => !id.startsWith('dare_')).sort(), Object.keys(STAMPS).sort());
@@ -73,6 +80,11 @@ test('each stamped feat id earns one stamp with its text, through the live bus',
   t.after(h.cleanup);
   for (const [id, text] of Object.entries(STAMPS)) {
     h.bus.emit('feat:earned', { id, wave: 4 });
+    if (id === 'razor_release') {
+      assert.equal(stamps(h).filter((s) => s.id === id).length, 0, 'a let-go is not struck until it lands');
+      landRazor(h);
+      assert.equal(h.emitted.filter((e) => e.event === 'swarm:word').length, 0);
+    }
     const mine = stamps(h).filter((s) => s.id === id);
     assert.equal(mine.length, 1, `${id} stamps once`);
     assert.equal(mine[0].text, text, `${id} stamps "${text}"`);
@@ -119,6 +131,8 @@ test('hero-beat feats request no sound and no stop; the other three play one qui
   const h = boot();
   t.after(h.cleanup);
   for (const id of HERO) h.bus.emit('feat:earned', { id, wave: 3 });
+  landRazor(h);
+  assert.equal(stamps(h).length, 3);
   assert.deepEqual(cues(h), [], 'razor/heavy/plough stamps add NO extra sound');
   assert.equal(h.state.timeScale, 1, 'no world stop on a hero stamp');
 
@@ -129,7 +143,6 @@ test('hero-beat feats request no sound and no stop; the other three play one qui
   assert.equal(heard.length, 3, 'one quiet cue per non-hero stamp');
   for (const cue of heard) {
     assert.equal(cue.id, SWARM_MASTERY_STAMP_CUE.id);
-    assert.notEqual(cue.id, 'sfx_round_clear', 'the round-clear voice is never borrowed');
     assert.ok(cue.gain <= 0.5, `the stamp cue is quiet (gain ${cue.gain})`);
     const rid = resolveAudioCueRecipeId(cue.id);
     assert.ok(rid && AUDIO_RECIPE_BY_ID[rid], `${cue.id} resolves to a registered recipe (${rid})`);
@@ -154,7 +167,7 @@ test('the stamp reaches the HUD model top-centre for 0.9 s, in Swarm and in Adve
     assert.equal(SWARM_MASTERY_STAMP_TTL_S, 0.9, 'the stamp holds 0.9 s');
     assert.deepEqual(swarmJuiceHud._stamp, {
       id: 'plough_kill',
-      text: 'PLOUGH KILL',
+      text: 'RAN ONE OVER',
       until: 5 + SWARM_MASTERY_STAMP_TTL_S,
     }, `${run.kind} door: the HUD model carries the stamp and its 0.9 s hold`);
     swarmJuice.destroy();
@@ -206,11 +219,11 @@ test('Adventure regression: the untouched inactive envelope paints the stamp thr
   assert.equal(dom.root.hidden, false, 'the root shows for the stamp alone outside Swarm');
   assert.equal(dom.stamp.hidden, false,
     'REGRESSION: stamp visible on Adventure flight despite phase inactive (was _hide() every frame)');
-  assert.equal(dom.stamp.textContent, 'FIRST THROW', 'the painted stamp carries its text');
+  assert.equal(dom.stamp.textContent, 'THREW ONE', 'the painted stamp carries its text');
   assert.equal('hero' in dom, false,
     'the run plate owns the standing hero readout; the stamp layer builds no hero node');
   assert.equal(dom.calls.hidden, true, 'the stamp paints alone: no announcer callout beside it');
-  assert.equal(dom.slam.hidden, true, 'the stamp paints alone: no slam beside it');
+  assert.equal(dom.title.hidden, true, 'the stamp paints alone: no round card beside it');
 
   h.state.simTime = 5 + SWARM_MASTERY_STAMP_TTL_S + 0.01;
   swarmJuiceHud.update(1 / 60, h.state);

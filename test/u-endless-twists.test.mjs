@@ -6,7 +6,6 @@
 // real plan's swarm block, and the ledger is banked by emitting the real
 // run:waveCleared seam into survivalResults — never by hand-setting a field.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
@@ -14,10 +13,14 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
   SWARM_RULESET,
+  bossPackagesFor,
   isSwarmBossWave,
   swarmBossFor,
   swarmNextBossFor,
+  swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import {
   SURVIVAL_ENDLESS_TWISTS,
   survivalEndlessTwistCountFor,
@@ -38,63 +41,47 @@ function planFor(wave, seed = SEED, arenaId = ARENA) {
   return planWave({ seed, arenaId, wave, ruleset: SWARM_RULESET });
 }
 
-function waveHash(plan) {
-  const canon = JSON.stringify({
-    packages: plan.packages,
-    schedule: plan.schedule,
-    swarm: plan.swarm,
-    arenaPhase: plan.arenaPhase,
-    roomMachines: plan.roomMachines,
-    rewards: plan.rewards,
-    objective: plan.objective,
-    completionRules: plan.completionRules,
-  });
-  return createHash('sha256').update(canon).digest('hex');
+/** Bodies per ship in a list of packages. */
+function bodyCounts(packages) {
+  const counts = {};
+  for (const pkg of packages) counts[pkg.enemyId] = (counts[pkg.enemyId] || 0) + pkg.count;
+  return counts;
 }
 
-// Recorded from HEAD (before fh2-u-endless-twists touched the generator) for
-// seed 73311 in helios_core. Rounds 1-30 must stay byte-identical: twists,
-// the boss cadence, roster bias and the plan field all start at round 31.
-const COURSE_BASELINE_HASHES = Object.freeze({
-  1: 'd0adf448a74905a419cc7a62f8f65032954ca0fa8db8bd0fbe50d90b7f8623b7',
-  2: '729a0aeca82349118d3a2a53431f3fd6af27d47f0deacac53d4637f177a50b97',
-  3: '3e6240be95fb89a7683c554dc61bc1413924e7a8babcc804683d33ab878da457',
-  4: 'fedf7ee589a14eba758d7f35604fa09cde25c4f87f6577268d97bd13ac5200b3',
-  5: '1bc6b798325266e128d6db340ca708446956dbc43f45d34fe23b221332a08ae1',
-  6: 'a3d6e32b95a7251d1b2bdee17871ff6928c7bd6a102561aa549468bd0418fe31',
-  7: '44643a353f38cce6ae080ebd92788f0197d31af4ddbea82eb7339ed309c711e8',
-  8: 'a5c061ff4e8105295a7df25e614310338da462dc1bf507f2114c726d7aa63f8b',
-  9: '138d0ca976744d36fb7c1f0a37fe7a790eff6c8271951b42d3f42d623b4214ce',
-  10: 'aa842dffb27a2543c9346539000bc882881b62b9164267e5deabfef9551b5874',
-  11: '0a7e9d269b2e22f909429c95f7f26c309a4b856e3b0d0d83def26d3cb46d50cc',
-  12: 'd944c39a97f6af4ab3f51abe826bd0f9fef75da053fe90b2048cc27a1ef0448e',
-  13: 'e6236ff7fcc734046ae73ddb09392d16c3beac76c668560d05697e365df943bc',
-  14: 'c63fe34fed7a8584125254607d421e6e615f9cbd82ce1c1961a748c8f16604ea',
-  15: 'c8949acc0c48a3e589c68edfcd7602eeb07264fa00c4712078792cfa052e27c7',
-  16: 'd2a456779b6467d58b76bd45941a883934152fa2e221d1f9dc7a26d301203ca3',
-  17: '3f97d757bc9395b1c35f4d14a82ac74a441dfa08d94240bb4a9fe215d5a73859',
-  18: '3ee8af3ede3ad50df6bb87d73b9cbdcd66aa72b1ccc42cd6d367b588c648e859',
-  19: 'ef6e184eb8cf2649c50acd9a5b3981695542ab6f6b83fd2c22ecf483f5428a52',
-  20: 'd487a587fc9ddb47f6385b6d8a3a9cca42e2d9d5d25c6723152d6e05df352bdd',
-  21: '36edda2fb2d1356fd1e465e6ed9e1422fd023523f403dc94e9cabc788b9f29bc',
-  22: '6586f6d1d451c34208aa3d19cb6b18ebd36aeab42dbcccdbb0da8f1e5e8b36ca',
-  23: 'f6e9ef03f80b0cecd43b4fff03e9043b67c40d4bc0e29b5ea99f26dd5697a226',
-  24: '73e9ebd9942f385c65c3ed38210aee35dfd3af04b835042651299f45b5004b64',
-  25: '082a19491cd117e7e52013d09a33738d0fdcc09aafbf1e84cc78fcf1afc98bc4',
-  26: 'c1952dbfb7e4fbf64c997cf91831474b6286f3e37ce3df0c988a5634570e9c51',
-  27: 'e9b92052faf35773be32ef574eea5e187388cc23ec59d84ad4f7af1dcf6f50dc',
-  28: '036a8363789ee21210ca291ea31fd7c0bc8c3053773ae2347148ea17c5036456',
-  29: '01f4daaa48aa5f92573f8200cd7ee3083ee7f9d0051d9dc9edc646ffac79c9bc',
-  30: '0ba160c7dabcd53f4b950d6fe62882b983b55e8e2e78771eb26556eb77324a88',
-});
-
-test('rounds 1-30 are byte-identical to HEAD and carry no twist field', () => {
+test('rounds 1-30 carry no twist: the opening, the reinforcements and the champion are only what the course wrote', () => {
   for (let wave = 1; wave <= 30; wave += 1) {
     const plan = planFor(wave);
-    assert.equal(waveHash(plan), COURSE_BASELINE_HASHES[wave], `wave ${wave} plan changed`);
-    assert.equal(plan.swarm.endlessTwists, undefined, `wave ${wave} must not carry twists`);
+    const cast = swarmCastFor(wave, ARENA);
+    assert.equal('endlessTwists' in plan.swarm, false, `wave ${wave} must not carry twists`);
     assert.deepEqual(survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave) }), []);
+    assert.equal(plan.swarm.boss, wave % 5 === 0, `wave ${wave} boss cadence`);
+    const champion = plan.swarm.boss ? bossPackagesFor(swarmBossFor(wave)) : [];
+    const closer = cast.closer ? [{ ...cast.closer, count: 1 }] : [];
+    assert.deepEqual(bodyCounts(plan.packages), bodyCounts([...champion, ...cast.packages, ...closer]),
+      `wave ${wave} opens with its written ships and no others`);
+    assert.deepEqual(plan.swarm.roster.map((row) => [row.enemyId, row.weight]),
+      cast.stream.map((row) => [row.enemyId, row.weight]), `wave ${wave} reinforcements keep their written shares`);
+    assert.equal(plan.arenaPhase, swarmCourseFor(wave, ARENA).room.phase, `wave ${wave} keeps its written room law`);
   }
+});
+
+test("a round's named twist reaches its reinforcements whatever the build and whatever the round", () => {
+  const byId = new Map(SURVIVAL_ENDLESS_TWISTS.map((row) => [row.id, row]));
+  const shapes = { boss: 0, wall: 0, act: 0, plain: 0 };
+  for (let wave = 31; wave <= 100; wave += 1) {
+    const plain = new Map(swarmRosterFor(wave).map((row) => [row.enemyId, row.weight]));
+    for (const dominant of [null, 'collision', 'orbit', 'chain']) {
+      const { swarm } = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET,
+        buildSummary: dominant && { dominant } });
+      shapes[swarm.boss ? 'boss' : swarm.massGap ? 'wall' : swarm.act ? 'act' : 'plain'] += 1;
+      for (const row of swarm.roster) {
+        const named = swarm.endlessTwists.reduce((weight, { id }) => weight * (byId.get(id).bias[row.enemyId] ?? 1),
+          plain.get(row.enemyId));
+        assert.ok(row.weight >= named, `wave ${wave}, ${dominant ?? 'no'} build: ${row.enemyId} lost the twist's share`);
+      }
+    }
+  }
+  assert.ok(Object.values(shapes).every((count) => count > 0), 'every kind of deep round was planned');
 });
 
 test('round 31+ carries stacked named twists through the live planner, compatible and within the opening cap', () => {
@@ -163,7 +150,7 @@ test('every fifth endless round is a boss round; decade champions keep their aut
   assert.equal(swarmBossFor(65).id, 'brood_queen');
   assert.equal(swarmBossFor(65).label, 'Brood Queen');
   assert.equal(swarmBossFor(80).id, 'casket_worm');
-  assert.equal(swarmBossFor(105).label, "Dreadnought 'Iron Maw' II", 'cycle 1 opens at the 15th endless boss');
+  assert.equal(swarmBossFor(105).label, 'Iron Maw II', 'cycle 1 opens at the 15th endless boss');
   assert.equal(swarmBossFor(150).id, 'casket_worm');
   assert.equal(swarmBossFor(150).cycle, 1);
   // The forward call lands on the next fifth round past the win.

@@ -53,8 +53,10 @@ function startSwarm(t) {
       else main.emit(name, packet.flat);
     });
   }
+  // The owner's own choose: the screen's intent is only taken in the draft phase, and the gun must stay live.
+  const pick = (index) => registry.get('runSession').choosePilotCard(state, index);
   return {
-    sim, ear, calls,
+    sim, ear, calls, pick,
     picks: registry.get('runSession'),
     fire() {
       const before = state.entityIndex.projectiles.length;
@@ -65,31 +67,31 @@ function startSwarm(t) {
     },
     take(id) {
       state.run.pilot = { ...state.run.pilot, banked: 1, offer: { cards: [id], rerolls: 0 } };
-      bus.emit('run:pilotCardRequested', { index: 0 });
+      pick(0);
       assert.equal(state.run.pilot.offer, null, `accepted ${id}`);
     },
   };
 }
 
-test('the first pick chimes, rank raises its pitch, and the threshold stings once', (t) => {
+test('the first pick is stamped, every rank stamps heavier, and the threshold stings once', (t) => {
   for (const row of verbCueCoverage()) {
     if (row.recipe === 'SILENT') assert.ok(row.owner, row.id);
     else assert.ok(AUDIO_RECIPE_BY_ID[row.recipe], row.id);
   }
   withPilotLiveNodesForTest([...PILOT_LIVE_NODE_IDS], () => {
-    const { sim, ear, calls, picks, take } = startSwarm(t);
+    const { sim, ear, calls, picks, pick: choose, take } = startSwarm(t);
     const { state, bus } = sim;
     state.run.pilot.banked = 1;
     assert.ok(picks._dealPilotHand());
     const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
     assert.ok(index >= 0);
-    bus.emit('run:pilotCardRequested', { index });
+    choose(index);
     const pick = combatVerbRecipe('pick:rank');
     const god = combatVerbRecipe('god:stinger');
     assert.deepEqual(calls.map((v) => v.recipe), [pick]);
     assert.ok(ear.rt._priorityBus.gainFor('weaponLoop', ear.now) < 1);
     take(SWARM_RANK_SHOT_ID);
-    assert.ok(calls[1].opts.rate > calls[0].opts.rate);
+    assert.ok(calls[1].opts.rate < calls[0].opts.rate);
 
     const ranks = [SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID];
     const build = ranks.flatMap((id) => [id, id, id]);
@@ -101,7 +103,7 @@ test('the first pick chimes, rank raises its pitch, and the threshold stings onc
     take(SWARM_RANK_PLATING_ID);
     take('bruiser_stagger');
     assert.deepEqual(calls.map((v) => v.recipe), [pick, pick, pick, god, pick, pick]);
-    assert.ok(calls[4].opts.rate > calls[2].opts.rate);
+    assert.ok(calls[4].opts.rate < calls[2].opts.rate);
     assert.equal(calls[5].opts.rate, calls[4].opts.rate);
   });
 });

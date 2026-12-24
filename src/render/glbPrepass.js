@@ -1,17 +1,14 @@
 // The shared decode budget owns both queue priority and peak-byte admission.
 // A worker owns only a dispatched GLB. Losing a transferred input asks the
 // loader to re-fetch it, while cancellation never launches a fallback parse.
-import { activeDecodeClass, sharedDecodeTaskBudget } from './decodeTasks.js';
+import {
+  activeDecodeClass, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, sharedDecodeTaskBudget,
+} from './decodeTasks.js';
 import { freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 
 const WORKER_NAME = 'spaceface-glb-prepass';
 const REQUEST_TIMEOUT_MS = 20_000;
 const QUEUE_TIMEOUT_MS = 120_000;
-// Decode workers cost a resident V8 isolate and decoder heap even when idle, but an idle trim
-// retires them during a menu dwell or between the load's own streams and makes the next GLB pay
-// worker start-up on a presented frame — the same reasoning that keeps the KTX2 pool resident
-// (assetLoader.js). Hosts that explicitly want the trim pass idleTrimMs.
-const IDLE_TRIM_MS = 0;
 
 function defaultWorkerUrl() {
   try { return runtimeWorkerUrl('prepass', import.meta.url); }
@@ -76,7 +73,7 @@ export function createGlbPrepasser(options = {}) {
   const workerUrl = options.workerUrl || defaultWorkerUrl();
   const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : REQUEST_TIMEOUT_MS;
   const queueTimeoutMs = Number.isFinite(options.queueTimeoutMs) ? options.queueTimeoutMs : QUEUE_TIMEOUT_MS;
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : IDLE_TRIM_MS;
+  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : DECODER_IDLE_TRIM_MS;
   const setTimer = options.setTimer || setTimeout, clearTimer = options.clearTimer || clearTimeout;
   const budget = options.budget || sharedDecodeTaskBudget();
   const workers = [], pending = new Set();
@@ -108,10 +105,10 @@ export function createGlbPrepasser(options = {}) {
   // exact-length handoff to violate and pass through intact when nonzero.
   const spanShortened = job => job.spanBytes !== null && job.glb instanceof ArrayBuffer && job.glb.byteLength !== job.spanBytes;
   const settleLost = job => finish(job, spanShortened(job) ? null : job.glb?.byteLength > 0 ? passthrough(job.glb) : null);
-  const trimIdleWorkers = () => {
+  const trimIdleWorkers = (keep = 0) => {
     let retired = 0;
     if (pending.size > 0) return { retired, instantiated: workers.length };
-    for (let i = workers.length - 1; i >= 0; i--) {
+    for (let i = workers.length - 1; i >= 0 && workers.length > keep; i--) {
       const worker = workers[i];
       if (worker.current) continue;
       try { worker.object.terminate(); } catch (_) { /* already gone */ }
@@ -125,10 +122,11 @@ export function createGlbPrepasser(options = {}) {
     idleTrimTimer = setTimer(() => {
       idleTrimTimer = null;
       if (!unavailable && workers.some((worker) => !worker.current) && pending.size === 0) {
-        trimIdleWorkers();
+        trimIdleWorkers(DECODERS_KEPT_WARM);
       }
-      if (!unavailable && workers.length > 0) scheduleIdleTrim();
+      if (!unavailable && workers.length > DECODERS_KEPT_WARM) scheduleIdleTrim();
     }, idleTrimMs);
+    idleTrimTimer?.unref?.();
   };
   const retire = () => {
     unavailable = true;

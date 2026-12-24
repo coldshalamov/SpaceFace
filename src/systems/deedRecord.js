@@ -16,6 +16,7 @@
 // No update loop, no RNG: every pick is hash32 over the save seed and the deed id.
 
 import { hash32 } from '../core/rng.js';
+import { isLiveSurvivalRun } from '../core/runState.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions/index.js';
 import { wantedTierFor, WANTED_TIER } from './heat.js';
 import { KillCause, classifyImpactResponsibility, impactLinkFromPresentation, killCauseFromPayload } from '../combat/killCausality.js';
@@ -120,6 +121,8 @@ export function recordDeed(state, payload = {}) {
   const kind = String(payload.kind || '');
   const spec = DEED_KINDS[kind];
   if (!spec || !state) return null;
+  // The bars read this record. An arena run is not this pilot's life, so it files nothing here.
+  if (isLiveSurvivalRun(state)) return null;
   const record = ensureDeedRecord(state);
   const tick = Number.isInteger(payload.tick) ? payload.tick : (state.tick | 0);
   const t = Number.isFinite(payload.t) ? Number(payload.t) : finite(state.simTime, tick / 60);

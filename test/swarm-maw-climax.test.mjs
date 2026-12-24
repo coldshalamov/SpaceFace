@@ -9,9 +9,7 @@ import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import { readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
-import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
-import { kilnMomentLine } from '../src/data/swarmJuice.js';
 import { registerTimeBeats, HERO_TIME_BEAT_SOURCE } from '../src/render/timeBeats.js';
 
 function stateAndBus() {
@@ -72,19 +70,6 @@ test('a body still held on the Line does not earn the throw bonus', () => {
   } finally { system.destroy(); }
 });
 
-test('phone boss intro carries Kiln’s round-five line on the boss bar', () => {
-  const oldDocument = globalThis.document;
-  globalThis.document = { documentElement: { getAttribute: () => '1' } };
-  try {
-    swarmJuiceHud.state = { simTime: 12 };
-    swarmJuiceHud._onBossIntro({ name: 'IRON MAW', line: 'A hungry machine.', wave: 5 });
-    assert.equal(swarmJuiceHud._bossMove, 'Feed the Maw its own room.');
-  } finally {
-    if (oldDocument === undefined) delete globalThis.document;
-    else globalThis.document = oldDocument;
-  }
-});
-
 test('round five planning sends the Maw card and the existing 60ms hero time beat', () => {
   const { state, bus } = stateAndBus();
   const timeEffects = createTimeEffects(state);
@@ -96,8 +81,7 @@ test('round five planning sends the Maw card and the existing 60ms hero time bea
     const plan = planWave({ seed: 42, arenaId: 'helios_core', wave: 5, ruleset: 'swarm' });
     bus.emit('run:wavePlanned', { wave: 5, plan });
     assert.match(intros[0].name, /iron maw/i);
-    assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Feed the Maw its own room.');
-    assert.ok(kilnMomentLine('boss', { wave: 5 }).split(/\s+/).length <= 8);
+    assert.equal(intros[0].line, 'It eats. You cater.');
     assert.ok(timeEffects.describeRequests()[HERO_TIME_BEAT_SOURCE]);
   } finally { swarmJuice.destroy(); stop(); }
 });

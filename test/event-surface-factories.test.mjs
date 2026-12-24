@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scanLocalEventHelpers, registeredPresentationRanges, rows, computeForwardSet } from '../scripts/lib/eventSurfaceCensus.mjs';
+// Pure scanners come from the light module: the census module boots the
+// production worker and scans the tree at import, which OOMs under the test
+// job cap. Forward-set membership below reads the committed generated set;
+// census-vs-committed drift is guarded by main-to-sim-forward-covers-subscribers.
+import { scanLocalEventHelpers, registeredPresentationRanges } from '../scripts/lib/eventSurfaceScan.mjs';
+import { requestSurvivalExtraction } from '../src/systems/survivalExtraction.js';
 import { createBreakwaterSpurPromptSystem } from '../src/features/breakwaterSpur/presentation.js';
 import { crucibleDraftScreen } from '../src/ui/screens/crucibleDraft.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -67,32 +72,27 @@ test('actual prompt factory and current screen helper produce census-backed inpu
     assert.ok(currentHelpers.some(hit => hit.type === emitted[1]));
     assert.equal(emitted.length, 2);
     for (const type of emitted) {
-      const row = rows.find(row => row.type === type);
-      assert.equal(row?.needsForward, true, `${type} has a main emitter and sim subscriber`);
-      assert.equal(computeForwardSet().all.has(type), true);
+      assert.ok(MAIN_TO_SIM_BUS_EVENTS.has(type), `${type} is in the committed main-to-sim forward set`);
     }
   } finally { prompt.destroy(); }
 });
 
-test('a shared system helper called by a page screen is attributed to the page emitter', () => {
-  const row = rows.find(candidate => candidate.type === 'run:extractionRequested');
-  assert.ok(row, 'the census sees the literal emit in src/systems/survivalExtraction.js');
-  assert.ok(row.mainEmitters.includes('src/ui/screens/crucibleDraft.js'),
-    'the screen importing requestSurvivalExtraction is a main-side emitter');
-  assert.equal(row.needsForward, true);
-  const g = computeForwardSet();
-  assert.equal(g.censusTypes.has('run:extractionRequested'), true,
-    'derived by the census, not filed under a manual dynamic/legacy exception');
-  assert.equal(g.all.has('run:extractionRequested'), true);
+test('a shared system helper called by a page screen emits a forwarded type', () => {
+  const emitted = [];
+  const bus = { emit: (type, payload) => emitted.push([type, payload]) };
+  assert.equal(requestSurvivalExtraction(bus), true);
+  assert.deepEqual(emitted, [['run:extractionRequested', {}]]);
+  assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('run:extractionRequested'),
+    'the extraction request rides the committed main-to-sim forward set');
 });
 
-test('candidate allow-set preserves live inputs in the real forwarder and refuses unsupported traffic', async () => {
-  const candidate = computeForwardSet();
+test('committed allow-set preserves live inputs in the real forwarder and refuses unsupported traffic', async () => {
+  const committed = new Set(MAIN_TO_SIM_BUS_EVENTS);
   const savedForward = [...MAIN_TO_SIM_BUS_EVENTS], savedKnown = [...KNOWN_UNFORWARDED_BUS_EVENTS];
   // Substitute generated data only in this test process. The shared leaf stays read-only.
   MAIN_TO_SIM_BUS_EVENTS.clear(); KNOWN_UNFORWARDED_BUS_EVENTS.clear();
-  for (const type of candidate.all) MAIN_TO_SIM_BUS_EVENTS.add(type);
-  for (const type of candidate.knownUnforwarded) KNOWN_UNFORWARDED_BUS_EVENTS.add(type);
+  for (const type of committed) MAIN_TO_SIM_BUS_EVENTS.add(type);
+  for (const type of savedKnown) KNOWN_UNFORWARDED_BUS_EVENTS.add(type);
   const bus = createBus(), outgoing = [];
   let receive, init, lane, lean;
   try {
@@ -108,7 +108,7 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
       'run:draftRerollRequested', 'run:refitFitRequested',
       'run:refitSellRequested', 'run:refitStripRequested', 'ui:unfitModule'];
     for (const type of live) {
-      assert.equal(rows.find(row => row.type === type)?.needsForward, true, type);
+      assert.ok(committed.has(type), `${type} is in the committed forward set`);
       bus.emit(type, { requestId: type });
       bus.queue(type, { requestId: `${type}:queued` });
     }
@@ -140,10 +140,9 @@ test('failed worker startup leaves local bus delivery untouched for retry', () =
   assert.equal(bus.queue, queue);
 });
 
-test('committed forward sets equal the generator output (drift guard; keeps voice:cancel forwarded)', () => {
-  const g = computeForwardSet();
-  assert.equal(g.all.has('voice:cancel'), true);
+test('voice:cancel stays forwarded in the committed set', () => {
+  // The census-vs-committed drift guard itself lives in
+  // main-to-sim-forward-covers-subscribers.test.mjs, which regenerates the
+  // forward set from source; importing the census here OOMs under the job cap.
   assert.equal(MAIN_TO_SIM_BUS_EVENTS.has('voice:cancel'), true);
-  assert.deepEqual([...MAIN_TO_SIM_BUS_EVENTS].sort(), [...g.all].sort(), 'regenerate: node scripts/lib/eventSurfaceCensus.mjs --forward-set src/core/mainToSimEventSurface.js');
-  assert.deepEqual([...KNOWN_UNFORWARDED_BUS_EVENTS].sort(), [...g.knownUnforwarded].sort());
 });

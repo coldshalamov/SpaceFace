@@ -60,7 +60,7 @@ test('the live Cryo heat body drives and clears the stage light uniforms', () =>
 test('Cryo stands under its own split ice shelf and drops the shared sector\'s warm accent', () => {
   // Swarm rooms share Helios: the Cryo room's look is built from the live Helios profile.
   const helios = resolveSectorVisualProfile(SECTOR_BY_ID.get('sector_helios_prime'));
-  assert.equal(resolveBackgroundPaintedSky(helios)?.plate, 'helios-amber-estuary');
+  assert.equal(resolveBackgroundSky(helios).plate, 'sky-helios-sunward-limb');
   const cryo = arenaLookProfile(helios, 'cryo_drift');
   assert.equal(resolveBackgroundPaintedSky(cryo), null, 'no amber accent over the ice');
   const sky = resolveBackgroundSky(cryo);

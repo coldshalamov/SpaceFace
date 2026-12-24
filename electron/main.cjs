@@ -36,7 +36,7 @@ const {
   resolveElectronLaunchConfig,
   resolveWebRoot,
 } = require('../scripts/lib/electronLaunchProtocol.cjs');
-const { publicBuildInfo, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
+const { publicBuildInfo, renderCrashNote, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
 const {
   WINDOW_STATE_FILE,
   defaultWindowState,
@@ -206,6 +206,40 @@ ipcMain.handle(SHELL_SAVE_CLIP_CHANNEL, async (_event, payload) => {
   fs.writeFileSync(dest, bytes);
   receipt('clip-saved', { path: dest, bytes: bytes.length });
   return { ok: true, path: dest, bytes: bytes.length };
+});
+
+function pendingCrashNote() {
+  const dir = crashReportsDir();
+  if (!dir) return null;
+  const read = (name) => {
+    try { return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); }
+    catch { return null; }
+  };
+  const report = read('latest.json');
+  const seen = read('seen.json');
+  return Date.parse(report?.writtenAt) > (Date.parse(seen?.writtenAt) || 0) ? report : null;
+}
+
+ipcMain.handle('spaceface:crash-note-status', () => ({ pending: !!pendingCrashNote() }));
+ipcMain.handle('spaceface:crash-note', async (event, request) => {
+  const failed = { ok: false, canceled: false };
+  if (!request || !['save', 'dismiss'].includes(request.action) || Object.keys(request).length !== 1) return failed;
+  const report = pendingCrashNote();
+  if (!report) return failed;
+  try {
+    if (request.action === 'save') {
+      const parent = event?.sender && BrowserWindow.fromWebContents(event.sender);
+      const picked = await dialog.showSaveDialog(parent || undefined, {
+        title: 'Save report',
+        defaultPath: path.join(app.getPath('documents'), 'spaceface-report.txt'),
+      });
+      if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(picked.filePath, renderCrashNote(report), 'utf8');
+    }
+    await fs.promises.writeFile(path.join(crashReportsDir(), 'seen.json'),
+      JSON.stringify({ writtenAt: report.writtenAt }), 'utf8');
+    return { ok: true, canceled: false };
+  } catch { return failed; }
 });
 
 // Explicit evidence probes use a temporary Chromium profile. Electron's single-instance lock is
@@ -515,18 +549,22 @@ if (softwareEvidenceGraphics) {
 // scavenges fire almost only on admission/decode bursts — each is a ~1ms pause that
 // can land inside a presented frame. Pinning the nursery at 64MB per semi-space
 // (V8's own controller settles at ~16MB under its mutator-utilization model) makes
-// burst scavenges ~4-10x rarer at equal throughput — a `--max-` cap alone is a
-// no-op because the utilization controller, not the ceiling, picks the size
-// (verified: identical scavenge curves; the pin drops a burst workload 20→2).
-// js-flags is forwarded to every isolate the shell spawns (renderer + decode
-// workers); commit follows use, so the cost is reserved address space, not RSS.
+// burst scavenges several times rarer at equal throughput — a `--max-` cap alone is a
+// no-op because the utilization controller, not the ceiling, picks the size.
+// js-flags is forwarded to every isolate the shell spawns (renderer + sim + decode
+// workers), and a nursery that has been filled once stays committed at both halves:
+// at 128MB per half the simulation held 256MB of nursery and the page 162MB before a
+// run had started, on a laptop whose graphics context dies when memory runs out. The
+// simulation's collections stay under 1% of its time at either size.
 // SPACEFACE_SEMI_SPACE_MB overrides the size for probe boxes; 'default' unsets it.
-const SEMI_SPACE_MB = Number(String(process.env.SPACEFACE_SEMI_SPACE_MB || '128').trim());
+const SEMI_SPACE_MB = Number(String(process.env.SPACEFACE_SEMI_SPACE_MB || '64').trim());
 {
   const jsFlags = [];
   if (Number.isInteger(SEMI_SPACE_MB) && SEMI_SPACE_MB >= 8 && SEMI_SPACE_MB <= 512) {
     jsFlags.push(`--min-semi-space-size=${SEMI_SPACE_MB}`, `--max-semi-space-size=${SEMI_SPACE_MB}`);
   }
+  // --always-sparkplug and --no-lazy-feedback-allocation stay out: they steady the headless bench, but in
+  // this shell Launch was slower with them in four of five paired runs (22 Dec 2026) and fights no smoother.
   // Isolated evidence only: a garbage-collector trace on stdout (every isolate, the sim worker
   // included) so a probe can price collector pauses. Never on a player launch.
   if (launchConfig.isolatedEvidence === true && process.env.SPACEFACE_EVIDENCE_TRACE_GC === '1') jsFlags.push('--trace-gc');

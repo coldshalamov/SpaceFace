@@ -7,7 +7,7 @@ import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // transient episode/control state stays outside the entity graph.
 import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
-import { currentChainWreckWitness } from '../combat/killCausality.js';
+import { currentChainWreckWitness, HAUL_BALL_TAG, HAUL_THROW_TAG, isThrownMassTag } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { ROCK_STREAM_FRONT } from '../data/environmentalMachinery.js';
@@ -54,14 +54,16 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, isHaulPrey, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
   ownBodyOf,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
-import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { armBlade, bladeContact, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
+import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID,
+  SWARM_KNOCK_ON_RANK, swarmPairLive } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
@@ -130,6 +132,9 @@ function isStationPartTankBody(entity) {
 // and Boom at 150. At 140 the light streams can never stun-lock a hull or feed the Bruiser
 // chain, and Thump/Needle/Boom keep the kick the families promise.
 export const PILOT_KICK_MIN_IMPULSE = 140;
+/** Speeds (wu/s) a struck ship leaves at: Knockback 3 and the STRIKE pair. */
+const KNOCK_ON_SPEED = 95;
+const STRIKE_SPEED = 160;
 // A boss can be wall-splatted or billiarded but never one-shot: the structural route pays at
 // most this many hull points, so the champion still takes repeated skilled contacts to fall.
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
@@ -216,6 +221,7 @@ export const collisionConsequences = {
     this.bus = ctx.bus;
     this.registry = ctx.registry;
     this.helpers = ctx.helpers || {};
+    this._creditThrow = (body, speed, tag) => this._throwAsPilot(body, speed, tag, nonNegativeTick(this.state.tick));
     restoreCollisionTearOffs(this.state);
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
@@ -247,6 +253,11 @@ export const collisionConsequences = {
       this._unsubs.push(this.bus.on('ship:dash', p => {
         if (p?.shipId === this.state.playerId) armBlade(this.state, entityById(this.state, p.shipId));
       }));
+      // The heavy hulls' tricks (src/combat/hullTricks.js) that start on a shot and on a let-go.
+      this._unsubs.push(this.bus.on('combat:fire', p => {
+        if (p?.ownerId === this.state.playerId) this._hullTrick(broadsideShot(this.state, p.dir, this.helpers, this._creditThrow));
+      }));
+      this._unsubs.push(this.bus.on('tether:released', p => this._hullTrick(hullLetGo(this.state, p?.targetId))));
       this._unsubs.push(this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})));
       const onRunRestored = () => {
         this._resetTransientState();
@@ -280,9 +291,10 @@ export const collisionConsequences = {
     const hasQueuedWork = this._pendingCraftContacts.size > 0;
     publishConsequenceQuiet(state, !hasQueuedWork);
     if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
+    this._hullTrick(stepHullTricks(state, dt, this.helpers, this._creditThrow));
     // Last, and before physics: this is the speed the haul takes into the coming step.
-    if (isSwarmRun(state)) rememberHaulVelocity(state);
-    rememberBladeVelocity(state);
+    rememberHaulVelocity(state);
+    this._hullTrick(rememberBladeVelocity(state));
   },
 
   _onImpact(payload) {
@@ -349,7 +361,19 @@ export const collisionConsequences = {
       return;
     }
 
+    this._tellLoadBank(a, b, payload, tick);
+    this._tellLoadBank(b, a, payload, tick);
     this._resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, false);
+  },
+
+  /** A thrown rock or wreck rings the wall it hits, as a ship does. The solver alone answers it. */
+  _tellLoadBank(body, surface, payload, tick) {
+    const speed = finite(payload.preSolveClosingSpeed);
+    if (!body.carry || DAMAGEABLE_MOTION.has(body.type) || surface.physicsBody?.dynamic !== false
+      || speed < PLOUGH_MIN_SPEED) return;
+    const sign = body.id === payload.bId ? 1 : -1;
+    this._tellWallBank(this._wallBankOf(body), body, surface,
+      finite(payload.normal?.x) * sign, finite(payload.normal?.z) * sign, 0, payload, tick);
   },
 
   hasPlayerContactCause(a, b, tick) {
@@ -602,6 +626,7 @@ export const collisionConsequences = {
     // own pilot — the throw leaves from past the hull, and this is the belt to that brace.
     if (target && target.id === state.playerId && other && other.data
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
+    if (target && target.id === state.playerId && other && plateTakesIt(state, other)) return;
     const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
@@ -697,8 +722,8 @@ export const collisionConsequences = {
         attackerId: null, targetId: target.id, packet,
         origin: { kind: 'collision', id: surface },
       });
-      // A free bank (150..240) is only a bounce: the solver's collision clang plays it.
-      // The crush receipt (steel sparks, struck-side light) is for a hit that bit.
+      // The crush receipt is for a hit that bit. The picture and the ring of a bank, free or
+      // not, ride combat:wallBank.
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('combat:crushed', {
           entityId: target.id, toyId: other.id,
@@ -718,12 +743,13 @@ export const collisionConsequences = {
     // A ram/flail identity check must read the CONTACT's own causal attribution: while towing
     // the rope's freshest provenance would otherwise shadow the direct-contact fact and silently
     // disarm the strike verb. Rope-family records ride a body the tether is already working —
-    // they are not this contact's fresh cause. Any other recorded impulse (a gun hit, a blast,
-    // a well pull) IS the real cause and outranks the plate.
+    // they are not this contact's fresh cause. Nor is the pilot's own shot or shove: he set the
+    // ship up and then drove into it, and that is the ram. Anybody else's recorded impulse (a gun
+    // hit, a blast, a well pull) IS the real cause and outranks the plate.
     const explicitContact = explicitContactProvenance(payload, tick);
     const ramProvenance = explicitContact
       && explicitContact.actorId === state.playerId
-      && causalProvenanceShadowsOnlyRope(causalProvenance)
+      && (causalProvenanceShadowsOnlyRope(causalProvenance) || causalProvenance.actorId === state.playerId)
         ? explicitContact : causalProvenance;
     const ramPlate = playerRamPlateImpact(other, state.playerId, tick, ramProvenance, state);
     _evidenceArg.tick = tick;
@@ -927,6 +953,8 @@ export const collisionConsequences = {
       _slamArg.tick = tick;
       _slamArg.contact = payload.pos;
       _slamArg.striker = other.pos;
+      _slamArg.thrown = this._thrownByPlayer(target) || this._thrownByPlayer(other)
+        || (!!pilot.haul && !pilot.haul.held);
       notePendingSlam(state, target, _slamArg);
     }
     // fh2 tk-shatter: a cryo-locked hull whose impact passes hull minus the margin bursts
@@ -938,10 +966,19 @@ export const collisionConsequences = {
       ? lineProtectedImpactDamage(state, target, other, receipt,
           scaledImpactForHotDebris(receipt, other, state)) : 0;
     let shatterPlan = null, ring = null;
+    // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
+    // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
+    // and leaves its ordinary wreck, which sticks to the haul. No shard ring is planned
+    // or reserved; the ice burst still presents (combat:shattered count 0 below) and the
+    // kill still reads shattered, so no warm explosion stacks over it.
+    let haulFrozenBreak = false;
     if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntityBatch === 'function'
       && hasActiveCryoLock(state, target, tick)) {
-      shatterPlan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
-      if (shatterPlan) {
+      const plan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
+      if (plan && pilot.haul) {
+        haulFrozenBreak = true;
+      } else if (plan) {
+        shatterPlan = plan;
         ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
         if (ring) clearPendingSlam(state, target);
         else shatterPlan = null;
@@ -951,6 +988,9 @@ export const collisionConsequences = {
     // shatter marker rides the packet instead of the renderer pairing two events. It names the
     // ring only when the shared cap admits it now; a refused ring leaves an ordinary death.
     const shatterWillSpawn = !!ring;
+    // The kill receipt reads shattered for a shard ring and for a haul-broken frozen
+    // hull alike: presentation plays the ice burst only, never the warm explosion.
+    const shatterPresentation = shatterWillSpawn || haulFrozenBreak;
     // OVH-01c1 — a pilot kill lands in the ordinary kill slot: after the pending-slam note
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     // A haul break is this contact's own kill, so it carries the contact's facts and counts as its
@@ -960,8 +1000,9 @@ export const collisionConsequences = {
     this._breakingHaul = pilot.haul ? other : null;
     if (pilot.kill) {
       const pilotKillResult = this._routePilotCollisionKill(
-        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterWillSpawn,
-        pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null);
+        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterPresentation,
+        pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null,
+        pilot.haul ? this._ballTag(target, other, tick, pilot.haul) : null);
       if (pilot.haul && pilotKillResult?.ok === true) haulKill = pilotKillResult;
       this._maybeLastStandRepair(
         entityById(state, state.playerId),
@@ -987,7 +1028,7 @@ export const collisionConsequences = {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
-      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterWillSpawn, pilot.haul)
+      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul)
       : null;
     const damageResult = haulKill || ownDamage;
     // Resistances can still leave a shattered hull standing after the lifted packet; one
@@ -995,7 +1036,7 @@ export const collisionConsequences = {
     if (shatterPlan && damageResult && damageResult.ok === true && target.alive !== false) {
       const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
       if (leftNow > 0) {
-        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterWillSpawn);
+        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterPresentation);
       }
     }
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
@@ -1008,7 +1049,17 @@ export const collisionConsequences = {
     if (ring && target.alive === false) {
       consumeBreakup(target);
       spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
-    } else ring?.cancel();
+    } else {
+      ring?.cancel();
+      // The haul left the wreck (no breakup consumed, no shards spawned); the ice
+      // still bursts for eye and ear as a count-0 shatter at the ship's position.
+      if (haulFrozenBreak && haulKill && target.alive === false) {
+        this.bus?.emit?.('combat:shattered', {
+          pos: { x: finite(target.pos && target.pos.x), z: finite(target.pos && target.pos.z) },
+          count: 0,
+        });
+      }
+    }
     this._breakingHaul = null;
     if (target.alive !== false) clearPendingSlam(state, target);
 
@@ -1149,6 +1200,21 @@ export const collisionConsequences = {
     };
   },
 
+  /**
+   * Whose ball this is, for the credit of the ship it kills: on the pilot's Rope, let go with F, or
+   * something his burst haul threw. Null for every other body, and for a wall.
+   */
+  _ballTag(target, other, tick, haul = null) {
+    const state = this.state;
+    if (!isSwarmRun(state) || !other || other === target || target.id === state.playerId
+      || (target.type !== 'ship' && target.type !== 'drone')) return null;
+    const ball = haul || readHaul(state, other);
+    if (ball) return ball.held ? HAUL_BALL_TAG : HAUL_THROW_TAG;
+    if (other.id === state.playerId || !this._thrownByPlayer(other)) return null;
+    const flung = readRecentImpulseProvenance(other, tick, undefined, true);
+    return flung && flung.actorId === state.playerId && isThrownMassTag(flung.tag) ? HAUL_THROW_TAG : null;
+  },
+
   _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false, haul = null) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function') return null;
@@ -1193,6 +1259,7 @@ export const collisionConsequences = {
     // A bump the pilot did not drive into is nobody's attack: an uncaused contact whose striking
     // body is the pilot names no attacker, so the law and the heat ledger never read it as a ram.
     const pilotBlameless = receipt.uncaused === true && other && other.id === this.state.playerId;
+    const ballTag = this._ballTag(target, other, receipt.tick, haul);
     const routed = kernel.routeDamage({
       attackerId: lureCredit ? this.state.playerId : pilotBlameless ? null : receipt.provenance.actorId,
       targetId: target.id,
@@ -1201,6 +1268,7 @@ export const collisionConsequences = {
         kind: 'collision',
         id: receipt.surface,
         weaponId: receipt.provenance.weaponId,
+        ...(ballTag ? { tag: ballTag } : null),
       },
     });
     if (carry?.flame > 0 && !routed?.deferred && routed?.ok && target.occupantGeneration === life) {
@@ -1221,19 +1289,22 @@ export const collisionConsequences = {
           if (result?.ok && carry?.flame > 0) igniteCarriedHit(this.state, kernel, target, carry.flame);
           if ((ploughing || thrown) && target.alive === false && entityById(this.state, other.id) === other
             && other.occupantGeneration === otherLife) {
-            this._finishThrowImpact(other, contact, victimMass, ploughing, thrown);
+            this._finishThrowImpact(other, contact, victimMass, ploughing, thrown, target);
           }
         });
       } else if (target.alive === false) {
-        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, thrown);
+        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, thrown, target);
       }
     }
     return routed;
   },
 
-  _finishThrowImpact(other, contact, victimMass, ploughing, thrownByPlayer) {
+  _finishThrowImpact(other, contact, victimMass, ploughing, thrownByPlayer, target) {
     if ((ploughing || thrownByPlayer) && hullClassForMass(victimMass) === 'heavy') {
       this._emitHeroSource('combat:throwKillHeavy', contact, victimMass);
+    } else if (thrownByPlayer && !ploughing && isHostileShip(this.state, target)
+      && (other.type === 'wreck' || isHostileShip(this.state, other))) {
+      this._emitHeroSource('combat:caromKill', contact, victimMass);
     }
     if (ploughing) {
       ploughKill(this.state, other, {
@@ -1251,9 +1322,7 @@ export const collisionConsequences = {
    * same tick; the second reads what the first already queued and adds nothing parallel.
    */
   _bankOffWall(body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
-    const banks = this._wallBanks || (this._wallBanks = new WeakMap());
-    let bank = banks.get(body);
-    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity });
+    const bank = this._wallBankOf(body);
     if (bank.tick !== tick) { bank.tick = tick; bank.x = 0; bank.z = 0; }
     const solved = payload.backend === 'rapier-dynamic' ? body.vel : null;
     const push = wallBankDeltaV(bounceSpeed,
@@ -1265,7 +1334,27 @@ export const collisionConsequences = {
       queuePhysicsImpulse(body, { x: awayX * mass * push, y: 0, z: awayZ * mass * push },
         { tick, kind: 'wall_bank', actorId: String(surface.id) });
     }
+    if (bounceSpeed > 0) this._tellWallBank(bank, body, surface, awayX, awayZ, bounceSpeed, payload, tick);
     return bank;
+  },
+
+  _wallBankOf(body) {
+    const banks = this._wallBanks || (this._wallBanks = new WeakMap());
+    let bank = banks.get(body);
+    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity, toldAt: -Infinity });
+    return bank;
+  },
+
+  /** One wall hit is one event, however many wall pieces report it. */
+  _tellWallBank(bank, body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
+    if (tick - bank.toldAt < WALL_STING_COOLDOWN_TICKS) return;
+    bank.toldAt = tick;
+    this.bus?.emit?.('combat:wallBank', {
+      entityId: body.id, surfaceId: surface.id,
+      pos: { x: finite(payload.pos?.x, finite(body.pos?.x)), z: finite(payload.pos?.z, finite(body.pos?.z)) },
+      normal: { x: awayX, z: awayZ },
+      speed: finite(payload.preSolveClosingSpeed), bounceSpeed, mass: positiveMass(body), tick,
+    });
   },
 
   /** True while a body is inside the player's throw window (tetherGameplay stamps the release). */
@@ -1307,6 +1396,8 @@ export const collisionConsequences = {
     const closing = closingSpeedFromImpact(payload);
     const bossTarget = isPilotBossBody(target);
     const structuralCap = bossTarget ? PILOT_BOSS_STRUCTURAL_CHUNK : 0;
+
+    this._knockOn(target, other, strikerStamp, closing, throwSign, nx, nz, tick);
 
     // ── Bruiser: bodies carrying a fresh player kick stamp. ────────────────
     const strikerKick = kickStampQualifies(strikerStamp) ? strikerStamp : null;
@@ -1374,25 +1465,12 @@ export const collisionConsequences = {
       out.kill = { attackerId: targetKick.by, sourceKind: 'collision_bruiser_wall_splat', structuralCap };
     }
 
-    // THE HAUL (Swarm) — the body on the pilot's Rope, or one just let go, breaks the hostile ship
-    // it meets and keeps its speed. Outside Swarm, evolution_freight_train — the body on the
-    // player's Line smashes like a ram: an enemy no heavier than the player that it meets above
-    // the damage speed dies.
-    const line = state.player && state.player.tether;
-    if (isSwarmRun(state)) {
-      const haul = this._haulBreak(target, other, payload, tick, closing, player, bossTarget);
-      if (haul) {
-        out.haul = haul;
-        out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap: 0 };
-      }
-    } else if (line && line.active && line.targetId === other.id && player
-      && target.alive !== false && target.id !== state.playerId
-      && pilotHas(state, 'evolution_freight_train')
-      && (target.type === 'ship' || target.type === 'drone')
-      && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
-      && isHostileForAI(state, target, player)
-      && positiveMass(target) <= positiveMass(player)) {
-      out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap };
+    // THE HAUL — the body on the pilot's Rope, or one just let go, breaks the hostile ship it meets
+    // and keeps its speed.
+    const haul = this._haulBreak(target, other, payload, tick, closing, player, bossTarget);
+    if (haul) {
+      out.haul = haul;
+      out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap: 0 };
     }
 
     // ── Juggernaut dealt-side: only ever reads when `other` IS the player. ──
@@ -1473,6 +1551,29 @@ export const collisionConsequences = {
   },
 
   /**
+   * A ship you sent flying meets the next one and sends it flying too: Knockback 3 for a shoved ship
+   * (one hop), STRIKE (Knockback + Strong Mind) for one you threw (three). The next ship leaves at a
+   * set speed, whatever gun started it, so it reads the same from a pistol and a cannon.
+   */
+  _knockOn(target, other, stamp, closing, throwSign, nx, nz, tick) {
+    const state = this.state;
+    if (other.id === state.playerId || target.id === state.playerId || target.alive === false
+      || (target.type !== 'ship' && target.type !== 'drone') || (nx === 0 && nz === 0) || throwSign === 0
+      || !(closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) || !isSwarmRun(state) || isPilotBossBody(target)) return;
+    const hops = stamp?.kickHops || 0;
+    const strike = hops < 3 && this._thrownByPlayer(other) && swarmPairLive(state.run, 'strike');
+    if (!strike && !(stamp && hops < 1 && swarmRunRank(state.run, SWARM_RANK_KNOCK_ID) >= SWARM_KNOCK_ON_RANK)) return;
+    const push = (strike ? STRIKE_SPEED : KNOCK_ON_SPEED) * positiveMass(target);
+    const impulse = { x: nx * throwSign * push, z: nz * throwSign * push };
+    if (!queuePhysicsImpulse(target, impulse)) return;
+    if (strike) {
+      stampPlayerThrow(state, target);
+      this.bus?.emit?.('swarm:pair', { id: 'strike', x: finite(target.pos.x), z: finite(target.pos.z) });
+    }
+    this._propagateKickStamp(target, { by: state.playerId, at: Number(state.simTime) || 0, kickHops: hops }, impulse, tick);
+  },
+
+  /**
    * Does `other`, as the haul, break `target` here? Returns the live haul when it does. The note of
    * which body did it is written now, because the kill runs the whole death inside itself.
    */
@@ -1481,7 +1582,7 @@ export const collisionConsequences = {
     if (bossTarget || !(closing >= HAUL.breakSpeed) || target.alive === false
       || target.id === state.playerId || (target.type !== 'ship' && target.type !== 'drone')) return null;
     const haul = readHaul(state, other);
-    if (!haul || !isHostileForAI(state, target, player)) return null;
+    if (!haul || !isHaulPrey(state, target, player)) return null;
     const before = haulVelocityBefore(state, other, tick) || other.vel;
     if (!haulBreaks({
       closing, coreSpeed: Math.hypot(finite(before.x), finite(before.z)), targetMass: target.mass,
@@ -1496,6 +1597,20 @@ export const collisionConsequences = {
     return haul;
   },
 
+  /** What this body does next is the pilot's own throw. */
+  _throwAsPilot(body, speed, tag, tick) {
+    const state = this.state;
+    stampPlayerThrow(state, body);
+    recordImpulseProvenance(body, {
+      actorId: state.playerId, weaponId: null, tag, appliedTick: tick,
+      magnitude: speed * positiveMass(body), by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
+    });
+  },
+
+  _hullTrick(receipt) {
+    if (receipt) this.bus?.emit?.('hull:trick', { shipId: this.state.playerId, tick: this.state.tick, ...receipt });
+  },
+
   /** The pilot's armed ram blade met a body: throw it as the pilot's own, or be stopped by it. */
   _strikeWithBlade(target, player, payload, tick) {
     const state = this.state;
@@ -1503,11 +1618,7 @@ export const collisionConsequences = {
     if (!hit) return null;
     const mass = positiveMass(target);
     if (!hit.stopped) {
-      stampPlayerThrow(state, target);
-      recordImpulseProvenance(target, {
-        actorId: state.playerId, weaponId: null, tag: 'blade_throw', appliedTick: tick,
-        magnitude: hit.speed * mass, by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
-      });
+      this._throwAsPilot(target, hit.speed, 'blade_throw', tick);
     }
     this.bus?.emit?.('blade:struck', {
       shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
@@ -1551,7 +1662,7 @@ export const collisionConsequences = {
    * A boss target passes a fixed structural cap instead — the champion cannot be one-shot by
    * a rock or a wall, but the contact still pays a real chunk of its pool.
    */
-  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0, shattered = false, facts = null) {
+  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0, shattered = false, facts = null, ballTag = null) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function' || !target || target.alive === false) return null;
     const left = Math.max(0, Number(target.hull) || 0)
@@ -1572,7 +1683,7 @@ export const collisionConsequences = {
       attackerId,
       targetId: target.id,
       packet,
-      origin: { kind: 'collision', id: sourceKind },
+      origin: { kind: 'collision', id: sourceKind, ...(ballTag ? { tag: ballTag } : null) },
     });
   },
 
@@ -1696,7 +1807,7 @@ function pairKey(aId, bId) {
 }
 
 function positiveMass(entity) {
-  return Math.max(0.1, finite(entity && (entity.physicsBody && entity.physicsBody.mass || entity.mass), 1));
+  return Math.max(0.1, finite(entity && (entity.physicsBody && entity.physicsBody.mass || entity.mass), 1)) * bracedHeftOf(entity);
 }
 
 function nonNegativeTick(value) {
@@ -1732,11 +1843,17 @@ const _impulseArg = {
 };
 const _impulseDirScratch = { x: 0, z: 0 };
 const _hitSidePos = { pos: null };
-const _slamArg = { closingSpeed: 0, tick: 0, contact: null, striker: null };
+const _slamArg = { closingSpeed: 0, tick: 0, contact: null, striker: null, thrown: false };
 const _traceArg = {};
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
+}
+
+// A ship or drone the pilot is fighting. Read after a kill too, so it never asks for a live one.
+function isHostileShip(state, entity) {
+  if (!entity || (entity.type !== 'ship' && entity.type !== 'drone') || entity.id === state.playerId) return false;
+  return isHostileToPlayer(entity, entityById(state, state.playerId)?.team ?? 0, state);
 }
 
 // A hull that has lost its helm: tumbling, or in the recovery beat that follows.
@@ -1988,6 +2105,7 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate, contac
   if (!state || !player || player.id !== state.playerId) return false;
   if (ramPlate) return false;
   if (player.flags && player.flags.boosting) return false;
+  if (bracedHeftOf(player) > 1) return false;   // planting the hull in its way is the ram
   const derived = player.data && player.data.derived;
   if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')

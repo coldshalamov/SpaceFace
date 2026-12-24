@@ -10,6 +10,7 @@
 //   physical means — and one receipt marks the feeding. Once ever (first dent only).
 // - `claim:raidRepelled` and `claim:defenseResolved {outcome:'defended'}` are the win seams.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PL_253_DENT_EVENT = 'plants:pl253:dent';
@@ -76,13 +77,7 @@ export function createPl253WallDent() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       if (this._dentId != null) this.helpers?.removeEntity?.(this._dentId);
@@ -91,15 +86,8 @@ export function createPl253WallDent() {
       this._winsSeen = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
-
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
+    _now: encounter.simulationTime,
+    _flags: encounter.storyFlags,
 
     _yardNo() {
       return hash32('plantsPl253YardNo', String(this._bodyPos ? `${this._bodyPos.x | 0}:${this._bodyPos.z | 0}` : 'yard')) % 900 + 100;

@@ -22,6 +22,7 @@
 //   unsubscribe). Bounded per-hull ledgers (tuning.memoryCap); one meal per work day.
 // - "Served last" is real: the meal only after the served-last delay, smaller, and named.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
@@ -142,13 +143,8 @@ export const pl348SeamKitchen = {
     this._kitchenId = null;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _hullKey(s, ent) {
-    return String(ent?.id ?? s?.playerId ?? 'unknown');
-  },
+  _now: encounter.timeOf,
+  _hullKey: encounter.hullKey,
 
   _station(s) {
     return plantStationById(s, SEAM_KITCHEN_TUNING.stationId, true);
@@ -189,17 +185,8 @@ export const pl348SeamKitchen = {
     return pos;
   },
 
-  _voice(id, text, ttl = 5) {
-    if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
-      this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
-    } else {
-      this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-  },
-
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _voice: encounter.voiceTraffic,
+  _popup: encounter.trafficPopup,
 
   update(dt, state) {
     const s = state || this.state;

@@ -7,6 +7,8 @@ import { commitAuthoredPlaceBoundary, disposeDetachedObject, disposeDetachedObje
 import { protectSharedGpuResource } from '../src/render/residencyManager.js';
 import { authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { MOTION_BANK_SCHEMA } from '../src/contracts/motionBank.js';
+import { hasAttestedIllustratedPlowRimHook, installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 
 // The game deadens a hulk through the stepped generator so the clone work paces inside a
 // commit leg. This test runs it to completion and reads its return value.
@@ -51,6 +53,27 @@ test('only admitted graphs enter the bounded cache; warm bodies retain all topol
   assert.notEqual(a.materials[0].color.getHex(), b.materials[0].color.getHex());
   f.cache.clear(); assert.equal(f.owners.size, 2, 'live instances own their leases beyond template eviction');
   assert.equal(a.release(), true); assert.equal(a.release(), false); b.release(); assert.equal(f.owners.size, 0);
+});
+
+test('a wreck made from a ready body wears the lit edge of the haul when it is drawn on its own', () => {
+  const f = fixture();
+  f.material.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+  assert.equal(installIllustratedSurface(f.material), true);
+  f.capture();
+  const wreck = f.cache.acquire('body', { fitRadius: 12 });
+  deadenPackagedHulk(wreck.root);
+  markPlowRim(wreck.root, 0.5);
+  for (const mesh of wreck.root.children) {
+    assert.ok(hasAttestedIllustratedPlowRimHook(mesh.material), 'the copy keeps the hook that reads the mark');
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    mesh.material.onBeforeCompile(shader);
+    mesh.material.onBeforeRender(null, null, null, mesh.geometry, mesh, null);
+    assert.equal(shader.uniforms.sfPlowRim.value, 0.5, 'and the hull is drawn with it');
+    f.material.onBeforeRender(null, null, null, mesh.geometry, new THREE.Mesh(), null);
+  }
+  wreck.release();
+  f.cache.clear();
 });
 
 test('clears fence old asynchronous admissions, stale callbacks and a destroyed factory', () => {
@@ -108,6 +131,28 @@ test('bounded eviction releases template leases without freeing held body geomet
   next.release(); held.release(); f.cache.clear(); assert.equal(f.owners.size, 0);
   const small = fixture({ ...READY_BODY_LIMITS, nodes: 2 }); assert.equal(small.capture(), false);
   assert.equal(small.owners.size, 0, 'oversize graphs retain the paced route without a partial lease');
+});
+
+test('a kind that is breaking keeps spare wrecks ready, made one a picture, and none for a hull that has left', async () => {
+  const f = fixture(), pictures = [];
+  const residency = { retain: () => true, releaseOwner() {} };
+  const cache = createReadyPackagedBodyCache({ residency,
+    afterPicture: work => new Promise(done => pictures.push(() => { work(); done(); })) });
+  const prepareBreak = root => ({ wrapper: new THREE.Group().add(root) });
+  const picture = async () => { pictures.shift()?.(); await new Promise(setImmediate); };
+  const spares = () => cache.diagnostics().reservedBreaks;
+  assert.ok(cache.capture('hull', f.root, { record: f.record, fitRadius: 12, gpuAdmitted: true, admissionGeneration: cache.generation, prepareBreak }));
+  assert.equal(spares(), 2, 'two before the fight');
+  const wrecks = Array.from({ length: 3 }, () => cache.acquire('hull', { fitRadius: 12, prepareBreak }));
+  assert.equal(new Set(wrecks.map(w => w.root)).size, 3);
+  assert.equal(spares(), 0, 'nothing is built in the instant of the break beyond the wreck it needs');
+  for (let made = 1; made <= 4; made++) { await picture(); assert.equal(spares(), made, 'one a picture'); }
+  await picture();
+  assert.deepEqual([spares(), pictures.length], [4, 0], 'then it rests');
+  cache.acquire('hull', { fitRadius: 12, prepareBreak });
+  cache.clear();
+  await picture();
+  assert.deepEqual([spares(), pictures.length], [0, 0]);
 });
 
 const bank = { schema: MOTION_BANK_SCHEMA, rigId: 'ready_wreck', sourceAssetId: 'ready-body-fixture', sourceGlbSha256: '0'.repeat(64), fps: 60,

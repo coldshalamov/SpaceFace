@@ -188,8 +188,16 @@ test('real save envelope preserves the passenger when the transient lifter is ab
     const saver = sim.registry.get('save');
     const env = JSON.parse(JSON.stringify(saver.serialize('rescue-custody'))); delete env.checksum;
     assert.ok(env.data.survivorPod.causalReceipts.some(r => r.id === 'save:person' && r.outcome === 'in_transit'));
-    assert.equal(saver.loadEnvelope(env), true);
-    const sys = sim.registry.get('survivorPod'); sys.update(.1, s);
+    const sys = sim.registry.get('survivorPod');
+    // The lifter is a durable hull, so Continue normally brings it back with the passenger still aboard, once.
+    assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(env))), true); sys.update(.1, s);
+    assert.equal(s.entityList.filter(e => e.alive !== false && e.data?.worldRecordId === 'test:save-lifter').length, 1);
+    assert.equal(s.survivorPod.causal.receipts.filter(r => r.id === 'save:person').length, 1);
+    assert.equal(s.entityList.filter(e => e.alive !== false && e.data?.survivorPodCausal?.memoryId === 'save:person').length, 0,
+      'a passenger aboard is not also adrift');
+    // A save whose lifter is gone must hand the person back as a pod.
+    env.data.entities.persistent = env.data.entities.persistent.filter(row => row.data?.worldRecordId !== 'test:save-lifter');
+    assert.equal(saver.loadEnvelope(env), true); sys.update(.1, s);
     const pending = s.survivorPod.causal.receipts.filter(r => r.id === 'save:person' && r.outcome === 'in_transit');
     const bodies = s.entityList.filter(e => e.alive !== false && e.data?.survivorPodCausal?.memoryId === 'save:person');
     assert.equal(pending.length, 0, 'the absent transient carrier is not invented');

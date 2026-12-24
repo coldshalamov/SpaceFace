@@ -477,8 +477,10 @@ export function registerBaseSaveSections({ clonePlain }) {
     (save, value) => save._restoreFlight(value));
   def('nav', 'serialize:nav', (save, state, links) => save._serializeNav(links),
     (save, value) => save._restoreNav(value));
+  // v2: settings.gameplay.pursuitSlotAssist retired with its behaviour; the key leaves
+  // the shape and the v36->v37 envelope migration drops it from older saves.
   def('settings', 'serialize:settings', (save, state) => save._serializeSettings(),
-    (save, value) => save._restoreSettings(value));
+    (save, value) => save._restoreSettings(value), { version: 2 });
   // J4 screen state memory (build map §11.12). UI-only: state.ui is NOT in
   // core/simSnapshot.js's allow-list, so this cannot drift the 47a replay hashes.
   def('uiScreenMemory', 'serialize:uiScreenMemory', (save, state) => save._serializeScreenMemory(),

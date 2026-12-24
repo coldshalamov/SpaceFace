@@ -64,7 +64,7 @@ export function arenaDebrisSubstance(arenaId, material, rng) {
   return pickDebrisSubstance(material, rng);
 }
 import { ROCK_BODIES, ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS, SWARM_DEBRIS_MAX, SWARM_DEBRIS_OUTER, SWARM_VIEW_KEEP_RADIUS } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables, rockBodyIdsFor, themedRockBodyFor } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
@@ -105,11 +105,17 @@ import {
   CRUCIBLE_SLALOM_WELL_COUNT,
 } from '../data/survivalMutators.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { gateBearing } from './waveMaterialization.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
-import { LAGRANGE_ARENA_ID, stepLagrangeSlingshot, markLagrangeSlingshot } from './lagrangeCrucible.js';
+import {
+  LAGRANGE_ARENA_ID, isLagrangeShoved, lagrangeStarAimed, lagrangeStarThroat, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
+} from './lagrangeCrucible.js';
+import { stampPlayerThrow } from './collisionConsequences.js';
+import { SIM_DT } from '../core/clock.js';
+import { LAGRANGE_CORE } from '../data/lagrangeLevel.js';
 import { crusherPhase, shutterPhase } from '../data/arenaModuleLibrary.js';
 
 /** Marker on every rock this system creates, so teardown and census never touch sector terrain. */
@@ -137,6 +143,7 @@ const WELL_SOLID_TYPES = new Set(['asteroid', 'wreck', 'station']);
 const ARENA_SOLID_TYPES = Object.freeze(['asteroid', 'station', 'wreck']);
 const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 const ARENA_OPTIC_TYPES = Object.freeze(['asteroid', 'wreck', 'station', 'ship', 'drone']);
+const _rideVel = { x: 0, z: 0 };
 const ARENA_LAGRANGE_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop']);
 const _arenaTypeScratch = [];
 const _arenaMapScratch = [];
@@ -199,8 +206,6 @@ export function quietWellCenter(state, anchor, offset, radius) {
 }
 /** Restamp only after the fight has left the lattice. Closer than this, the same rocks stay. */
 const SWARM_OPTIC_RESTAMP = 520;
-// Released bodies inside this radius of the pilot (the normal camera's view plus a margin) wait.
-export const SWARM_VIEW_KEEP_RADIUS = 760;
 const SWARM_RELEASE_HOLD_EVERY_S = 0.5;
 
 /**
@@ -222,7 +227,6 @@ export const SWARM_DEBRIS_TARGET = 14;
  * enough that a Throw always has a target, still clear of the player by SAFE_RADIUS.
  */
 export const SWARM_DEBRIS_INNER = 115;
-export const SWARM_DEBRIS_OUTER = 340;
 export const SWARM_DEBRIS_SIZE_MIN = 16;
 export const SWARM_DEBRIS_SIZE_MAX = 44;
 
@@ -369,17 +373,6 @@ const SWARM_DEBRIS_REMNANTS = 2;
 const SWARM_DEBRIS_REMNANT_RATIO = 0.42;
 const SWARM_DEBRIS_REMNANT_MASS_K = 5;
 
-/**
- * The radius the FIELD IS COUNTED IN, which is deliberately much tighter than the radius rocks are
- * kept in.
- *
- * These used to be the same number, and a live walk found the consequence: by wave five the fight
- * had drifted and there were eleven monoliths within 500 units instead of fourteen — the missing
- * ones were sitting 600-900 away, still "kept", still counted, and completely useless. Counting in
- * the band the fight actually happens in means the field stays dense where the player is, while
- * the wider keep radius stops rocks being churned every time they fall a little behind.
- */
-export const SWARM_DEBRIS_FIGHT_RADIUS = SWARM_DEBRIS_OUTER + 60;
 /**
  * Minimum gap between two rock SURFACES, so the field never fuses into one wall.
  *
@@ -702,7 +695,7 @@ function playerLineOwnsWreck(state, entity) {
     if (link?.state === 'active' && link.ownerId === state.playerId
         && link.targetId === entity.id && link.targetGeneration === entity.occupantGeneration) return true;
   }
-  return state.rockCore?.flail?.links?.some(link => link.id === entity.id) === true;
+  return false;
 }
 
 function liveCohortCount(state) {
@@ -758,7 +751,7 @@ function spaceFightSpot(room, pos, radius) {
   const x = pos.x - room.at.x, z = pos.z - room.at.z;
   if (Math.hypot(x / (room.halfX - pad), z / (room.halfZ - pad)) > 1) return false;
   if (room.vortex && Math.hypot(pos.x - room.vortex.x, pos.z - room.vortex.z)
-      <= room.ambient.core.innerThroat.radius + pad) return false;
+      <= lagrangeStarThroat(1) + pad) return false;
   return !room.gates.some(({ pos: gate, dir, runwayWu }) => {
     const dx = pos.x - gate.x, dz = pos.z - gate.z;
     return dx * dir.x + dz * dir.z < runwayWu + pad && Math.abs(dx * dir.z - dz * dir.x) < 60 + pad;
@@ -1021,6 +1014,18 @@ export const swarmArena = {
     // wave's arenaPhase, its authored note, the install simTime and the live toy specs.
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onLawInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:released', () => { this._law = null; }));
+    // Fire, splash, arcs and call-ins walk entities, and the pack are not entities. This is how each
+    // of them reaches the pack too; outside a live Swarm round every call answers "nothing here".
+    if (this.helpers) {
+      this.helpers.brood = {
+        strike: (request) => this._brood.strike(request),
+        targetOnLine: (request) => this._brood.targetOnLine(request),
+        line: (request) => this._brood.damageSegment(request),
+        strikeTarget: (id, request) => this._brood.strikeTarget(id, request),
+        targetsNear: (pos, range, out) => this._brood.targetsNear(pos, range, out),
+        turnLobs: (pos, radius, speed, home, out) => this._brood.turnLobs(pos, radius, speed, home, out),
+      };
+    }
     for (const name of BROOD_EXPLOSION_EVENTS) {
       this._unsubs.push(this.bus.on(name, (p) => this._brood && this._brood.onExplosion(p)));
     }
@@ -1096,6 +1101,10 @@ export const swarmArena = {
     return this._brood?.commitProjectileHit?.(candidate, request) || { ok: false, reason: 'brood_unavailable' };
   },
 
+  creditsBroodHit(ownerId) {
+    return this._brood?.creditsHit?.(ownerId) === true;
+  },
+
   damageBroodSegment(request) {
     return this._brood?.damageSegment?.(request) || { hits: 0, reason: 'brood_unavailable' };
   },
@@ -1143,18 +1152,60 @@ export const swarmArena = {
   _lagrangeSlingshotTick(state) {
     const level = activeSwarmSpaceLevel(state);
     if (!level || !state.entities) return;
+    const now = state.simTime || 0, rope = state.player?.tether;
+    const heldId = rope?.active ? rope.targetId : null;
     for (const body of queryTypes(state, ARENA_LAGRANGE_TYPES, _arenaMapScratch, 'map')) {
       if (!body || body.alive === false || !body.pos || !body.vel
         || !ARENA_LAGRANGE_TYPES.includes(body.type)
         || !isDynamicPhysicsBodyEntity(body)) continue;
-      const cap = body.id === state.playerId ? 900 : 1400;
-      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, cap);
+      if (isLagrangeShoved(body, now)) { this._slingshotPasses.delete(body); continue; }
+      const thrown = body.id !== heldId && Number(body.data?.thrownByPlayerUntil) >= now;
+      if (thrown && this._lagrangeRideStep(state, level, body, now)) continue;
+      const pass = this._slingshotPasses.get(body);
+      // Back on the Rope: letting go once more is a new ride.
+      if (pass && body.id === heldId) { pass.ride = null; pass.spent = false; }
+      // One lap a throw, wherever it goes from there.
+      if (pass?.spent && thrown) continue;
+      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, body.id === state.playerId ? 900 : 1400);
       if (!dv) continue;
       const mass = resolvePhysicsBodySpec(body).mass;
       if (!queuePhysicsImpulse(body, { x: dv.x * mass, z: dv.z * mass }, { tick: state.tick })) continue;
-      markLagrangeSlingshot(body, state.simTime || 0);
-      this.bus?.emit('lagrange:slingshot', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
+      this._lagrangeSlung(body, now, thrown || body.id === state.playerId);
     }
+  },
+
+  /** `round`: it has been all the way round the star, not only past it. */
+  _lagrangeSlung(body, now, heard, round = false) {
+    markLagrangeSlingshot(body, now);
+    this.bus?.emit('lagrange:slingshot', { entityId: body.id, round, pos: { x: body.pos.x, z: body.pos.z } });
+    if (heard) this.bus?.emit('audio:cue', { id: 'massline.slingshotApex' });
+  },
+
+  /** What the pilot let go in the band goes once round the core, and stays his throw all the way. */
+  _lagrangeRideStep(state, level, body, now) {
+    const passes = this._slingshotPasses;
+    const dx = body.pos.x - level.at.x - LAGRANGE_CORE.x, dz = body.pos.z - level.at.z - LAGRANGE_CORE.z;
+    let pass = passes.get(body);
+    if (pass?.spent) return false;
+    if (!pass?.ride) {
+      const ride = startLagrangeRide(dx, dz, body.vel.x, body.vel.z);
+      if (!ride) return false;
+      if (!pass) passes.set(body, pass = { angle: ride.angle, travel: 0, ride: null, spent: false });
+      pass.ride = ride;
+      this.bus?.emit('lagrange:ride', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z }, from: ride.from, way: ride.way });
+    }
+    const went = stepLagrangeRide(pass.ride, dx, dz, body.vel.x, body.vel.z, SIM_DT, _rideVel,
+      lagrangeStarAimed(state, level.vortex));
+    if (went !== 'round') { pass.ride = null; pass.spent = true; }
+    if (!went) return false;
+    const mass = resolvePhysicsBodySpec(body).mass;
+    queuePhysicsImpulse(body, { x: (_rideVel.x - body.vel.x) * mass, z: (_rideVel.z - body.vel.z) * mass }, { tick: state.tick });
+    markLagrangeRide(body, state.tick);
+    // A living ship gets its helm back when the throw runs out; dead weight is thrown until it lands.
+    if (body.type !== 'ship' && body.type !== 'drone' && body.data.thrownByPlayerUntil - now < 2) stampPlayerThrow(state, body);
+    if (went === 'slung') this._lagrangeSlung(body, now, true, true);
+    else markLagrangeSlingshot(body, now);
+    return true;
   },
 
   /**
@@ -1576,12 +1627,16 @@ export const swarmArena = {
   // Seed 4242 head gate: from sim 60 the same asteroid shared the player's position through
   // the round-3 probe, and 1.2 s of thrust from rest made 2.6 u/s. Centers inside
   // SWARM_EMBEDDED_DEBRIS_WU are that weld. A graze stays (4b3b's closest rock was 11 u).
+  //
+  // What is on the pilot's Rope, and all of a throw still in the air, is his and not the room's: neither
+  // stop reaches it, and nobody has to be told it is there.
   _settleRoom(carriedIds = null) {
     const physics = this.helpers && this.helpers.combatPhysics;
     const entities = this.state && this.state.entities;
     if (!physics || (typeof physics.settlePassiveBody !== 'function' && typeof physics.applyImpulse !== 'function')) return;
     if (!entities || typeof entities.values !== 'function') return;
-    this._releaseEmbeddedDebris(entities);
+    const kept = haulKeepIds(this.state);
+    this._releaseEmbeddedDebris(entities, kept);
     const tick = Number.isInteger(this.state.tick) ? this.state.tick : 0;
     if (carriedIds) {
       for (const id of carriedIds) if (!entities.get(id)?.alive) carriedIds.delete(id);
@@ -1617,13 +1672,14 @@ export const swarmArena = {
         provenance: { actorId: null, tag: 'swarm_round_settle' },
       });
     }
-    if (carriedIds.size > 0) {
+    const thrown = [...carriedIds].filter(id => !kept.has(id));
+    if (thrown.length > 0) {
       const run = liveSwarmRun(this.state);
       const wave = this._pressureWave
         || (run && Number.isInteger(run.wave) ? run.wave : 0);
       this._emit('swarmArena:debrisCarried', {
-        count: carriedIds.size,
-        ids: [...carriedIds],
+        count: thrown.length,
+        ids: thrown,
         wave,
         tick,
       });
@@ -1646,33 +1702,40 @@ export const swarmArena = {
    * faster than the settle floor. Bounded and deterministic: the fastest few wins, ties break
    * on id — never insertion order, never a roll. Provenance older than one long round's worth
    * of ticks reads stale: the room tidies what the pilot has not claimed in 45 s.
+   *
+   * The set also holds what the pilot still has (haulKeepIds). Those need no speed and no provenance and
+   * take no place among the few. Nor does what he threw a moment ago: a haul that has just burst is eight
+   * ships and one throw, and stopping all but three of them would freeze the rest in mid-air before his eyes.
+   * What Lagrange's star has blown out is the whole room, aimed by nobody, and is stopped like the rest.
    */
   _pickCarriedThrows(state, tick, settleSpeed) {
     const entities = state && state.entities;
     const playerId = state && state.playerId != null ? state.playerId : null;
-    const carried = new Set();
+    const kept = haulKeepIds(state);
+    const carried = new Set(kept);
     if (playerId == null || typeof entities?.values !== 'function') return carried;
     const candidates = [];
     for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
-      if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel) continue;
+      if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel || kept.has(e.id)) continue;
       const vx = Number.isFinite(e.vel.x) ? e.vel.x : 0;
       const vz = Number.isFinite(e.vel.z) ? e.vel.z : 0;
       const speedSq = vx * vx + vz * vz;
       if (speedSq < settleSpeed * settleSpeed) continue;
+      if (pilotJustThrew(state, e) && !isLagrangeShoved(e, state.simTime)) { carried.add(e.id); continue; }
       const record = readRecentImpulseProvenance(e, tick, THROW_CARRY_PROVENANCE_TICKS);
       if (!record || record.actorId !== playerId) continue;
       if (!THROW_CARRY_TAGS.has(record.tag)) continue;
       candidates.push({ id: e.id, speedSq });
     }
     candidates.sort((a, b) => (b.speedSq - a.speedSq) || ((a.id < b.id) ? -1 : (a.id > b.id) ? 1 : 0));
-    for (let i = 0; i < candidates.length && carried.size < SWARM_CARRY_MAX_BODIES; i++) {
+    for (let i = 0; i < candidates.length && i < SWARM_CARRY_MAX_BODIES; i++) {
       carried.add(candidates[i].id);
     }
     return carried;
   },
 
   // Centers this close are one body, not two hulls in contact. See _settleRoom.
-  _releaseEmbeddedDebris(entities) {
+  _releaseEmbeddedDebris(entities, kept) {
     const helpers = this.helpers;
     const state = this.state;
     if (!helpers || typeof helpers.removeEntity !== 'function' || !state) return;
@@ -1687,7 +1750,7 @@ export const swarmArena = {
     const doomed = [];
     for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
       if (!e || e === player || e.alive === false || !e.pos) continue;
-      if (e.type !== 'asteroid' && e.type !== 'wreck') continue;
+      if ((e.type !== 'asteroid' && e.type !== 'wreck') || kept.has(e.id)) continue;
       const dx = e.pos.x - px;
       const dz = e.pos.z - pz;
       if (dx * dx + dz * dz >= limit2) continue;

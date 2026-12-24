@@ -193,6 +193,7 @@ test('native first ticket pays once from the pilot’s shared-face cut, without 
     const s=h.state,jobs=h.runtime.getSystem('npcJobsRuntime');
     const {worker,rock,entry}=prepare(s,jobs,spec=>h.runtime.spawn(spec),h.player,0);
     s.player.ownedShips=[{defId:'ship_kestrel',fittings:['mod_drill_amp','mod_mining_laser_s']}];s.player.activeShipIndex=0;
+    s.missions.starterJobStep={starter_hitch:1};
     const owner=h.runtime.getSystem('missions'),offer=owner.ensureBoard('station_helios').slots.find(m=>m.params?.starterJobId==='starter_hitch');
     assert.ok(offer); assert.equal(owner.acceptMission(offer.id),true);
     const mission=s.missions.active.find(m=>m.params?.starterJobId==='starter_hitch');
@@ -206,8 +207,8 @@ test('native first ticket pays once from the pilot’s shared-face cut, without 
       assert.equal(worker.data.minerShiftActive,false);if(rock.data.oreHP>0)assert.equal(entry.job.progress,0);
     }
     assert.ok(frames<3000);s.input.fireGroup=0;h.step(60);
-    assert.equal(mission.status,'completed');assert.equal(s.missions.starterJobStep.starter_hitch,1);
-    assert.equal(awards.filter(e=>e.amount===420).length,1,JSON.stringify(awards));
+    assert.equal(mission.status,'completed');assert.equal(s.missions.starterJobStep.starter_hitch,2);
+    assert.equal(awards.filter(e=>e.amount===560).length,1,JSON.stringify(awards));
     assert.equal(awards.length,1);assert.ok(cuts.every(e=>e.sourceEntityId===h.player.id));
     const quantity=yields.reduce((n,e)=>n+e.qty,0);assert.ok(quantity>0&&quantity<=30,JSON.stringify(yields));
     assert.equal(heliosSharedCutRead(s,worker),null);assert.equal(worker.data.minerShiftActive,false);

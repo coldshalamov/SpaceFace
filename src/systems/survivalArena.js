@@ -60,13 +60,16 @@
 // registers them on install and applies crusher/current force in update. The Powered Conveyor's
 // cycle is a cheap no-op unless that trial is live.
 
+import { plateTakesIt } from '../combat/ramBlade.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
+import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -94,7 +97,7 @@ import {
   stepCrusher,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
-import { FOUNDRY_ARENA_ID, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, SWARM_VIEW_KEEP_RADIUS, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
 import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
@@ -124,18 +127,21 @@ import {
 } from './cryoDriftArena.js';
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
 import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
+import { createLagrangeStar } from './lagrangeStar.js';
 import { createSwarmEventDirector, swarmEventFrame, bearingPoint } from './swarmEvents.js';
 import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
+import { createSwarmCardTricks } from './swarmCardTricks.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
+import { createLaunchTotemDirector } from './launchTotem.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
-import { KILN_CRANE_LINE } from '../data/barks.js';
+import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
@@ -222,6 +228,8 @@ const THROAT_DWELL_S = 0.25;
 const THROAT_PILOT_HULL_PER_S = 0.2;
 const THROAT_DRAIN_PULSE_S = 0.25;
 const THROAT_TOTEM_PUSH = 300;
+/** What the throat takes besides hulls: the index lane and the type in it. */
+const THROAT_MATTER = Object.freeze([['asteroids', 'asteroid'], ['wrecks', 'wreck'], ['payloads', 'payload']]);
 const _arenaProjectileScratch = [];
 
 const ARENA_MINE_ARM_DELAY_S = 3;
@@ -1043,6 +1051,13 @@ function clearOfPilot(state, at, radius) {
   return { x: player.pos.x + ux * need, z: player.pos.z + uz * need };
 }
 
+/** R11: a ship of the round that chases the pilot through a room's fire is not lit by it; one he puts there is. */
+function roomBurns(state, entity) {
+  return entity.data?.runCohort !== 'survival'
+    || readRecentImpulseProvenance(entity, state.tick | 0)?.actorId === state.playerId
+    || readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
+}
+
 export const survivalArena = {
   name: 'survivalArena',
 
@@ -1065,7 +1080,9 @@ export const survivalArena = {
     // here is solved by this tick's physics pass, and death callbacks stay enqueue-only.
     this._legendaries = createSwarmLegendaryDirector(ctx);
     this._legendaries.init();
-    // SEED-SW-01..07 — the call-in director rides the same fixed slot: the bomb edge is resolved
+    this._cardTricks = createSwarmCardTricks(ctx);
+    this._cardTricks.init();
+    // SEED-SW-01..07 — the call-in director rides the same fixed slot: the Call-in press is resolved
     // here, and the wave teardown removes every called body with the room.
     this._callins = createSwarmCallinsDirector(ctx);
     this._callins.init();
@@ -1081,10 +1098,11 @@ export const survivalArena = {
     // HAZARD-TOW-1 — towable hazards (the Arc Coil) spawn with the Foundry hall and persist across rounds.
     this._hazards = createHazardTotemDirector(ctx);
     this._hazards.init();
+    this._launch = createLaunchTotemDirector(ctx);
+    this._launch.init();
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    this._unsubs.push(this.bus.on('run:modifierRecorded', (p) => this._onCallinRecorded(p)));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
       if (sale?.padId !== 'foundry-forge' || sale.kind !== 'forge' || !this._hall) return;
@@ -1119,10 +1137,12 @@ export const survivalArena = {
   destroy() {
     if (this._swarmEvents) this._swarmEvents.destroy();
     if (this._legendaries) this._legendaries.destroy();
+    if (this._cardTricks) this._cardTricks.destroy();
     if (this._callins) this._callins.destroy();
     if (this._freight) this._freight.destroy();
     if (this._floor) this._floor.destroy();
     if (this._hazards) this._hazards.destroy();
+    if (this._launch) this._launch.destroy();
     if (this._plateTheft) this._plateTheft.destroy();
     this._teardown('destroy');
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
@@ -1174,8 +1194,10 @@ export const survivalArena = {
     // The legendary director ticks ahead of the survival gate on purpose: when the run is gone
     // it must still run once to release its field and drop its pending shoves.
     if (this._legendaries) this._legendaries.update(_dt, st);
+    if (this._cardTricks) this._cardTricks.update();
     if (this._callins) this._callins.update(_dt, st);
     if (this._hazards) this._hazards.update(_dt, st);
+    if (this._launch) this._launch.update(_dt);
     this._meltSpentBillets();
     if (!liveSurvivalRun(st)) return;
     if (this._cycleMachinery) {
@@ -1205,10 +1227,17 @@ export const survivalArena = {
     if (this._floor) this._floor.update(_dt, st);
     if (this._plateTheft) this._plateTheft.update(_dt);
     this._tickToys(_dt, st);
+    if (this._lawId === LAGRANGE_ARENA_ID) this._lagrangeStar().tick(st, activeSwarmSpaceLevel(st), _dt);
     this._tickPlayerSlams(st);
     this._updateFoundryApproach(st);
     this._containHallScrap(st);
     this._containSpace(st, _dt);
+  },
+
+  /** The star this room is running. It goes with the round (_reset); how full it is stays on the run. */
+  _lagrangeStar() {
+    if (!Object.hasOwn(this, '_star') || !this._star) this._star = createLagrangeStar(this);
+    return this._star;
   },
 
   /**
@@ -1396,16 +1425,6 @@ export const survivalArena = {
   },
 
   // ---- install --------------------------------------------------------------
-
-  /** SEED-SW-04..07 / S5 — a bought call-in charge queues for the player's Q press. */
-  _onCallinRecorded(payload) {
-    const record = payload && payload.record;
-    if (!record || record.kind !== 'swarm_callin') return;
-    const called = record.callinId === 'turret_drop' || record.callinId === 'drone_wing'
-      || record.callinId === 'shield_dome' || record.callinId === 'decoy';
-    if (!called || !this._callins) return;
-    this._callins.queueCallin(record.callinId);
-  },
 
   _onWavePlanned(payload) {
     const currentRun = liveSurvivalRun(this.state);
@@ -1726,13 +1745,13 @@ export const survivalArena = {
     // and the wrecks/supplies it left are the next round's terrain, not trash. Fields, mines
     // and room solids are per-wave law and still release; anchor rocks retain their bodies
     // (ownership releases so the next install re-adopts or tops up honestly).
-    const retainAnchors = reason === 'wave_cleared'
+    const betweenRounds = reason === 'wave_cleared'
       && liveSurvivalRun(this.state)?.ruleset === 'swarm';
     const released = {
       fields: this._releaseFields(),
       mines: this._releaseMines(),
-      cover: this._releaseCover(retainAnchors),
-      solids: this._releaseRoom(reason),
+      cover: this._releaseCover(betweenRounds),
+      solids: this._releaseRoom(reason, betweenRounds),
     };
     const had = released.fields > 0 || released.mines > 0 || released.cover || released.solids > 0;
     const phase = this._phase;
@@ -1947,7 +1966,7 @@ export const survivalArena = {
       // pocket cannot build three stacks just by ticking the arena system. The hot/cold overlap
       // does not schedule a burn: D4 would refuse it behind the cold, and the overlap's own
       // reaction is resolved below from the room's geometry.
-      if (wantsHot && zone !== 'shock' && !burning && !hasPending(BURNING_STATUS_ID)) {
+      if (wantsHot && zone !== 'shock' && !burning && !hasPending(BURNING_STATUS_ID) && roomBurns(state, entity)) {
         kernel.statuses.schedule(entity, runtime, {
           id: BURNING_STATUS_ID,
           stacks: 1,
@@ -2109,8 +2128,8 @@ export const survivalArena = {
         const radial = toy.fieldKind === 'well';
         const nativePull = radial || ram;
         const index = state.entityIndex;
-        const foundryPress = toy.id === 'foundry_start_press_ram' && foundry;
-        // The start press and the Escapement are hall machines: they rest until the round is live
+        const foundryPress = toy.hallPress === true && foundry;
+        // The presses and the Escapement are hall machines: they rest until the round is live
         // and then run on the hall's machine clock, the one the Foundry set draws them on.
         const hallMachine = foundryPress || (toy.kind === 'escapement' && foundry);
         if (hallMachine && foundry.machineStartedAt == null) continue;
@@ -2129,9 +2148,9 @@ export const survivalArena = {
           const all = _throatScratch;
           all.length = 0;
           for (let b = 0; b < bodies.length; b++) all.push(bodies[b]);
-          for (const lane of ['asteroids', 'wrecks']) {
+          for (const [lane, type] of THROAT_MATTER) {
             for (const rock of arenaIndexedTypeRows(state, lane)) {
-              if (!rock || rock.type !== (lane === 'asteroids' ? 'asteroid' : 'wreck')
+              if (!rock || rock.type !== type
                 || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
                 || !roomMayPush(rock)) continue;
               all.push(rock);
@@ -2182,6 +2201,7 @@ export const survivalArena = {
         for (const entity of bodies) {
           const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
           if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
+          if (!roomBurns(state, entity)) continue;
           const runtime = ensureCombatant(state, entity, kernel.catalog);
           if (!runtime || runtime.statuses?.[BURNING_STATUS_ID]
             || runtime.pendingStatuses?.some(status => status?.id === BURNING_STATUS_ID)) continue;
@@ -2472,7 +2492,8 @@ export const survivalArena = {
     const billet = state.entities?.get(hit.targetId);
     const entity = state.entities?.get(hit.victimId);
     if (!isBilletStrike(hit, billet, entity) || billet.data.billetSpent) return;
-    if (this._billetBlow(billet, entity, state.playerId, hit.approach)) this._spendBillet(billet);
+    const ballTag = hit.slung === true ? HAUL_THROW_TAG : HAUL_BALL_TAG;
+    if (this._billetBlow(billet, entity, state.playerId, hit.approach, ballTag)) this._spendBillet(billet);
   },
 
   /**
@@ -2480,9 +2501,10 @@ export const survivalArena = {
    * `bossHullShare` of its hull and fights on; any other hull is flattened. It replaces the Line's
    * own whip packet and the contact's craft damage for the same strike (isBilletStrike), so it never
    * stacks. The verdict lands whole at the hull's centre: plate arcs and armoured prows read a contact
-   * point, and this blow is authored, never shed. `approach` is the way the billet came in.
+   * point, and this blow is authored, never shed. `approach` is the way the billet came in, and
+   * `ballTag` is there when it came in on the pilot's Rope or let go of it: his ball, not the room's drop.
    */
-  _billetBlow(billet, entity, attackerId, approach = null) {
+  _billetBlow(billet, entity, attackerId, approach = null, ballTag = null) {
     const state = this.state;
     const player = state.entities.get(state.playerId);
     if (!player || !entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
@@ -2496,7 +2518,7 @@ export const survivalArena = {
       approach: Number.isFinite(approach?.x) && Number.isFinite(approach?.z) ? { x: approach.x, z: approach.z } : { x: 1, z: 0 },
       source: { kind: 'foundry_machine', hullId: String(billet.id) } });
     kernel.routeDamage({ attackerId, targetId: entity.id, packet,
-      origin: { kind: 'foundry_machine', id: String(billet.id) } });
+      origin: { kind: 'foundry_machine', id: String(billet.id), ...(ballTag ? { tag: ballTag } : null) } });
     return true;
   },
 
@@ -2617,13 +2639,20 @@ export const survivalArena = {
       t: simTimeOf(state),
       tick,
     });
+    if (toy?.shop && entity.id !== state.playerId && this._hall && !this._hall.shopLineSaid
+        && !kilnSilentFor(state, this._wave)) {
+      this._hall.shopLineSaid = true;
+      this._emit('voice:say', { channel: 'objective', id: 'foundry:shopPress:first',
+        text: KILN_SHOP_PRESS_LINE, ttl: 4, speakerName: 'Kiln' });
+    }
     return true;
   },
 
   /**
-   * The Lagrange throat's verdict on one body this tick. Always on, no timer. A hostile hull or
-   * loose rock whose centre stays inside the throat for THROAT_DWELL_S is consumed (a hull through
-   * `_crushBody`, so the kill is credited and paid like any room kill; a rock silently). The pilot
+   * The Lagrange throat's verdict on one body this tick. Always on, no timer. What the pilot threw in is
+   * consumed on the spot; any other hostile hull or loose rock once its centre has been inside for
+   * THROAT_DWELL_S (a hull through `_crushBody`, so the kill is credited and paid like any room kill).
+   * All of it feeds the star (lagrangeStar.js). A crate goes only if he threw it. The pilot
    * is never consumed: inside the throat the hull drains instead. A towed hazard totem is never
    * lost: it is shoved back out and never pays.
    */
@@ -2666,20 +2695,24 @@ export const survivalArena = {
       });
       return;
     }
-    const swallowAt = { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
+    const star = this._lagrangeStar(), thrown = star.takesNow(state, entity);
+    if (entity.type === 'payload' && !star.byPilot(state, entity)) return;
     const dwell = finiteOf(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
-    if (dwell < THROAT_DWELL_S) return;
-    if (entity.type === 'asteroid' || entity.type === 'wreck') {
-      const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
-      if (typeof remove === 'function') remove(entity.id, { reason: 'lagrange_swallowed' });
-      else entity.alive = false;
-      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
+    if (dwell < THROAT_DWELL_S && !thrown) return;
+    if (entity.type === 'asteroid' || entity.type === 'wreck' || entity.type === 'payload') {
+      star.swallowHaul(state, entity);
+      star.matterTaken(state, [entity]);
       return;
     }
     const player = state.entities.get(state.playerId);
-    if (!player || entity.team === player.team) return;
+    if (!player || entity.team === player.team || data.swallowedTick >= state.tick - 30) return;
+    star.swallowHaul(state, entity);
+    const his = star.drags(state, entity);
+    const swallowAt = { x: finiteOf(entity.pos.x, 0), z: finiteOf(entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
     if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
+      data.swallowedTick = state.tick;
+      star.hullTaken(state, entity, his);
       this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
     }
   },
@@ -2963,7 +2996,7 @@ export const survivalArena = {
     const hit = resolveWallImpact({
       targetClass: 'pilot', speed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
     });
-    const damage = hit.damage;
+    const damage = plateTakesIt(state) ? 0 : hit.damage;
     const bounce = hit.bounceSpeed;
     if (!(damage > 0) && !(bounce > 0)) return;
     data.arenaSlamAt = tick;
@@ -2977,6 +3010,12 @@ export const survivalArena = {
       queuePhysicsImpulse(player, {
         x: -approach.x * mass * push, y: 0, z: -approach.z * mass * push,
       }, { tick, kind: 'wall_bank', actorId: surfaceId });
+    }
+    if (bounce > 0) {
+      this._emit('combat:wallBank', { entityId: player.id, surfaceId: toyId ?? null,
+        pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
+        normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+        speed: closing, bounceSpeed: bounce, mass, tick });
     }
     const provenance = readRecentImpulseProvenance(player, tick);
     const attackerId = provenance && provenance.actorId != null ? provenance.actorId : run.arenaId || 'survival_arena';
@@ -3067,8 +3106,8 @@ export const survivalArena = {
       if (!toy || toy.solid !== true) continue;
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
-      const entity = this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
-        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' });
+      const entity = this._takeBackProp(toy, roomSolidId(w, toy.id)) || this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
+        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' && toy.propRole !== 'flywheel' });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
@@ -3077,6 +3116,26 @@ export const survivalArena = {
         if (toy.dynamic === true) requestPhysicsTelemetry(entity);
       }
     }
+  },
+
+  /**
+   * Cryo's Heat Core is the one of its kind: the room's heat follows its body. The one the pilot carried or
+   * threw out of the last round is the room's again, where it is, and no second is set up beside it. One he
+   * threw out of his sight goes, and a new one stands at its dock.
+   */
+  _takeBackProp(toy, solidId) {
+    const { state } = this;
+    if (toy.kind !== 'prop' || !state.entityList) return null;
+    const body = state.entityList.find(e => e.alive !== false && e.data?.roomToyId === toy.id && e.data.roomOwner == null);
+    if (!body) return null;
+    const pilot = playerAnchor(state);
+    if (Math.hypot(body.pos.x - pilot.x, body.pos.z - pilot.z) > SWARM_VIEW_KEEP_RADIUS && !haulKeepIds(state).has(body.id)) {
+      body.alive = false;
+      return null;
+    }
+    body.data.roomOwner = ARENA_ROOM_OWNER;
+    body.data.roomSolidId = solidId;
+    return body;
   },
 
   /**
@@ -3151,7 +3210,7 @@ export const survivalArena = {
           // Keep the drop on the clock even when the pilot is in the opposite bay.
           foundryHallPiece: 'obstacle',
         } : {}),
-        ...(toy.propRole === 'spill_crate' ? {
+        ...(toy.propRole === 'spill_crate' || toy.propRole === 'flywheel' ? {
           masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
         } : {}),
         ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),
@@ -3175,8 +3234,12 @@ export const survivalArena = {
     return helpers.spawnEntity(solid);
   },
 
-  /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */
-  _releaseRoom(reason) {
+  /**
+   * Tag-checked release: only entities carrying our roomOwner tag ever die here. Between two rounds of
+   * Swarm what the pilot has on his Rope, or threw a moment ago, is let out of the room instead: a loose
+   * body like any other from then on.
+   */
+  _releaseRoom(reason, betweenRounds = false) {
     const load = this._crane?.body;
     if (load?.data.craneHeld) {
       load.data.craneHeld = false;
@@ -3190,6 +3253,7 @@ export const survivalArena = {
         for (const line of lines.listForEntity(billet.id, true)) lines.breakAttachment(line, 'room_released');
       }
     }
+    const billets = this._crane?.loads;
     const ids = this._roomIds || [];
     this._roomIds = [];
     this._roomSolids = new Map();
@@ -3197,11 +3261,18 @@ export const survivalArena = {
     if (ids.length === 0 || !state || !state.entities || typeof state.entities.get !== 'function') {
       return 0;
     }
+    const kept = betweenRounds ? haulKeepIds(state) : null;
     let n = 0;
     for (const id of ids) {
       const solid = state.entities.get(id);
       if (!solid || solid.alive === false) continue;
       if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
+      // The room's machines (type station) go with the room whatever hangs on them, and so do the crane's billets.
+      if (kept && (kept.has(id) || pilotJustThrew(state, solid)) && solid.type !== 'station' && !billets?.includes(solid)) {
+        delete solid.data.roomOwner;
+        delete solid.data.roomSolidId;
+        continue;
+      }
       solid.alive = false;
       if (reason === 'wave_cleared' && Number.isInteger(this._wave) && this._wave > 0
         && typeof solid.data.roomSolidId === 'string'
@@ -3223,6 +3294,7 @@ export const survivalArena = {
   },
 
   _reset() {
+    this._star = null;
     this._fieldIds = [];
     this._deferredFields = null;
     this._deferredUntil = null;

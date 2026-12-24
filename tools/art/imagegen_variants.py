@@ -10,7 +10,17 @@ Same call shape as crest_batch.py / emblem_batch.py. Never overwrites an existin
 import argparse, os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
-CODEX = shutil.which('codex') or 'codex'
+def find_codex():
+    """The desktop build the other fleet tools found; the `codex` on PATH is an old one that refuses today's models."""
+    cache = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.devshots', 'fleet', 'codex-exe.txt')
+    cached = open(cache, encoding='utf-8').read().strip() if os.path.exists(cache) else ''
+    for exe in (os.environ.get('SPACEFACE_CODEX_EXE'), cached):
+        if exe and os.path.exists(exe):
+            return exe
+    return shutil.which('codex') or 'codex'
+
+
+CODEX = find_codex()
 
 
 def session_image(vdir):
@@ -132,7 +142,7 @@ if __name__ == '__main__':
     r.add_argument('--prompt-file', required=True); r.add_argument('--variants', type=int, default=3)
     r.add_argument('--start', type=int, default=1); r.add_argument('--ref', nargs='*')
     r.add_argument('--timeout', type=int, default=1200)
-    r.add_argument('--model', default='gpt-6.1-sol')
+    r.add_argument('--model', default='gpt-6.3-astra')
     r.set_defaults(fn=cmd_run)
     p = sub.add_parser('repair'); p.add_argument('--out', required=True); p.set_defaults(fn=cmd_repair)
     c = sub.add_parser('contact')

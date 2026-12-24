@@ -3242,20 +3242,6 @@ export const HUD_CSS = `
     #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
   }
 
-  /* fh2 stencil round titles: the slam card's title word (FIGHT, and the title line
-     when a banner carries one) is cut stencil lettering, sized by the juice layer's
-     own rules; its sub-line stays in the read face there. The two-class selector
-     outranks the juice layer's one-class title rule wherever its sheet lands.
-     Spray edge: 2px offset, 2px blur, plate colour at 35%. */
-  .sf-sj__col .sf-sj__slamtitle {
-    font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
-    font-weight: 800;
-    text-shadow: 0 2px 2px rgb(8 12 18 / .35);
-  }
-  @media print {
-    .sf-sj__col .sf-sj__slamtitle { text-shadow: none; }
-  }
-
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
     #hud .sf-bars .sf-bar.sf-kit-bar.sf-vital-gauge { background:Canvas; border:0; }
@@ -3265,17 +3251,7 @@ export const HUD_CSS = `
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
-    /* the slam title's spray shadow outranks the juice layer's forced-colours none
-       by specificity; remove it at matching specificity here */
-    .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
-    .sf-award-light { display:none; }
   }
-  /* FX-51 award light: one small bone diamond with an amber core, carried from the accepted pickup to
-     the hold line. Transform and opacity only; it rests at the origin, invisible. */
-  #hud > .sf-award-light { position:fixed; left:-4px; top:-4px; width:8px; height:8px; z-index:1; opacity:0;
-    pointer-events:none; transform:translate(-100px,-100px) rotate(45deg); will-change:auto;
-    background:radial-gradient(circle, #ffe3a8 0 35%, rgb(255 200 110 / .85) 36% 60%, rgb(255 200 110 / 0) 62%);
-    border:1px solid rgb(246 236 214 / .9); box-shadow:0 0 6px rgb(255 205 120 / .55); }
   ${MOBILE_FLIGHT_LAYOUT_CSS}
   `;
 

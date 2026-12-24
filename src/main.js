@@ -1440,7 +1440,7 @@ async function waitForRequiredOpeningPicture(state, isActive) {
     });
   } catch (cause) {
     const error = new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'gpu-resources',
-      cause?.message || 'The opening picture could not be prepared. Retry Launch.');
+      cause?.message || 'The opening picture could not be prepared. Try again.');
     error.cause = cause;
     throw error;
   }

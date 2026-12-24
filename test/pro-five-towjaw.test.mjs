@@ -27,9 +27,9 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { ensureCombatant } from '../src/combat/runtime.js';
 import { PINNED_STATUS_ID } from '../src/data/combatDefs.js';
 import { buildTowjawPresentationFrame, createTowjawPresentation } from '../src/features/towjaw/presentation.js';
-import '../src/features/towjaw/presentation.test.mjs';
-import '../src/features/towjaw/controller.test.mjs';
-import '../src/features/towjaw/runtime.test.mjs';
+import './towjaw-presentation.test.mjs';
+import './towjaw-controller.test.mjs';
+import './towjaw-runtime.test.mjs';
 import * as publicApi from '../src/features/towjaw/index.js';
 
 const DT = 1 / 60;

@@ -1,3 +1,4 @@
+import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc } from './fieldGridDisc.js';
 import { isTallyCourier, tallyPauseId } from '../data/tethysTallyPassage.js';
 import {claimsTallyAssessor,canPromoteTallyAssessor,decorateTallyAssessorSpec} from './tallyThreeIdentity.js';
 // LAST_ARGUMENT_INTEGRATION_V1
@@ -8,6 +9,8 @@ import { BORROWED_SUN } from '../data/borrowedSun.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
+import { convoyPhaseIntent } from '../systems/npcJobs.js';
+import { isRoutineConvoy } from './convoyResidency.js';
 // Far ships and wrecks beyond the combat table. They stay as compact records and
 // rematerialize when the player approaches, or when a projectile's flight reaches
 // them. They are not GameState combat entities while shelved.
@@ -25,7 +28,7 @@ import {
 } from './activityRuntime.js';
 import { getAsteroidFieldRock } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
-import { advanceWorldRecordInto, itineraryPositionInto, normalizeIntent } from './worldCatchup.js';
+import { advanceWorldRecordInto, itineraryPositionInto, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -190,6 +193,10 @@ export function ensureFarActorTable(state) {
   let table = world.farActors;
   if (table && table.schema === FAR_ACTOR_SCHEMA && Array.isArray(table.rows)) {
     if (!(table.byId instanceof Map)) table.byId = new Map(table.rows.map((row) => [row.id, row]));
+    if (!table.byJobId) {
+      table.byJobId = new Map();
+      for (const row of table.rows) if (row.jobId) table.byJobId.set(row.jobId, row);
+    }
     if (!(table.grid instanceof Map)) rebuildGrid(table);
     return table;
   }
@@ -198,6 +205,7 @@ export function ensureFarActorTable(state) {
     version: 0,
     rows: [],
     byId: new Map(),
+    byJobId: new Map(),
     grid: new Map(),
   };
   world.farActors = table;
@@ -316,13 +324,6 @@ export function farActorHoldsWorldRecord(state, recordId) {
   }
   return false;
 }
-
-// Numeric grid keys (same encoding asteroidField uses). queryFarActors walks every
-// overlapped cell per call — the per-tick decode-runway disc is thousands of WU wide,
-// so a `${cx}:${cz}` string per cell per tick was pure GC churn. Bijective for
-// |cell| < 1,048,576 — far past the authored map edge (~±45k WU).
-const CELL_KEY_OFFSET = 1048576;
-const CELL_KEY_STRIDE = 2097152; // 2 * CELL_KEY_OFFSET
 
 function cellKey(x, z) {
   return (Math.floor(x / FAR_ACTOR_CELL) + CELL_KEY_OFFSET) * CELL_KEY_STRIDE
@@ -463,7 +464,10 @@ export function shouldVirtualizeFarActor(entity, state) {
   // Keep the parts resident under their owner; distant activity/physics tiers still sleep them.
   if (data.persistenceOwner === BORROWED_SUN.owner) return false;
   if (isWorldSiteStaticAnatomy(entity)) return false;
-  if (flags.persistent || flags.missionPinned || data.missionPinned || data.missionId) return false;
+  if (flags.missionPinned || data.missionPinned || data.missionId) return false;
+  // A job-owned persistence mark protects a worker through Continue. Its saved
+  // far row now carries that contract until the ordinary live-worker sweep resumes.
+  if (flags.persistent && !isRoutineConvoy(entity, state)) return false;
   if (data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck) return false;
   // A hand-built story character (Solstice, Ravel, Vesper, Bracket) is owned by its system's own
   // census, which adopts bodies by a part stamp and mints any missing one every second. The lean far
@@ -778,7 +782,18 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
     rec.data.abstractIntent = cloneTree(rec.intent);
   }
 
-  if (isAnvilWorker(entity)) {
+  const job = state.npcJobs?.byId?.[rec.jobId]?.job;
+  const convoy = job && isRoutineConvoy(entity, state);
+  if (convoy) {
+    rec.intent = convoyPhaseIntent(job, simTime, rec.pos);
+    rec.lastExactT = simTime;
+    for (const key of ['cargoManifest', 'freightDockSeq', 'trafficLabel', 'scanLabel',
+      'homeStationId', 'captainId', 'captainName', 'pilotPersonality', 'durable',
+      'jobKind', 'jobPhase', 'jobProgress', 'propulsionRuntime', 'fittings', 'appearance']) {
+      if (Object.hasOwn(entity.data, key)) rec.data[key] = cloneTree(entity.data[key]);
+    }
+  }
+  if (convoy || isAnvilWorker(entity)) {
     rec.physicsBody = cloneTree(entity.physicsBody);
     for (const key of ['armorHp', 'armorMax', 'armorFlat', 'cap', 'capMax', 'lastDamageT']) {
       if (Number.isFinite(entity[key])) rec[key] = entity[key];
@@ -809,6 +824,7 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   }
   if (table.byId.has(rec.id)) {
     const existing = table.byId.get(rec.id);
+    if (table.byJobId.get(existing.jobId) === existing) table.byJobId.delete(existing.jobId);
     const idx = table.rows.indexOf(existing);
     if (idx >= 0) table.rows.splice(idx, 1);
     gridRemove(table, existing);
@@ -816,6 +832,7 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   }
   table.rows.push(rec);
   table.byId.set(rec.id, rec);
+  if (rec.jobId) table.byJobId.set(rec.jobId, rec);
   gridAdd(table, rec);
   table.version++;
   markAuxRowDirty(table, rec.id);
@@ -925,6 +942,7 @@ export function removeFarRecord(table, rec) {
   const idx = table.rows.indexOf(rec);
   if (idx >= 0) table.rows.splice(idx, 1);
   table.byId.delete(rec.id);
+  if (table.byJobId?.get(rec.jobId) === rec) table.byJobId.delete(rec.jobId);
   gridRemove(table, rec);
   table.version++;
   rec.alive = false;
@@ -1010,143 +1028,18 @@ export function queryFarActors(state, pos, radius, out = []) {
   return out;
 }
 
-// Corridor queries for the projectile sweep: same batching contract as
-// queryAsteroidFieldCorridors, with this table's cell size and exact disc test
-// (row centre within the query horizon). Queries are grouped by occupied far-actor
-// grid cells; rows keep row-major cell order and bucket order, and a sweep-scoped
-// cellCache reuses covered cells so a bank/pierce only requests uncovered cells.
-const _farCorridorCells = new Map();
-const _farCorridorCellOrder = [];
-const _farCorridorEntryPool = [];
-let _farCorridorEntryCount = 0;
-const _farCorridorQx = [];
-const _farCorridorQz = [];
-const _farCorridorQr = [];
-const _farCorridorOut = [];
-const _farCorridorSingleQuery = { x: 0, z: 0, r: 0 };
-const _farCorridorSingleQueries = [_farCorridorSingleQuery];
-const _farCorridorSingleOuts = [null];
-
-function farCorridorCellBucket(grid, key, cache) {
-  if (cache) {
-    const cached = cache.get(key);
-    if (cached !== undefined && cached.length > 0) return cached;
-    const bucket = grid.get(key);
-    if (bucket) cache.set(key, bucket);
-    return bucket;
-  }
-  return grid.get(key);
+// Preserve numeric cell order for projectile ties even on the sparse-grid path.
+// The chunked streaming query above can visit rows in table order instead.
+function collectFarBucket(bucket, x, z, r, out) {
+  const r2 = r * r;
+  for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
 }
 
-function addFarCorridorCell(grid, key, qi, cache) {
-  let entry = _farCorridorCells.get(key);
-  if (!entry) {
-    const bucket = farCorridorCellBucket(grid, key, cache);
-    if (!bucket || bucket.length === 0) return;
-    if (_farCorridorEntryCount < _farCorridorEntryPool.length) {
-      entry = _farCorridorEntryPool[_farCorridorEntryCount];
-      entry.bucket = bucket;
-      entry.queries.length = 0;
-    } else {
-      entry = { bucket, queries: [] };
-      _farCorridorEntryPool.push(entry);
-    }
-    _farCorridorEntryCount++;
-    _farCorridorCells.set(key, entry);
-    _farCorridorCellOrder.push(key);
-  }
-  entry.queries.push(qi);
-}
-
-/** Batch corridor query for suspended far actors (see queryAsteroidFieldCorridors). */
-export function queryFarActorCorridors(state, queries, outLists, cellCache = null) {
-  const count = queries ? queries.length : 0;
-  for (let qi = 0; qi < count; qi++) {
-    const out = outLists && outLists[qi];
-    if (out) out.length = 0;
-  }
-  const table = state && state.world && state.world.farActors;
-  const rows = table && table.rows;
-  const grid = table && table.grid;
-  if (!Array.isArray(rows) || rows.length === 0 || !grid || grid.size === 0 || count === 0) return outLists;
-  let valid = 0;
-  for (let qi = 0; qi < count; qi++) {
-    const query = queries[qi];
-    const out = outLists && outLists[qi];
-    if (!query || !out) { _farCorridorQr[qi] = 0; continue; }
-    const r = query.r;
-    if (!Number.isFinite(r) || !(r > 0)) { _farCorridorQr[qi] = 0; continue; }
-    _farCorridorQx[qi] = finite(query.x);
-    _farCorridorQz[qi] = finite(query.z);
-    _farCorridorQr[qi] = r;
-    _farCorridorOut[qi] = out;
-    valid++;
-  }
-  if (valid === 0) return outLists;
-  _farCorridorCells.clear();
-  _farCorridorCellOrder.length = 0;
-  _farCorridorEntryCount = 0;
-  for (let qi = 0; qi < count; qi++) {
-    const r = _farCorridorQr[qi];
-    if (!(r > 0)) continue;
-    const x = _farCorridorQx[qi];
-    const z = _farCorridorQz[qi];
-    const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
-    const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
-    const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
-    const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
-    const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-    if (Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
-        && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
-        && Number.isFinite(cellSpan) && cellSpan <= grid.size) {
-      for (let cx = minC; cx <= maxC; cx++) {
-        const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-        for (let cz = minR; cz <= maxR; cz++) addFarCorridorCell(grid, rowBase + cz, qi, cellCache);
-      }
-      continue;
-    }
-    for (const key of grid.keys()) {
-      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      if (cx < minC || cx > maxC || cz < minR || cz > maxR) continue;
-      addFarCorridorCell(grid, key, qi, cellCache);
-    }
-  }
-  if (_farCorridorCellOrder.length > 1) _farCorridorCellOrder.sort(_numericAscending);
-  for (let c = 0; c < _farCorridorCellOrder.length; c++) {
-    const entry = _farCorridorCells.get(_farCorridorCellOrder[c]);
-    const bucket = entry.bucket;
-    const owners = entry.queries;
-    for (let i = 0; i < bucket.length; i++) {
-      const rec = bucket[i];
-      if (!rec || rec.alive === false || !rec.pos) continue;
-      for (let j = 0; j < owners.length; j++) {
-        const qi = owners[j];
-        const qr = _farCorridorQr[qi];
-        const dx = rec.pos.x - _farCorridorQx[qi];
-        const dz = rec.pos.z - _farCorridorQz[qi];
-        if (dx * dx + dz * dz <= qr * qr) _farCorridorOut[qi].push(rec);
-      }
-    }
-  }
-  _farCorridorCells.clear();
-  _farCorridorCellOrder.length = 0;
-  _farCorridorEntryCount = 0;
-  return outLists;
-}
-
-/** Single-corridor entry point for a sweep's bank/pierce continuation. */
 export function queryFarActorCorridor(state, x, z, r, out = [], cellCache = null) {
-  _farCorridorSingleQuery.x = x;
-  _farCorridorSingleQuery.z = z;
-  _farCorridorSingleQuery.r = r;
-  _farCorridorSingleOuts[0] = out;
-  queryFarActorCorridors(state, _farCorridorSingleQueries, _farCorridorSingleOuts, cellCache);
-  _farCorridorSingleOuts[0] = null;
-  return out;
+  const table = state?.world?.farActors;
+  const grid = Array.isArray(table?.rows) && table.rows.length ? table.grid : null;
+  return queryGridDisc(grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket, cellCache);
 }
-
-function _numericAscending(a, b) { return a - b; }
 
 export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   if (!state || id == null) return null;
@@ -1203,7 +1096,8 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   // leanIdentityData can shelve a hull whose only identity was shipDefId/typeId; promotion must
   // re-canonicalize it onto defId or the ship returns without a whole-ship selector (D29).
   if (rec.type === 'ship' && data.defId == null && data.hullDefId) data.defId = data.hullDefId;
-  if (rec.intent) data.intent = rec.intent;
+  const convoy = rec.jobId && rec.intent?.routeId === rec.jobId;
+  if (rec.intent && !convoy) data.intent = rec.intent;
   if (rec.route) data.route = rec.route;
   if (rec.jobId != null) data.jobId = rec.jobId;
   if (rec.trafficRole != null) data.trafficRole = rec.trafficRole;
@@ -1229,9 +1123,15 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
     data,
   };
   if (rec.physicsBody != null) spec.physicsBody = cloneTree(rec.physicsBody);
-  if (isAnvilWorker({ ...rec, data })) {
-    const hardware = makeShipEntitySpec('ship_mule', {
+  if (convoy && itineraryVelocityInto(rec.intent, simTime, spec.vel)
+      && (spec.vel.x || spec.vel.z)) {
+    spec.rot = Math.atan2(spec.vel.z, spec.vel.x);
+    spec.angVel = 0;
+  }
+  if ((convoy && rec.hullDefId) || isAnvilWorker({ ...rec, data })) {
+    const hardware = makeShipEntitySpec(rec.hullDefId, {
       team: spec.team, factionId: spec.factionId, pos: spec.pos, rot: spec.rot,
+      fittings: data.fittings || [], appearance: data.appearance,
     });
     // The lean shell's saved motion and damage override fresh hardware. The canonical
     // drive/fittings keep this promotion equivalent to the worker's world-record restore.

@@ -35,7 +35,9 @@ export const ONE_SHOT_RESERVE_VOICES = 4;
 
 // Logical limits shared by transients and sustained voices. Presets still own the
 // hardware ceilings. A hero can reclaim its seats from lower-priority sounds.
-export const MIX_VOICE_CAPS = Object.freeze({ hero: 8, player: 10, hits: 16, ambience: 8, other: 6 });
+// An ear follows a handful of things at once. Past that a fight is one grey hiss, so the crowd gets
+// ten voices between them, guns five of those at most, and the nearest ones hold the seats (see admitOneShot).
+export const MIX_VOICE_CAPS = Object.freeze({ hero: 8, player: 10, hits: 10, ambience: 8, other: 6 });
 
 export function mixVoiceFamily(recipeId, recipe, bus, opts, klass) {
   if (opts.priorityClass === 'hero' || opts.warning || opts.refusalSource) return 'hero';
@@ -62,10 +64,10 @@ export const STEAL_FADE_S = 0.01;
 
 /** One-shot concurrency caps by voice class, shared across every recipe in the class. */
 export const VOICE_CAPS = Object.freeze({
-  fire: 10,      // every gun's report, however many guns are firing
-  hit: 8,        // a projectile chip / impact layer on one surface
+  fire: 5,       // every gun's report, however many guns are firing
+  hit: 4,        // a projectile chip / impact layer on one surface
   kill: 3,       // a hull coming apart
-  explosion: 4,  // a blast body (kills often layer a confirm on top)
+  explosion: 3,  // a blast body (kills often layer a confirm on top)
   tick: 4,       // bomb countdown blink ticks
 });
 
@@ -163,7 +165,7 @@ export function oldestDisplaceableClassVoice(voices, klass, opts = {}) {
 
 /**
  * Pure admission verdict for a new one-shot. The cap is per CLASS: ten guns of five kinds share
- * the same ten slots, so one family cannot own the pool. A protected new cue may displace the
+ * the same five slots, so one family cannot own the pool. A protected new cue may displace the
  * oldest voice of its class; the player's own shot may even displace an older shot of its own.
  */
 export function admitOneShot(voices, recipeId, recipe, opts = {}) {
@@ -172,18 +174,19 @@ export function admitOneShot(voices, recipeId, recipe, opts = {}) {
   if (!cap) return { admit: true, stealIndex: -1, cap: 0, klass: null };
   const live = countClassVoices(voices, klass);
   if (live < cap) return { admit: true, stealIndex: -1, cap, klass };
-  if (opts.nearFlak && recipeId === 'sfx_wpn_flak') {
-    // Trade one distant thump for the close crack without touching the danger reserve.
-    let farthest = 180, victim = -1;
+  const protectedCue = !!(opts.primary || opts.critical || opts.warning || opts.refusalSource);
+  if (!protectedCue) {
+    // The crowd's seats go to whoever is closest: a gun at your elbow takes the seat of one across
+    // the arena. Two at about the same range do not trade, or a volley would chop itself up.
+    let victim = -1, farthest = opts.dist * 1.25 + 40;
     for (let i = 0; i < voices.length; ++i) {
       const v = voices[i];
-      if (v?.recipeId !== 'sfx_wpn_autocannon' || v.primary || v.warning || v.critical || v.loop || v._stopped) continue;
-      if (v.dist > farthest) { farthest = v.dist; victim = i; }
+      if (!v || !(v.dist > farthest) || v.loop || v._stopped || v.primary || v.warning || v.critical
+        || v.refusalSource || voiceClassFor(v.recipeId, v.recipe) !== klass) continue;
+      farthest = v.dist; victim = i;
     }
-    if (victim >= 0) return { admit: true, stealIndex: victim, cap, klass };
+    return { admit: victim >= 0, stealIndex: victim, cap, klass };
   }
-  const protectedCue = !!(opts.primary || opts.critical || opts.warning || opts.refusalSource);
-  if (!protectedCue) return { admit: false, stealIndex: -1, cap, klass };
   let stealIndex = oldestDisplaceableClassVoice(voices, klass);
   // The player's own shot is never dropped: if every slot in the class is held by protected
   // voices (for example the player's earlier shots), the oldest of them makes room.

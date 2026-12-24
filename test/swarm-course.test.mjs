@@ -42,14 +42,14 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Ten Wasps', 'Ten Wasps. One crate.'],
-  [2, 'Second Helpings', 'Lancers at range. Swing in.'],
-  [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
-  [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
+  [2, 'Second Helpings', 'Go back for more. A Corsair is coming.'],
+  [3, 'Hot Potato', 'Darts. Shove them back.'],
+  [4, 'Mind the Gap', 'One Bruiser. Bring eight.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
-  [6, 'The Charge', 'They charge straight. Be somewhere else.'],
-  [7, 'Long Shots', 'Hide behind rocks. Pick off the edges.'],
-  [8, 'Breadcrumbs', 'Their mines are yours. Throw them back.'],
-  [9, 'Tug of War', 'They latch on. Pull harder. Throw them.'],
+  [6, 'The Charge', 'Get a dead Bruiser stuck on. Let go.'],
+  [7, 'Long Shots', 'Snipers at the edges. Rocks stop them.'],
+  [8, 'Breadcrumbs', 'Swing your haul through their mines.'],
+  [9, 'Tug of War', 'Latched on? Let your haul go at him.'],
   [10, 'Corsair Wing', 'Break the wing. Then mind the crusher.'],
   [11, 'The Umbrella', 'Kill the Warden. The rest go bare.'],
   [12, 'Delivery', 'Cut the container loose before it stops.'],
@@ -302,13 +302,12 @@ test('a named boss round does not repeat its own name — the boss line carries 
   }
 });
 
-test('the Iron Maw keeps its hull name — the round name is not the ship', () => {
+test('the Iron Maw is named once on arrival', () => {
   const h = boot();
   openWave(h, 5);
   const texts = h.texts();
   assert.ok(texts[0].startsWith('ROUND 5 — Iron Maw.'));
-  assert.ok(texts[0].includes("Dreadnought 'Iron Maw'."),
-    'the dreadnought still names itself on arrival');
+  assert.equal(texts[0].split('Iron Maw').length, 2);
   // The data's own committed wording is the truth: "Cross its bow before it fires."
   // (a stale pin on "before the guns fire" went red when the data line was reworded).
   assert.match(texts[0], /Cross its bow before it fires\./);
@@ -338,7 +337,7 @@ test('the round preview exposes the authored name and twist', () => {
   const long = swarmRoundPreview({ arenaId: ARENA, wave: 7, seed: SEED });
   assert.deepEqual(long.course, {
     round: 7, name: 'Long Shots',
-    twist: 'Hide behind rocks. Pick off the edges.',
+    twist: 'Snipers at the edges. Rocks stop them.',
     twistId: 'plate_drift', question: 'Rocks are cover. Use every one.',
   });
   assert.equal(long.event.name, 'Plate Drift', 'the preview names the card the twist deals'); // Swarm words demo pass

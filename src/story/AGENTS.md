@@ -9,6 +9,5 @@ Narrative libraries. `src/systems/story.js` is the registered overlay. `src/syst
 - Eligibility and resolution are pure. Story applies the plan through `faction:repDelta`, `heat:clear`, and `economy:grantCredits`.
 - `src/story/storyFacts.js` is the only writer of `state.story.facts`. Cap is 64. Same id does not move `atS`, except the explicit declined-career replace. A push at the cap drops the oldest row, not the new one.
 - No `Math.random` and no wall clock. Receipt ids come from `hash32` and the caller's `simTime`.
-- `src/story/beatStandard.js` and `src/story/factionRegisters.js` read `docs/worldbuilding`. Do not import them from the sim loop.
 
 See `docs/systems/story.md`.

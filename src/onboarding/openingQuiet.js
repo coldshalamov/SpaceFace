@@ -35,6 +35,14 @@ export function openingQuiet(state) {
     && !state.missions.completedLog?.some((row) => row.success > 0);
 }
 
+/** The first minute of a new game, and the loading screen before it: true before the rail above has
+ *  started and for a pilot who has already flown the lesson. The place is met before anybody's news. */
+export const FIRST_MINUTE_S = 60;
+export function firstMinuteQuiet(state) {
+  if (!state || (state.mode !== 'flight' && state.mode !== 'loading') || state.run?.kind === 'survival') return false;
+  return openingQuiet(state) || (Number.isFinite(state.simTime) && state.simTime < FIRST_MINUTE_S);
+}
+
 // The five-beat rail's current beat key (FND-PLAY-ONE-OPENER folded the old
 // rescue rail into it). The index mirrors BEATS order in systems/onboarding.js,
 // which this light read module does not import (the Range screen reads it).

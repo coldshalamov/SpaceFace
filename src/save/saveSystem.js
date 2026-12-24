@@ -42,6 +42,7 @@ import { restoreCombatState, restoreCombatStateSteps, resolveWorldJobCombatRef, 
   ceresWorkfleetEntityRef, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds } from '../combat/persistence.js';
 import { resolveCapitalBossRoleBinding } from '../missions/capitalBossSpawn.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { haulOwnBody } from '../combat/haulState.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
@@ -1135,6 +1136,12 @@ export const save = {
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = { ...plainEntity(e, isPlayer, keepHeight), occupantGeneration: e.occupantGeneration ?? null };
+      const own = haulOwnBody(state, live);
+      if (own) {
+        const { despawnAt, ...body } = own;
+        Object.assign(row, clonePlain(body));
+        if (row.data) row.data.despawnAt = despawnAt;
+      }
       const stableEntityKey = stableEntityKeyOf(e);
       if (stableEntityKey) row.stableEntityKey = stableEntityKey;
       out.push(row);
@@ -5848,7 +5855,7 @@ function serializePlayerRecord(state, pages) {
     // Cargo and salvage share their own section. Station news is projected
     // below. Aim, charge and the scanner's hail mirror are transient.
     if (key === 'cargo' || key === 'salvageBay' || key === 'stationLife'
-        || key === 'telekinesis' || key === 'aimLead' || key === 'hailTargetId'
+        || key === 'telekinesis' || key === 'launchTotem' || key === 'aimLead' || key === 'hullMark' || key === 'hailTargetId'
         || isUnsafePlainKey(key)) continue;
     const value = source[key];
     const copy = pages && key === 'moduleInventory' && Array.isArray(value)
@@ -6284,6 +6291,7 @@ function sanitizeRestoredSettings(settings) {
   s.gameplay.aiBackend = DEFAULT_AI_BACKEND;
   // Saves written before the legacy flight system was deleted carry a backend name; it is ignored.
   delete s.gameplay.flightBackend;
+  delete s.gameplay.pursuitSlotAssist;
   // Converge-deleted flags never resurrect from an old save.
   delete s.gameplay.simCore;
   if (s.video && typeof s.video === 'object' && !Array.isArray(s.video)) delete s.video.photoFilters;
@@ -6326,7 +6334,6 @@ function sanitizeRestoredSettings(settings) {
   // camera keys are absent from them on purpose (their readers fall back), so an invalid value
   // is dropped rather than pinned.
   s.glassPreset = normalizeGlassPreset(s.glassPreset);
-  s.gameplay.pursuitSlotAssist = s.gameplay.pursuitSlotAssist === true;
   s.gameplay.hitPips = s.gameplay.hitPips !== false;
   if (normalizeSteeringViewSetting(s.gameplay.steeringView) === undefined) delete s.gameplay.steeringView;
   for (const key of ['racingDistance', 'racingHeight', 'racingLookAhead']) {
@@ -6376,9 +6383,8 @@ function sanitizeRestoredSettings(settings) {
   if (typeof gp.enabled !== 'boolean') gp.enabled = true;
   if (typeof gp.deadzone !== 'number' || !(gp.deadzone >= 0 && gp.deadzone <= 1)) gp.deadzone = 0.12;
   if (typeof gp.invertY !== 'boolean') gp.invertY = false;
-  // CONTROLLER-1: 'twinstick' is the shipping pad scheme; 'drive' survives only as an explicit
-  // stored choice — a missing or garbage value normalizes to the default.
-  if (gp.scheme !== 'twinstick' && gp.scheme !== 'drive') gp.scheme = 'twinstick';
+  // Preserve both older control schemes, including the original aim-linked twin-stick.
+  if (gp.scheme !== 'twinstick' && gp.scheme !== 'drive') gp.scheme = 'independent';
   if (typeof gp.schemeSuggested !== 'boolean') gp.schemeSuggested = false;
   // FB-004: pad response tuning. 'linear' is the shipped curve; deadzoneRight absent/invalid
   // inherits the shared deadzone at tick time rather than pinning a stale number here; the

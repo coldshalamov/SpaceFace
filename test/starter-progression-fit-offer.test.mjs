@@ -16,13 +16,13 @@ const CHOICE_BEAT = BEATS.findIndex((beat) => beat.key === 'ticket');
 const STARTER_FIT = ['wpn_pulse_laser_s', 'mod_shield_booster_s', 'mod_engine_ion_m', null, 'mod_mining_laser_s', 'mod_drill_amp', null];
 const SWING_LINE = "Your credits cover the yard's Swing Drive S.";
 const VEIL_LINE = "Your credits cover the yard's Veil Step.";
-const BOARD_LINE = "The board's holding work that fits.";
 
 function makeHarness({ credits = 4000, rail = 'finished', hintsOn = true } = {}) {
   const state = createGameState(47);
   state.mode = 'station';
   state.simTime = 720;
   state.player.credits = credits;
+  state.story.beatIndex = 1; // Kessler has paid; before that his part is not named as a purchase
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: STARTER_FIT.slice() }];
   state.player.activeShipIndex = 0;
   state.player.moduleInventory = [];
@@ -57,6 +57,13 @@ test('a sale that closes the rack gap names the exact module it buys', () => {
   h.sell();
   assert.deepEqual(h.said, [SWING_LINE]);
   assert.equal(h.state.player.hints.fitOffer, true);
+});
+
+test('before Kessler has paid, the pilot is never sent to buy the part he is about to give', () => {
+  const h = makeHarness({ credits: 9000 });
+  h.state.story.beatIndex = 0;
+  h.sell();
+  assert.deepEqual(h.said, [VEIL_LINE]);
 });
 
 test('the pointer spends itself once per profile', () => {
@@ -137,11 +144,10 @@ test('B5: a sale whose contract payout speaks the pointer first still plays one 
   assert.equal(h.state.onboarding.firedFollowups['ticket:sold'], true);
 });
 
-test('B5 with nothing in reach keeps the truthful board pointer', () => {
+test('B5 with nothing in reach says nothing and keeps the pointer', () => {
   const h = makeHarness({ credits: 4000, rail: 'choice' });
   h.sell();
-  assert.deepEqual(h.said, [BOARD_LINE]);
-  assert.equal(h.state.onboarding.firedFollowups['ticket:sold'], true);
+  assert.deepEqual(h.said, []);
   assert.equal(h.state.player.hints.fitOffer, undefined, 'the rack pointer stays unspent');
 });
 

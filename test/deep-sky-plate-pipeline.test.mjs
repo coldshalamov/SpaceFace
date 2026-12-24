@@ -86,7 +86,6 @@ test('shipped plate pixels obey the composition budget, so no plate is a full-fi
 
 test('baked plates are power-of-two so the mip chain halves cleanly', () => {
   for (const entry of manifest.plates) {
-    if (entry.imported) continue;   // pre-existing reviewed art, measured but never re-baked
     assert.ok(isPowerOfTwo(entry.width) && isPowerOfTwo(entry.height),
       `${entry.id}: ${entry.width}x${entry.height} is not power-of-two`);
   }
@@ -120,8 +119,10 @@ test('the runtime registry agrees with the bake manifest', () => {
     assert.equal(plate.url, `/${entry.file}`,
       `${entry.id}: the runtime URL must be the root-relative path of the shipped file`);
   }
-  assert.equal(deepSkyPeakResidentBytes(), manifest.peakResidentBytes,
-    'peak residency must be the two largest plates, as the manifest records');
+  // Helios's 16:9 painting is a base sky, not a baked accent, so the manifest's peak is the accents' alone.
+  const sizes = Object.values(DEEP_SKY_PLATES).map(plate => plate.residentBytes).sort((a, b) => b - a);
+  assert.equal(deepSkyPeakResidentBytes(), sizes[0] + sizes[1]);
+  assert.ok(manifest.peakResidentBytes <= deepSkyPeakResidentBytes());
 });
 
 test('every region binds a plate that exists, and a plateless region costs nothing', () => {
@@ -170,8 +171,8 @@ test('opening sky requires both authored uploads and binds their strengths befor
   const bg = Object.assign(Object.create(SpaceBackground.prototype), {
     deepSkyPlates: plate.residency, deepSkyBases: base.residency, layerMaterial: { uniforms }, layers: [],
   });
-  const helios = SECTOR_VISUAL_PROFILES.helios_core;
-  bg._requestSkyPlate(helios);
+  const core = SECTOR_VISUAL_PROFILES.core;
+  bg._requestSkyPlate(core);
   assert.equal(bg.completeOpeningSky(), 'pending');
   plate.loads[0].onLoad();
   assert.equal(plate.residency.pump({ beforeFlight: true }), true);
@@ -182,14 +183,14 @@ test('opening sky requires both authored uploads and binds their strengths befor
   assert.equal(bg.completeOpeningSky(), 'ready');
   assert.equal(uniforms.uPaintedSky.value, plate.loads[0].texture);
   assert.equal(uniforms.uSkyBase.value, base.loads[0].texture);
-  assert.equal(uniforms.uPaintedSkyStrength.value, resolveBackgroundPaintedSky(helios).strength);
-  assert.equal(uniforms.uSkyBaseStrength.value, resolveBackgroundSky(helios).strength);
+  assert.equal(uniforms.uPaintedSkyStrength.value, resolveBackgroundPaintedSky(core).strength);
+  assert.equal(uniforms.uSkyBaseStrength.value, resolveBackgroundSky(core).strength);
 
   bg._requestSkyPlate(SECTOR_VISUAL_PROFILES.fringe);
   t.mock.method(console, 'error', () => {});
   base.loads[1].onError(new Error('fixture decode failure'));
   assert.equal(base.residency.transitioning, false);
-  assert.equal(base.residency.readyId, 'sky-helios-orbital-void');
+  assert.equal(base.residency.readyId, 'sky-core-trade-constellation');
   assert.equal(bg.completeOpeningSky(), 'failed');
 
   bg._requestSkyPlate(null);
@@ -200,7 +201,7 @@ test('opening sky requires both authored uploads and binds their strengths befor
 
 test('residency never holds more than one active plate plus one incoming', () => {
   const { residency, loads } = fakeResidency();
-  const order = ['helios-amber-estuary', 'core-lantern-shelf', 'belt-ochre-shoal', 'anomaly-cold-halo'];
+  const order = ['sky-helios-sunward-limb', 'core-lantern-shelf', 'belt-ochre-shoal', 'anomaly-cold-halo'];
   for (const id of order) {
     residency.request(id);
     assert.ok(residency.residentCount <= DEEP_SKY_MAX_RESIDENT,
@@ -223,7 +224,7 @@ test('residency never holds more than one active plate plus one incoming', () =>
 
 test('residency publishes active and incoming textures for context-loss cleanup', () => {
   const { residency, loads } = fakeResidency();
-  residency.request('helios-amber-estuary');
+  residency.request('belt-ochre-shoal');
   const incoming = loads[0].texture;
   assert.deepEqual(residency.contextLossResources(), [incoming]);
   loads[0].onLoad();
@@ -258,7 +259,7 @@ test('the plate upload waits for a frame with room, and is never skipped forever
 test('jump previews bind only uploaded plates and keep the outgoing texture until promotion', () => {
   const plate = fakeResidency({ mode: 'flight' });
   const base = fakeResidency({ mode: 'flight' });
-  const helios = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+  const core = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.core);
   const ceres = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.ceres_belt);
   const uniforms = {
     uPaintedSky: {}, uPaintedSkyStrength: {}, uPaintedSkyNext: {}, uPaintedSkyBlend: {},
@@ -271,10 +272,10 @@ test('jump previews bind only uploaded plates and keep the outgoing texture unti
   state.settings = { video: { motionReduce: false } };
   const bg = Object.assign(Object.create(SpaceBackground.prototype), {
     state, deepSkyPlates: plate.residency, deepSkyBases: base.residency,
-    _paintedSkyArt: helios, _paintedSkyStrength: helios.strength, _skyBaseStrength: 0,
+    _paintedSkyArt: core, _paintedSkyStrength: core.strength, _skyBaseStrength: 0,
     layerMaterial: { uniforms }, layers: [],
   });
-  plate.residency.request(helios.plate);
+  plate.residency.request(core.plate);
   plate.loads[0].onLoad();
   assert.equal(plate.residency.pump(), true);
   bg._adoptActiveSkyPlate();
@@ -322,7 +323,7 @@ test('jump previews bind only uploaded plates and keep the outgoing texture unti
 
 test('an unsuccessful GPU upload leaves the incoming sky pending', () => {
   const { residency, loads } = fakeResidency();
-  residency.request('helios-amber-estuary');
+  residency.request('belt-ochre-shoal');
   loads[0].onLoad();
   assert.equal(residency.pump(), true);
   const previous = residency.activeTexture;
@@ -332,7 +333,7 @@ test('an unsuccessful GPU upload leaves the incoming sky pending', () => {
   residency.renderer.initTexture = () => { throw new Error('GPU upload refused'); };
   assert.equal(residency.pump(), false);
   assert.equal(residency.activeTexture, previous);
-  assert.equal(residency.readyId, 'helios-amber-estuary');
+  assert.equal(residency.readyId, 'belt-ochre-shoal');
   assert.equal(residency.pendingId, 'core-lantern-shelf');
   residency.renderer.initTexture = upload;
   assert.equal(residency.pump(), true);
@@ -396,7 +397,7 @@ test('a plate that fails to load leaves a quiet region, not a broken frame', () 
 
 test('dispose releases every plate it was holding', () => {
   const { residency, loads, disposed } = fakeResidency();
-  residency.request('helios-amber-estuary');
+  residency.request('belt-ochre-shoal');
   loads[0].onLoad();
   residency.pump();
   residency.request('core-lantern-shelf');   // active + incoming

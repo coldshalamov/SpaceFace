@@ -11,6 +11,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SpaceFace" />
   <title>SpaceFace</title>
+  <link rel="preload" as="image" fetchpriority="high" href="./assets/ui/generated/title/hangar-x3.webp" />
+  <link rel="preload" as="image" fetchpriority="high" href="./assets/ui/brand/punk-mark.webp" />
+  <!-- The title's two doors, so it does not open on empty frames. -->
+  <link rel="preload" as="image" fetchpriority="low" href="./assets/ui/generated/title/swarm-x3.webp" />
+  <link rel="preload" as="image" fetchpriority="low" href="./assets/ui/generated/title/adventure-x3.webp" />
   <!-- The boot timeline: minted before any module so parse-time events land in order.
        src/core/bootTimeline.js attaches to the same object; probes and the capture
        tool read it as window.__SF_BOOT_TIMELINE__. Electron's preload stamps the
@@ -51,53 +56,32 @@
       timeline.mark('first-script-evaluated');
     })();
   </script>
-  <!-- Any key or click dismisses the boot film from its very first frame. bootEntry arms the full
-       skip once its module evaluates (seconds later on a cold boot); this parse-time catch covers
-       the gap, and bootEntry detaches it and honours a press that already landed. -->
-  <script>
-    (function () {
-      var skip = function () {
-        window.__SF_BOOT_FILM_SKIPPED__ = true;
-        try {
-          var video = document.getElementById('boot-intro-video');
-          if (video) { video.style.visibility = 'hidden'; video.pause(); }
-        } catch (e) { /* decoration never blocks boot */ }
-        detach();
-      };
-      var detach = function () {
-        window.removeEventListener('keydown', skip, true);
-        window.removeEventListener('pointerdown', skip, true);
-      };
-      window.addEventListener('keydown', skip, true);
-      window.addEventListener('pointerdown', skip, true);
-      window.__SF_BOOT_FILM_EARLY_SKIP__ = { detach: detach };
-    })();
-  </script>
   <link rel="icon" type="image/svg+xml" href="assets/ui/app-icon/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ui/app-icon/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/app-icon/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles/ui.css" />
+  <!-- fonts, intro and brand-mark hold the first paint: they are all the start picture needs. The
+       game's sheets (about 1 MB) keep their place in the cascade but load without holding it;
+       bootEntry waits for them before it builds the title. -->
+  <link rel="stylesheet" href="./styles/ui.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <link rel="stylesheet" href="./styles/fonts.css" />
-  <link rel="stylesheet" href="./styles/menu.css" />
+  <link rel="stylesheet" href="./styles/menu.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <link rel="stylesheet" href="./styles/intro.css" />
-  <link rel="stylesheet" href="./styles/boot-instrument.css" />
   <link rel="stylesheet" href="./styles/brand-mark.css" />
-  <link rel="stylesheet" href="./styles/boot-visualizer.css" />
-  <link rel="stylesheet" href="./styles/asteroid-ops.css" />
-  <link rel="stylesheet" href="./styles/field-build.css" />
-  <link rel="stylesheet" href="styles/accessibility.css">
+  <link rel="stylesheet" href="./styles/asteroid-ops.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/field-build.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="styles/accessibility.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- hud.css is NOT linked here: styles/ui.css @imports it, which is how every other page
        in this repo gets it -- including build/web/index.html, the packaged build. Linking it
        again loaded a second copy after menu/intro/asteroid-ops/accessibility, so the dev page
        and the shipped page resolved HUD rules in a different order. One copy, one order. -->
   <!-- The frontend kit (design/frontend/direction/KIT_SPEC.md §1): tokens, temperature and the
        k- components. Loaded after the legacy sheets so its rules win on migrated screens. -->
-  <link rel="stylesheet" href="./styles/kit.css" />
-  <link rel="stylesheet" href="./styles/prompt-deck.css" />
-  <link rel="stylesheet" href="./styles/crucible.css" />
+  <link rel="stylesheet" href="./styles/kit.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/prompt-deck.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/crucible.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- Keep the historical cascade: Deckplate, station's inserted sheet set, then flight HUD. -->
-  <link rel="stylesheet" id="sf-deckplate-style" href="./styles/deckplate.generated.css" />
-  <link rel="stylesheet" id="sf-hud-style" href="./styles/hud-flight.generated.css" />
+  <link rel="stylesheet" id="sf-deckplate-style" href="./styles/deckplate.generated.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" id="sf-hud-style" href="./styles/hud-flight.generated.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- The station sheet set is NOT linked here: it is injected by src/ui/station/stationStyles.js
        (game boot calls ensureStylesheet; station/ship screens call it on mount). Its links are
        inserted after sf-deckplate-style and before sf-hud-style, matching the former style order. -->
@@ -125,10 +109,8 @@
   </script>
   <!-- TITLE-FIRST: the page preloads only what the title needs. The game graph (~2,000 modules)
        is NOT hinted here: it streams in behind the title in small bottom-up waves
-       (src/ui/gameGraphWaves.js), so nothing competes with the boot film, the fonts and the title
+       (src/ui/gameGraphWaves.js), so nothing competes with the fonts and the title
        plate for the first connections. Retail strips modulepreloads through buildBundledHtml. -->
-  <!-- bootEntry gates the gate itself (video kick, ring arm, gate arm) — its fetch must
-       dominate the warming tide, not ride it (W140-B2). -->
   <link rel="modulepreload" fetchpriority="high" href="./src/ui/bootEntry.js" />
   <!-- bootEntry imports the startup-failure responder statically; hint it with the entry so the
        failure path adds no round trip to the critical boot chain. -->
@@ -138,8 +120,6 @@
   <link rel="modulepreload" fetchpriority="high" href="./src/ui/titleEntry.js" />
   <link rel="preload" as="style" href="/assets/ui/kit/tokens/tokens.css" />
   <link rel="preload" as="style" href="/assets/ui/kit/kit/fh.css" />
-  <!-- The title's hangar wall (menuFrames.js TITLE_PLATE_SRC): the first thing painted under the boot film's lift. -->
-  <link rel="preload" as="image" href="./assets/ui/generated/title/hangar-x3.webp" />
   <!-- The loading shell's own typefaces: without a preload the first painted frame pays a
        font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted).
        Instrument Sans and Archivo preload from the kit's copies: styles/kit.css imports the kit
@@ -153,7 +133,7 @@
        the en-US boot path pays ~86KB of high-priority fetch for bytes it never consults. -->
   <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/spline-sans-mono-500.woff2" />
   <!-- The title closure, generated by scripts/sync-modulepreload.mjs from bootEntry.js and
-       titleEntry.js (plus the two boot-path dynamic imports). -->
+       titleEntry.js. -->
   <!-- modulepreload:registry:begin -->
   <link rel="modulepreload" fetchpriority="low" href="./src/core/backgroundPost.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/core/bootTimeline.js" />
@@ -200,6 +180,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmControls.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmDares.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmRuleset.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmSentence.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmStarterProfiles.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/wantedThreshold.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/input/textEntry.js" />
@@ -232,8 +213,6 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/save/store/saveFileStore.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/save/store/sfsCodec.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/accessibility.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/bootMediaPlayback.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/bootVisualizer.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/brandMark.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/codexRequests.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/confirm.js" />
@@ -251,9 +230,8 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudAvoidRects.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudGeometry.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudLayout.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudSeat.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudSize.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemix.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemixBoot.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/card.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/dom.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/focusLadder.js" />
@@ -265,13 +243,10 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/style.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/temperature.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/launchWave.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingClockFormat.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingFlightCard.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingPresenter.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingProgressDriver.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingProgressModel.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingSignalTableaux.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/loadingTerminalArt.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/localizedCoreCopy.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/objectiveSummary.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/consoleStandard.js" />
@@ -286,7 +261,6 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/typeGovernor.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/phoneLayout.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/placeBackdrop.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/previewContextRetire.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/quitGame.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/releaseIdentity.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/runtimeFailurePresenter.js" />
@@ -339,98 +313,47 @@
       <div id="alerts"></div>
     </div>
     <div id="sf-stage-prompt" class="sf-stage-slot" data-stage-slot="prompt"></div>
-    <div id="boot-overlay" role="status" aria-live="polite" aria-busy="true" data-boot-visual-state="poster">
-      <canvas id="boot-terminal-canvas" class="boot-canvas"></canvas>
-      <!-- The intro visualizer outranks every other boot asset — including boot speed itself
-           (owner, 2026-11-21: a slightly slower load is the right price for a movie that never
-           hitches). The element never streams: it waits on the parse-time in-memory mint and
-           plays from RAM, so the boot graph can never starve the decoder. The poster plus its
-           compositor drift carry the short mint wait; the wire is only the mint-failure
-           fallback. Skippable on any key from its first frame and never gates the game graph. -->
-      <video id="boot-intro-video" class="boot-canvas boot-video" muted loop playsinline
-             preload="none" fetchpriority="high" poster="assets/cinematics/boot-visualizer.jpg" aria-hidden="true" data-boot-native="true">
-        <source src="assets/cinematics/boot-visualizer.mp4" type="video/mp4" />
-      </video>
-      <!-- Parse-time movie mint: the boot controller lands tens of seconds later (module graph
-           fetch + eval), and a wire-bound movie starves behind the no-cache module
-           revalidation sweep — the standing frame a player calls a frozen loading screen. The
-           movie therefore plays ONLY from memory: this fetch is the page's first download, the
-           element waits on it (poster + drift cover the wait), and the controller ADOPTS the
-           minted promise and element (same clip: no reload, no restart, no second download).
-           Owner direction, 2026-11-21: a slightly slower load is the right price for a movie
-           that never hitches. Reduced-motion/flash users keep the authored poster — variant
-           choice and pausing are the controller's call, never a flash risk. -->
-      <script>
-        (function () {
-          try {
-            var video = document.getElementById('boot-intro-video');
-            var root = document.documentElement;
-            var reduced = root.classList.contains('sf-reduce-motion')
-              || root.classList.contains('sf-reduce-flash');
-            if (!video || reduced) return;
-            var source = video.querySelector('source');
-            var href = source && source.getAttribute('src');
-            if (!href || !window.fetch) return;
-            window.__SF_BOOT_MOVIE_MINT__ = window.fetch(href, { priority: 'high' })
-              .then(function (response) {
-                return response && response.ok !== false ? response.blob() : null;
-              })
-              .catch(function () { return null; })
-              .then(function (blob) {
-                if (!video) return blob;
-                // Once a boot media controller exists it owns sourcing; a late landing only
-                // feeds its mint (its stalled rescue and paused swap do the rest).
-                if (window.__SF_BOOT_MOVIE_CTL_ACTIVE__) return blob;
-                if (blob && window.URL) {
-                  try {
-                    window.__SF_BOOT_MOVIE_MINT_URL__ = window.URL.createObjectURL(blob);
-                    video.src = window.__SF_BOOT_MOVIE_MINT_URL__;
-                    var minted = video.play();
-                    if (minted && minted.catch) minted.catch(function () { /* controller retries */ });
-                  } catch (error) { /* decoration never blocks boot */ }
-                  return blob;
-                }
-                // No mint on this host (fetch failed or unsupported): the wire is the
-                // fallback, exactly the pre-mint behavior.
-                try {
-                  var kick = video.play();
-                  if (kick && kick.catch) kick.catch(function () { /* controller retries */ });
-                } catch (error) { /* decoration never blocks boot */ }
-                return blob;
-              });
-          } catch (error) { /* decoration never blocks boot */ }
-        })();
-      </script>
-      <div class="boot-scrim" aria-hidden="true"></div>
-      <header class="boot-meta" aria-hidden="true">
-        <span class="boot-meta__registry">SPACEFACE · FLIGHT SYSTEMS</span>
-        <span class="boot-meta__clock" data-loading-clock>00:00</span>
-      </header>
-      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
+    <div id="boot-overlay" aria-busy="true">
+      <span class="sf-mark sf-mark--title" aria-hidden="true"></span>
       <div class="boot-lockup">
-        <span class="boot-wordmark">SPACEFACE</span>
-        <span class="boot-label" data-loading-label>Getting ready</span>
-        <span class="boot-detail" data-loading-detail></span>
-        <div class="boot-progress-row" aria-hidden="true">
-          <span class="boot-progress"><span data-loading-progress></span></span>
-          <span class="boot-progress-pct" data-loading-pct>0%</span>
+        <span class="boot-dest__line" data-loading-scene-line role="status">Parole came with a tow cable.</span>
+        <span class="boot-label" data-loading-label hidden></span>
+        <span class="boot-detail" data-loading-detail hidden></span>
+        <button class="boot-reload" type="button" hidden>Reload</button>
+        <div class="boot-progress-row">
+          <span class="boot-progress" role="progressbar" aria-label="Loading"><span data-loading-progress></span></span>
+          <span data-loading-pct hidden></span>
         </div>
-        <span class="boot-bytes" data-loading-bytes aria-hidden="true"></span>
       </div>
       <!-- Repainted from the live bindings as soon as the presenter mounts. -->
       <aside class="boot-flt" data-boot-teach aria-label="Flight controls">
         <ul class="boot-flt__list">
-          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__keys">W A S D</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__keys">Left mouse</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Rope</span><span class="boot-flt__keys">F</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__keys">W A S D</span><span class="boot-flt__keys boot-flt__touch">Left stick</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__keys">Left mouse</span><span class="boot-flt__keys boot-flt__touch">Right side</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Rope</span><span class="boot-flt__keys">F</span><span class="boot-flt__keys boot-flt__touch">Rope key</span></li>
         </ul>
       </aside>
     </div>
   </div>
   <script>
-    // Whole document parsed; the module graph still waits on bootEntry's media proof.
+    // Whole document parsed; bootEntry can take over the bar.
     try { window.__SF_BOOT_TIMELINE__.mark('html-parsed'); } catch (e) {}
   </script>
   <script type="module" src="./src/ui/bootEntry.js"></script>
+  <script>
+    // The module itself can fail to arrive. Its own retry handler cannot run in that case.
+    document.currentScript.previousElementSibling.addEventListener('error', function () {
+      var overlay = document.getElementById('boot-overlay');
+      overlay.dataset.startupFailure = 'failed';
+      overlay.setAttribute('aria-busy', 'false');
+      var label = overlay.querySelector('[data-loading-label]');
+      label.hidden = false;
+      label.textContent = 'Couldn’t load SpaceFace';
+      var reload = overlay.querySelector('.boot-reload');
+      reload.hidden = false;
+      reload.onclick = function () { window.location.reload(); };
+      reload.focus();
+    });
+  </script>
 </body>
 </html>

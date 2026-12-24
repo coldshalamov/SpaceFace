@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { applySpawnInfos, applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { attachSwarmSpecialistVisual } from '../src/render/swarmSpecialistVisuals.js';
@@ -60,6 +61,56 @@ test('Anchor field keeps four corner guides readable through floor cover', () =>
   disposeDetachedObject(root);
 });
 
+const LANE_TICKS = [8, 3, 3];
+/** The middle of the four corner ticks at the mine's place `i` before any mine is laid. */
+function laneCorners(positions, i) {
+  const from = LANE_TICKS.slice(0, i).reduce((sum, n) => sum + n + 4, 0) * 4;
+  const sum = new THREE.Vector3(), one = new THREE.Vector3();
+  for (let v = 0; v < 16; v++) sum.add(one.fromBufferAttribute(positions, from + v));
+  return sum.divideScalar(16);
+}
+
+test('the mine ticks count down to each drop and a laid mine takes its lane with it', () => {
+  const view = { kind: 'jackal', phase: 'windup', phaseStartedAt: 60, phaseEndsAt: 96,
+    salvoStartedAt: 60, salvoNextReleaseTick: 96, salvoCursor: 0,
+    salvoPoints: [{ x: 60, z: 0 }, { x: 60, z: 40 }, { x: 60, z: 80 }] };
+  const actor = { pos: { x: 0, z: 0 }, data: { swarmSpecialist: view } }, root = new THREE.Group();
+  attachSwarmSpecialistVisual(root, actor);
+  const ticksAt = tick => {
+    root.userData.swarmSpecialistVisual.update(actor, tick / 60);
+    return root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE').geometry.drawRange.count / 6;
+  };
+  const early = ticksAt(66), late = ticksAt(90);
+  assert.ok(late < early && early <= 26, `${early} then ${late}`);
+  Object.assign(view, { phase: 'active', phaseStartedAt: 96, phaseEndsAt: 166, salvoCursor: 1, salvoNextReleaseTick: 114 });
+  const one = ticksAt(97);
+  assert.ok(one < late, 'the first lane is gone once its mine is down');
+  assert.ok(ticksAt(113) < one);
+  Object.assign(view, { salvoCursor: 2, salvoNextReleaseTick: 132 });
+  assert.equal(ticksAt(131.9), 5, 'four corners and the one tick at the last mine');
+  disposeDetachedObject(root);
+});
+
+test('a pause does not burn the mine warning away', () => {
+  const view = { kind: 'jackal', phase: 'windup', phaseStartedAt: 6000, phaseEndsAt: 6036,
+    salvoStartedAt: 6000, salvoNextReleaseTick: 6036, salvoCursor: 0, salvoPoints: [{ x: 60, z: 0 }] };
+  const actor = { pos: { x: 0, z: 0 }, data: { swarmSpecialist: view } }, root = new THREE.Group();
+  // The world clock starts at zero in a run already a hundred seconds old, as it does after the title screen.
+  const state = { tick: 6018, simTime: 100.3 };
+  attachSwarmSpecialistVisual(root, actor);
+  resetWorldFrame();
+  try {
+    const ticks = () => {
+      const frame = beginWorldFrame({ presentedS: state.simTime, wallDt: 1 / 60 });
+      root.userData.swarmSpecialistVisual.update(actor, frame.phase, state);
+      return root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE').geometry.drawRange.count / 6;
+    };
+    assert.equal(ticks(), 4 + 4, 'half the fuse is left halfway to the drop');
+    for (let i = 0; i < 20; i++) beginWorldFrame({ free: true, wallDt: 0.1 });
+    assert.equal(ticks(), 4 + 4);
+  } finally { resetWorldFrame(); disposeDetachedObject(root); }
+});
+
 test('jackal wake reaches salvo points through transformed parents', () => {
   const parent = new THREE.Group(), root = new THREE.Group(), emitter = new THREE.Object3D();
   parent.position.set(13, 7, -4); parent.rotation.set(.2, .6, -.1); parent.scale.set(1.4, .8, 2);
@@ -78,8 +129,7 @@ test('jackal wake reaches salvo points through transformed parents', () => {
     const p = points[i];
     const expected = root.worldToLocal(new THREE.Vector3(origin.x + p.x - actor.pos.x,
       origin.y + .3, origin.z + p.z - actor.pos.z));
-    const actual = new THREE.Vector3().fromBufferAttribute(positions, i * 4 + 2)
-      .add(new THREE.Vector3().fromBufferAttribute(positions, i * 4 + 3)).multiplyScalar(.5);
+    const actual = laneCorners(positions, i);
     assert.ok(actual.distanceTo(expected) < 1e-5);
   }
   disposeDetachedObject(root);
@@ -104,7 +154,7 @@ test('Jackal mounted on the compact pose reads its same-life structural phase', 
   assert.equal(wake?.visible, true);
   assert.ok(Math.abs(pivot.quaternion.w) < .999);
   const points = wake.geometry.attributes.position;
-  assert.equal((points.getX(2) + points.getX(3)) / 2, 15);
+  assert.ok(Math.abs(laneCorners(points, 0).x - 15) < 1e-5);
 
   state.entities.set(pose.id, { ...structural, occupantGeneration: 8 });
   update(pose, 1, state);
@@ -132,7 +182,7 @@ test('production worker transports changing tells into existing rendered special
       targetId: 999, targetX: 180, targetZ: 15, linkEnergy: 92, linkMaxEnergy: 92, linkHp: 92, linkMaxHp: 92,
     }],
     ['jackal', 'mine_layer_jackal', 'SF_SWARM_JACKAL_MINE_WAKE', {
-      salvoCursor: 0, salvoStartedAt: 120, nextSalvoTick: 138,
+      salvoCursor: 0, salvoStartedAt: 84, salvoNextReleaseTick: 138,
       salvoPoints: [{ x: -120, z: 50 }, { x: -190, z: 85 }, { x: -260, z: 120 }],
     }],
     ['anchor', 'field_anchor_controller', 'SF_SWARM_ANCHOR_FIELD_EDGE', {
@@ -213,7 +263,8 @@ test('production worker transports changing tells into existing rendered special
   assert.equal(actors[0].row.data.swarmSpecialist.linkHp, 31);
   assert.equal(actors[0].row.data.swarmSpecialist.targetX, 212);
   assert.equal(actors[1].row.data.swarmSpecialist.salvoPoints[1].z, 97);
-  assert.equal(actors[1].row.data.swarmSpecialist.salvoStartedAt, 120);
+  assert.equal(actors[1].row.data.swarmSpecialist.salvoStartedAt, 84);
+  assert.equal(actors[1].row.data.swarmSpecialist.salvoNextReleaseTick, 138);
 
   for (const actor of actors) Object.assign(actor.native.data.swarmSpecialist, {
     phase: 'recovery', phaseStartedAt: 300, phaseEndsAt: 390, anchorActive: false,

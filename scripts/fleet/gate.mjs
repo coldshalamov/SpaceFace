@@ -384,9 +384,9 @@ async function retail(context) {
 }
 
 // Measured once on this machine at HEAD (2026-12-15): generated --check 74 s,
-// check-arch --export-commit 61 s, source reachability 41 s. Each product check
-// gets about twice its measured time; the stage is their sum so one slow check
-// cannot starve the next.
+// check-arch --export-commit 61 s, source reachability 41 s. The hash-based fresh
+// check takes ~2 s; its budget stays generous so a busy machine cannot starve the
+// architecture and reachability steps that follow.
 export const PRODUCT_STEP_MS = { generated: 150_000, architecture: 125_000, reachability: 85_000 };
 const PRODUCT_STAGE_MS = PRODUCT_STEP_MS.generated + PRODUCT_STEP_MS.architecture + PRODUCT_STEP_MS.reachability;
 
@@ -396,7 +396,7 @@ async function checkSource({ run, commit, deadline: stageDeadline = Infinity }) 
   const step = (name, args, ms) => run({
     name, args, deadline: Math.min(Date.now() + ms, stageDeadline),
   });
-  await step('Generated products', ['scripts/generated.mjs', '--check'], PRODUCT_STEP_MS.generated);
+  await step('Generated products', ['scripts/fresh.mjs', '--check'], PRODUCT_STEP_MS.generated);
   await step('Architecture', ['scripts/engine/check-arch.mjs', '--export-commit=' + commit], PRODUCT_STEP_MS.architecture);
   await step('Source reachability', ['scripts/check-src-reachability.mjs', '--commit=' + commit], PRODUCT_STEP_MS.reachability);
   return {};

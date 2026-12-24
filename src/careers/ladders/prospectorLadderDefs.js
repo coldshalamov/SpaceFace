@@ -197,40 +197,40 @@ export const PROSPECTOR_LADDER_FAILURE = Object.freeze({
  */
 export const PROSPECTOR_LADDER_DIALOGUE = Object.freeze({
   survey_circuit: Object.freeze({
-    acceptLine: 'Survey three sites. Grade what you pulse.',
-    successLine: 'Circuit filed. Map remembers.',
-    failLine: 'Survey empty. Close the rocks.',
-    recoveryLine: 'Pulse again. Hold near seams.',
+    acceptLine: 'Survey three sites. Get a fair reading or better.',
+    successLine: 'Three good readings. I’ve marked them.',
+    failLine: 'Nothing on the scan. Get closer.',
+    recoveryLine: 'Get near a seam and scan again.',
   }),
   seam_fracture_mastery: Object.freeze({
-    acceptLine: 'Seams first. Fracture clean. Watch hold.',
-    successLine: 'Take secured. Fracture skill shown.',
-    failLine: 'Hold jammed or core wasted.',
-    recoveryLine: 'Free space. Beam the bright seams.',
+    acceptLine: 'Hit three seams. Bring up 8 ore. Crack a rock or cut a rich core.',
+    successLine: 'That’s a clean break.',
+    failLine: 'Check your hold and the core.',
+    recoveryLine: 'Make room. Cut the bright seams.',
   }),
   claim_stake: Object.freeze({
-    acceptLine: 'Stake a body. Pay the claim fee.',
-    successLine: 'Claim sealed. Modules wait.',
-    failLine: 'Fee short or body taken.',
-    recoveryLine: 'Earn the fee. Find open rock.',
+    acceptLine: 'Pick an unclaimed rock. Pay the fee.',
+    successLine: 'Your rock. Build when you’re ready.',
+    failLine: 'Check the price and the owner.',
+    recoveryLine: 'Bring the fee to an open rock.',
   }),
   claim_conflict: Object.freeze({
-    acceptLine: 'Raiders on your stake. Hold the claim.',
-    successLine: 'Claim held. Threat broken.',
-    failLine: 'Heat or retreat voided the defense.',
-    recoveryLine: 'Clear heat. Return to the stake.',
+    acceptLine: 'Raiders on your rock. Drive them off.',
+    successLine: 'Rock’s still yours.',
+    failLine: 'You left the fight or got wanted.',
+    recoveryLine: 'Clear your name and get back there.',
   }),
   refinery_sector_consequence: Object.freeze({
-    acceptLine: 'Refine the take. Leave the belt changed.',
-    successLine: 'Refinery loop closed. Prospector sealed.',
-    failLine: 'No feedstock. Pull ore or build later.',
-    recoveryLine: 'Mine again. Sell at the refinery.',
+    acceptLine: 'Build a refinery or sell 8 ore.',
+    successLine: 'That’s the ore accounted for.',
+    failLine: 'No ore through yet.',
+    recoveryLine: 'Cut another load and sell it.',
   }),
   role_hull_capstone: Object.freeze({
-    acceptLine: 'Own a Pelican. Bring the next seam home.',
-    successLine: 'Pelican registered. Belt work is yours.',
-    failLine: 'No Pelican on the ownership ledger.',
-    recoveryLine: 'Register a Pelican. Belt work waits.',
+    acceptLine: 'Buy a Pelican for the next load.',
+    successLine: 'Now you’ve got a winch.',
+    failLine: 'You still need a Pelican.',
+    recoveryLine: 'Come back with a Pelican.',
   }),
 });
 
@@ -270,8 +270,8 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
       theme: 'survey_seam_mastery',
       prerequisites: Object.freeze([PROSPECTOR_LADDER_UNLOCK]),
       listen: PROSPECTOR_LADDER_LISTEN.survey_circuit,
-      objective: 'Survey three sites. Grade what you pulse.',
-      teach: 'Map memory, not a single scan checkbox.',
+      objective: 'Survey three sites. Get a fair reading or better.',
+      teach: 'Get close. Three empty scans cost you the job.',
       params: PROSPECTOR_LADDER_PARAMS.survey,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.survey_circuit,
       soft: PROSPECTOR_LADDER_SOFT.survey_circuit,
@@ -291,7 +291,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'seam_fracture_mastery',
       index: 1,
-      title: 'Seam & Fracture',
+      title: 'Break the seam',
       theme: 'heat_vent_fracture_skill',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -301,8 +301,8 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
         }),
       ]),
       listen: PROSPECTOR_LADDER_LISTEN.seam_fracture_mastery,
-      objective: 'Seams first. Fracture clean. Watch the hold.',
-      teach: 'Weapon overheat is not WANTED heat.',
+      objective: 'Hit three seams. Bring up 8 ore. Crack a rock or cut a rich core.',
+      teach: 'Let the cutter cool between passes.',
       params: PROSPECTOR_LADDER_PARAMS.seam,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.seam_fracture_mastery,
       soft: PROSPECTOR_LADDER_SOFT.seam_fracture_mastery,
@@ -317,7 +317,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'claim_stake',
       index: 2,
-      title: 'Claim Stake',
+      title: 'Claim a rock',
       theme: 'claim_conflict_setup',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -328,7 +328,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
       ]),
       listen: PROSPECTOR_LADDER_LISTEN.claim_stake,
       objective: 'Stake a body. Pay the claim fee.',
-      teach: 'Ownership costs real credits.',
+      teach: 'Check the price before you stake it.',
       params: PROSPECTOR_LADDER_PARAMS.claim,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.claim_stake,
       recovery: Object.freeze({
@@ -343,7 +343,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'claim_conflict',
       index: 3,
-      title: 'Claim Conflict',
+      title: 'Defend the claim',
       theme: 'claim_conflict',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -354,7 +354,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
       ]),
       listen: PROSPECTOR_LADDER_LISTEN.claim_conflict,
       objective: 'Raiders on your stake. Hold the claim.',
-      teach: 'Lawful responders are not free kills.',
+      teach: 'Leave patrols alone.',
       params: PROSPECTOR_LADDER_PARAMS.conflict,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.claim_conflict,
       soft: PROSPECTOR_LADDER_SOFT.claim_conflict,
@@ -369,7 +369,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'refinery_sector_consequence',
       index: 4,
-      title: 'Refinery Consequence',
+      title: 'Refine or sell',
       theme: 'refinery_sector_consequence',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -379,8 +379,8 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
         }),
       ]),
       listen: PROSPECTOR_LADDER_LISTEN.refinery_sector_consequence,
-      objective: 'Refine the take. Leave the belt changed.',
-      teach: 'Sector consequence is field memory + market supply.',
+      objective: 'Build a refinery or sell 8 ore.',
+      teach: 'A bulk delivery counts too.',
       params: PROSPECTOR_LADDER_PARAMS.refinery,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.refinery_sector_consequence,
       soft: PROSPECTOR_LADDER_SOFT.refinery_sector_consequence,
@@ -399,7 +399,7 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'role_hull_capstone',
       index: 5,
-      title: 'Pelican Command',
+      title: 'Buy a Pelican',
       theme: 'physical_role_hull_ownership',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -409,8 +409,8 @@ export const PROSPECTOR_LADDER_DEF = Object.freeze({
         }),
       ]),
       listen: PROSPECTOR_LADDER_LISTEN.role_hull_capstone,
-      objective: 'Own a Pelican. Bring the next seam home.',
-      teach: 'A career becomes physical when the right hull is yours.',
+      objective: 'Buy a Pelican for the next load.',
+      teach: 'Look in the Shipyard.',
       params: PROSPECTOR_LADDER_PARAMS.roleHull,
       dialogue: PROSPECTOR_LADDER_DIALOGUE.role_hull_capstone,
       recovery: Object.freeze({

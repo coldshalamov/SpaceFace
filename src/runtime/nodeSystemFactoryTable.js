@@ -75,6 +75,8 @@ import { shepherd12 } from '../systems/shepherd12.js';
 import { holdfast } from '../systems/holdfast.js';
 import { bellhop } from '../systems/bellhop.js';
 import { practiceYard } from '../systems/practiceYard.js';
+import { pointerBond } from '../systems/pointerBond.js';
+import { strangeCargo } from '../systems/strangeCargo.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { recoveryEncounter } from '../systems/recoveryEncounter.js';
 import { factionConcord } from '../systems/faction_concord.js';
@@ -98,7 +100,6 @@ import { bandRadio } from '../systems/bandRadio.js';
 import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
 import { crew } from '../systems/crew.js';
 import { worldPressure } from '../systems/worldPressure.js';
-import { haul } from '../systems/haul.js';
 
 export function getNodeSystemFactoryTable(options = {}) {
   return createSystemFactoryTable({ ...options,
@@ -174,6 +175,8 @@ export function getNodeSystemFactoryTable(options = {}) {
     holdfast: holdfast,
     bellhop: bellhop,
     practiceYard: practiceYard,
+    pointerBond: pointerBond,
+    strangeCargo: strangeCargo,
     gravedigger: gravedigger,
     recoveryEncounter: recoveryEncounter,
     faction_concord: factionConcord,
@@ -197,7 +200,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     plants: plantsRuntime,
     crew: crew,
     worldPressure: worldPressure,
-    haul: haul,
   });
 }
 // </generated:system-bindings>

@@ -14,9 +14,18 @@ for (const [boss, ticks] of [['iron_maw', 800], ['mirrorjaw_foreman', 500], ['ya
     const mustHappen = { 'ai:encounterPhase': 1, 'ai:encounterCommand': 1 };
     if (boss === 'iron_maw' || boss === 'yardmaster') {
       mustHappen['ai:encounterCommand'] = 2;
+    }
+    if (boss === 'yardmaster') {
       mustHappen['ai:reinforcementScheduled'] = 1;
       mustHappen['ai:reinforcementSpawned'] = 2;
       assert.equal(events['capitalBoss:wingRequested'], 1, 'the score owns one wing across pressure and act changes');
+    }
+    // SIM-MAW-THIRDS: in Swarm the Maw comes alone (its screen stayed in Adventure, and its
+    // reinforcement package is refused with it), so the pressure replay must never ask the
+    // score for a wing or schedule a reinforcement.
+    if (boss === 'iron_maw') {
+      assert.equal(events['capitalBoss:wingRequested'] ?? 0, 0, 'the Maw comes alone in Swarm: no wing is requested');
+      assert.equal(events['ai:reinforcementScheduled'] ?? 0, 0, 'the Maw comes alone in Swarm: no reinforcement is scheduled');
     }
     t.diagnostic(JSON.stringify(Object.fromEntries(Object.entries(events).filter(([k]) =>
       k.startsWith('ai:encounter') || k.startsWith('ai:reinforcement') || k === 'entity:killed' || k === 'capitalBoss:actChanged'))));

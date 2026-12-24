@@ -41,10 +41,6 @@ export function bolusCableStyle(state) {
 /** Adapt only the renderer-owned profile; the attachment remains simulation-owned. */
 export function applyBolusCableProfile(profile, style) {
   if (!profile || !style || !(profile.coreHalfWidth > 0)) return profile;
-  const scale = (style.width * 0.5) / profile.coreHalfWidth;
-  profile.coreHalfWidth *= scale;
-  profile.sheathHalfWidth *= scale;
-  profile.collarCrownHalfWidth *= scale;
-  profile.collarLipHalfWidth *= scale;
+  profile.coreHalfWidth = style.width * 0.5;
   return profile;
 }

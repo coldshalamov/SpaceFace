@@ -276,3 +276,47 @@ test('a nozzle moving slower than the sample spacing is still recorded on the cl
   assert.equal(sampler.sampleInto(x, z, null, 16), 2);
   assert.ok(close(x[1], 0.08), `recorded at the nozzle, not at the sample before it (${x[1]})`);
 });
+
+test('at 20 pictures a second the wake is the curve the bell flew, not chords between pictures', () => {
+  const radius = 60;
+  const speed = 240;
+  const at = (t) => ({ x: Math.cos(t * speed / radius) * radius, y: 0, z: Math.sin(t * speed / radius) * radius, aftX: -1, aftY: 0, aftZ: 0 });
+  const trail = new ContrailTrail(THREE, {});
+  for (let i = 0; i <= 16; i++) trail.update(1 / 20, at(i / 20), BURN);
+  const line = trail.samplePositions();
+  let bend = 0;
+  for (let i = 1; i < line.length - 5; i++) {
+    const [a, b, c] = [line[i - 1], line[i], line[i + 1]];
+    const turn = Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x);
+    bend = Math.max(bend, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+    assert.ok(line[i].age >= line[i - 1].age, 'age runs one way along the wake');
+    assert.ok(Math.abs(Math.hypot(b.x, b.z) - radius) < 0.4, 'the wake lies on the flown circle');
+  }
+  // One 20 Hz step turns 0.2 rad. No single joint of the drawn line may show it.
+  assert.ok(bend < 0.09, `sharpest joint ${bend.toFixed(3)} rad`);
+  trail.dispose();
+});
+
+test('a yank on the Rope lifts the brush: two strokes that close at the corner, never one bent wire', () => {
+  for (const fps of [15, 60]) {
+    const trail = new ContrailTrail(THREE, {});
+    const step = 200 / fps;
+    let x = 0;
+    let z = 0;
+    for (let i = 0; i < fps * 0.8; i++) {
+      const heading = i < fps * 0.4 ? 0 : 2.6;
+      x += Math.cos(heading) * step;
+      z += Math.sin(heading) * step;
+      trail.update(1 / fps, { x, y: 0, z, aftX: -1, aftY: 0, aftZ: 0 }, BURN);
+    }
+    const line = trail.samplePositions();
+    const cut = line.findIndex((p, i) => i > 0 && p.segment !== line[i - 1].segment);
+    assert.ok(cut > 1 && cut < line.length - 2, `${fps}: the yank starts a new stroke`);
+    assert.deepEqual([line[cut].x, line[cut].z], [line[cut - 1].x, line[cut - 1].z], 'both strokes meet at the corner');
+    assert.equal(line[cut].drive, 0, 'the old stroke closes cold');
+    assert.equal(line[cut - 1].drive, 0, 'the new one opens cold');
+    assert.equal(line[0].drive, 1, 'and is back at full heat');
+    assert.equal(new Set(line.map((p) => p.segment)).size, 2, 'one yank, one break');
+    trail.dispose();
+  }
+});

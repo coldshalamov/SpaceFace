@@ -267,11 +267,12 @@ test('a Swarm clear sends the nearest paid live chip poses across the worker bri
   const receipt = projectBridgeEvent(event.event, event.payload);
   assert.equal(receipt.dropped, false);
   assert.deepEqual(receipt.flat, {
-    wave, runToken: run.retireToken, reason: 'round_clear',
+    wave, runToken: run.retireToken, reason: 'round_clear', credits: receipt.flat.credits,
     chips: waiting.slice(3).reverse().map(chip => ({ entityId: chip.id, occupantGeneration: chip.occupantGeneration,
-      x: chip.pos.x, z: chip.pos.z, radius: chip.radius })),
+      credits: 10, x: chip.pos.x, z: chip.pos.z, radius: chip.radius })),
   });
   const paid = named(h.emitted, 'run:awardRequested').filter(event => event.payload.reason === 'sweep:round_clear');
+  assert.equal(receipt.flat.credits, paid.reduce((sum, event) => sum + event.payload.credits, 0), 'the sweep names what it paid');
   assert.equal(paid.length, waiting.length + 1, 'the missing body is still paid, and the visual cap never caps pay');
 });
 

@@ -43,9 +43,7 @@ test('4. Resilient Self-Recharging Shields: player hulls receive generous shield
   );
 
   // Electrical blowout recipe definitions
-  const popRecipe = RECIPES.find((r) => r.id === 'sfx_shield_blowout_pop');
   const alarmRecipe = RECIPES.find((r) => r.id === 'sfx_shield_blowout_alarm');
-  assert.ok(popRecipe, 'sfx_shield_blowout_pop recipe must be defined');
   assert.ok(alarmRecipe, 'sfx_shield_blowout_alarm recipe must be defined');
 });
 

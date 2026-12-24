@@ -2379,6 +2379,8 @@ export const fields = {
       this, state, rt, fieldsList, metaSummary, affectedIds,
       pilotHas(state, 'conjurer_combo'), ph, phOn, phT,
       plowFieldExclusionIds(rt, state.tick, this._plowExclusions ??= new Set()),
+      state.haul && state.haul.coreId != null && state.haul.ships && state.haul.ships.length > 0
+        ? state.haul.coreId : null,
     );
     const queries = membership.queries;
     phT = membership.phT;

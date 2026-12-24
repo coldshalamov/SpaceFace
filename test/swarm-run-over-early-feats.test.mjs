@@ -57,6 +57,8 @@ test('a feat earned in a cold Swarm launch appears in the Run Over recap', async
   // The run starts, then the achievements ledger earns a feat on the same bus — the exact
   // { id, wave } payload src/systems/achievements.js publishes. No results screen has mounted
   // yet on this route, so collection must already be listening from the title press.
+  // The door loads the results code in the background; a real run starts long after it lands.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   bus.emit('run:started', {});
   bus.emit('feat:earned', { id: 'first_rope', wave: 1 });
 
@@ -65,7 +67,7 @@ test('a feat earned in a cold Swarm launch appears in the Run Over recap', async
   assert.deepEqual(tracker.feats(), [{ id: 'first_rope', wave: 1 }],
     'the early feat was heard from the launch on, not lost before the plate mounted');
   const model = runOverBuildPanelModel({ featsEarned: tracker.feats() });
-  assert.deepEqual(model.feats, [{ id: 'first_rope', name: 'First Rope', wave: 1 }],
+  assert.deepEqual(model.feats, [{ id: 'first_rope', name: 'Hooked one', wave: 1 }],
     'the Run Over build panel stamps the feat earned in the run');
 
   tracker.dispose();

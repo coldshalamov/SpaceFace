@@ -22,6 +22,7 @@
 //   Durable verdicts ride story flags (`plantsPl369*`). Props respawn on sector re-entry.
 // - One cell per month; a closed order never reopens (durable flag).
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { queryLane } from '../../../core/entityQuery.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
@@ -138,15 +139,8 @@ export function createPl369LastAllowance() {
       this._lastCellAt = -Infinity;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnDepot() {
       const rm = this.helpers?.removeEntity;

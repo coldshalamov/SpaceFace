@@ -6,7 +6,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
 import { noteBodyDrawn, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
-import { resolveMasslineCableProfile } from '../src/render/masslinePresentation.js';
+import { ROPE_OF } from '../src/systems/scannerReadModel.js';
 import { resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
 
 function tow(t) {
@@ -54,65 +54,55 @@ function tow(t) {
     state.tick++;
     service.updateTelemetryAndBreak();
     fx.update(state);
-    return fx.cables[0];
+    return fx;
   }
   function pixel(position, index) {
     const p = new THREE.Vector3().fromBufferAttribute(position, index).project(camera);
     return new THREE.Vector2(p.x * viewport.width / 2, p.y * viewport.height / 2);
   }
-  return { draw, submit, pixel, camera, link };
+  return { draw, submit, pixel, link, state, owner };
 }
 
-test('a real NPC tow keeps its near hardware and becomes one load-coloured hairline at 700 m and 2 km', t => {
-  const { draw, pixel, camera, link } = tow(t);
-  const cable = draw(150);
-  const [core, sheath, rings] = cable.group.children;
-  const position = core.geometry.attributes.position;
-  const profile = resolveMasslineCableProfile({ chord: Math.hypot(80, 30), load: 0 });
-  const nearWidth = new THREE.Vector3().fromBufferAttribute(position, 0)
-    .distanceTo(new THREE.Vector3().fromBufferAttribute(position, 1));
-  assert.ok(Math.abs(nearWidth - 2 * profile.coreHalfWidth) < 1e-5);
-  assert.ok(cable.group.visible && sheath.visible && rings.visible && rings.geometry.drawRange.count > 0);
-  assert.equal(core.material.uniforms.uSheath.value, 0);
-  const nearOpacity = rings.material.uniforms.uOpacity.value;
-  const nearLength = cable.centerline.length;
-  draw(300);
-  assert.ok(rings.material.uniforms.uOpacity.value > 0 && rings.material.uniforms.uOpacity.value < nearOpacity);
-  assert.ok(cable.centerline.length < nearLength && cable.centerline.length > Math.hypot(80, 30));
-
-  for (const distance of [700, 2000]) {
-    for (const [load, color] of [[0, 0x39d0ff], [0.55, 0xffb35c], [1, 0xff5c5c]]) {
-      draw(distance, load);
-      assert.ok(cable.group.visible);
-      assert.equal(cable.group.userData.attachmentId, link.id);
-      assert.deepEqual(cable.group.children.filter(mesh => mesh.visible), [core]);
-      assert.equal(core.geometry.attributes.position, position);
-      assert.equal(core.geometry.drawRange.count, 6, 'just two triangles, with no interior joints');
-      for (const i of [0, 2]) {
-        const width = pixel(position, i).distanceTo(pixel(position, i + 1));
-        assert.ok(width >= 1 && width <= 2, `${distance} m, end ${i / 2}: ${width} px`);
-      }
-      const u = core.material.uniforms;
-      assert.equal(u.uColor.value.getHex(), color);
-      assert.equal(u.uSheath.value, 1, 'the filament no longer whitens the load colour');
-      assert.equal(u.uOverload.value, 0, 'no orange override on the hot red line');
-    }
+test('a real NPC tow is one thin rope of the same width at every distance', t => {
+  const { draw, pixel, link } = tow(t);
+  const widths = [];
+  for (const distance of [150, 300, 700, 2000]) {
+    const fx = draw(distance, 0.55);
+    assert.equal(fx.mesh.visible, true);
+    assert.equal(fx.lines[0], link);
+    const { position, aAlong } = fx.surface.geometry.attributes;
+    let mid = 0;
+    while (aAlong.getX(mid) < 0.49) mid += 2;
+    widths.push(pixel(position, mid).distanceTo(pixel(position, mid + 1)));
   }
-  camera.zoom = 0.35;
-  camera.updateProjectionMatrix();
-  draw(150);
-  assert.ok(!sheath.visible && !rings.visible, 'zooming out simplifies the same tow without moving it');
-  camera.zoom = 1;
-  camera.updateProjectionMatrix();
-  draw(150);
-  assert.ok(sheath.visible && rings.visible);
-  assert.equal(rings.material.uniforms.uOpacity.value, nearOpacity);
+  for (const width of widths) assert.ok(width > 2.5 && width < 6.5, `strip widths ${widths}`);
+  assert.ok(Math.max(...widths) < Math.min(...widths) * 1.25, `one line at any distance: ${widths}`);
+});
+
+test('whose line it is shows in its shape: only an enemy has thorns', t => {
+  const { draw, state, owner } = tow(t);
+  const look = () => {
+    const fx = draw(150, 0.3), { uRopeOf, uRopeColor } = fx.mesh.material.uniforms;
+    const thorns = [...fx.surface.along.subarray(0, fx.surface.vertexCount)].filter(a => a >= 8).length;
+    return { of: uRopeOf.value[0], color: uRopeColor.value[0].getHex(), thorns };
+  };
+  state.entities.get(state.playerId).team = 0;
+  const worker = look();
+  owner.team = 0;
+  const friend = look();
+  owner.team = 1;
+  owner.data.ai = { forcePlayerTarget: true };
+  const enemy = look();
+  assert.deepEqual([worker.of, friend.of, enemy.of], [ROPE_OF.WORKER, ROPE_OF.FRIEND, ROPE_OF.ENEMY]);
+  assert.equal(new Set([worker.color, friend.color, enemy.color]).size, 3);
+  assert.equal(worker.thorns + friend.thorns, 0);
+  assert.ok(enemy.thorns > 0);
 });
 
 test('a tow disappears and returns with the renderer submission of either endpoint', t => {
   const { draw, submit } = tow(t);
   for (const [a, b] of [[true, false], [false, false], [false, true]]) {
     submit(a, b);
-    assert.equal(draw(700).group.visible, a || b);
+    assert.equal(draw(700).mesh.visible, a || b);
   }
 });

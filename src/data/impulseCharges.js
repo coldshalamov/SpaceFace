@@ -25,8 +25,13 @@ export const IMPULSE_CHARGES = {
     throwSpeed: 120,
     stickRadius: 6,
     armTimeS: 6, // throw cooldown between lobs (GDD §4.4) — NOT post-stick arm delay
-    impulse: 1600,
-    damage: 12,
+    impulse: 2400,
+    damage: 120,
+    // SIM-BOMB-WORTH-A-KEY: damage (only damage) is full out to here, then falls to nothing
+    // at `radius`. A Wasp takes 110 to kill, so a full-damage 90-WU ring clears a pack.
+    fullDamageRadius: 90,
+    // SIM-BOMB-WORTH-A-KEY widened the plate 84 -> 130 (damage full out to 90 WU); the original
+    // chain-priming maths below is kept because the push still has to cross the same 49.2 WU.
     // PQ-137.09 — 42 -> 84. THE NUMBER, and why it moved. A plate is a physical object stuck to a
     // physical face: `_tryStick` can seat it up to hostRadius + chargeRadius + stickRadius from
     // its host's centre (21.2 WU on a light hull), and a hull the host then slams into has its
@@ -38,7 +43,7 @@ export const IMPULSE_CHARGES = {
     // victim needs falloff >= 0.294, i.e. radius >= 49.2 / 0.706 = 69.7; 84 is that with margin
     // and no knife edge. (The floor's Δv side tracks victim cruise — see the impulse note above;
     // impulse 1600 keeps the same 0.294 falloff requirement under combatSpeed 210.)
-    radius: 84,
+    radius: 130,
     falloff: 'linear',
     maxActive: 4,
     cargoVolume: 2,
@@ -54,6 +59,9 @@ export const IMPULSE_CHARGES = {
 // numbers below are the prime WINDOW, the sympathetic YIELD, and the bounds that keep a chain
 // finite.
 export const CHAIN_REACTION = Object.freeze({
+  // SIM-BOMB-WORTH-A-KEY: a hull cooking off keeps the OLD plate strength; only the thrown
+  // Bomb (charge_standard above) grew. comboBlast still reads charge_standard and grows with it.
+  cookoffBase: Object.freeze({ damage: 12, radius: 84, impulse: 1600 }),
   // How long a hull stays cooked after a blast knocks it past the stun threshold. The leaf's
   // number ("~0.8 s"). Short on purpose: a chain has to be a chain, not a fuse that burns for a
   // whole fight. Tick-quantized by the consumer so a prime never straddles a frame.

@@ -54,13 +54,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-05 How long is the swing?
 
-**Decision.** In Swarm a caught body of two pilot masses or less winds in to 90 at 69 WU/s, unless you touch reel. The Rope never lengthens a shorter line. The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
+**Decision.** In Swarm a caught body of two pilot masses or less winds in, or pays out, to 90 at 69 WU/s, unless you touch reel. One length every time is one swing to learn: a rock roped at 35 used to circle the ship at 35 with every enemy just out of reach (23 Dec, first real flight). The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
 
 **Why.** The first crate must be swingable at once. A big ball should swing wide and slow.
 
 **Check.** A catch at 228 is at 90 in two seconds. A catch at 60 stays 60.
 
-**Now.** Not built — rows PLAY-ROPE-SWING-LENGTH and SIM-HAUL-LONG-ARM open.
+**Now.** Built for 90 (PLAY-ROPE-SWING-LENGTH). The longer line over eight ships waits on SIM-HAUL-LONG-ARM.
 
 **Picture.** No
 
@@ -146,13 +146,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-12 What does greed cost?
 
-**Decision.** On the Rope, meeting a wall, machine, boss or too-heavy ship at 90 or more shakes off the three outermost wrecks: one on Matinee, four on Late Show, five on No Refunds. At most once every 30 ticks. Off a ship or boss they scatter and can be caught again. From round 3 a wall, a machine or a lit Dart takes them for good, and from round 7 a Lancer's shot takes one: they break up 20 ticks later and pay nothing.
+**Decision.** On the Rope, meeting a machine, boss or too-heavy ship at 90 or more shakes off the three outermost wrecks: one on Matinee, four on Late Show, five on No Refunds. A wall is everywhere you swing, so it takes only one ship for every three aboard and never strips a haul of one or two (23 Dec: the first real flight lost every small haul to a scrape). At most once every 30 ticks. Off a ship or boss they scatter and can be caught again. From round 3 a wall, a machine or a lit Dart takes them for good, and from round 7 a Lancer's shot takes one: they break up 20 ticks later and pay nothing.
 
 **Why.** The loss is always the pieces you can see hanging furthest out.
 
 **Check.** The player winces before the wall, not after.
 
-**Now.** Partly — three come off on every stake, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
+**Now.** Partly — three come off on every stake, or a third of them at a wall, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
 
 **Picture.** No
 
@@ -170,9 +170,9 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-14 When does it burst?
 
-**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; on its way out, 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1` (let go further out than that and flying in, it keeps its flight); 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. Wrecks leave along their seats at the haul's speed plus 90, using the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
+**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; on its way out, 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1` (let go further out than that and flying in, it keeps its flight); 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. **A throw of two or more goes off among the enemy instead:** after its first 12 ticks, once nobody is left ahead for the whole of it to run into, it bursts at the spot on its path from which its ships reach the most enemies soonest. Every ship within reach of an enemy goes for that enemy, one each, at the haul's speed plus 150, leading it as it moves and turning at most 60 degrees off its seat. The others leave along their seats at the haul's speed plus 90. All of it uses the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
 
-**Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned.
+**Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned. Bursting only at the edge of the picture sprayed empty floor: over 18 flown throws the ships of the burst broke one enemy between them.
 
 **Check.** Throw left, right, up, down and diagonally. Every burst lands inside the picture.
 
@@ -230,13 +230,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-19 How does it read?
 
-**Decision.** The lump is the meter. No bar, number or ring. At 3, 5, 8 and 12 aboard a stencil word stamps beside it for 0.8 s: LITTERING, LARCENY, PIRACY, ACT OF GOD. A burst that hits stamps the biggest word it earned, once. A throw that hits nothing gets no word, no big sound and no stop. No words in Adventure, where those are real crimes.
+**Decision.** The lump is the meter. No bar, number or ring, and nothing is ever drawn over it: the pointer's grip stays on the Rope, just short of the lump. Every hull aboard, and the core once it carries one, wears the Plow's amber edge, so dead dark ships still read on a dark floor. At 3, 5, 8 and 12 aboard a stencil word stamps beside it for 0.8 s: LITTERING, LARCENY, PIRACY, ACT OF GOD. A burst that hits stamps the biggest word it earned, once. A throw that hits nothing gets no word, no big sound and no stop. No words in Adventure, where those are real crimes.
 
 **Why.** Each word is what the pilot would be charged with, and it comes back on the sheet.
 
 **Check.** Freeze at two, three and five aboard. A stranger can say which is biggest without the words.
 
-**Now.** Not built — row PLAY-HAUL-WORDS open.
+**Now.** Built: `src/ui/swarmJuiceHud.js` draws the word, `src/systems/survivalAnnounce.js` gives Madame Kiln her line on eight or more. The edge is `wearHaulRims` in `src/render/haulPresentation.js`, the claw `placeGrip` in `src/render/livingPointer.js`. Not judged in play.
 
 **Picture.** Yes: P2
 

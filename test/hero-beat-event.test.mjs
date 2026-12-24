@@ -31,7 +31,7 @@ function releaseAt(state, t, { classification = 'razor', targetId = 2 } = {}) {
   return { classification, targetId, sourceId: 1 };
 }
 
-test('the four causes each fire one hero:beat with the full wall-free payload', () => {
+test('the five causes each fire one hero:beat with the full wall-free payload', () => {
   const state = world(1);
   const { bus, beats } = boot(state);
   bus.emit('tether:releaseRated', releaseAt(state, 1));
@@ -41,8 +41,10 @@ test('the four causes each fire one hero:beat with the full wall-free payload', 
   bus.emit('combat:throwKillHeavy', { pos: { x: 70, z: 9 }, impactNormal: { x: 0, z: 1 }, mass: 200 });
   state.simTime = 4;
   bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
+  state.simTime = 5;
+  bus.emit('combat:caromKill', { pos: { x: 30, z: 2 }, impactNormal: { x: 0, z: -1 }, mass: 20 });
   assert.deepEqual(beats.map((beat) => beat.cause),
-    ['razorRelease', 'ploughKill', 'throwKillHeavy', 'bossBreak']);
+    ['razorRelease', 'ploughKill', 'throwKillHeavy', 'bossBreak', 'caromKill']);
   for (const beat of beats) {
     assert.deepEqual(Object.keys(beat).sort(), ['cause', 'impactNormal', 'massClass', 'pos']);
     assert.ok(Number.isFinite(beat.pos.x) && Number.isFinite(beat.pos.z));

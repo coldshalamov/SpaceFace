@@ -342,12 +342,16 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
   let _seenPadSeq = -1;
   let _seenTouchSeq = -1;
-  let _lastPromptDevice = 'kbm';
+  // Every new game builds this module again, and the pilot's hands have not moved: start from the device
+  // last in use, or a phone and a pad are told to press keys until they are next touched.
+  let _lastPromptDevice = getPromptDevice();
+  let _padWasLive = false;
   let _seenPadBindings;
   let _seenPadGlyphSet;
   function noteDevice(d) {
     _deviceOrder[d] = ++_deviceCounter;
   }
+  noteDevice(_lastPromptDevice);
   function syncPromptDevice() {
     let dev = 'kbm';
     if (_deviceOrder.gamepad > _deviceOrder.kbm && _deviceOrder.gamepad >= _deviceOrder.touch) dev = 'gamepad';
@@ -827,6 +831,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // C scoreboard (Tab is the target pick), the shared interact key (E). Every Adventure instrument key (maps, comms,
     // codex, find, fleet, photo, debug overlays) is inert while the run is live.
     if (isSwarmControls(state)) {
+      if (state.run.practice && ev.code === 'KeyN') {
+        ev.preventDefault();
+        if (!ev.repeat) bus.emit('ui:nextPracticeShip', {});
+        return;
+      }
       if (key === 'Escape' || key === 'p' || key === 'P') {
         if (ev.repeat) return;
         ev.preventDefault();
@@ -2050,6 +2059,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         && state.entities?.get?.(state.playerId)?.alive !== false) {
         bus.emit('race:toggleView', { source: 'gamepad' });
       }
+      // The mine binding is free in Swarm. The pad owner still resolves
+      // remaps and the LB + D-pad reel chord before this edge arrives.
+      if (isSwarmControls(state) && state.run.practice && gp.actions.mine?.pressed) {
+        bus.emit('ui:nextPracticeShip', {});
+        return;
+      }
       if (gp.actions.dock && gp.actions.dock.pressed) doFlightInteract();
       if (gp.actions.pause && gp.actions.pause.pressed) {
         screenManager.pushScreen('pause');
@@ -2129,7 +2144,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Presence is not a gesture. On loss keep the last live device's hints until
     // a real button or stick movement on the replacement takes them back.
     const padConnected = gp?.isConnected?.() === true;
-    if (!padConnected) _deviceOrder.gamepad = -1;
+    if (_padWasLive && !padConnected) _deviceOrder.gamepad = -1;
+    _padWasLive = padConnected;
     // PQ-164.01: fold new pad/touch activity edges into the prompt-device order. When both moved
     // this frame, the shared input sequence decides which was truly later.
     const padSeq = gp && Number.isFinite(gp.lastActiveSeq) ? gp.lastActiveSeq : -1;

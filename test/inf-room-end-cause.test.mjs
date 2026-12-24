@@ -15,7 +15,7 @@ import { test } from 'node:test';
 
 import { buildKillPresentationReceipt } from '../src/systems/combat.js';
 import { styleCauseFromKill } from '../src/systems/survivalStyle.js';
-import { swarmKillCauseWord, SWARM_ARENA_KILL_WORDS } from '../src/data/swarmJuice.js';
+import { swarmKillCauseWord, SWARM_KILL_WORDS } from '../src/data/swarmJuice.js';
 
 const STATE = { playerId: 7, entities: { get: () => null } };
 const TARGET = { id: 11, type: 'ship', pos: { x: 5, z: 5 }, vel: { x: 0, z: 0 }, data: {} };
@@ -68,16 +68,17 @@ test('the word the room says matches the honest family', () => {
     presentation: buildKillPresentationReceipt(STATE, TARGET, 7, lethalFor({ kind: 'mine', id: 'm1' }, 'mine')),
   });
   assert.equal(mined, 'explosive');
-  assert.equal(swarmKillCauseWord({ cause: mined, arenaId: 'helios_core' }), 'COOKED');
+  assert.equal(swarmKillCauseWord({ cause: mined, arenaId: 'helios_core' }), 'BLASTED');
   const crushed = styleCauseFromKill({
     presentation: buildKillPresentationReceipt(STATE, TARGET, 7, lethalFor({ kind: 'crusher_jaws', id: 'toy1' }, 'crusher_jaws')),
   });
   assert.equal(crushed, 'terrain');
-  assert.equal(swarmKillCauseWord({ cause: crushed, surface: 'terrain', arenaId: 'asteroid_mill' }), 'MILLED');
+  assert.equal(swarmKillCauseWord({ cause: crushed, surface: 'terrain', arenaId: 'asteroid_mill' }), 'SLAMMED');
 });
 
 test('every arena names the mined and slammed ends the honest families resolve to', () => {
-  for (const [arenaId, words] of Object.entries(SWARM_ARENA_KILL_WORDS)) {
+  for (const arenaId of ['helios_core', 'cryo_drift', 'lagrange_crucible']) {
+    const words = SWARM_KILL_WORDS;
     assert.equal(swarmKillCauseWord({ cause: 'explosive', arenaId }), words.mined);
     assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'terrain', arenaId }), words.slammed);
   }

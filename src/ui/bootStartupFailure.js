@@ -74,12 +74,22 @@ export function presentStartupFailure({
     overlay.dataset.startupFailure = canRetry ? 'retrying' : 'failed';
     const label = overlay.querySelector('[data-loading-label]');
     const detail = overlay.querySelector('[data-loading-detail]');
-    if (label) label.textContent = canRetry ? 'Restarting the flight systems' : 'Startup could not finish';
+    const line = overlay.querySelector('[data-loading-scene-line]');
+    if (line && canRetry) line.textContent = 'Couldn’t start. Trying again.';
+    if (label) {
+      label.hidden = canRetry;
+      label.textContent = canRetry ? '' : 'Couldn’t start';
+    }
     if (detail) {
-      detail.textContent = canRetry
-        ? 'A flight system did not load. Trying once more.'
-        : `Reload to retry. Your saved games have not been changed. (${summary})`;
-      if (!canRetry) detail.classList.add('boot-error');
+      detail.hidden = canRetry;
+      detail.textContent = canRetry ? '' : 'Your saves are safe.';
+    }
+    overlay.dataset.startupError = summary;
+    const button = overlay.querySelector('.boot-reload');
+    if (button && !canRetry && typeof reload === 'function') {
+      button.hidden = false;
+      button.onclick = reload;
+      button.focus();
     }
   }
   if (canRetry) {
@@ -118,7 +128,7 @@ export function presentWorkerRestartFailure({ presenter, session, failure, check
 // The rejected import's SyntaxError names a token but never the file, so "Unexpected token ':'"
 // alone has sent repair into a 2,000-module tree twice. On the terminal failure — never on the
 // success path, and never inside the retry window — we re-parse each warmed module ourselves
-// and put the filename on screen. Every failure mode degrades to the plain message.
+// and retain the filename for diagnostics. Every failure mode degrades to the plain message.
 
 async function defaultFetchText(href) {
   try {
@@ -183,14 +193,12 @@ export function startupProbeHrefs(doc) {
   return hrefs;
 }
 
-/** Put the culprit file on the dead-end screen after the fact; a no-op when diagnosis found none. */
+/** Record the culprit file for diagnostics after the fact; a no-op when diagnosis found none. */
 export function annotateStartupFailure({ overlay, culprits, summary } = {}) {
   if (!overlay || !culprits || !culprits.length) return false;
-  const detail = overlay.querySelector('[data-loading-detail]');
-  if (!detail) return false;
+  if (!overlay.dataset) return false;
   const first = culprits[0];
   const more = culprits.length > 1 ? ` (+${culprits.length - 1} more)` : '';
-  detail.textContent = 'Reload to retry. Your saved games have not been changed. '
-    + `(${first.href}: ${first.message || summary || 'syntax error'}${more})`;
+  overlay.dataset.startupError = `${first.href}: ${first.message || summary || 'syntax error'}${more}`;
   return true;
 }

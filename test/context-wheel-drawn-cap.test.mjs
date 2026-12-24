@@ -29,7 +29,7 @@ function uncappedActions(state, callinPending = 0) {
   const cloakAvailable = !!(state.massline2 && state.massline2.cloak
     && state.massline2.cloak.available === true);
   return SLICES.filter((slice) => {
-    if (!contextActionAllowed(state, slice.action)) return false;
+    if (!slice.uiEvent && !contextActionAllowed(state, slice.action)) return false;
     if (slice.needsCloak && !cloakAvailable) return false;
     if (slice.needsSite && !selectedWorldSiteTarget(state)) return false;
     if (slice.needsCallin && callinPending <= 0) return false;
@@ -106,8 +106,8 @@ test('row 1: a fitted cloak draws eight wedges — the pylon overflow never reac
   const mounted = mountWheel(state);
   try {
     const uncapped = uncappedActions(state);
-    assert.equal(uncapped.length, 9, 'free flight with a cloak is nine legal slices at HEAD');
-    assert.equal(uncapped.at(-1), 'deployShieldPylon', 'the pylon is the ninth, overflow seat');
+    assert.equal(uncapped.length, 10, 'free flight with a cloak is ten legal slices');
+    assert.equal(uncapped.at(-1), 'deployShieldPylon', 'the pylon is the last, overflow seat');
 
     holdOpen(state, mounted.wheel);
     const wedges = drawnRing(mounted.doc);
@@ -118,11 +118,11 @@ test('row 1: a fitted cloak draws eight wedges — the pylon overflow never reac
     assert.ok(drawn.length < uncapped.length, 'the drawn ring is not the uncapped legal list');
     assert.deepEqual(drawn, expected, 'the drawn ring is the helper\'s ring');
     assert.deepEqual(drawn, [
-      'cloak', 'countermeasure', 'cycleBomb', 'autoFire',
-      'travelBurn', 'cruise', 'deployBeacon', 'jettisonLot',
+      'cargo', 'cloak', 'countermeasure', 'cycleBomb', 'autoFire',
+      'travelBurn', 'cruise', 'deployBeacon',
     ]);
     assert.equal(drawn.at(-1), expected.at(-1), 'the last seat matches the helper\'s last seat');
-    assert.ok(!drawn.includes('deployShieldPylon'), 'the pylon overflow seat is the one dropped');
+    assert.ok(!drawn.includes('deployShieldPylon'), 'the pylon stays an overflow seat');
   } finally {
     mounted.restore();
   }
@@ -136,7 +136,7 @@ test('row 1: a selected world site plus a skim band seats contextual slices firs
   const mounted = mountWheel(state);
   try {
     const uncapped = uncappedActions(state);
-    assert.equal(uncapped.length, 11, 'site beam and scoop join the nine: eleven legal slices');
+    assert.equal(uncapped.length, 12, 'site beam and scoop join the ten: twelve legal slices');
 
     holdOpen(state, mounted.wheel);
     const drawn = drawnRing(mounted.doc).map((w) => w.dataset.action);
@@ -144,11 +144,11 @@ test('row 1: a selected world site plus a skim band seats contextual slices firs
     const expectedActions = expected.map((s) => s.action);
 
     assert.equal(drawn.length, WHEEL_MAX_SLICES, 'the drawn ring is capped at WHEEL_MAX_SLICES');
-    assert.ok(uncapped.length > drawn.length, 'eleven legal, eight drawn');
+    assert.ok(uncapped.length > drawn.length, 'twelve legal, eight drawn');
     assert.deepEqual(drawn, expectedActions, 'the drawn ring is the helper\'s ring');
     assert.deepEqual(drawn, [
-      'siteBeam', 'scoop', 'cloak', 'countermeasure',
-      'cycleBomb', 'autoFire', 'travelBurn', 'cruise',
+      'siteBeam', 'scoop', 'cargo', 'cloak', 'countermeasure',
+      'cycleBomb', 'autoFire', 'travelBurn',
     ]);
     // Contextual seats lead the ring in the helper's order: site beam, then skim scoop.
     assert.deepEqual(expected.slice(0, 2).map((s) => s.action), ['siteBeam', 'scoop']);

@@ -104,8 +104,8 @@ live hold.
 (`armTimeS`) 6, `impulse` 1600, `damage` 12, `radius` 84, linear falloff, `maxActive` 4. It sticks to
 ships, drones and asteroids and never to its thrower for the first 0.35 s. Drift bombs use
 `BOMB_DEFS` (per-bomb `cooldownS`, 1.2 to 3.5) with `BOMB_DRIFT`. Order when 4 is pressed with
-nothing armed: cargo charge (when `bombUsesCharge`), otherwise drift bomb. Swarm call-ins no longer ride
-key 4 (`input.js` sets `swarmBombThrow` false; `swarmBombSelection` is read only by presentation).
+nothing armed: cargo charge (when `bombUsesCharge`), otherwise drift bomb. Swarm call-ins are on the
+wheel, not key 4 (`swarmCallins.js`).
 
 **Plow** (`FIELD_DEFS.cone`): wedge radius 260, half-angle 0.56 rad, `originGap` 10, strength 260,
 falloff 1.2, no cooldown. Pack: `capacity` 25, `maxMass` 2500, `omega` 6, `maxAccel` 1600,

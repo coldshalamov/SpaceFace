@@ -92,8 +92,8 @@ test('two wrecks of different ages cool independently — no shared birth unifor
   const oldEmber = { mats: old, killedAt: 0 };
   updateHulkEmber(freshEmber, 0.5);
   updateHulkEmber(oldEmber, 5);
-  const freshHull = fresh.find(m => m.userData.hulkEmberGain === 0.04);
-  const oldHull = old.find(m => m.userData.hulkEmberGain === 0.04);
+  const freshHull = fresh.find(m => m.userData.hulkEmberGain === 1);
+  const oldHull = old.find(m => m.userData.hulkEmberGain === 1);
   assert.notEqual(freshHull, oldHull, 'each wreck owns its own dead clones');
   assert.ok(
     freshHull.emissiveIntensity > oldHull.emissiveIntensity,

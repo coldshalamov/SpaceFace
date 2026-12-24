@@ -166,24 +166,6 @@ function landmarks() {
   ];
 }
 
-/** Cross the actual gaps beside the hull that obstructs the direct line, never through it. */
-function spineCrossings(setpieces) {
-  return setpieces
-    .filter((piece) => piece.toys[0].spaceStructure === 'keel-spine'
-      || piece.toys[0].spaceStructure === 'drydock-plate')
-    .map((piece) => {
-      const toy = piece.toys[0];
-      const z = toy.pos.z <= 0 ? -420 : 420;
-      return {
-        id: `${toy.id}-crossing`,
-        a: { x: -740, z },
-        b: { x: -140, z },
-        halfWidth: 240,
-        box: { x: toy.pos.x, z: toy.pos.z, ...toy.levelBox },
-      };
-    });
-}
-
 /**
  * Build the local-space plan. `at` is ignored here; `spaceLevelFor` translates every absolute
  * point once. Keeping the authored numbers local makes the level readable and render-safe.
@@ -222,14 +204,13 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       { id: 'crucible-lane-north', a: { x: -530, z: -420 }, b: { x: -40, z: -420 }, clearanceWu: 210 },
       { id: 'crucible-lane-south', a: { x: -530, z: 420 }, b: { x: -40, z: 420 }, clearanceWu: 210 },
     ],
-    corridors: spineCrossings(setpieces),
     floorPlan: LAGRANGE_FLOOR_PLAN,
     law: 'pull',
     bossRole: { id: 'tidal_engine', hullId: 'dreadnought_boss', role: 'elite', law: LAGRANGE_LEVEL_ID },
     ambient: {
       core: {
         kind: 'well', center: LAGRANGE_CORE, radius: 1050, strength: 185,
-        falloff: 1.15, innerThroat: { radius: 95, strength: 780 },
+        falloff: 1.15,
       },
       planet: {
         kind: 'well', center: LAGRANGE_PLANET, innerRadius: LAGRANGE_PLANET.innerRadius,
@@ -239,11 +220,11 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       reentryLipX: 1170,
     },
     planet: LAGRANGE_PLANET,
-    vortex: { x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, radius: 380, shardTiers: 3, accentHex: 0x6ad4ff },
+    vortex: { x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, radius: 380 },
     plume: null,
     forge: LAGRANGE_FORGE,
     lights: [
-      { id: 'core', color: 0x6ad4ff, x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, y: 150, intensity: 22000, range: 820 },
+      { id: 'core', color: 0xcfe4ff, x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, y: 70, intensity: 30000, range: 820 },
       { id: 'spine', color: 0x9bc8ff, x: -320, z: 0, y: 90, intensity: 16000, range: 620 },
       { id: 'shelf', color: 0xff7b38, x: 1400, z: 280, y: 70, intensity: 18000, range: 700 },
       { id: 'forge', color: 0xffb84d, x: LAGRANGE_FORGE.x, z: LAGRANGE_FORGE.z, y: 60, intensity: 14000, range: 420 },

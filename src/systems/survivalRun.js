@@ -333,7 +333,7 @@ export const survivalRun = {
     // start parked one below its first round) resumes to exactly what PLAY gives.
     const tele = run.telemetry;
     const startWave = tele && Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
-    if (!Number.isInteger(run.wave) || run.wave < startWave) return;
+    if (!Number.isInteger(run.wave) || (run.wave < startWave && !this._resumed)) return;
     const p = this.state && this.state.player;
     const owned = p && Array.isArray(p.ownedShips)
       ? p.ownedShips[Number.isInteger(p.activeShipIndex) ? p.activeShipIndex : 0]
@@ -351,6 +351,8 @@ export const survivalRun = {
       // Whether the card screen is closed is local to this break.
       const telemetry = { ...run.telemetry };
       delete telemetry.deferredHandWave;
+      // Quit at the door or the Bench and the run comes back to it, not past it.
+      if (run.phase !== 'wave_intro' && swarmShopsThisWave(run)) telemetry.resumeAtStop = true;
       return writeSwarmResume({
         wave: (Number.isInteger(run.wave) ? run.wave : 0) + 1,
         seed: run.seed,
@@ -418,6 +420,7 @@ export const survivalRun = {
 
   _onStarted(payload) {
     this._resetMachine();
+    this._resumed = payload?.swarmResumed === true;
     const run0 = liveSurvivalRun(this.state);
     // A fresh Swarm launch (PLAY, a checkpoint start — anything that did not press Resume)
     // retires the previous run's slot up front: quitting the new run in round 1 must not
@@ -545,6 +548,11 @@ export const survivalRun = {
     // the loading screen needs to prepare, leaving invisible pursuers in flight.
     if (isSwarmRuleset(run.ruleset) && !run.telemetry?.saucerFlight) {
       installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
+    }
+    if (run.telemetry?.resumeAtStop) {
+      delete run.telemetry.resumeAtStop;
+      this._requestTransition('loadout', 'draft', REASON_DRAFT_OPEN);
+      return;
     }
     this._requestTransition('loadout', 'arena_intro', REASON_READY);
     this._requestTransition('arena_intro', 'wave_intro', REASON_INTRO_DONE);

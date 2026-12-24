@@ -53,7 +53,7 @@ import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.j
 import { isMothlightTender, isMothlightLamp, MOTHLIGHT_RADIUS } from '../data/mothlightBody.js';
 import { recordCeresWorkfleetAuthoredSource, recordLatchAuthoredSource } from '../core/machineryPresentation.js';
 import { dedupWarn, noteLaneFault } from '../core/warnDedup.js';
-import { rootTextureFault } from './residencyManager.js';
+import { hasUnresidentGeometry, rootTextureFault } from './residencyManager.js';
 import { installCeresCradleLayoutGuard, installCeresCradleLayoutGuardSteps } from './ceresCradleLayoutVisuals.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace, ceresWorkfleetPlaceFile, ceresWorkfleetPlaceTransform, CERES_BREAKER_ASSET, CERES_BREAKER_FILE, CERES_BREAKER_NORMALIZED_SCALE } from './ceresWorkfleetVisuals.js';
 import { normalizeCeresWorkfleetPackageNodes } from './ceresWorkfleetPackageNodes.js';
@@ -4810,7 +4810,8 @@ function buildPlacePropRoot(entity, record, scene, ownerBoundary, options = {}) 
 
 export function usesSwarmPebbleHotSlag(entity) {
   const data = entity && entity.data || {};
-  return data.swarmArenaDebris === true && /_pebble$/i.test(String(data.placeId || ''));
+  // Furnace waste only: ice, crystal and plain stone keep their own look in the arenas out in space.
+  return data.swarmArenaDebris === true && /rock_(slag|junk|metallic_ore|cooked_rock)_pebble$/i.test(String(data.placeId || ''));
 }
 
 // The opening's rescue rock (rescueOpening and its Adventure recipe stamp rescueRole 'rock'): its stone
@@ -7207,7 +7208,7 @@ export function authoredUpgradePriority(job) {
   // Next-round and opening flight-stock models are required before the wave can spawn:
   // give ship stock fixed priority ahead of ambient dressing/runway work in every mode
   // (loading, flight, and paused between-round screens), and keep geology ahead of dressing.
-  if (job?.options?.prepareFoundryInstance === true) {
+  if (isNextRoundStockJob(job)) {
     return entity?.type === 'asteroid' ? 1.35 : 0.75;
   }
   if (isCriticalHubInCurrentSector(entity, live && live.world && live.world.currentSectorId)) return 1;
@@ -7225,6 +7226,12 @@ export function authoredUpgradePriority(job) {
     : null;
   const hint = sectorArrivalPriorityHint(planarRangeWU(job.entity, player));
   return typeof hint === 'number' ? Math.min(background, hint) : background;
+}
+
+// The next round's kinds, readied during this round and the card pick: a reserved seat, or the
+// first body of a kind the plan names.
+function isNextRoundStockJob(job) {
+  return job?.options?.prepareFoundryInstance === true || job?.options?.foundryRosterWitness === true;
 }
 
 function backgroundUpgradePriority(job) {
@@ -8529,6 +8536,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     // (bounded). The caller commits anyway if the pass times out, so a map that never decodes
     // cannot keep the authored body off the glass — the presented draw guard's own deadline
     // then draws it rather than leaving a hole.
+    isBodyOnCard: renderer ? root => bodyIsOnCard(root, renderer) : null,
     ensureAuthoredTexturesReady: renderer && residency
       ? async (root) => {
           // 'report' is the probe's before capture: the pre-fix path, where the graft did not
@@ -9044,6 +9052,32 @@ function updatePresentDtBaselineMs(lastPresentDtMs) {
   return upgradePresentDtBaselineMs;
 }
 
+function jobHullFile(job) {
+  if (job?.entity?.type !== 'ship') return null;
+  return job.hullFile ??= job.options?.initialLodFile || authoredUpgradePlan(job).hull?.[0] || '';
+}
+
+// Ships of one kind load the same pictures and buffers. While the first is loading them its
+// brothers would only hold the other seats, and every other kind behind them. They stay queued;
+// the first one's arrival wakes the queue and they all bind to what is then on the card. A brother
+// in view may still pass one that is not: that one is loading at the unhurried pace.
+// False: every waiting job is a brother of one already in hand.
+function bringNextNewHullForward(state) {
+  if (state.jobs.length === 0) return true;
+  const loading = new Map(); // hull file -> is a loading one in view
+  for (const job of state.byBoundary.values()) {
+    if (job.lifecycle !== 'in-flight' || job.abortedStalled) continue;
+    const hull = jobHullFile(job);
+    if (hull && !state.hullsIn?.has(hull)) loading.set(hull, loading.get(hull) || entityIsOnReadableGlass(job.entity));
+  }
+  const index = state.jobs.findIndex((job) => {
+    const inView = loading.get(jobHullFile(job));
+    return inView === undefined || (!inView && entityIsOnReadableGlass(job.entity));
+  });
+  if (index > 0) state.jobs.unshift(state.jobs.splice(index, 1)[0]);
+  return index >= 0;
+}
+
 function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.loadingHullsOnly) {
   if (state.retired) return null;
   state.frameScheduled = false;
@@ -9072,7 +9106,7 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
       // A queued job whose owner sits on the readable glass is a hole in the
       // picture, not discretionary work; next-round flight stock carries the same priority.
       if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity))
-          || isFoundryStockJob(job))) {
+          || isNextRoundStockJob(job))) {
         scheduleNextUpgradeFrame(state);
         return null;
       }
@@ -9165,6 +9199,12 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
       const [hull] = state.jobs.splice(hullIndex, 1);
       state.jobs.unshift(hull);
     }
+  }
+  if (live?.mode === 'flight' && !publicationPass && !stallBypassShipPass
+      && !bringNextNewHullForward(state)) {
+    // If the one loading wedges, this wake abandons it so a brother can try.
+    armStalledHogWake(state);
+    return null;
   }
   primeNextAuthoredAssetPlan(state);
   const job = state.jobs.shift();
@@ -9412,6 +9452,9 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
       if (job.lifecycle === 'in-flight') job.lifecycle = 'settled';
       if (state.openingPublicationPassJob === job) state.openingPublicationPassJob = null;
       job.admission.finish();
+      if (/^authored(-prepared)?$/.test(job.boundary?.userData?.authoredAssetState)) {
+        (state.hullsIn ??= new Set()).add(jobHullFile(job));
+      }
       finishUpgradeDiagnostic(state, job, diagnostic);
       cleanupQueuedJob(state, job);
       settleUpgradeJob(job, diagnostic.status, result, failure);
@@ -10374,6 +10417,14 @@ function reportAuthoredPipelinePhase(observer, phase) {
   try { observer?.(phase); } catch { /* diagnostic only */ }
 }
 
+// A kind that already flew this run has its programs linked and its buffers and pictures uploaded.
+// Asking the card is one walk of the root, where a second preparation costs seconds of a fight.
+function bodyIsOnCard(root, renderer) {
+  return canonicalProgramsLinked(root) && !hasUnresidentGeometry(root) && !rootTextureFault(root, renderer);
+}
+
+const POLICY_WALK_SLICE_MS = 2;
+
 export async function prepareAuthoredVisualPipelines(root, options = {}, phaseObserver = null) {
   assertAuthoredVisualPreparationActive(options, 'before-gpu-preparation');
   const preparePipelines = options && options.prepareAuthoredPipelines;
@@ -10390,8 +10441,9 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   let policiesMs = 0;
   reportAuthoredPipelinePhase(phaseObserver, 'material-policies');
   // Each policy walk is an independent whole-subtree traverse of the detached
-  // root â€” under the stage gate they pace with a ledger debit + present yield
-  // between them instead of landing as one contiguous prefix inside the commit.
+  // root â€” under the stage gate they debit the frame's ledger and give up the frame
+  // once they have used their slice of it. A walk of a few leaves costs no present.
+  let policySliceMs = 0;
   const pacePolicyWalk = async (walk) => {
     const legStarted = monotonicNow();
     const result = walk();
@@ -10399,6 +10451,9 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
     policiesMs += Math.max(0, legMs);
     if (options.yieldBetweenGpuStages === true && typeof options.yieldToNextPresent === 'function') {
       notePacedFrameSpend(legMs);
+      policySliceMs += legMs;
+      if (policySliceMs < POLICY_WALK_SLICE_MS) return result;
+      policySliceMs = 0;
       await waitForAuthoredAdmission(options.yieldToNextPresent(), options);
       assertAuthoredVisualPreparationActive(options, 'material-policy-yield');
     }
@@ -10407,6 +10462,15 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   await pacePolicyWalk(() => configureRealtimeCanopyMaterials(root));
   await pacePolicyWalk(() => configureTransparentSinglePassSurfaces(root));
   await pacePolicyWalk(() => canonicalizeAuthoredProgramState(root));
+  // Flight only: loading owns its own census. A stock reserve needs the full receipt.
+  if (options.yieldBetweenGpuStages === true && options.deferFoundryColor !== true
+      && options.isBodyOnCard?.(root) === true) {
+    root.userData.sfAdmittedOnce = true;
+    reportAuthoredPipelinePhase(phaseObserver, 'complete');
+    const onCard = { resident: true };
+    return { skipped: false, pipelines: onCard, gpuResidency: onCard,
+      policiesMs: Math.round(policiesMs), compileMs: 0, residencyMs: 0 };
+  }
   // Repeat-archetype early lane: the three canonicalization walks above have already fixed this
   // root's program axes. If every program it needs is linked from an earlier admission, the
   // remaining specimen/twin mounts are cache-hit binds and must not each pay a present yield.
@@ -10903,7 +10967,9 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
           // The launch shell owns the GPU census when the per-boundary ports report
           // "opening-submission-plan-owns-first-picture". This receipt covers the
           // immutable CPU template only. Every live bind still passes its exact GPU gate.
-          if (options.foundryRosterWitness && !staleAuthoredRunVerdict(boundary, options)
+          // A live enemy's first body warms its kind for the rest of the run just as a witness does.
+          if ((options.foundryRosterWitness || entity.data?.swarmCharacter)
+              && !staleAuthoredRunVerdict(boundary, options)
               && warmContextGeneration === currentResidencyContextGeneration()) {
             const entry = flightRootTemplates.get(authored.flightRootTemplateKey);
             if (entry?.wholeShip) {
@@ -13703,6 +13769,9 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     });
   const template = flightRootTemplates.get(templateKey);
   if (template) {
+    // Oldest out means oldest used: a kind still in the fight keeps its template.
+    flightRootTemplates.delete(templateKey);
+    flightRootTemplates.set(templateKey, template);
     const cached = yield* instantiateFlightRootTemplateSteps(
       template, entity, templateKey, loadoutFingerprint, assemblySeed, library, scene, ownerBoundary, palette,
     );
@@ -14297,72 +14366,6 @@ function restorePackagePoolLeaves(scene, root) {
     if (data.spacefacePackagePoolCandidate) retirePackagePoolCandidate(scene, object);
     restoreDirectPackageMesh(object, false);
   });
-}
-
-/**
- * Pool merged ship stand-in meshes across all pending ships of the same hull record.
- * Uses marker-scoped releases so unpooling or
- * authored commit releases only the stand-in slots without touching authored ship slots on owner.
- */
-export function poolStandInLeaves(scene, owner, marker) {
-  if (!scene?.isScene || !owner || !marker || marker.userData?.standInPooled === true) return 0;
-  const mergedGroup = marker.userData?.standInMergedGroup;
-  if (!mergedGroup || !Array.isArray(mergedGroup.children) || mergedGroup.children.length === 0) return 0;
-  const poolReleases = marker.userData.standInPoolReleases || (marker.userData.standInPoolReleases = new Set());
-  const assetLabel = String(marker.userData.standInAssetId || 'Ship').replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 48);
-  let pooled = 0;
-  for (let i = 0; i < mergedGroup.children.length; i++) {
-    const mesh = mergedGroup.children[i];
-    const material = mesh && mesh.isMesh ? mesh.material : null;
-    if (!material || Array.isArray(material) || !mesh.geometry) continue;
-    if (mesh.userData?.spacefaceInstanceProxy || mesh.userData?.spacefacePackagePoolCandidate) continue;
-    try {
-      admitRenderPackageShipPoolCandidate(
-        scene,
-        owner,
-        mesh,
-        mesh.geometry,
-        material,
-        `StandIn_${assetLabel}_${i}`,
-        null,
-        poolReleases,
-      );
-      pooled++;
-    } catch (error) {
-      dedupWarn('partsLibrary:standin-pool', '[partsLibrary] stand-in leaf remains on its direct draw', error);
-    }
-  }
-  if (pooled > 0) {
-    marker.userData.standInPooled = true;
-    const substrate = marker.parent;
-    if (substrate && substrate.userData && marker.userData.standInReleaseHooked !== true) {
-      marker.userData.standInReleaseHooked = true;
-      const prevRelease = substrate.userData.admissionStandInRelease;
-      substrate.userData.admissionStandInRelease = () => {
-        unpoolStandInLeaves(scene, owner, marker);
-        if (typeof prevRelease === 'function') prevRelease();
-      };
-    }
-  }
-  return pooled;
-}
-
-/** Undo poolStandInLeaves: release only this stand-in's pool slots and restore its direct meshes. */
-export function unpoolStandInLeaves(scene, owner, marker) {
-  if (!marker || marker.userData?.standInPooled !== true) return false;
-  const poolReleases = marker.userData.standInPoolReleases;
-  if (poolReleases instanceof Set) {
-    for (const release of [...poolReleases]) {
-      try { release(); } catch (_) { /* best effort */ }
-    }
-    poolReleases.clear();
-  }
-  const mergedGroup = marker.userData.standInMergedGroup;
-  if (mergedGroup && typeof mergedGroup.traverse === 'function') {
-    restorePackagePoolLeaves(scene, mergedGroup);
-  }
-  marker.userData.standInPooled = false;
-  return true;
 }
 
 /**
@@ -16250,7 +16253,7 @@ const VISIBLE_MODULE_BUDGET_FRACTION = 0.15;
 // hardpoints. Keyed on `mods` capability keys so trophy/unique variants ride free.
 const VERB_MODULE_MOD_KEYS = new Set([
   'masslineHeadId', 'towFlail', 'tetherReelRateMult', 'tetherSpoolMult',
-  'hullBurst', 'ramDamageDealtMult', 'swingDrive', 'boostTopSpeedPct', 'phaseBlink',
+  'hullBurst', 'ramDamageDealtMult', 'swingDrive', 'boostTopSpeedPct', 'phaseBlink', 'heroManeuver',
   'droneBay', 'jumpDriveTier', 'countermeasure', 'pointDefense', 'repulsionTrap',
   'impulseChargeCapacity', 'cloakBaseRadius', 'heatLure', 'captureSurvivalMult',
   'lootMagnetRange', 'magnetRange', 'scannerRadiusMult',
@@ -20558,6 +20561,17 @@ export function applyAuthoredSurfaceTint(material, hex, role, explicitOverride =
   }
   material.needsUpdate = true;
   return material;
+}
+
+/** Write the colour the live ship wore on this authored material into a dead copy of it. */
+export function wearLivePaint(dead, base, palette) {
+  const role = resolveSurfaceDescriptor(base).tintRole;
+  dead.color.copy(base.color);
+  applyAuthoredSurfaceTint({ color: dead.color, userData: { spacefaceFinish: base.userData?.spacefaceFinish } },
+    tintHex(palette, role), role, appearanceOverrideForRole(palette, role));
+  const marks = fittedHullPaint(base.userData, palette.threatPaint);
+  if (marks) dead.userData.spacefaceHullLayout = { ...base.userData.spacefaceHullBounds, ...marks };
+  return dead;
 }
 
 function liftColorFloor(color, floor) {

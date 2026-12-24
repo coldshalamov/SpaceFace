@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { forEachFoundryPlate, foundryFloorPlan, foundryOverChannel } from '../src/render/arenaSets/foundryUnderfloor.js';
 import {
   bakeFoundryLight, buildFoundryLightBakeSpec, foundryWorkLamps, hashFoundryLightBakeSpec,
 } from '../src/render/arenaSets/foundryLightBake.js';
@@ -9,14 +10,38 @@ import {
 test('house light pools only where work happens', () => {
   const spec = buildFoundryLightBakeSpec();
   const house = spec.lamps.filter(l => l.layer === 0);
-  const scrap = planFoundryHall().solids.filter(s => s.breach);
-  assert.equal(house.length, foundryWorkLamps().length + 1 + 27 + scrap.length * 2, 'bays, doors, the gate, nine lantern smears and a lamp at each end of the red scrap presses');
+  const authored = foundryWorkLamps().length + 1 + 9 * 5; // bays, doors, the gate and nine lantern smears
+  const floods = house.length - authored;
+  assert.ok(floods > 80 && floods < 260, `${floods} floods fill the dark between them; a press that can be thrown away leaves no light behind`);
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'bay').length, 109);
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'door').length, 18);
   assert.ok(house.every(l => l.strength <= 1));
   assert.ok(house.every(l => Math.hypot(l.x, l.z - 260) >= 150 || l.radius <= 80), 'no wide pool near the start');
   // Night Shift: the open throw ground stays dark. No pool of any kind reaches the pilot's start.
   assert.ok(spec.lamps.every(l => l.halfAngle || Math.hypot(l.x, l.z - 260) > l.radius), 'the start pad has no pool on it');
+});
+
+test('no place on the floor is empty dark plate: a pool, a hot run or a way down is in every fight view', () => {
+  const plan = foundryFloorPlan();
+  const { lamps } = buildFoundryLightBakeSpec();
+  const solids = planFoundryHall().solids.filter(s => s.halfX);
+  let worst = 0;
+  for (let x = -2450; x <= 2450; x += 70) for (let z = -1850; z <= 1850; z += 70) {
+    if (Math.hypot(x, z - 260) < 160 || solids.some(s => Math.abs(s.local.x - x) < s.halfX + 40 && Math.abs(s.local.z - z) < s.halfZ + 40)) continue;
+    const pool = Math.min(...lamps.filter(l => l.strength > 0.2).map(l => Math.hypot(l.x - x, l.z - z) - l.radius));
+    worst = Math.max(worst, pool);
+  }
+  assert.ok(worst < 110, `the darkest place stands ${Math.round(worst)} from the nearest light`);
+  // Bays and channels tile the hall exactly, and no plate lies over a channel.
+  const area = rects => rects.reduce((sum, r) => sum + r, 0);
+  const hall = area(plan.bays.map(b => (b.x1 - b.x0) * (b.z1 - b.z0))) + area(plan.channels.map(c => 4 * c.halfX * c.halfZ));
+  assert.ok(hall > 5200 * 4000 * 0.985 && hall <= 5200 * 4000 + 1, `${hall}`);
+  const sizes = new Set();
+  forEachFoundryPlate((x, z, w, d) => {
+    assert.ok(w > 12 && d > 12 && foundryOverChannel(x, z, w / 2, d / 2) < 1e-6);
+    sizes.add(`${Math.round(w / 20)}x${Math.round(d / 20)}`);
+  });
+  assert.ok(sizes.size > 40, 'plates of many sizes, not one repeated square');
 });
 
 test('every live press keeps a low fire and grounded feet, passive gantries stay cold', () => {

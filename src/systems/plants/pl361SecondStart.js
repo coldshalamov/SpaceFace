@@ -16,6 +16,7 @@
 // - Bounded Maps with tuning.memoryCap; RESET on sector:exit / save:loaded / game:new /
 //   game:newGame; destroy() unsubscribes + despawns the kit it owns.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PLANTS_KIT_EVENT = 'plants:pl361:kit';
@@ -61,15 +62,7 @@ export function createPl361SecondStart() {
       on('game:newGame', () => this._hardReset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       this._despawnKit();
@@ -92,10 +85,7 @@ export function createPl361SecondStart() {
       this._holdS = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onDockRange(p) {
       const s = this.state;
@@ -191,18 +181,7 @@ export function createPl361SecondStart() {
       this.bus.emit(PLANTS_KIT_EVENT, { kind: 'waiting', loanNote, stationId: this._lastDock.stationId, t: now });
     },
 
-    _stationById(stationId) {
-      const s = this.state;
-      const idx = s && s.entityIndex;
-      const list = (idx && Array.isArray(idx.stations)) ? idx.stations
-        : (s && Array.isArray(s.entityList) ? s.entityList : []);
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        const sid = (st.data && st.data.stationId) || st.id;
-        if (sid === stationId) return st;
-      }
-      return null;
-    },
+    _stationById: encounter.stationById,
   };
 }
 

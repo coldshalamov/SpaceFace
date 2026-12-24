@@ -18,7 +18,7 @@ import { drainSimCommandEnvelopes } from '../src/sim/runtime/simCommandChannel.j
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const POWER_FLAGS = ['deployWell', 'deployRepulsor', 'chargeDetonate', 'deployMassSeed', 'dropBomb', 'chargeThrow',
-  'swarmBombThrow', 'toggleClearingCone', 'toggleSkimCollector'];
+  'toggleClearingCone', 'toggleSkimCollector'];
 // Shove (pulse) and Rig (toggle) commit on press. Their domain outcomes and cancellation
 // behavior are covered in power-interaction-outcomes.test.mjs; they do not create a grip.
 const AIMED_POWER_KEYS = { pull: 'Digit1', pin: 'Digit3', bomb: 'Digit4' };
@@ -182,7 +182,7 @@ test('selecting a bomb type never fires it, even with the Bomb key held or a cha
   t.key('Digit4', false);
   const flags = t.step();
   assert.equal(flags.length, 1, 'the Bomb key-up fires exactly one ordnance action');
-  assert.ok(['chargeThrow', 'dropBomb', 'swarmBombThrow'].includes(flags[0]));
+  assert.ok(['chargeThrow', 'dropBomb'].includes(flags[0]));
   // A deliberately rebound key cycles through the same edge path.
   const remap = boot({ bindings: { cycleBomb: ['Comma'] } });
   remap.key('Comma', true);

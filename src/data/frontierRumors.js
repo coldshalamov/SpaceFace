@@ -24,7 +24,7 @@ export const AUTHORED_DOCK_RUMORS = Object.freeze({
   // real things a new pilot can fly to from here: the Candle Fleet's relighting shift and the
   // drift line off its dark side — poi_memorial and poi_helios_pit_line.
   station_helios: 'The Fleet tenders walk the relight run past the weigh-point most shifts — twenty-four candles for the convoy, the twenty-fifth plinth kept dark on purpose. Out past the Fleet, on its dark side, something still holds formation. The seal tags read older than the toll ledger.',
-  station_ceres: 'The Long Berth is an abandoned yard tug still turning beside Ceres Refinery. She is loose: Massline her and pull her clear of the hauler approach.',
+  station_ceres: 'The Long Berth is an abandoned yard tug still turning beside Ceres Refinery. She is loose: rope her and pull her clear of the hauler approach.',
   // Charon Expanse hunter exchange: the bar lead names the sector's real distress site —
   // poi_charon_tether_wreck (Snapped-Tether Hab-Pod, survivorPod + recoveryEncounter) — so
   // the writ wall's own bar can send a hunter at something the writ does not pay for.
@@ -34,8 +34,8 @@ export const AUTHORED_DOCK_RUMORS = Object.freeze({
   // CR-TEXTURE-1 coverage: one authored lead per named sector that lacked a reachable one-off.
   // Each names a real prop cluster from worldOneOffs.js at the sector's own station — a
   // stranger docks, asks for rumors, and gets a direction she can fly, not a mission.
-  station_smuggler: 'Somebody paid the Den to lose a hull. A stripped freighter bow is still being dragged into the fog west of here, on a salvage clamp that never sleeps. Find her before the nebula does — or Massline her back out and ruin the cleaner\'s month.',
-  station_sker: 'Off the bazaar approach the Reach keeps an impound shelf: everything they ever seized, welded to a rack and sorted by insult. Seized pods, a cargo rack, one customs pylon nobody admits to taking. The shelf itself is heavy enough to Massline, if you have the nerve.',
+  station_smuggler: 'Somebody paid the Den to lose a hull. A stripped freighter bow is still being dragged into the fog west of here, on a salvage clamp that never sleeps. Find her before the nebula does — or rope her back out and ruin the cleaner\'s month.',
+  station_sker: 'Off the bazaar approach the Reach keeps an impound shelf: everything they ever seized, welded to a rack and sorted by insult. Seized pods, a cargo rack, one customs pylon nobody admits to taking. The shelf itself is heavy enough to rope, if you have the nerve.',
   station_veil: 'The researchers welded a memorial to a comms mast out in the fog, south of the storm\u2019s heart, so the surge could ring it like a bell. It rings. Ask anyone here about the Surge Shrine and they will point into the murk. If you are here to watch, leave the instrument run clear.',
   station_ashcache: 'Ask Kurtz what he counts and he will tell you without looking up: the dead liner on the debris floor. Nothing else out here has moved in eleven years, so the locals named the count after her ledger.',
   station_nyx_march: 'Past the market, on the open march floor, a jump ring sits welded into a memorial and never once spun. The locals call it the False Gate. Pilots leave fuel pellets on the rim and nobody says why.',
@@ -56,7 +56,7 @@ export const AUTHORED_DOCK_RUMORS = Object.freeze({
   // address (the breaking-apron south-west of the foundry, off the Helios inbound leg) and
   // sells the loop: redeem claim rights at the yard desk and the wreck your paper covered
   // parks on their line a visit later — still hull, still ropeable.
-  station_forge: 'The Pitborn rent a breaking-apron off the foundry, south-west toward the Helios inbound leg — they call it the Consignment Line. Sell them claim rights at the yard desk and the wreck your paper covered turns up parked on their strip a visit later, already under the cutters. What is parked is still hull, and the Massline never once read a receipt.',
+  station_forge: 'The Pitborn rent a breaking-apron off the foundry, south-west toward the Helios inbound leg — they call it the Consignment Line. Sell them claim rights at the yard desk and the wreck your paper covered turns up parked on their strip a visit later, already under the cutters. What is parked is still hull, and the Rope never once read a receipt.',
   // Trade-signature lead (station trade personalities): heard at the dear end of the cell run.
   // The claim crews burn fuel cells by mid-shift; Ceres Refinery's crackers over-run the belt.
   // Names two real stations — buy at the glut, dock back here and sell into the shortage.

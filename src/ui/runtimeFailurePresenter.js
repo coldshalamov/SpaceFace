@@ -58,8 +58,8 @@ export function setRuntimeReconnecting(document, source, active) {
 const FLIGHT_FAILURE_DEFAULTS = Object.freeze({
   code: 'FLIGHT_INTERRUPTED',
   headline: 'Flight interrupted',
-  fills: 'The simulation stopped before another frame could be completed.',
-  detail: 'Restart from the main menu to recover. Progress since your last save may be lost.',
+  fills: 'Unsaved progress may be lost.',
+  detail: 'Restart from the main menu.',
   verbLabel: 'Restart to main menu',
 });
 
@@ -79,8 +79,8 @@ export function describeBootFailure(err) {
       code: 'BOOT_GRAPHICS_UNAVAILABLE',
       headline: 'Graphics could not start',
       fills: 'This browser could not create a WebGL graphics context for SpaceFace.',
-      detail: 'Your saved games are unaffected. Retry; if it keeps failing, restart your browser or try another WebGL-capable browser.',
-      verbLabel: 'Retry',
+      detail: 'Your saved games are unaffected. Try again. If it keeps failing, restart your browser or try another WebGL-capable browser.',
+      verbLabel: 'Try again',
       message: firstLine,
     };
   }
@@ -89,8 +89,8 @@ export function describeBootFailure(err) {
       code: 'BOOT_MODEL_DATA_UNAVAILABLE',
       headline: 'Model data could not load',
       fills: 'SpaceFace needs its ship and object measurements to start.',
-      detail: 'Your saved games are unaffected. Retry the launch. If it keeps failing, check the game files or connection.',
-      verbLabel: 'Retry',
+      detail: 'Your saved games are unaffected. Try again. If it keeps failing, check the game files or connection.',
+      verbLabel: 'Try again',
       message: firstLine,
     };
   }
@@ -109,7 +109,7 @@ export function describeBootFailure(err) {
       headline: 'This machine cannot start SpaceFace',
       fills: reasons.join(' ') || 'This browser is missing something the game needs to start.',
       detail: 'Your saved games are unaffected. Try the SpaceFace desktop app or an up-to-date Chrome, Edge or Firefox.',
-      verbLabel: 'Retry',
+      verbLabel: 'Try again',
       hideVerb: true,
       message: firstLine,
       offerQuit: true,
@@ -124,8 +124,8 @@ export function describeBootFailure(err) {
       code: 'SECOND_TAB',
       headline: 'SpaceFace is already open',
       fills: 'SpaceFace is already open in another tab — close that one first.',
-      detail: 'Your saved games are unaffected. Close the other tab, then Retry here — or just close this tab.',
-      verbLabel: 'Retry',
+      detail: 'Your saved games are unaffected. Close the other tab, then try again.',
+      verbLabel: 'Try again',
       message: firstLine,
       onActivate: typeof err.recheck === 'function' ? () => err.recheck() : undefined,
     };
@@ -148,8 +148,8 @@ export function describeBootFailure(err) {
       code: 'BOOT_SIM_WORKER_UNAVAILABLE',
       headline: 'The flight simulation could not start',
       fills: 'SpaceFace could not start its simulation in a background worker in this browser.',
-      detail: 'Your saved games are unaffected. Retry starts the simulation again; if it keeps failing, restart your browser.',
-      verbLabel: 'Retry',
+      detail: 'Your saved games are unaffected. Try again. If it keeps failing, restart your browser.',
+      verbLabel: 'Try again',
       message: firstLine,
       offerQuit: true,
     };
@@ -163,8 +163,8 @@ export function describeBootFailure(err) {
       code: contractMissing ? 'BOOT_SCENARIO_UNAVAILABLE' : 'BOOT_SERVICE_UNAVAILABLE',
       headline: 'The opening scenario could not be loaded',
       fills: 'SpaceFace could not read its scenario data — the file is missing or the network path failed.',
-      detail: 'Your saved games are unaffected. Retry the launch; if it keeps failing, check the game files or connection.',
-      verbLabel: 'Retry',
+      detail: 'Your saved games are unaffected. Try again. If it keeps failing, check the game files or connection.',
+      verbLabel: 'Try again',
       message: firstLine,
     };
   }
@@ -172,8 +172,8 @@ export function describeBootFailure(err) {
     code: 'BOOT_FAILED',
     headline: 'SpaceFace could not finish starting',
     fills: 'An error stopped startup before the main menu appeared.',
-    detail: 'Your saved games are unaffected. Retry the launch; the technical detail is in the console log.',
-    verbLabel: 'Retry',
+    detail: 'Your saved games are unaffected. Try again. Details are in the console.',
+    verbLabel: 'Try again',
     message: firstLine,
   };
 }
@@ -397,6 +397,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       },
     });
     pane.classList.add('boot-error');
+    pane.classList.add('sf-launch-failed');
     mountCopyControls(pane, {
       code: spec.code || FLIGHT_FAILURE_DEFAULTS.code,
       headline: spec.headline || FLIGHT_FAILURE_DEFAULTS.headline,

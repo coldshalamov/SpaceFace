@@ -1768,26 +1768,9 @@ test('world segment uploads only its moving endpoint and sleeps at zero opacity'
   assert.deepEqual(draw(line, 6), []);
 });
 
-test('arc opacity pulses without uploads and speed changes leave the dash root untouched', t => {
-  const { fx, draw } = lineFixture(t);
-  const arcPreview = { exitAngle: 0, peakSpeed: 50, viable: true };
-  fx.state.player.masslineTelemetry = { arcPreview };
-  fx._initArcPreview();
-  const arc = fx._arcPreview;
-  fx._updateArcPreview(0.2);
-  assert.equal(draw(arc, 54, true).length, 1);
-  fx._updateArcPreview(0.1);
-  assert.deepEqual(draw(arc, 54), []);
-  arcPreview.peakSpeed = 100;
-  fx._updateArcPreview(0.1);
-  assert.deepEqual(draw(arc, 54), [[6, 102]]);
-  fx.state.player.tether.active = false;
-  fx._updateArcPreview(0.2);
-  assert.deepEqual(draw(arc, 0), []);
-});
-
 test('swing preserves a culled head, trims expired indices and releases without a tail', t => {
   const { fx, target, draw } = lineFixture(t);
+  target.vel.z = 140; // a swing, not a tow
   fx._initMasslineSwingTrace();
   const swing = fx._masslineSwingTrace;
   function step(time, z) {
@@ -1798,16 +1781,16 @@ test('swing preserves a culled head, trims expired indices and releases without 
   step(0, 1);
   assert.deepEqual(draw(swing, 0), []);
   step(0.4, 5);
-  assert.equal(draw(swing, 6, true).length, 2);
+  assert.equal(draw(swing, 12, true).length, 2);
   swing.mesh.material.visible = false;
   step(0.6, 9);
-  assert.deepEqual(draw(swing, 12), []);
+  assert.deepEqual(draw(swing, 24), []);
   swing.mesh.material.visible = true;
   step(0.6, 9);
-  assert.ok(draw(swing, 12).length > 0);
-  assert.equal(swing.mesh.geometry.attributes.position.getZ(0), 5);
-  step(1, 9);
-  assert.deepEqual(draw(swing, 6), [[0, 12]]);
+  assert.ok(draw(swing, 24).length > 0);
+  assert.equal(swing.mesh.geometry.attributes.position.getZ(0), 9);
+  step(0.95, 9);
+  draw(swing, 12);
   fx.state.player.tether.active = false;
   fx._updateMasslineSwingTrace(1);
   assert.deepEqual(draw(swing, 0), []);

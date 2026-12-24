@@ -1202,6 +1202,7 @@ export const missionSpawningOps = {
       // this table could roll.
       const pool = markArchetypePoolFor(riskTier);
       let spawned = 0;
+      let packLead = null;
       for (let i = 0; i < grant; i++) {
         const durableSlot = vacantSlots[i];
         const rng = nextRng(durableSlot);
@@ -1221,6 +1222,12 @@ export const missionSpawningOps = {
         // A procedural mark can otherwise inherit an anchor inside that ring.
         if (storyTarget && !isBlindPass(m)) pos = missionStoryTargetSpawnPos(m, storyTarget, rng);
         if (!pos && ghostPack && m.storyTarget) pos = missionStoryTargetSpawnPos(m, m.storyTarget, rng);
+        // Ships you are asked to ram together arrive together: 48 WU off the first, well inside
+        // the Snarl's 120 WU reach, instead of one from each side of the sky.
+        if (!pos && packLead) {
+          const a = i * Math.PI * 2 / 3;
+          pos = { x: packLead.x + Math.cos(a) * 48, z: packLead.z + Math.sin(a) * 48 };
+        }
         if (!pos) pos = missionHostileSpawnPos(this.state, { x: px, z: pz }, rng);
         if (!pos) continue;
         const spec = makeEnemySpawnSpec(typeId, level, pos, {
@@ -1272,6 +1279,7 @@ export const missionSpawningOps = {
           throw error;
         }
         if (ent) {
+          if (m.params?.ramCount && !packLead) packLead = { x: ent.pos.x, z: ent.pos.z };
           if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(ent.id, requester);
           this._stampMissionTargetIdentity(ent, m, durableSlot);
           stampCinderWasp(m, ent, durableSlot);

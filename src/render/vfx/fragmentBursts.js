@@ -287,25 +287,28 @@ export class FragmentBursts {
     this._spray(x, y, z, nx, ny, nz, 10, true);
   }
 
-  spawnMuzzle(x, y, z, nx, ny, nz, variant, casing) {
-    this._spray(x, y, z, nx, ny, nz, variant === 3 ? 16 : variant === 2 ? 12 : 8, false);
+  /** `tint` ({r,g,b} linear) is the colour the sparks cool to; `vel` is the speed of the ship that fired. */
+  spawnMuzzle(x, y, z, nx, ny, nz, variant, casing, tint = null, vel = null) {
+    this._spray(x, y, z, nx, ny, nz, variant === 3 ? 16 : variant === 2 ? 12 : 8, false, tint, vel);
     if (casing || variant === 2) this._burst(CASING, x, y, z, nz, 0.4, -nx, 1);
   }
 
-  _spray(x, y, z, nx, ny, nz, count, shield) {
+  _spray(x, y, z, nx, ny, nz, count, shield, tint = null, vel = null) {
     const base = Math.atan2(nz, nx), incline = Math.atan2(ny, Math.hypot(nx, nz));
     const n = this._count(count);
     const serial = ++this.serial;
+    const r = tint ? tint.r : 0.25, g = tint ? tint.g : 0.64, b = tint ? tint.b : 1;
+    const vx = vel?.x || 0, vz = vel?.z || 0;
     for (let i = 0; i < n; i++) {
       const key = hash32(serial, i);
       const angle = base + (range(key, 0) - 0.5) * (shield ? 1.9 : 0.66);
       const speed = (shield ? 9 + range(key, 8) * 13 : 26 + range(key, 8) * 29) * (this.reduced ? 0.55 : 1);
-      const life = shield ? 0.2 + range(key, 16) * 0.25 : 0.07 + range(key, 16) * 0.09;
+      const life = shield ? 0.2 + range(key, 16) * 0.25 : 0.05 + range(key, 16) * 0.05;
       const size = 0.5 + range(key, 24) * 0.8;
       const tilt = incline + (range(key, 16) - 0.5) * 0.65;
-      this.pool.spawnShard(x, y, z, Math.cos(angle) * speed * Math.cos(tilt),
-        Math.sin(tilt) * speed, Math.sin(angle) * speed * Math.cos(tilt), life, size, size * 0.17,
-        0.85, 1, 1.1, 0.25, 0.64, 1, 1.4, angle, shield ? 1.45 : 2.3, range(key, 8), shield ? 0.55 : 0.2);
+      this.pool.spawnShard(x, y, z, vx + Math.cos(angle) * speed * Math.cos(tilt),
+        Math.sin(tilt) * speed, vz + Math.sin(angle) * speed * Math.cos(tilt), life, size, size * 0.17,
+        tint ? 0.5 + r * 0.6 : 0.85, tint ? 0.4 + g * 0.6 : 1, tint ? 0.25 + b * 0.6 : 1.1, r, g, b, 1.4, angle, shield ? 1.45 : 2.3, range(key, 8), shield ? 0.55 : 0.2);
     }
   }
 }

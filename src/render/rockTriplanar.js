@@ -436,7 +436,7 @@ function applyHotSlag(shader) {
   shader.uniforms.sfTpTint = { value: new THREE.Vector3(0.44, 0.37, 0.33) };
   shader.uniforms.sfTpRough = { value: 0.98 };
   shader.uniforms.sfTpFloor = { value: 0.065 };
-  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.40, 0.18, 0.075) };
+  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.62, 0.27, 0.11) };
 }
 
 /**

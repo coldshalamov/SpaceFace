@@ -35,8 +35,11 @@ const WINDOWS_HOST = join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe
 const WINDOWS_ARGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
   '-File', fileURLToPath(new URL('./game-lock-win.ps1', import.meta.url))];
 const WINDOWS_ENV = 'SPACEFACE_GAME_LOCK_WINDOWS';
-// FIFO bounds a wait by the queue ahead of you, so a long queue is not a reason to give up.
 const WAIT_MAX_MIN = 240;
+// A builder that sits in the game queue builds nothing: on 23 Dec four lanes spent the night there. After
+// this long a run gives up and its lane finishes without the picture; the batch verifier looks instead.
+// The verifier's own runs and the two measuring lanes set SF_GAME_WAIT_MIN (or carry their folder's name).
+const GAME_WAIT_MIN = Number(process.env.SF_GAME_WAIT_MIN) || 30;
 // The owner playing the game outranks any test: a launch waits while his window is focused
 // (scripts/lib/playerPresence.cjs), up to this many minutes, then goes ahead.
 const OWNER_PLAY_WAIT_MAX_MIN = Number.isFinite(Number(process.env.SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN))
@@ -178,11 +181,13 @@ async function retryRetiredScratch() {
 function nativeJobIsIdle(nonce) {
   // Consult the kernel only when a dead owner left a marker for a possibly live job.
   const probe = spawnSync(WINDOWS_HOST, WINDOWS_ARGS, {
-    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 5_000, maxBuffer: 16_384,
+    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 15_000, maxBuffer: 16_384,
     env: { ...process.env, [WINDOWS_ENV]: JSON.stringify({ probe: nonce }) },
   });
   if (probe.status === 0) return true;
   if (probe.status === 2) return false;
+  // A loaded laptop can take seconds to start PowerShell. Unknown means still busy: keep the place in line and ask again.
+  if (probe.error?.code === 'ETIMEDOUT') return false;
   const reason = probe.error?.message || probe.stderr?.trim() || 'exit ' + probe.status;
   throw new Error('Could not check the previous Windows job: ' + reason);
 }
@@ -278,9 +283,21 @@ const focusedTests = testCommand && inner.includes('--test')
 // Simulation benches and replays are plain Node: no window, no browser, no GPU. They held the one
 // game slot for eight minutes at a time with a dozen real games behind them (23 Dec). They run in the
 // same memory-capped job as named tests.
-const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
+// A reviewer's own driver (own-tree -- node probe.mjs) is the same kind of run. One held the game slot for three
+// minutes with real games waiting (23 Dec). It counts as plain when its text names no browser and starts no process.
+function plainScript() {
+  if (!overlay || !/^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])) return false;
+  const file = inner.slice(1).find((a) => !a.startsWith('-'));
+  if (!file || !/\.[cm]?js$/.test(file)) return false;
+  try { return !/playwright|puppeteer|chromium|electron|blender|child_process|browser|headless/i.test(readFileSync(file, 'utf8')); } catch { return false; }
+}
+const pureSim = plainScript() || /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
   && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
-const focused = windows && (focusedTests || pureSim) && !cmd.includes('--snapshot-src');
+// One replay at a time peaks under 1 GB (27 recorded 23 Dec, 580 to 927 MiB); it need not hold three.
+const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
+// A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
+const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/](?:ui-bench|sound-bench)\.mjs$/.test(inner[1] || '');
+const focused = windows && (focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
 // fixture can commit over 1 GiB. Leave room for the runner and overlay.
@@ -302,7 +319,8 @@ if (commitLimitMiB > 0 && !windows) {
 const t0 = Date.now();
 let headlessSlot = null;
 if (headless) {
-  headlessSlot = await takeHeadlessSlot(join(DIR, 'headless-slots'), label, { waitMaxMs: WAIT_MAX_MIN * 60_000 });
+  headlessSlot = await takeHeadlessSlot(join(DIR, still ? 'still-slots' : 'headless-slots'), label, {
+    ...(still ? { slots: 2 } : {}), waitMaxMs: WAIT_MAX_MIN * 60_000 });
   if (!headlessSlot) {
     console.error(`[game-lock] waited ${WAIT_MAX_MIN} min for a headless slot. Giving up.`);
     process.exit(3);
@@ -317,9 +335,10 @@ if (headless) {
   enqueue(label);
   process.on('exit', dequeue);
   let lastNote = 0;
+  const patience = /verify-|launch-1222|memory-census/.test(label) ? WAIT_MAX_MIN : GAME_WAIT_MIN;
   while (!(headOfQueue() === process.pid && tryTake(label))) {
-    if (Date.now() - t0 > WAIT_MAX_MIN * 60_000) {
-      console.error(`[game-lock] waited ${WAIT_MAX_MIN} min; another game is still running (${readLock()?.label}). Giving up.`);
+    if (Date.now() - t0 > patience * 60_000) {
+      console.error(`[game-lock] waited ${patience} min behind other games. Do not queue again: commit, say what nobody has seen yet, and finish. The batch verifier plays the real game and looks.`);
       dequeue();
       process.exit(3);
     }
@@ -389,7 +408,9 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (pureSim ? 3072 : 2048)) : commitLimitMiB });
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048)) : commitLimitMiB,
+    // How long a run waits for enough memory before it takes what there is.
+    roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 600) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
@@ -431,6 +452,8 @@ child.once('close', async (code) => {
     }
   }
   process.exitCode = stopCode ?? (spawnFailed || jobNeedsRecovery || !scratchCleaned ? 1 : code ?? 1);
+  // A run the host guard stopped never deletes its own temporary folders; each finished run clears a few.
+  await import('./temp-sweep.mjs').then(m => m.sweepTemp({ max: 6 })).catch(() => {});
 });
 child.on('error', (error) => {
   spawnFailed = true;

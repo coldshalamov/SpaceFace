@@ -117,7 +117,7 @@ test('canonical New Game clears the durable Vesta extraction ledger', () => {
 
   // The salvage owner's canonical default also clears physical sorting-pocket ownership.
   // Keep the exact empty-state assertion rather than accepting a stale pocket across New Game.
-  assert.deepEqual(state.salvage, { points: [], plannedSectorId: null, sortPockets: [], sources: {} });
+  assert.deepEqual(state.salvage, { points: [], plannedSectorId: null, sortPockets: [], sources: {}, pointLedger: {} });
   const fresh = system._sourceRecord(sourceKey, true);
   assert.equal(fresh.extracted, false);
   assert.equal(system._claimSource({ sourceKey, claimantId: 'fresh-salvor' }).ok, true);

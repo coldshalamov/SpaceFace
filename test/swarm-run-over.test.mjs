@@ -119,9 +119,9 @@ test('figures and build read as a player says them', () => {
   assert.equal(runOverTime(3725), '1:02:05');
   assert.equal(runOverTime(-1), null);
   assert.equal(runOverBuildLine({ points: { rigger: 9, gunner: 4 }, nodes: [] }, 'Hornet', 'Autocannon S'),
-    'Hornet + Autocannon S — Line 9 · Guns 4');
+    'Hornet + Autocannon S — Rope 9 · Guns 4');
   assert.equal(runOverBuildLine({ points: { rigger: 5, gunner: 5 }, nodes: ['evolution_orbital_saw'] }, 'Wasp'),
-    'Orbital Saw · Wasp — Guns 5 · Line 5');
+    'Orbital Saw · Wasp — Guns 5 · Rope 5');
   // A pilot who took no branches reads the hull (and gun) alone: no "no cards taken" clause.
   assert.equal(runOverBuildLine(null, 'Hornet'), 'Hornet');
   assert.equal(runOverBuildLine(null, 'Hornet', 'Autocannon S'), 'Hornet + Autocannon S');
@@ -139,7 +139,7 @@ test('the build row names the ranked commitment once and stamps the feats this r
   });
   assert.equal(model.name, 'Gunline', 'the sayable ranked name leads the build line');
   assert.deepEqual(model.feats, [
-    { id: 'razor_release', name: 'First Razor Release', wave: 4 },
+    { id: 'razor_release', name: 'First timed throw', wave: 4 },
     { id: 'chain_25', name: 'Chain of 25', wave: 6 },
   ], 'each earned feat once, named from the mastery table, unknowns dropped');
   assert.deepEqual(Object.keys(model).sort(), ['feats', 'name'],

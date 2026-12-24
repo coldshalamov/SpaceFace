@@ -261,18 +261,6 @@ function missionRouteBandHtml(state, m, { slot = false } = {}) {
     + '</div></div>';
 }
 
-/** The band with nothing on it: where you are, a lane that fades out, the clock unlit. */
-function emptyRouteBandHtml(state) {
-  const originSector = (state && state.world && state.world.currentSectorId) || null;
-  const origin = originSector ? SECTOR_BY_ID.get(originSector) : null;
-  return '<div class="ml-route is-empty">'
-    + '<div class="ml-route__ends"><span class="ml-route__from"><small>From</small>' + escapeHtml(origin ? origin.name : 'Your position') + '</span>'
-    + '<span class="ml-route__mid"><span class="ml-route__jumps">Standing by</span>' + clockScaleHtml(null, 0).read + '</span>'
-    + '<span class="ml-route__to"><small>To</small>A station board</span></div>'
-    + '<div class="ml-route__track">' + fromFaceHtml(state, originSector)
-    + '<span class="ml-route__run"><span class="ml-lane"><i class="ml-lane__band"></i></span>' + clockScaleHtml(null, 0).scale + '</span></div></div>';
-}
-
 /** The traced contract's reading under the dial, in ice: how far it has come, its clock. */
 function traceReadHtml(state, m) {
   const simTime = Number(state && state.simTime) || 0;
@@ -414,7 +402,7 @@ export function commissionEntries(state) {
       ['Status', [attempt.practice ? 'Practice' : '', attempt.phase || circuit.phase].filter(Boolean).join(' · ')]];
     if (Number.isFinite(attempt.conditionFrac)) details.push(['Condition', Math.round(attempt.conditionFrac * 100) + '%']);
     for (const item of attempt.legs || []) {
-      details.push(['Leg', [item.label, item.status, item.retries ? item.retries + (item.retries === 1 ? ' retry' : ' retries') : ''].filter(Boolean).join(' · ')]);
+      details.push(['Leg', [item.label, item.status, item.retries ? item.retries + (item.retries === 1 ? ' repeat' : ' repeats') : ''].filter(Boolean).join(' · ')]);
     }
     const record = circuit.records?.find((item) => item.id === circuit.eventId);
     if (record && (record.bestTimeS != null || record.bestMedal)) details.push(['Personal best', [record.bestMedal, Number.isFinite(record.bestTimeS) ? record.bestTimeS.toFixed(1) + 's' : ''].filter(Boolean).join(' · ')]);
@@ -524,8 +512,8 @@ function nextStepText(m, state) {
   const paperwork = contract47aPaperwork(m);
   if (paperwork) {
     return paperwork.sampleRecovered
-      ? `Next: tow the 47-A sample to ${dest}. Dock with the line attached.`
-      : `Next: latch the marked 47-A sample and tow it to ${dest}.`;
+      ? `Next: tow the 47-A sample to ${dest}. Keep the Rope on till you dock.`
+      : `Next: Rope the marked 47-A sample and tow it to ${dest}.`;
   }
   // SF-246: the shared sim row knows the phase the static type-switch cannot see — a held
   // contract term, a wiped-out hunt, a hold short of the manifest, a berth a sector away.
@@ -894,8 +882,6 @@ function contract47aPaperwork(m) {
     massDeliverT: Number.isFinite(Number(p.massDeliverT))
       ? Number(p.massDeliverT)
       : CONTRACT_47A_B0_BODY.massDeliverT,
-    authorization: p.authorization || (m && m.authorization) || CONTRACT_47A_B0_BODY.authorization,
-    code: p.code || CONTRACT_47A_B0_BODY.code,
     sampleRecovered: p.sampleRecovered === true,
   };
 }
@@ -914,7 +900,7 @@ export function activeMissionContractTerms(m, state) {
     label: 'Pays',
     text: pays.length
       ? pays.join(' / ')
-      : (paperwork ? 'Payment pending — nothing released on acceptance' : 'close cleanly'),
+      : (paperwork ? 'Paid on delivery' : 'close cleanly'),
   });
 
   const pacing = missionTimePacing(m, state);
@@ -933,18 +919,16 @@ export function activeMissionContractTerms(m, state) {
     text: 'R' + risk + ' / ' + missionRouteTermText(state, m),
   });
 
-  // 47-A's own ledger lines: the accepted mass, who authorized the recovery, and the contract code
-  // the player will be asked for. Pending payment is stated above, never dressed up as a payout.
+  // The full reference stays on the original slip.
   if (paperwork) {
     terms.push({
       kind: 'info',
       label: 'Mass',
       text: paperwork.massDeliverT > 0
-        ? `${paperwork.massAcceptT}t on accept / ${paperwork.massDeliverT}t on delivery`
-        : `${paperwork.massAcceptT}t on accept / reconciled to log on delivery`,
+        ? `${paperwork.massAcceptT}t out, ${paperwork.massDeliverT}t back`
+        : `${paperwork.massAcceptT}t. Weigh again at Helios.`,
     });
-    terms.push({ kind: 'info', label: 'Auth', text: paperwork.authorization });
-    terms.push({ kind: 'info', label: 'Code', text: paperwork.code });
+    terms.push({ kind: 'info', label: 'Auth', text: 'Director Vale' });
   }
 
   if (consequences.collateral > 0) {
@@ -1016,9 +1000,8 @@ const TERM_LABELS = Object.freeze({
   Pays: 'Pays',
   Clock: 'Timer',
   Risk: 'Route and risk',
-  Mass: 'Mass on accept',
-  Auth: 'Authorization',
-  Code: 'Contract code',
+  Mass: 'On the scale',
+  Auth: 'Signed by',
   Stake: 'Stake',
   Paid: 'Paid up front',
   Clause: 'Clause',
@@ -1057,7 +1040,7 @@ function destinationHtml(m) {
  * consequence math as the presenter), then the contract, client and destination as entity links.
  */
 function contractTermsHtml(m, state) {
-  const terms = activeMissionContractTerms(m, state).filter((term) => term.label !== 'Clock' && term.label !== 'Risk');
+  const terms = activeMissionContractTerms(m, state).filter((term) => term.label !== 'Clock' && term.label !== 'Risk' && term.text !== 'no payout');
   const fac = m.factionId ? FACTION_BY_ID.get(m.factionId) : null;
   const termRows = terms.map((term) => {
     const kind = ['ok', 'info', 'warn', 'bad'].includes(term.kind) ? term.kind : 'info';
@@ -1088,8 +1071,8 @@ function serviceReadinessAction(state, activeMissions) {
       label: 'SERVICE',
       title: critical ? 'Refuel before committing' : 'Top off fuel',
       body: critical
-        ? 'Fuel reserves are critical. Dock for Services before trusting a jump route or timed handoff.'
-        : 'Fuel reserves are thin. Refuel at the next station before a contract sends you off-route.',
+        ? 'Running on fumes. Dock and refuel.'
+        : 'Low fuel. Fill up at the next stop.',
       meta: pct(fuel) + ' fuel',
     };
   }
@@ -1176,7 +1159,7 @@ export function abandonSlotHtml(m, titleText) {
   }
   const park = m.params?.towHome && m.params.latchedTargetId == null && m.params.towRetry?.phase !== 'retryable'
     ? '<li><button class="k-word k-word--emph" type="button" data-act="leaveTow" data-mid="' + escapeHtml(m.id)
-      + '">Leave tow</button><div class="k-word-sub">Keep ticket · ' + (m.params.towRetry ? '−10% total' : 'first retry free') + '</div></li>' : '';
+      + '">Leave tow</button><div class="k-word-sub">Keep ticket · ' + (m.params.towRetry ? '−10% total' : 'first repeat free') + '</div></li>' : '';
   return park + '<li><button class="k-word k-word--emph k-word--danger sf-mlog-btn-abandon" type="button" data-act="abandon" data-mid="'
     + escapeHtml(m.id) + '" aria-label="' + escapeHtml('Abandon ' + titleText) + '">Abandon</button></li>';
 }
@@ -1283,7 +1266,7 @@ function careerConsequencePreview(chip, state) {
     && Number.isFinite(recovery.secondsLeft)
     && recovery.secondsLeft > 0
   ) {
-    return 'Retry in ' + Math.ceil(recovery.secondsLeft) + 's';
+    return 'Try again in ' + Math.ceil(recovery.secondsLeft) + 's';
   }
   return null;
 }
@@ -1363,7 +1346,7 @@ function careerChipHtml(chip, state) {
       mapTitle, mapLabel);
   }
   if (chip.canRecover) {
-    actions += careerWordHtml('recover', ' data-career-act="recover"' + idAttr, 'Retry ' + (stepTitle || title), 'RETRY');
+    actions += careerWordHtml('recover', ' data-career-act="recover"' + idAttr, 'Try again · ' + (stepTitle || title), 'Try again');
   }
   if (linkedId) {
     actions += careerWordHtml('track', ' data-career-act="track"' + idAttr + ' data-mid="' + escapeHtml(linkedId) + '"',
@@ -1916,8 +1899,8 @@ export function storyActionForBeat(beat, state) {
           return {
             tone: 'primary',
             label: 'CONTRACT',
-            title: 'Furnace Detail · the infested hauler',
-            body: 'At Tethys Junction, take Furnace Detail from Missions. Read the brief and prepare for the Ceres refinery.',
+            title: 'Furnace detail',
+            body: 'Take Furnace detail at Tethys. Load the frag charges in Shipworks.',
             meta: 'Tethys board',
             ...(boardFix ? {
               markerLabel: waypoint.label,
@@ -1937,8 +1920,8 @@ export function storyActionForBeat(beat, state) {
       return {
         tone: 'primary',
         label: 'CONTRACT',
-        title: 'Weigh-In · sealed alloy delivery',
-        body: 'At Helios, take Weigh-In from Missions. Deliver the preloaded alloys to Tethys and compare the manifest.',
+        title: 'Sealed crate for Tethys',
+        body: 'Pick up Kessler’s crate at Helios. Dock at Tethys at walking pace.',
         meta: 'Helios board',
       };
     }
@@ -1989,8 +1972,8 @@ export function storyActionForBeat(beat, state) {
       return {
         tone: 'primary',
         label: 'CINDER CONTRACT',
-        title: 'Three clearances, one real hull',
-        body: 'Read Rook’s Cinder posting at Tethys. In Charon, clear Cinder One, Two and Three and tow one actual marked hull to Rook’s 100-m ring at Expanse at 8 m/s or slower. Quiet Line payment is not Rook proof; losing every hull closes clearance for no contract pay.',
+        title: 'Three Wasps, one hull',
+        body: 'Take Rook’s job at Tethys. Clear Cinder One, Two and Three in Charon. Tow one hull to Rook’s ring at Expanse, dead slow.',
         meta: 'Tethys desk → Charon lane → Expanse ring',
         ...(boardFix ? {
           markerLabel: waypoint.label,
@@ -2101,7 +2084,7 @@ export function persistentCampaignAction(state, activeMissions = [], trackedMiss
   const beatIndex = state && state.story ? (state.story.beatIndex || 0) : 0;
   const action = attachJourneyAct(storyActionForBeat(STORY_BEATS[beatIndex], state), state);
   const label = String(action && action.label || '');
-  const isEndingLabel = /^ENDING [A-E]$/.test(label);
+  const isEndingLabel = /^ENDING [A-E]\b/.test(label);
   if (!action || (!PERSISTENT_CAMPAIGN_LABELS.has(label) && !isEndingLabel)) return null;
   const active = (activeMissions || []).filter((mission) => mission && mission.status === 'active');
   const tracked = trackedMissionId ? active.find((mission) => mission.id === trackedMissionId) : null;
@@ -3351,13 +3334,6 @@ export const missionLogScreen = {
       // focused card reads. When nothing projects, the return-to-chart line stands.
       const nextStep = emptyLogNextStep(state);
       empty.appendChild(el('p', 'sf-mlog-kicker', nextStep ? 'Next step' : 'No contract'));
-      const side = el('div', 'sf-mlog-side');
-      const dial = el('div', 'orr-mdial is-empty');
-      dial.setAttribute('aria-hidden', 'true');
-      dial.innerHTML = missionDialSvg({ progress: 0, time: null })
-        + '<div class="orr-mdial__read"><span class="orr-mdial__pct">—</span><span class="orr-mdial__w">Standing by</span></div>';
-      side.appendChild(dial);
-      empty.appendChild(side);
       const sentence = nextStep
         ? stripNextPrefix(nextStepText(nextStep.mission, state))
         : EMPTY_TEXT;
@@ -3378,9 +3354,6 @@ export const missionLogScreen = {
           '</ul>';
         empty.appendChild(btns);
       }
-      const route = el('div', 'ml-route-host');
-      route.innerHTML = emptyRouteBandHtml(state);
-      empty.appendChild(route);
       stage.appendChild(empty);
       return;
     }
@@ -3391,37 +3364,22 @@ export const missionLogScreen = {
     card.setAttribute('aria-label', (isTracked ? 'Tracked mission: ' : 'Mission: ') + titleText);
     card.dataset.mid = m.id;
 
-    // The kicker: what kind of contract it is.
-    card.appendChild(el('p', 'sf-mlog-kicker', prettyType(m.type)));
-    // The dial: the progress round the inner ring, the clock round the outer, the destination's art
-    // in its heart, the readings over it.
-    const simTime = Number(state && state.simTime) || 0;
-    const clock = missionClockFrac(m, simTime);
-    const remaining = Math.max(0, (Number(m.deadline_s) || 0) - simTime);
-    const frac = missionProgressFrac(m);
-    const dial = el('div', 'orr-mdial');
-    dial.setAttribute('role', 'img');
-    dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '') + (clock != null ? ', ' + fmtTime(remaining) + ' left' : ''));
-    dial.innerHTML = missionDialInnerHtml(state, m);
-    this._dialEl = dial;
-    // The dial and the verbs under it (the DOM keeps the verbs after the terms, so keyboard order
-    // reads the contract before acting on it).
+
     const side = el('div', 'sf-mlog-side');
-    side.appendChild(dial);
-
-    const pctEl = dial.querySelector('.orr-mdial__pct');
-    if (pctEl && m.objectiveTarget > 0 && richDom() && (this._rolledFor !== m.id)) {
-      const pctText = pctEl.querySelector('small');
-      const digits = el('span', 'orr-mdial__num');
-      pctEl.textContent = '';
-      pctEl.appendChild(digits);
-      if (pctText) pctEl.appendChild(pctText); else pctEl.appendChild(el('small', '', '%'));
-      rollTo(digits, Math.round(frac * 100));
+    const timed = missionClockFrac(m, Number(state.simTime) || 0) != null;
+    const travel = missionLeavesSector(state, m);
+    if (timed || m.objectiveTarget > 1) {
+      const dial = el('div', 'orr-mdial');
+      dial.setAttribute('role', 'img');
+      dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '')
+        + (timed ? ', ' + fmtTime(tenderWindowClock(m, state.simTime)?.remainingS ?? Math.max(0, m.deadline_s - state.simTime)) + ' left' : ''));
+      dial.innerHTML = missionDialInnerHtml(state, m);
+      side.appendChild(dial);
+      this._dialEl = dial;
     }
+    card.appendChild(el('p', 'sf-mlog-kicker', isStorySpineContract(m) ? 'Story' : prettyType(m.type)));
     card.appendChild(el('h2', 'k-display k-t-title', titleText));
-    if (!isTracked) card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-next', stripNextPrefix(nextStepText(m, state))));
-    else card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-obj', objectiveText(m)));
-
+    card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-next', stripNextPrefix(nextStepText(m, state)).replace(/^[a-z]/, c => c.toUpperCase())));
     const reward = Math.max(0, Number(m.reward_cr) || 0);
     // The hero number is the payout; a contract that pays in a phrase ("close cleanly") has no
     // number to be about, and its Pays row below already says so — no "0" at hero size.
@@ -3434,10 +3392,6 @@ export const missionLogScreen = {
     }
     this._rolledFor = m.id;
 
-    const terms = el('div');
-    terms.innerHTML = contractTermsHtml(m, state);
-    card.appendChild(terms);
-
     // Words: Track/Tracked (aria-pressed), the chart handoff, Abandon (confirm kept). Track is the
     // screen's one primary while the focused mission is not yet tracked.
     const openingMap = openingRecoveryMapAction(state, m);
@@ -3448,30 +3402,30 @@ export const missionLogScreen = {
     const btns = el('div', 'sf-mlog-btns');
     btns.innerHTML =
       '<ul class="k-words k-words--row" aria-label="Mission actions">' +
-        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(retry ? 'Retry tow ' + titleText : isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
-          (retry ? 'Retry tow' : isTracked ? 'Tracked' : 'Track') +
+        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(retry ? 'Try again · ' + titleText : isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
+          (retry ? 'Try again' : isTracked ? 'Tracked' : 'Track') +
         '</button></li>') +
         (mapAction
-          ? '<li><button class="k-word k-word--emph' + (openingMap ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open on the chart</button>' +
-            '<div class="k-word-sub">' + escapeHtml(wordText(mapAction.label)) + '</div></li>'
+          ? '<li><button class="k-word k-word--emph' + (openingMap || (isTracked && !retry) ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open chart</button></li>'
           : '') +
-        abandonSlotHtml(m, titleText) +
+        (isStorySpineContract(m) ? '' : abandonSlotHtml(m, titleText)) +
       '</ul>';
     side.appendChild(btns);
     card.appendChild(side);
-
-    // The route across the foot of the stage: here to the berth, the jumps, the clock, your bead.
-    const route = el('div', 'ml-route-host');
-    const contracts = ((state.missions && state.missions.active) || []).filter((x) => x && x.status === 'active').length;
-    route.innerHTML = missionRouteBandHtml(state, m, { slot: contracts > 1 });
-    this._routeEl = route;
-    card.appendChild(route);
-
+    if (travel) {
+      const route = el('div', 'ml-route-host');
+      route.innerHTML = missionRouteBandHtml(state, m, { slot: state.missions.active.length > 1 });
+      this._routeEl = route;
+      card.appendChild(route);
+    }
+    const terms = el('details', 'sf-job-terms');
+    terms.innerHTML = '<summary>Contract</summary>' + contractTermsHtml(m, state)
+      + (isStorySpineContract(m) ? '<ul>' + abandonSlotHtml(m, titleText) + '</ul>' : '');
+    card.appendChild(terms);
     stage.appendChild(card);
-    // The one Lamp Key: Track, while this contract is not the tracked one.
-    if (!isTracked && richDom()) {
-      const track = btns.querySelector('.sf-mlog-btn-track');
-      if (track) { try { dressLampKey(track); } catch (_) { /* the word stays a word */ } }
+    if (richDom()) {
+      const key = btns.querySelector('.k-word--primary');
+      if (key?.childNodes?.[Symbol.iterator]) dressLampKey(key);
     }
   },
 
@@ -3514,30 +3468,14 @@ export const missionLogScreen = {
     const tracked = state.ui && state.ui.trackedMissionId;
     const action = persistentCampaignAction(state, active, tracked, commissionSelected);
     if (!action) {
-      // W1 Journey: a tracked job or a deliberately quiet board must not erase the act. This
-      // persistent strip is derived from state.story (not from a popup), so it survives a
-      // save/load and stays visible while the book is live; it disappears once the book closes.
+      // The act stays on the line under the title beside any job, read from state.story so it
+      // survives a save, and goes once the book closes.
       const strip = journalJourneyActStrip(state);
-      if (strip) {
-        if (this._storySub) {
-          this._storySub.textContent = labelCase(strip.label);
-          this._storySub.hidden = false;
-        }
-        this._storyEl.hidden = false;
-        this._storyEl.innerHTML =
-          '<div class="k-row k-row--static sf-mlog-section-story" data-journey-act="true">' +
-            '<div class="k-caps">' + escapeHtml(wordText(strip.label)) + '</div>' +
-          '</div>' +
-          '<div class="sf-mlog-story-tile" data-journey-act="true">' +
-            (strip.goal ? '<p class="k-sentence k-62 sf-mlog-story-introduces">' + escapeHtml(strip.goal) + '</p>' : '') +
-          '</div>';
-        return;
-      }
       this._storyEl.innerHTML = '';
       this._storyEl.hidden = true;
       if (this._storySub) {
-        this._storySub.textContent = '';
-        this._storySub.hidden = true;
+        this._storySub.textContent = strip ? labelCase(strip.label) : '';
+        this._storySub.hidden = !strip;
       }
       return;
     }
@@ -3567,19 +3505,13 @@ export const missionLogScreen = {
       actions.splice(0, actions.length, { tone: 'primary', label: 'COMMISSION',
         title: selectedCommission.title, body: selectedCommission.objective, commission: true });
     }
-    if (!actions.length) {
+    const first = actions[0];
+    const mission = first?.missionId || first?.mapAction?.missionId;
+    const onCard = mission && first.action !== 'track' && activeMissions?.some(m => m.id === mission);
+    this._recommendEl.hidden = !first || !!onCard;
+    if (this._recommendHeader) this._recommendHeader.hidden = this._recommendEl.hidden;
+    if (this._recommendEl.hidden) {
       this._recommendEl.innerHTML = '';
-      return;
-    }
-    const a0 = actions[0];
-    const a0Mission = a0.missionId || (a0.mapAction && a0.mapAction.missionId) || null;
-    if (a0Mission && a0.action !== 'track' && (activeMissions || []).some((m) => m && m.id === a0Mission)) {
-      this._recommendEl.innerHTML =
-        '<div class="k-rows"><div class="k-row k-row--static sf-mlog-rec-item sf-mlog-rec-item--' + escapeHtml(a0.tone || 'info') + ' is-now" data-current-action="true" data-mid="' + escapeHtml(a0Mission) + '">' +
-          '<div><span class="sf-mlog-rec-now">Now</span>' +
-            '<span class="k-row__sub sf-mlog-rec-body">' + escapeHtml((a0.brief && a0.brief.how) || a0.body || a0.title || '') + '</span>' +
-          '</div>' +
-        '</div></div>';
       return;
     }
     this._recommendEl.innerHTML = actions.map((a) => (

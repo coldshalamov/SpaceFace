@@ -244,7 +244,7 @@ test('mounted bar offers the chair and counts tab departure, but not refresh or 
       assert.equal(charged.length, 1); assert.equal(charged[0].amount, 0); assert.equal(charged[0].result, true);
       assert.match(coldStage.innerHTML, /Served this visit/);
       assert.match(coldStage.innerHTML, /data-choice="free_drink"[^>]*disabled/);
-      assert.match(coldStage.innerHTML, /Your drink for this visit has been served/);
+      assert.match(coldStage.innerHTML, /There’s your drink/);
       for (let i = 0; i <= DOMAIN_COLD_TICKS && coldMain.story.flags.eris_choir_bar_service?.visitId !== 3; i++) await flush(true);
       assert.equal(coldMain.story.flags.eris_choir_bar_service.visitId, 3, 'worker domain diff reaches the main story mirror');
       assert.equal(coldMain.story.flags.eris_choir_bar_service.served, true);

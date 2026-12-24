@@ -26,7 +26,7 @@ test('mounted current action follows selected commission and restores native and
       window.__benchRefresh();
     });
     const current = page.locator('.sf-mlog-recommend');
-    assert.match(await current.innerText(), /Weigh-In/i);
+    assert.match(await current.innerText(), /Sealed crate for Tethys/i);
     await page.evaluate(() => {
       const s = window.__BENCH_STATE;
       s.cinderglassJobView = { operationId:'cg:1', journal:{id:'cinderglassJob',title:'The Cinderglass Job',objective:'Tow the same CG-7 pod to Tala’s cradle below 8 WU/s. Khand accepts only an intact original.',facts:[],outcome:null},
@@ -37,7 +37,7 @@ test('mounted current action follows selected commission and restores native and
     });
     assert.match(await current.innerText(), /The Cinderglass Job/i);
     assert.match(await current.innerText(), /Tow the same CG-7 pod/);
-    assert.doesNotMatch(await current.innerText(), /Weigh-In|no goal marker/i);
+    assert.doesNotMatch(await current.innerText(), /Sealed crate|no goal marker/i);
     assert.equal(await current.locator('button').count(), 0);
     await page.waitForTimeout(1600);
     picture = await page.screenshot();
@@ -51,8 +51,8 @@ test('mounted current action follows selected commission and restores native and
       s.missions.active=[{id:'native:1',status:'active',title:'Native contract',type:'delivery',objectiveProgress:0,objectiveTarget:1}];
       s.ui.trackedMissionId='native:1'; window.__benchRefresh();
     });
-    assert.doesNotMatch(await current.innerText(), /southeast receiving mark/);
-    assert.match(await current.innerText(), /mission|deliver|contract|cargo|destination/i);
+    // The card says a live contract's next step; the list does not say it a second time.
+    assert.equal(await current.isVisible(), false);
     await page.locator('.sf-mlog-list:not(.sf-mlog-commissions) .k-row').filter({hasText:'Native contract'}).click();
     assert.match(await page.locator('.sf-mlog-stage').innerText(), /Native contract/i);
     await page.evaluate(() => { window.__BENCH_STATE.ui.trackedMissionId=null; window.__benchRefresh(); });
@@ -76,7 +76,7 @@ test('mounted current action follows selected commission and restores native and
     assert.notEqual((await current.innerText()).trim(), '');
     assert.doesNotMatch(await current.innerText(), /southeast receiving mark/);
     await page.evaluate(() => { const s=window.__BENCH_STATE; s.story.endgameResolved=false; s.story.endgameChoice=null; s.story.postEnding=null; window.__benchRefresh(); });
-    assert.match(await current.innerText(), /Weigh-In/i, 'removing commissions restores ordinary recommendation');
+    assert.match(await current.innerText(), /Sealed crate for Tethys/i, 'removing commissions restores ordinary recommendation');
     assert.deepEqual(await page.evaluate(() => window.__journalEvents), []);
     await page.close();
   } finally { await browser.close(); await server.close(); }

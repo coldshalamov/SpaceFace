@@ -18,10 +18,6 @@ import {
   getForcePaletteHex,
   minPairDeltaE,
 } from '../src/data/palettes.js';
-import {
-  FORCE_PALETTE_CLAIMS,
-  getForcePaletteClaim,
-} from '../src/data/factionPaletteClaims.js';
 
 test('PQ-161.02: five force channels disagree on hue', () => {
   assert.deepEqual([...FORCE_CHANNEL_IDS], ['rope', 'wells', 'repulsors', 'impulses', 'shields']);
@@ -60,20 +56,6 @@ test('PQ-161.02: seed 16102 contrast check is green under three CVD sims', () =>
   const report = formatForcePaletteReport(result);
   assert.match(report, /GREEN/);
   console.log(report);
-});
-
-test('PQ-161.02: claims pin the same five hues, not labels', () => {
-  assert.equal(FORCE_PALETTE_CLAIMS.length, 5);
-  const hexes = forcePaletteHexes(FORCE_PALETTE);
-  for (const id of FORCE_CHANNEL_IDS) {
-    const claim = getForcePaletteClaim(id);
-    assert.ok(claim, id);
-    assert.equal(claim.hex, hexes[id]);
-    assert.equal(claim.channel, id);
-    assert.equal(claim.brightnessRank, FORCE_BRIGHTNESS_ORDER.indexOf(id));
-    assert.ok(claim.verb, `${id} verb`);
-    assert.ok(claim.hueName, `${id} hue name`);
-  }
 });
 
 const TELEGRAPH_VISION_MODES = Object.freeze(['none', 'deuteranopia', 'protanopia']);

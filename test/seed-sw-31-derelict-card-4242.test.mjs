@@ -20,7 +20,6 @@ import {
   circuitRoundFor,
   circuitSalvageOffer,
 } from '../src/systems/survivalCircuit.js';
-import { circuitPanelLines } from '../src/ui/screens/crucibleDraft.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -214,9 +213,6 @@ test('seed 4242: salvaging the derelict pays, fits a part, and the stage still f
   assert.equal(card.card.id, 'derelict');
   const answers = circuitChoicesFor(h.state.run);
   assert.deepEqual(answers.map((entry) => entry.kind), ['salvage', 'leave']);
-  const panel = circuitPanelLines(h.state.run);
-  assert.equal(panel.status, CIRCUIT_EVENT.line);
-  assert.deepEqual(panel.choices.map((entry) => entry.kind), ['salvage', 'leave']);
 
   const broke = pick(h, answers[0].id);
   assert.equal(broke.accepted, false);

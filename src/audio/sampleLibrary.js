@@ -25,7 +25,7 @@ const FAILED_RETRY_MS = 30000;
 // Mirrors assets/audio/generate-samples.mjs SAMPLES[] (the generator's --check mode and
 // test/pq-158-00-sample-library.test.mjs keep the three from drifting).
 export const SAMPLE_MANIFEST = Object.freeze(new Map([
-  ['wpn_pulse', { file: 'assets/audio/wpn/wpn_pulse.wav', tier: 0, loop: false, seconds: 0.34 }],
+  ['wpn_pulse', { file: 'assets/audio/wpn/wpn_pulse.wav', tier: 0, loop: false, seconds: 0.24 }],
   ['wpn_cannon', { file: 'assets/audio/wpn/wpn_cannon.wav', tier: 0, loop: false, seconds: 0.5 }],
   ['wpn_rail', { file: 'assets/audio/wpn/wpn_rail.wav', tier: 1, loop: false, seconds: 0.9 }],
   ['wpn_missile_loop', { file: 'assets/audio/wpn/wpn_missile_loop.wav', tier: 1, loop: true, seconds: 2.4 }],
@@ -91,7 +91,6 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['engine_thrust_loop', { file: 'assets/audio/engine/engine_thrust_loop.wav', tier: 0, loop: true, seconds: 3.0 }],
   ['boost_whoosh', { file: 'assets/audio/engine/boost_whoosh.wav', tier: 1, loop: false, seconds: 0.7 }],
   ['dash_punch', { file: 'assets/audio/engine/dash_punch.wav', tier: 1, loop: false, seconds: 0.4 }],
-  ['jump_charge', { file: 'assets/audio/engine/jump_charge.wav', tier: 1, loop: false, seconds: 1.7 }],
   ['jump_arrive', { file: 'assets/audio/engine/jump_arrive.wav', tier: 1, loop: false, seconds: 1.0 }],
   ['travel_lock', { file: 'assets/audio/engine/travel_lock.wav', tier: 1, loop: false, seconds: 0.5 }],
   ['travel_gate', { file: 'assets/audio/engine/travel_gate.wav', tier: 1, loop: false, seconds: 1.5 }],
@@ -146,8 +145,6 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['sfx_rope_throw_whoosh', { file: 'assets/audio/massline/sfx_rope_throw_whoosh.wav', tier: 0, loop: false, seconds: 0.22 }],
   ['sfx_tumble_whoosh', { file: 'assets/audio/massline/sfx_tumble_whoosh.wav', tier: 1, loop: false, seconds: 0.35 }],
   ['sfx_champion_arrive', { file: 'assets/audio/combat/sfx_champion_arrive.wav', tier: 1, loop: false, seconds: 0.6 }],
-  ['sfx_boss_down', { file: 'assets/audio/combat/sfx_boss_down.wav', tier: 1, loop: false, seconds: 0.9 }],
-  ['sfx_round_clear', { file: 'assets/audio/combat/sfx_round_clear.wav', tier: 1, loop: false, seconds: 0.5 }],
   ['sfx_death_sting', { file: 'assets/audio/combat/sfx_death_sting.wav', tier: 1, loop: false, seconds: 0.9 }],
   // Environment machine voices (fh2-feel-environment-environment-verb-sounds): authored by
   // generate-samples.mjs (family 'feel'). The siren sample is one two-tone cycle; its recipe
@@ -280,11 +277,6 @@ export const SAMPLE_LOUDNESS_GAIN = Object.freeze({
   arrival_phoebe_echo: 0.617,
   arrival_the_bolus: 0.589,
   // music — target -18 LUFS
-  theme_travel: 0.403,
-  theme_combat: 0.269,
-  theme_station: 0.38,
-  theme_wanted: 0.335,
-  theme_boss: 0.367,
   bed_helios: 0.339,
   bed_ceres: 0.417,
   bed_tethys: 0.251,

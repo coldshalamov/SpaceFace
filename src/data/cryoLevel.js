@@ -227,7 +227,6 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
         a: { x: -300, z: -940 },
         b: { x: 300, z: -940 },
         halfWidth: 110,
-        box: { x: 0, z: -940, hx: 260, hz: 152 },
       },
     ],
     floorPlan: CRYO_FLOOR_PLAN,
@@ -243,9 +242,9 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       thermal: true,
     },
     planet: {
-      // The stock chase camera can cross the western approach during the Regent fight.
-      // Keep the ice limb 60 WU below that flight lane.
-      x: -2450, z: 180, radius: 1150, centerY: -1210, planetType: 'ice',
+      // Beyond the broken western shelf, clear of the deepest frozen freighter.
+      x: -3290, z: 180, radius: 1150, centerY: -1600, planetType: 'ice',
+      sun: [0.70, 0.42, 0.58], atm: [0.12, 0.28, 0.30],
     },
     vortex: null,
     plume: CRYO_PLUME,

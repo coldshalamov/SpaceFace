@@ -78,7 +78,7 @@ function createSettingsHost(audioModule, settings) {
 function expectedBusTargets(a, { sidechain = 1, bulletMusicMult = 1, paused = false } = {}) {
   const muted = !!a.muted;
   const sfx = fader(a.sfx, NORMAL.sfx);
-  const musicBase = fader(a.music, NORMAL.music, 1) * MIX_BUS_LEVELS.music * sidechain;
+  const musicBase = fader(a.music, NORMAL.music, 1) * MIX_BUS_LEVELS.music * (1 - (1 - sidechain) * 0.4);
   return {
     masterGain: muted ? 0 : fader(a.master, NORMAL.master, 1) * MIX_BUS_LEVELS.master,
     engineBus: sfx * fader(a.engine, NORMAL.engine) * MIX_BUS_LEVELS.engine,

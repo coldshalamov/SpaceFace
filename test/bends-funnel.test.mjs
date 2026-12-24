@@ -3,7 +3,6 @@
 // A free rock takes well force until the scoop mouth captures it; while held, only the
 // pocket spring owns it (no field force stacked on top); on the launch tick no field
 // impulse stacks on the launch Δv, and from the next tick normal field influence resumes.
-// A flail link the scoop takes leaves the chain, so launch through the far side is clean.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -14,8 +13,6 @@ import { physics } from '../src/core/physics.js';
 import { FIELD_KINDS, FIELD_DEFS } from '../src/data/fields.js';
 import { fieldAffectsBody } from '../src/core/fields/fieldKernel.js';
 import { launchPlow, plowFieldExclusionIds } from '../src/systems/plow.js';
-import { createRockCoreSystem } from '../src/systems/rockCore.js';
-import { LINE_FLAIL_MIN_TIER } from '../src/data/lineRating.js';
 
 function spawn(sim, type, x, z = 0, data = {}) {
   return sim.spawn({ type, alive: true, team: 2, radius: 8, mass: 12, collides: true,
@@ -119,30 +116,4 @@ test('launch stamps one ejection tick: excluded that tick, free the next, Δv st
   const ids = new Set();
   assert.deepEqual([...plowFieldExclusionIds(rt, 7, ids)], [5], 'ejection tick still field-free');
   assert.equal(plowFieldExclusionIds(rt, 8, ids), null, 'free stock again from the next tick');
-});
-
-test('a flail link the scoop takes leaves the chain — at capture, and if chained while held', () => {
-  const listeners = new Map();
-  const bus = {
-    on(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); return () => listeners.get(type).delete(fn); },
-    emit(type, payload) { for (const fn of listeners.get(type) || []) fn(payload); },
-  };
-  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
-  const rock = { id: 5, type: 'wreck', alive: true, pos: { x: 500, z: 0 }, vel: { x: 0, z: 0 }, mass: 10 };
-  const state = { playerId: 1, tick: 1, simTime: 0, entities: new Map([[1, player], [5, rock]]) };
-  const sys = createRockCoreSystem();
-  sys.init({ state, bus });
-  try {
-    state.rockCore.flail.links.push({ id: 5, gapWu: 50 });
-    bus.emit('fields:plowCaptured', { ids: [5] });
-    assert.deepEqual(state.rockCore.flail.links, [], 'capture releases the flail link');
-
-    state.rockCore.flail.links.push({ id: 5, gapWu: 50 });
-    state.fields = { plow: { held: [{ id: 5 }] } };
-    sys._tickFlail(state, state.rockCore, player, LINE_FLAIL_MIN_TIER);
-    assert.deepEqual(state.rockCore.flail.links, [], 'a link chained while held prunes instead of constraining');
-    assert.equal(rock.pos.x, 500, 'the flail never teleports a scoop-held body');
-  } finally {
-    sys.destroy();
-  }
 });

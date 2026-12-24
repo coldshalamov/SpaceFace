@@ -9,17 +9,13 @@ export function nativeFlightCursorCss({ lamp, hot, outline }) {
   const escape = value => String(value).replace(/[&"<>]/g, c => ({
     '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;',
   }[c]));
-  // The world pointer's own silhouette (src/render/freePointer.js: four ring arcs, four quarter
-  // ticks, a centre point) at the same size, so the hand-over between the two never changes shape.
-  // A dark keyline keeps it legible over bright hulls. Colours come from the live Deckplate palette.
-  const shape = '<path d="M70.2 39A23 23 0 0 1 70.2 61M61 70.2A23 23 0 0 1 39 70.2'
-    + 'M29.8 61A23 23 0 0 1 29.8 39M39 29.8A23 23 0 0 1 61 29.8"/>'
-    + '<path d="M50 8V17M50 83V92M8 50H17M83 50H92"/>';
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 100 100">'
-    + `<g fill="none" stroke="${escape(outline)}" stroke-width="10" stroke-linecap="round">${shape}</g>`
-    + `<g fill="none" stroke="${escape(lamp)}" stroke-width="4" stroke-linecap="round">${shape}</g>`
-    + `<circle cx="50" cy="50" r="7" fill="${escape(outline)}"/>`
-    + `<circle cx="50" cy="50" r="4" fill="${escape(hot)}"/></svg>`;
+  // The living pointer's bright centre (src/render/livingPointer.js) on its own: what the pointer is before
+  // the swarm is up, so the hand-over between the two never moves or changes shape. A dark keyline keeps
+  // it legible over bright hulls. Colours come from the live Deckplate palette.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
+    + `<circle cx="24" cy="24" r="4.2" fill="${escape(outline)}"/>`
+    + `<circle cx="24" cy="24" r="3" fill="${escape(lamp)}"/>`
+    + `<circle cx="24" cy="24" r="1.9" fill="${escape(hot)}"/></svg>`;
   return `body.sf-flight-pointer, body.sf-flight-pointer * {
     cursor: url("data:image/svg+xml,${encodeURIComponent(svg)}") 24 24, crosshair !important;
   }

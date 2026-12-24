@@ -140,7 +140,7 @@ export const groups = [{ id: 'rounds-foundry', direction: 'The Foundry, round by
 2. src/data/attackTraits.js:181 — the trait row (mod_bank_shot, maxRank 5, `trajectory.bounces` +1 per rank).
 3. src/data/pilotTree.js:94 — a GUNNER row `[1,'Bounce',STEPS[id][0],rankedExtra(id)]`.
 4. src/data/pilotLive.js:19 — add the id to PILOT_LIVE_NODE_IDS (without it the card is never dealt).
-5. src/ui/pilotCardArt.js:147 — the card picture (an SVG function keyed by id).
+5. Give it its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js. The press there draws the poster in the card's own ink from a dozen lines (tools/art/house-prints/README.md, first row); a painted sheet is the other press. test/card-posters-hang.test.mjs fails on a dealt card without one.
 6. src/ui/pilotCards.js:319 — HELD_RANK_LABELS.
 7. src/audio/combatVerbCues.js:94 — the cue for 'projectile:bounced'.
 
@@ -182,7 +182,7 @@ STEPS (evolution):
 1. src/data/pilotTree.js:216 — a PILOT_EVOLUTIONS row.
 2. src/data/pilotLive.js:105 — add the id to the live set.
 3. Effect reads `pilotHas(state,'evolution_x')`, e.g. collisionConsequences.js:1163.
-4. Card picture: pilotCardArt.js:51. One-line blurb: pilotCards.js:137.
+4. Give it its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js (tools/art/house-prints/README.md). A room legendary is keyed by its offer id, `legendary_<id>`, which is the id its card face wears. Write the blurb in src/data/swarmDraft.js.
 
 **Easy to miss.** the Circuit's Treasure node also draws from the legendary list (survivalCircuit.js:506). Evolutions open only at 4 points in each of the two branches plus 8 points total.
 
@@ -212,7 +212,7 @@ STEPS (evolution):
 1. src/data/enemies.js:73 — the ENEMY_TYPES row: stats, `detonator`, aiDoctrine, `telegraph {cue}`.
 2. src/data/swarmCharacter.js:65 — the character sheet row (tier, silhouette, hue, abilityId, tellId, counter).
 3. src/data/swarmMode.js:396 — the SWARM_ROSTER row (role, weight).
-4. src/data/enemyJobs.js:59 — the job row.
+4. src/data/enemyJobs.js — the job row, and an `ENEMY_TELLS` row: the wind-up's shape (drawn in powerFx.js `emitHullTell`), its sound (a recipe in audioRecipes.js) and its three-word answer. See them all: `node scripts/engine/world-stills.mjs show enemy-tells`.
 5. Behaviour: the doctrine in src/data/aiBehaviours.js:90 (`detonator_run`), run by src/ai/combatDoctrine.js:766. Choreography: src/presentation/combatChoreography.js:41.
 6. Look: src/render/visualFactory.js:2161 and :2270 (builder map), plus :2293.
 7. Fuse sound: src/audio/bombAudio.js:647.
@@ -265,7 +265,7 @@ STEPS (evolution):
 2. src/systems/fields.js `_deployRadial` — the effect. Math is in core/fields/fieldKernel.js.
 3. Bend: src/data/pilotTree.js:255 (`bend_shove` bends list), the card row (:142-144) and pilotLive.js:48.
 4. Bend effect: src/core/fields/fieldReadModel.js:113 (`pilotHas(state,'conjurer_heavy_shove')`) and powerVerbs.js:302.
-5. Picture: src/render/vfx/kit/powerShove.js. Rail: src/ui/powerRail.js:88, :107, :138 (FLIGHT_POWER_COPY). Card art: pilotCardArt.js:248.
+5. Picture: src/render/vfx/kit/powerShove.js. Rail: src/ui/powerRail.js:88, :107, :138 (FLIGHT_POWER_COPY). Give the card its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js.
 6. Sound: audioSystem.js:2294 (`fields:deployed:repulsor` to `sfx_field_deploy_repulsor`).
 
 **Easy to miss.** a new power material must join createPowerFxPrecompileGroup. The cooldown scale is called without the power name (powers.md §5). Key aliases cannot be renamed without a save migration.
@@ -447,7 +447,7 @@ STEPS (who asks / who decides):
 - promptDeck: any system calls deck.offerDecision({id,kind,sender,…}), e.g. salvageTender/prompts.js:41. The deck owns the ladder, digit keys and gamepad.
 - voiceArbiter: callers use helpers.voice.say({channel,text,id,priority}), e.g. barkDirector.js:1062. The arbiter owns the floor (CHANNEL_PRIORITY at :45).
 - calloutVoice: firstBeatCentre.js:69 calls claimCalloutVoice(key,priority,ttl) before drawing a centre line.
-- swarmTeaching: the Swarm round card, built by buildSwarmRoundCard and queued with offerTeachingCard. It is Swarm-only.
+- swarmTeaching: the Swarm round lessons (src/data/swarmTeaching.js) and first-sighting cards, queued with offerTeachingCard. It claims the voice under danger and over Kiln. Swarm-only.
 A NEW prompt should use: a timed decision with verbs → promptDeck; a spoken or notified line → voiceArbiter; a fact → src/ui/toasts.js receipt; an alarm → src/ui/alerts.js.
 
 **Easy to miss.** it must pass check:player-facing-labels.
@@ -491,18 +491,18 @@ A NEW prompt should use: a timed decision with verbs → promptDeck; a spoken or
 
 ### World recipe 10 · Music (example: sector bed and score identity)
 
-1. src/audio/scoreDirector.js:70 SECTOR_SCORE_IDENTITY — add the tonic/mode/colour row. Each sector gets a unique tonic+mode pair.
-2. src/audio/themeMatrix.js:218 SECTOR_BEDS — add a bed() row. Only 10 sectors have one; others get DEFAULT_SECTOR_BED.
-3. themeCompose.js renders stems and beds as PCM from these numbers. There are no music files.
-4. A new stem key needs a STEM_SEQUENCER_BY_KEY method (audioSystem.js). Phases and threat crossfade come from scoreDirector.
+1. src/audio/scoreDirector.js SECTOR_SCORE_IDENTITY — add the tonic/mode/colour row. Each sector gets a unique tonic+mode pair, and the band plays the Helios tune in it at once.
+2. src/audio/themeMatrix.js SECTOR_BEDS — add a bed() row. Only 10 sectors have one; others get DEFAULT_SECTOR_BED.
+3. A place with a tune of its own gets a row in src/data/scoreSheet.js PLACE_SCORES (key, scale, tempo, hall) and its patterns in src/audio/placePatterns.js. Instruments are drawn once, in bandKit.js.
+4. Who plays when is one function: arrange() in src/audio/band.js. What the game tells the band is src/audio/bandScore.js.
 
-**Easy to miss.** keep STEM_KEYS and the sequencer map equal. Tempo is MUSIC_STEMS.bpm (audioRecipes.js:5268).
+**Easy to miss.** other sounds that should land in time ask audio._stuntGridTime; ones that should be in tune use audio._noteFreq.
 
-**Tests.** test/ear-score-director.test.mjs, al-ear-2-sector-beds-4242.test.mjs, progressive-music.test.mjs
+**Tests.** test/ear-score-director.test.mjs, al-ear-2-sector-beds-4242.test.mjs, band.test.mjs
 
-**Fastest check.** node --test test/ear-score-director.test.mjs
+**Fastest check.** node --test test/band.test.mjs, then node scripts/sound-bench.mjs --only=music_<place>
 
-**Trap.** authored theme tempo and STEM_BPM differ on purpose.
+**Trap.** a real AudioContext refuses things a test double allows (stopping an unstarted note, a hall at another sample rate); only the bench render shows it.
 
 ### World recipe 11 · Look mood for a place (example: vesta_forge)
 
@@ -573,7 +573,7 @@ suggests, and say in your receipt which extra file you had to touch.
 **Fight.**
 
 1. Kiln lines (10): at least 7 owners (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter), with no single table of lines.
-2. Enemy type (5): 8 registration points across enemies, swarmCharacter, swarmMode, enemyJobs, aiBehaviours, visualFactory, palettes and bombAudio. A new tell sound has no obvious home.
+2. Enemy type (5): 8 registration points across enemies, swarmCharacter, swarmMode, enemyJobs, aiBehaviours, visualFactory, palettes and bombAudio. The wind-up's shape, sound and caption are one `ENEMY_TELLS` row.
 3. Player gun (7): the muzzle and impact look is spread over render/weapons and vfxProfiles. I did not trace the projectile mesh itself.
 4. Arena law (9): a whole new room needs 9 edits. A single machine is cleaner.
 5. Boss (6): the legacy marks, `swarmBossTricks` and the capital score are being folded together. Expect that to change.

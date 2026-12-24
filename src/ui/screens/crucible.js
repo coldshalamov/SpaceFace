@@ -8,6 +8,7 @@
 // run's story through its score, consequences and build. The DOM uses `el` + appendChild so
 // the results surface also mounts against the focused test document.
 
+import { PITCH_LINE, yearsFromScore, yearsWords } from '../../data/swarmSentence.js';
 import { dareOffer, eligibleDares } from '../../data/swarmDares.js';
 import { dareIsWatched } from '../../systems/swarmDares.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
@@ -204,6 +205,34 @@ export function doorHullChoices(choices, profile) {
   const open = new Set(swarmTermsFor(profile).hulls);
   return choices.map(choice => publicHulls.has(choice.hullId) || open.has(choice.hullId) || choice.swarmEarned
     ? choice : { ...choice, earned: false, earnText: 'Opens after more finished runs.' });
+}
+
+const PRACTICE_HULLS = [
+  'ship_kestrel', 'ship_mule', 'ship_wasp', 'ship_pelican', 'ship_hornet', 'ship_drifter', 'ship_saucer',
+];
+
+// Go back through the ordinary seeded launch. The worker rebuilds the room from
+// its original anchor and seed, with a fresh pack, crate and empty score ledger.
+export function nextPracticeSetup(previous = lastCrucibleSetup(), profile = loadCrucibleMeta()) {
+  if (!previous?.practice || previous.ruleset !== SWARM_RULESET || previous.saucerFlight) return null;
+  const choices = doorHullChoices(crucibleHullChoices(profile), profile);
+  const current = PRACTICE_HULLS.indexOf(previous.hullId);
+  for (let i = 1; i <= PRACTICE_HULLS.length; i++) {
+    const hullId = PRACTICE_HULLS[(current + i) % PRACTICE_HULLS.length];
+    if (hullId === previous.hullId || !choices.some(c => c.hullId === hullId && c.earned)) continue;
+    const next = swarmPlaySetup({ seed: previous.seed, arenaId: previous.arenaId,
+      hullId, gunDefId: previous.loadout?.[0]?.defId, stake: previous.swarmStake });
+    if (next?.arenaId === previous.arenaId) return { ...previous, hullId, loadout: next.loadout };
+  }
+  return null;
+}
+
+export function tryAnotherShip(bus, run) {
+  const previous = lastCrucibleSetup();
+  if (!run?.practice || !previous || run.seed !== previous.seed || run.arenaId !== previous.arenaId) return false;
+  // A resumed run knows it is Practice even when the door's setup does not.
+  const setup = nextPracticeSetup({ ...previous, practice: true });
+  return !!setup && requestSharedCrucibleRun(bus, setup, SWARM_RULESET);
 }
 
 export function doorHullRefusal(choice) {
@@ -409,10 +438,10 @@ function hullBlurb(starter) {
  *
  * Every kind the catalog actually uses gets a real sentence. The generic fallback exists only so a
  * kind added later still renders something, and a test fails if a live kind ever reaches it — a
- * player reading "pick and waves 10" has been told nothing.
+ * player reading "pick and rounds 10" has been told nothing.
  *
  * Note the two different keys: pick_and_waves carries minWaves, the rest carry min. Reading only
- * `min` printed "clear wave 0" for four of the five starters.
+ * `min` printed "clear round 0" for four of the five starters.
  */
 export function unlockConditionText(entry) {
   if (!entry) return '';
@@ -424,10 +453,10 @@ export function unlockConditionText(entry) {
     case 'finished_run': return 'finish a run — one new thing opens after each run';
     case 'pick_and_waves': {
       const waves = num(earn.minWaves != null ? earn.minWaves : earn.min);
-      return earn.verb ? `run ${earn.verb} to wave ${waves}` : `run it to wave ${waves}`;
+      return earn.verb ? `run ${earn.verb} to round ${waves}` : `run it to round ${waves}`;
     }
-    case 'waves_cleared': return `clear wave ${num(earn.min)}`;
-    case 'deepest_wave': return `reach wave ${num(earn.min)}`;
+    case 'waves_cleared': return `clear round ${num(earn.min)}`;
+    case 'deepest_wave': return `reach round ${num(earn.min)}`;
     case 'authored_victory': return 'win the authored run';
     case 'victory_and_physics_pick': return 'win with a physics verb';
     default: return `${String(earn.kind).replace(/_/g, ' ')} ${num(earn.min)}`;
@@ -522,7 +551,7 @@ export function lifetimeFigures(profile) {
     // round a run ever reached, win-banked continues included.
     { key: 'deepestWave', label: 'Deepest round', value: n(life.deepestWave) },
     { key: 'bestWinTimeS', label: 'Best win', value: n(life.bestWinTimeS) },
-    { key: 'bestScore', label: 'Best score', value: n(life.bestScore) },
+    { key: 'bestScore', label: 'Longest sentence, years', value: yearsFromScore(life.bestScore) },
     { key: 'bestKills', label: 'Best kills', value: n(life.bestKills) },
   ];
 }
@@ -541,7 +570,7 @@ export function todayBoardFigures(profile, dateKey) {
   };
 }
 
-const OUTCOME_WORD = Object.freeze({ victory: 'WON', defeat: 'LOST', aborted: 'LEFT' });
+const OUTCOME_WORD = Object.freeze({ victory: 'WON', defeat: 'LOST', aborted: 'LEFT', extracted: 'WALKED OUT' });
 
 export function renderTodayBoard(profile, dateKey) {
   const board = el('section', 'sf-crd-today');
@@ -551,7 +580,7 @@ export function renderTodayBoard(profile, dateKey) {
   if (!ranked.length) board.appendChild(el('p', 'k-sentence', 'No daily result yet. Fly Today’s challenge to put a run on this board.'));
   const list = el('ol', 'k-rows');
   for (const run of ranked) list.appendChild(el('li', 'k-row k-row--static',
-    `${run.rank}. ${run.score} points · wave ${run.wave} · seed ${run.seed}`));
+    `${run.rank}. ${yearsWords(run.score)} · round ${run.wave} · seed ${run.seed}`));
   board.appendChild(list); return board;
 }
 
@@ -607,8 +636,10 @@ export function historyRunRows(profile) {
  * The unlock ladder and the recent runs, as kit rows under the three settings. Closed first — the
  * band exists to show what is still ahead, so the answer sits at the top.
  */
-function renderRecordRows(profile, hooks = {}) {
+export function renderRecordRows(profile, hooks = {}) {
   const band = el('div', 'sf-crd-rec__rows');
+  const longest = lifetimeFigures(profile).find(row => row.key === 'bestScore');
+  if (longest.value) band.appendChild(el('p', 'k-caps', longest.label + ' · ' + longest.value.toLocaleString('en-US')));
   const bests = Object.values(profile?.records?.byKey || {}).filter(row => row.bestResult?.recordRules?.complete).slice(-5);
   if (bests.length) {
     band.appendChild(el('p', 'k-caps', 'Survival records'));
@@ -618,7 +649,7 @@ function renderRecordRows(profile, hooks = {}) {
       const fraction = progress.roundThreatBudget != null && progress.roundThreatResolved != null
         ? `${Math.floor(progress.roundThreatResolved / progress.roundThreatBudget * 100)}% resolved` : 'progress unknown';
       records.appendChild(staticRow(`${best.recordRules?.mode || 'Unclassified'} · ${best.arenaId || 'arena unknown'}`,
-        `Round ${progress.highestRoundEntered ?? '?'} · ${fraction} · ${best.score} points`,
+        `Round ${progress.highestRoundEntered ?? '?'} · ${fraction} · ${yearsWords(best.score)}`,
         { sub: `Last cleared ${progress.lastRoundCleared ?? '?'} · ${progress.remainingEnemies ?? '?'} enemies remain${row.tieCount > 1 ? ` · ${row.tieCount} tied runs` : ''}` }));
     }
     band.appendChild(records);
@@ -651,7 +682,7 @@ function renderRecordRows(profile, hooks = {}) {
   if (runs.length) {
     const list = el('ul', 'k-rows sf-crd-runs');
     for (const r of runs) {
-      list.appendChild(staticRow(`${r.outcome.toLowerCase()} · wave ${r.wave}`, String(r.score), { className: 'sf-crd-run' }));
+      list.appendChild(staticRow(`${r.outcome.toLowerCase()} · round ${r.wave}`, yearsWords(r.score), { className: 'sf-crd-run' }));
     }
     band.appendChild(list);
   } else {
@@ -671,14 +702,14 @@ function renderRecordRows(profile, hooks = {}) {
     list.setAttribute('role', 'list');
     for (const r of log) {
       const row = staticRow(
-        `${r.outcome.toLowerCase()} · wave ${r.distance}`,
-        String(r.score),
+        `${r.outcome.toLowerCase()} · round ${r.distance}`,
+        yearsWords(r.score),
         { sub: [r.context, r.tally].filter(Boolean).join(' · '), className: 'sf-crd-log__row' },
       );
       row.setAttribute('role', 'listitem');
       row.setAttribute('aria-label',
-        `${r.outcome === 'WON' ? 'Won' : r.outcome === 'LOST' ? 'Lost' : 'Left'} at wave ${r.distance}, `
-        + `${r.score} points${r.context ? ` — ${r.context}` : ''}${r.tally ? ` — ${r.tally}` : ''}.`);
+        `${r.outcome[0] + r.outcome.slice(1).toLowerCase()} at round ${r.distance}, `
+        + `${yearsWords(r.score)}${r.context ? ` — ${r.context}` : ''}${r.tally ? ` — ${r.tally}` : ''}.`);
       list.appendChild(row);
     }
     drawer.appendChild(list);
@@ -707,7 +738,7 @@ export const DAILY_CARD = Object.freeze({
   label: 'Daily',
   verb: 'Play today',
   blurb: 'The same seed for everyone, today.',
-  sub: `Your score goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
+  sub: `Your sentence goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
 });
 
 export const GHOST_CARD = Object.freeze({
@@ -717,7 +748,7 @@ export const GHOST_CARD = Object.freeze({
 });
 
 /** What a run is, in the front's own words (04_SWARM.md §1-2). */
-export const SWARM_FRONT_PITCH = 'Thirty rounds. One Rope. No refunds.';
+export const SWARM_FRONT_PITCH = PITCH_LINE;
 
 function weeklyDoorCard() {
   const id = weeklyMutatorForNow();
@@ -1873,7 +1904,7 @@ export const crucibleScreen = {
       for (const row of hangarHullRackView(hangar)) {
         const button = word(row.owned
           ? `${row.name} · in the bay`
-          : `${row.name} · ${row.price} cr`, 'k-word--fine');
+          : `${row.name} · ${row.price} Scrap`, 'k-word--fine');
         paintKey(button, 'small');
         button.disabled = !row.buyable;
         button.setAttribute('aria-disabled', String(!row.buyable));
@@ -2475,7 +2506,7 @@ export const crucibleScreen = {
     syncTrainingChoice = () => {
       const enabled = trainingApplies();
       const on = enabled && trainingOpening;
-      training.textContent = on ? 'Start with one enemy, then the wave · On'
+      training.textContent = on ? 'Start with one enemy, then the pack · On'
         : startWave > 1 ? 'Start with one enemy · Round 1 only' : 'Start with one enemy · Off';
       training.disabled = !enabled;
       training.setAttribute('aria-pressed', String(on));
@@ -2631,7 +2662,7 @@ export const crucibleScreen = {
         swarmShipId = `hull:${(remembered || doorStarters[0]).shipId}`;
       }
       playGun = swarmDoorGunFor(playHullId(), doorPick)?.defId || null;
-      const playSwarm = () => {
+      const playSwarm = (practice = false) => {
         if (launching) return;
         const hullId = playHullId();
         const choice = readChoices(loadCrucibleMeta()).find(row => row.hullId === hullId);
@@ -2650,6 +2681,10 @@ export const crucibleScreen = {
         }
         launching = true;
         cue('confirm');
+        if (practice) {
+          launchFromBay({ ...setup, practice: true });
+          return;
+        }
         rememberSwarmStake(stake);
         rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.loadout?.[0]?.defId || null });
         launchFromBay(setup);
@@ -2703,7 +2738,8 @@ export const crucibleScreen = {
             choose: (id) => { stake = id; cue('confirm'); syncStake(); syncGhost(); },
           },
         ],
-        onPlay: playSwarm,
+        onPlay: () => playSwarm(),
+        onPractice: () => playSwarm(true),
         onMore: () => { cue('open'); door._showMore?.(); },
         onBack: () => { cue('close'); ctx.bus.emit('ui:popScreen', {}); },
         resume: resumeOffer(),
@@ -4793,10 +4829,22 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
-    plate.appendChild(title);
-    const note = el('p', 'sf-runover__note', 'Reading the run back…');
-    if (!returned) plate.appendChild(note);
+    const title = keepInk(el('h1', 'sf-runover__title', returned ? 'Never happened' : 'Run over'));
+    const note = el('p', returned ? 'sf-runover__quote' : 'sf-runover__note',
+      returned ? 'Clear Round 10. Then it is yours.' : 'Reading the run back…');
+    if (returned) {
+      title.style.setProperty?.('--ro-em', '9');
+      const head = el('header', 'sf-runover__head');
+      head.appendChild(title);
+      head.appendChild(note);
+      plate.appendChild(head);
+      // The disc is back in the lift, and not for long.
+      const stage = runOverHullStage('ship_saucer');
+      if (stage) rootEl.appendChild(el('aside', 'sf-runover__impact')).appendChild(stage);
+    } else {
+      plate.appendChild(title);
+      plate.appendChild(note);
+    }
     const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
@@ -4874,12 +4922,15 @@ export const crucibleResultsScreen = {
     // First, Kiln's verdict in eight words or fewer (barks.js runOverLine). The receipt
     // rows below name the killer, the best moment and the build, in that order
     // (FND-PLAY-BETWEEN-RUNS); the best moment left this line for its own row.
+    let profile = null;
+    try { profile = loadCrucibleMeta(); } catch { profile = null; }
+    const newPilot = runOverIsNewPilot(profile);
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
     // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
     const chain = Number(result && result.bestChain) || 0;
-    if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
+    if (chain >= 2 && !newPilot) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
 
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
@@ -4894,8 +4945,7 @@ export const crucibleResultsScreen = {
 
     // The figures (round, kills, time) stand after the build row: the plate's order is
     // verdict, killer, best moment, build — the figures support them, never interrupt.
-    let profile = null;
-    try { profile = loadCrucibleMeta(); } catch { profile = null; }
+    // (The profile itself loaded above, before the verdict line it gates.)
     // Rooms earned by deed rather than cleared span — the Maw killed mid-round, round
     // 15 cleared by a run that then retired — stamp here off the live result, because
     // settlement never saw those runs whole. Idempotent: a stamped room saves nothing twice.
@@ -4928,10 +4978,10 @@ export const crucibleResultsScreen = {
     };
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
-      row('Killed by', killer.name, killer.detail, result.teach);
+      row('Killed by', killer.name, newPilot ? '' : killer.detail, result.teach);
     }
     if (bestMomentLine) row('Best moment', bestMomentLine);
-    if (kind === 'defeat' && result.teach?.nextRound) {
+    if (kind === 'defeat' && result.teach?.nextRound && !newPilot) {
       row('Next round', pickWords(result.teach.nextRound), '', null, loadout, ' sf-runover__next');
     }
 
@@ -4980,7 +5030,7 @@ export const crucibleResultsScreen = {
       pin.addEventListener('click', () => {
         const next = pin.getAttribute('aria-pressed') !== 'true';
         if (pinSwarmRank(next ? rigLead.id : null)) paint(next);
-        else pin.textContent = 'Couldn’t save · Retry';
+        else pin.textContent = 'Couldn’t save · Try again';
       });
       const seller = el('p', 'sf-runover__detail sf-runover__rig-lead', [
         sold.rig.name + (sold.seller ? ' at ' + sold.seller : ''),
@@ -4991,7 +5041,8 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(seller);
     }
     buildRow.appendChild(buildBody);
-    loadout.appendChild(buildRow);
+    if (!newPilot) loadout.appendChild(buildRow);
+    if (result.clean?.length) row('Clean', result.clean.join(' '));
     // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
     // every named twist the run cleared, in order. After the build sentence, never
     // between the killer and the build. No ledger, no row.
@@ -5000,6 +5051,11 @@ export const crucibleResultsScreen = {
     // The figures stand here, after the build sentence (see the profile read above).
     const figs = keepInk(el('div', 'sf-runover__figures'));
     const deltas = runOverFigureDeltas(result, profile);
+    // A best beaten is told out loud, once: this card can be drawn again for the same run.
+    if (!bestTold.has(result) && Object.values(deltas).some((d) => d.dir === 'up')) {
+      bestTold.add(result);
+      ctx?.bus?.emit('audio:cue', { id: 'swarm.newBest' });
+    }
     for (const [word, value] of runOverFigures(result)) {
       const fig = el('p', 'sf-runover__figure');
       const head = el('span', 'sf-runover__fig-head');
@@ -5340,6 +5396,7 @@ export function swarmStarAsks({ stars = 0, bestChain = 0, zoneIndex = 0, chainHi
  * Pure and DOM-free; null when the run opened nothing.
  */
 export function runOverNewThingLine(result) {
+  if (result?.crossoverEarned?.includes?.('hull:ship_saucer')) return 'The Saucer is yours.';
   const earned = result && Array.isArray(result.unlocksEarned) ? result.unlocksEarned : [];
   if (!earned.length) return null;
   const row = earned[0];
@@ -5521,6 +5578,27 @@ function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
 }
 
+/** The hull standing in the service lift, seen from above. Null when it has no picture. */
+function runOverHullStage(hullId) {
+  const jig = hullId && hullPosterUrl(hullId, 'jig');
+  const poster = (hullId && hullPosterUrl(hullId, 'top')) || jig;
+  if (!poster) return null;
+  const stage = el('div', 'sf-runover__impact-stage');
+  const view = el('img', 'sf-runover__impact-hull');
+  view.alt = '';
+  view.decoding = 'async';
+  view.draggable = false;
+  view.src = poster;
+  view.addEventListener('error', () => {
+    if (jig && poster !== jig && view.dataset.fallback !== '1') {
+      view.dataset.fallback = '1';
+      view.src = jig;
+    } else view.hidden = true;
+  });
+  stage.appendChild(view);
+  return stage;
+}
+
 /** The ship picture, the course strip and the picks: the hull stands in the service lift, the strip and
  *  the picks at the lift's foot. The hull and its gun are the plate's build line, said once there; the
  *  card never names them again. */
@@ -5531,24 +5609,8 @@ function buildRunOverSummaryCard(result, hullId) {
   head.appendChild(el('h2', 'sf-runover__impact-kicker', 'Your run'));
   card.appendChild(head);
 
-  const stage = el('div', 'sf-runover__impact-stage');
-  const jig = hullPosterUrl(hullId, 'jig');
-  const poster = hullPosterUrl(hullId, 'top') || jig;
-  if (poster) {
-    const view = el('img', 'sf-runover__impact-hull');
-    view.alt = '';
-    view.decoding = 'async';
-    view.draggable = false;
-    view.src = poster;
-    view.addEventListener('error', () => {
-      if (jig && poster !== jig && view.dataset.fallback !== '1') {
-        view.dataset.fallback = '1';
-        view.src = jig;
-      } else view.hidden = true;
-    });
-    stage.appendChild(view);
-  }
-  if (stage.children.length) card.appendChild(stage);
+  const stage = runOverHullStage(hullId);
+  if (stage) card.appendChild(stage);
 
   // The course strip: the thirty rounds as pips, the ones this run flew lit. The round itself is the
   // plate's big figure, so the card never writes it a second time.
@@ -5706,6 +5768,12 @@ export function runOverTwistsLine(result) {
  * and the round; a chain and a busiest round name their numbers. No moment,
  * no line — the plate simply carries Kiln's line alone.
  */
+/** A pilot still in their first few Swarm runs: Run Over hides the build bookkeeping. Pure. */
+export function runOverIsNewPilot(profile) {
+  const runs = Number(profile?.records?.lifetime?.runs);
+  return Number.isFinite(runs) && runs <= 3;
+}
+
 export function runOverBestMomentLine(result) {
   const moment = result && result.bestMoment;
   if (!moment || typeof moment !== 'object') return '';
@@ -5719,6 +5787,13 @@ export function runOverBestMomentLine(result) {
     if (name) return `${name}${round}`;
     if (who) return `${who}${round}`;
     return '';
+  }
+  if (moment.kind === 'haul') {
+    const count = Number(moment.count) || 0;
+    const word = typeof moment.word === 'string' && moment.word ? moment.word : '';
+    if (count <= 0) return '';
+    const head = word ? `${word[0] + word.slice(1).toLowerCase()}` : `${count} aboard one Rope`;
+    return head + round + '.';
   }
   if (moment.kind === 'chain') {
     const count = Number(moment.count) || 0;
@@ -5739,6 +5814,8 @@ const RUN_OVER_FIGURE_VALUE = Object.freeze({
   Kills: (run) => Number(run && run.kills) || 0,
   'Best chain': (run) => Number(run && run.bestChain) || 0,
 });
+
+const bestTold = new WeakSet();
 
 /**
  * Each of the three figures against the player's prior best: `{ [word]: { dir, amount } }`
@@ -5966,8 +6043,8 @@ function buildRunOverImpactCard(doc, spec) {
   const vitals = Array.isArray(spec.vitals) ? spec.vitals : [];
   const dirKey = String(spec.direction || '').toUpperCase();
   const bearingInfo = RUNOVER_BEARING_INFO[dirKey] || null;
-  const hullUrl = spec.hullId ? (hullPosterUrl(spec.hullId, 'top') || hullPosterUrl(spec.hullId, 'jig')) : null;
-  if (!hullUrl && !vitals.length) return null;
+  const stage = runOverHullStage(spec.hullId);
+  if (!stage && !vitals.length) return null;
 
   const card = el('aside', 'sf-runover__impact');
   card.setAttribute('aria-hidden', 'true');
@@ -5979,24 +6056,7 @@ function buildRunOverImpactCard(doc, spec) {
   card.appendChild(head);
 
   // Ship stage with ONE directional threat arc (no concentric rings around the ship)
-  if (hullUrl) {
-    const stage = el('div', 'sf-runover__impact-stage');
-    const img = el('img', 'sf-runover__impact-hull');
-    img.alt = '';
-    img.decoding = 'async';
-    img.draggable = false;
-    img.src = hullUrl;
-    img.addEventListener('error', () => {
-      const alt = spec.hullId ? hullPosterUrl(spec.hullId, 'jig') : null;
-      if (alt && img.src !== alt && img.dataset.fallback !== '1') {
-        img.dataset.fallback = '1';
-        img.src = alt;
-      } else {
-        img.hidden = true;
-      }
-    });
-    stage.appendChild(img);
-
+  if (stage) {
     if (typeof doc.createElementNS === 'function' && bearingInfo) {
       const NS = 'http://www.w3.org/2000/svg';
       const sNode = (tag, attrs) => {

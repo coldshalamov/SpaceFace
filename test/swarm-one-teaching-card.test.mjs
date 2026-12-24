@@ -603,15 +603,15 @@ test('the round two lesson clears only on a real telekinesis throw', () => {
   }, { state });
 });
 
-test('the round seven lock lesson clears when a hostile lock lands, not on Shift-Tab or Tab with nothing selectable', () => {
-  const state = createSwarmState(7);
+test('the round nine lock lesson clears when a hostile lock lands, not on Shift-Tab or Tab with nothing selectable', () => {
+  const state = createSwarmState(9);
   const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const prevWindow = globalThis.window;
   const keydown = [];
   globalThis.window = { addEventListener: (type, fn) => { if (type === 'keydown') keydown.push(fn); }, removeEventListener() {} };
   try {
     withLane(({ lane, bus }) => {
-      bus.emit('run:waveStarted', { wave: 7 });
+      bus.emit('run:waveStarted', { wave: 9 });
       assert.equal(lane.lesson().id, 'lock');
       for (const fn of keydown) fn({ code: 'Tab', shiftKey: true });
       assert.equal(lane.lesson().id, 'lock', 'Shift-Tab targets objects, not hostiles');
@@ -623,11 +623,11 @@ test('the round seven lock lesson clears when a hostile lock lands, not on Shift
     resetSwarmTeachingSession();
     state.entities.delete(9);
     withLane(({ lane, bus }) => {
-      bus.emit('run:waveStarted', { wave: 7 });
+      bus.emit('run:waveStarted', { wave: 9 });
       assert.equal(lane.lesson().id, 'lock');
       for (const fn of keydown) fn({ code: 'Tab', shiftKey: false, repeat: false });
       assert.equal(lane.lesson().id, 'lock', 'Tab with no selectable hostile proves nothing');
-      bus.emit('swarm:targetLocked', { targetId: 9, wave: 7 });
+      bus.emit('swarm:targetLocked', { targetId: 9, wave: 9 });
       assert.equal(lane.lesson(), null, 'a real hostile lock clears the lesson');
     }, { state });
   } finally {
@@ -702,25 +702,25 @@ test('the latch resolution reads the same hull id the announcer reads (data.loot
   }
 });
 
-test('the round four lesson needs a hit: a missed throw does not clear it; a whip or a thrown rock into a hostile does', () => {
+test('a card about hitting with a throw needs a hit: a missed throw does not clear it; a whip or a thrown rock into a hostile does', () => {
   const state = createSwarmState(4);
+  const card = { id: 'swarm:teach:hit', mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Rope', line: 'Hit one with a rock.' };
   withLane(({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(lane.lesson().id, 'plate');
+    lane.offer(card);
     bus.emit('massline:throw', { cut: { accepted: true } });
-    assert.equal(lane.lesson().id, 'plate', 'a missed throw does not clear the hit lesson');
+    assert.deepEqual(lane.liveIds(), [card.id], 'a missed throw does not clear it');
     bus.emit('tether:whipImpact', { targetId: 10, victimId: 9 });
-    assert.equal(lane.lesson(), null, 'a whip impact into a hostile clears it');
+    assert.deepEqual(lane.liveIds(), [], 'a whip impact into a hostile clears it');
   }, { state });
 
   resetSwarmTeachingSession();
   withLane(({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 4 });
+    lane.offer(card);
     bus.emit('combat:collisionConsequence', {
       otherId: 10, targetId: 9, targetHostile: true,
       provenance: { actorId: 1, tag: 'telekinesis' },
     });
-    assert.equal(lane.lesson(), null, 'a thrown debris-rock collision clears it');
+    assert.deepEqual(lane.liveIds(), [], 'a thrown debris-rock collision clears it');
   }, { state });
 
   assert.equal(isSwarmRockStrike(state, { targetId: 10, victimId: 9 }, 'whip'), true, 'any debris rock counts');
@@ -793,47 +793,4 @@ test('survivalAnnounce emits swarm:targetLocked once for a Swarm hostile lock th
   announcer._lastLockedHostileId = null;
   announcer.update();
   assert.equal(locks.length, 1, 'non-Swarm locks stay silent');
-});
-
-// ── GitHub #1361 — one teaching voice at a time ────────────────────────────────────────────
-// Early Swarm rounds stacked three teachers: the lane card, the centre round banner's question
-// and the top-left cast note. While the banner asks the round's question the lane holds its card
-// (deferred at the head of the queue, never dropped), and nothing seats a second card beside it.
-
-test('#1361: while the centre banner teaches, the lane holds its card and returns the same one after', async () => {
-  const { holdSwarmTeachingLane, swarmTeachingLaneHeld } = await import('../src/ui/swarmTeaching.js');
-  withLane(({ lane }) => {
-    try {
-      assert.equal(lane.offer(BRIEF), 'shown');
-      assert.equal(lane.visibleId(), BRIEF.id);
-      holdSwarmTeachingLane(true);
-      assert.equal(swarmTeachingLaneHeld(), true);
-      assert.equal(lane.visibleId(), null, 'the banner speaks alone: no lane card beside it');
-      lane.offer(CODEX);
-      assert.equal(lane.visibleId(), null, 'a new lesson waits too');
-      assert.equal(lane.queuedIds()[0], BRIEF.id, 'the deferred card keeps the head of the queue');
-      holdSwarmTeachingLane(false);
-      assert.equal(lane.visibleId(), BRIEF.id, 'the banner leaves and the same card returns');
-      assert.deepEqual(lane.queuedIds(), [CODEX.id], 'still one card on the glass');
-    } finally {
-      holdSwarmTeachingLane(false);
-    }
-  });
-});
-
-test('#1361: the Swarm slam that asks a question holds the lane through the bridge, and releases it', async () => {
-  const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
-  const { swarmChainBridge } = await import('../src/ui/survivalHud.js');
-  const { swarmTeachingLaneHeld, holdSwarmTeachingLane } = await import('../src/ui/swarmTeaching.js');
-  try {
-    swarmJuiceHud._syncTeachingVoice(true);
-    assert.equal(swarmChainBridge.teachingBanner, true, 'the cast note reads the banner as a teaching voice');
-    assert.equal(swarmTeachingLaneHeld(), true);
-    swarmJuiceHud._syncTeachingVoice(false);
-    assert.equal(swarmChainBridge.teachingBanner, false);
-    assert.equal(swarmTeachingLaneHeld(), false);
-  } finally {
-    holdSwarmTeachingLane(false);
-    swarmChainBridge.teachingBanner = false;
-  }
 });

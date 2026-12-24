@@ -270,7 +270,8 @@ export function setStandInUploadRenderer(renderer) {
   standInUploadRenderer = renderer && typeof renderer === 'object' ? renderer : null;
 }
 
-function standInMaterialFor(primitiveMaterial) {
+// The authored surface reduced to what a stand-in wears: one colour, one glow, one picture.
+function standInSurface(primitiveMaterial) {
   const authoredStandIn = primitiveMaterial && primitiveMaterial.userData
     && primitiveMaterial.userData.spacefaceStandInColor;
   const color = Array.isArray(authoredStandIn) && authoredStandIn.length === 3
@@ -288,7 +289,15 @@ function standInMaterialFor(primitiveMaterial) {
     && primitiveMaterial.transparent !== true
     && (primitiveMaterial.map.channel == null || primitiveMaterial.map.channel === 0)
     ? primitiveMaterial.map : null;
-  const key = baseMap ? `m:${baseMap.uuid}:${color}|${emissive}` : `${color}|${emissive}`;
+  return { color, emissive, baseMap };
+}
+
+function standInMaterialFor(primitiveMaterial) {
+  return sharedStandInMaterial(standInSurface(primitiveMaterial));
+}
+
+function sharedStandInMaterial({ color, emissive, baseMap }, vertexColors = false) {
+  const key = `${vertexColors ? 'v:' : ''}${baseMap ? `m:${baseMap.uuid}:` : ''}${color}|${emissive}`;
   let material = STAND_IN_MATERIALS.get(key);
   if (!material) {
     material = new THREE.MeshStandardMaterial({
@@ -298,7 +307,7 @@ function standInMaterialFor(primitiveMaterial) {
       emissiveIntensity: emissive ? 0.9 : 0,
       roughness: 0.9,
       metalness: 0.08,
-      vertexColors: false,
+      vertexColors,
     });
     material.userData.spacefaceSharedAsset = true;
     material.userData.authoredResolvingMarker = true;
@@ -347,13 +356,11 @@ export function setBoundaryStandInResolver(resolver) {
   boundaryStandInResolver = typeof resolver === 'function' ? resolver : null;
 }
 
-// ONE DRAW PER STAND-IN MATERIAL. A ship whose authored body is still admitting draws its own
-// silhouette in the shared flat stand-in materials, leaf by leaf: a wasp stand-in was 19-22 draws, and
-// in a round-6 Swarm fight six of them were 112 of the frame's 267 draws (referee census
-// 2026-11-23). The stand-in is a static silhouette (it never animates its leaves) and every leaf
-// of one flat material can be one mesh, so a record's stand-in leaves are merged once per material
-// (position + normal, the only attributes the flat materials read) and every stand-in of that
-// record shares the merged buffers: ~6 draws a wasp instead of ~20, one upload per hull kind.
+// THREE DRAWS PER HULL KIND, AT MOST. A stand-in is a static silhouette, so a record's leaves are
+// merged once and every waiting ship of that record shares the buffers (standInBatch.js draws them
+// together). Colour and glow are painted into the vertices; only a picture needs its own draw, so
+// the two pictures covering most of the hull keep theirs and the rest of the parts wear their colour.
+const STAND_IN_PICTURES = 2;
 const STAND_IN_MERGED = new WeakMap(); // record -> [{ geometry, material }] | null (not mergeable)
 const STAND_IN_MERGE_MAX_VERTICES = 400000;
 function refuseStandInMerge(record) {
@@ -393,11 +400,35 @@ function floatAttributeCopy(attribute, matrix, isNormal) {
   return new THREE.BufferAttribute(out, 3);
 }
 
+function triangleArea(geometry) {
+  const p = geometry.getAttribute('position').array, index = geometry.index?.array;
+  let area = 0;
+  for (let i = 0, n = index ? geometry.index.count : p.length / 3; i + 2 < n; i += 3) {
+    const a = (index ? index[i] : i) * 3, b = (index ? index[i + 1] : i + 1) * 3, c = (index ? index[i + 2] : i + 2) * 3;
+    const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2];
+    const x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2];
+    area += Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2) / 2;
+  }
+  return area;
+}
+
+// A part that lost its picture wears its paint at half strength: a texture's colour factor is the
+// paint before the picture darkens it, and on its own reads as bare white plate.
+function paintStandInPiece(piece, { color, emissive }, dimmed) {
+  const paint = new THREE.Color(color);
+  if (dimmed) paint.multiplyScalar(0.5);
+  if (emissive) paint.add(new THREE.Color(emissive).multiplyScalar(0.9));
+  const count = piece.getAttribute('position').count, colors = new Float32Array(count * 3);
+  const r = Math.min(1, paint.r), g = Math.min(1, paint.g), b = Math.min(1, paint.b);
+  for (let i = 0; i < colors.length; i += 3) { colors[i] = r; colors[i + 1] = g; colors[i + 2] = b; }
+  piece.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
 function standInMergedParts(record, primitives) {
   if (STAND_IN_MERGED.has(record)) return STAND_IN_MERGED.get(record);
   let parts = null;
   try {
-    const byMaterial = new Map();
+    const usable = [];
     let vertices = 0;
     for (const primitive of primitives) {
       const source = primitive.geometry;
@@ -412,78 +443,94 @@ function standInMergedParts(record, primitives) {
       const index = source.index;
       if (index && (!index.array || index.array.length < index.count)) return refuseStandInMerge(record);
       vertices += position.count;
-      const material = standInMaterialFor(primitive.material);
-      let list = byMaterial.get(material);
-      if (!list) byMaterial.set(material, list = []);
-      list.push(primitive);
+      usable.push(primitive);
     }
-    if (!byMaterial.size || vertices > STAND_IN_MERGE_MAX_VERTICES) return refuseStandInMerge(record);
-    parts = [];
-    for (const [material, list] of byMaterial) {
-      const pieces = list.map((primitive) => {
-        const source = primitive.geometry;
-        const piece = new THREE.BufferGeometry();
-        const det = primitive.matrix ? primitive.matrix.determinant() : 1;
-        const flipWinding = det < 0;
-        const posAttr = floatAttributeCopy(source.getAttribute('position'), primitive.matrix || null, false);
-        piece.setAttribute('position', posAttr);
-        // TEXTURE-LATE-1: a merged stand-in wearing the record's own base-color map needs the
-        // record's UVs too; without them the whole silhouette samples one texel and reads flat.
-        const uv = source.getAttribute('uv');
-        if (uv && uv.array && uv.itemSize === 2 && uv.array.length >= uv.count * 2) {
-          const uvCopy = new Float32Array(uv.count * 2);
-          for (let k = 0; k < uvCopy.length; k++) uvCopy[k] = uv.array[k];
-          piece.setAttribute('uv', new THREE.BufferAttribute(uvCopy, 2));
-        }
-        const normal = source.getAttribute('normal');
-        const normalValid = !!(normal && normal.array && normal.array.length >= normal.count * normal.itemSize && normal.itemSize === 3);
-        if (normalValid) {
-          piece.setAttribute('normal', floatAttributeCopy(normal, primitive.matrix || null, true));
-        }
-        if (source.index) {
-          const srcIdx = source.index.array;
-          const idxCount = source.index.count;
-          const idxCopy = posAttr.count <= 65535 ? new Uint16Array(idxCount) : new Uint32Array(idxCount);
-          if (flipWinding) {
-            for (let k = 0; k + 2 < idxCount; k += 3) {
-              idxCopy[k] = srcIdx[k];
-              idxCopy[k + 1] = srcIdx[k + 2];
-              idxCopy[k + 2] = srcIdx[k + 1];
-            }
-          } else {
-            for (let k = 0; k < idxCount; k++) idxCopy[k] = srcIdx[k];
-          }
-          piece.setIndex(new THREE.BufferAttribute(idxCopy, 1));
-        } else if (flipWinding) {
-          const arr = posAttr.array;
-          for (let k = 0; k + 2 < posAttr.count; k += 3) {
-            const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
-            for (let c = 0; c < 3; c++) { const tmp = arr[i1 + c]; arr[i1 + c] = arr[i2 + c]; arr[i2 + c] = tmp; }
-          }
-          const nAttr = piece.getAttribute('normal');
-          if (nAttr) {
-            const nArr = nAttr.array;
-            for (let k = 0; k + 2 < nAttr.count; k += 3) {
-              const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
-              for (let c = 0; c < 3; c++) { const tmp = nArr[i1 + c]; nArr[i1 + c] = nArr[i2 + c]; nArr[i2 + c] = tmp; }
-            }
-          }
-        }
-        return piece;
-      });
-      // Recompute missing or detached normals in place (keeps indexed meshes indexed and smooth).
-      for (const piece of pieces) {
-        if (!piece.getAttribute('normal')) piece.computeVertexNormals();
+    if (!usable.length || vertices > STAND_IN_MERGE_MAX_VERTICES) return refuseStandInMerge(record);
+    const pieces = usable.map((primitive) => {
+      const source = primitive.geometry;
+      const piece = new THREE.BufferGeometry();
+      const det = primitive.matrix ? primitive.matrix.determinant() : 1;
+      const flipWinding = det < 0;
+      const posAttr = floatAttributeCopy(source.getAttribute('position'), primitive.matrix || null, false);
+      piece.setAttribute('position', posAttr);
+      // TEXTURE-LATE-1: a merged stand-in wearing the record's own base-color map needs the
+      // record's UVs too; without them the whole silhouette samples one texel and reads flat.
+      const uv = source.getAttribute('uv');
+      if (uv && uv.array && uv.itemSize === 2 && uv.array.length >= uv.count * 2) {
+        const uvCopy = new Float32Array(uv.count * 2);
+        for (let k = 0; k < uvCopy.length; k++) uvCopy[k] = uv.array[k];
+        piece.setAttribute('uv', new THREE.BufferAttribute(uvCopy, 2));
       }
-      const indexed = pieces.every((piece) => piece.index);
-      const ready = indexed ? pieces : pieces.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
+      const normal = source.getAttribute('normal');
+      const normalValid = !!(normal && normal.array && normal.array.length >= normal.count * normal.itemSize && normal.itemSize === 3);
+      if (normalValid) {
+        piece.setAttribute('normal', floatAttributeCopy(normal, primitive.matrix || null, true));
+      }
+      if (source.index) {
+        const srcIdx = source.index.array;
+        const idxCount = source.index.count;
+        const idxCopy = posAttr.count <= 65535 ? new Uint16Array(idxCount) : new Uint32Array(idxCount);
+        if (flipWinding) {
+          for (let k = 0; k + 2 < idxCount; k += 3) {
+            idxCopy[k] = srcIdx[k];
+            idxCopy[k + 1] = srcIdx[k + 2];
+            idxCopy[k + 2] = srcIdx[k + 1];
+          }
+        } else {
+          for (let k = 0; k < idxCount; k++) idxCopy[k] = srcIdx[k];
+        }
+        piece.setIndex(new THREE.BufferAttribute(idxCopy, 1));
+      } else if (flipWinding) {
+        const arr = posAttr.array;
+        for (let k = 0; k + 2 < posAttr.count; k += 3) {
+          const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
+          for (let c = 0; c < 3; c++) { const tmp = arr[i1 + c]; arr[i1 + c] = arr[i2 + c]; arr[i2 + c] = tmp; }
+        }
+        const nAttr = piece.getAttribute('normal');
+        if (nAttr) {
+          const nArr = nAttr.array;
+          for (let k = 0; k + 2 < nAttr.count; k += 3) {
+            const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
+            for (let c = 0; c < 3; c++) { const tmp = nArr[i1 + c]; nArr[i1 + c] = nArr[i2 + c]; nArr[i2 + c] = tmp; }
+          }
+        }
+      }
+      return piece;
+    });
+    // Recompute missing or detached normals in place (keeps indexed meshes indexed and smooth).
+    for (const piece of pieces) {
+      if (!piece.getAttribute('normal')) piece.computeVertexNormals();
+    }
+    const surfaces = usable.map((primitive) => standInSurface(primitive.material));
+    const covered = new Map();
+    surfaces.forEach(({ baseMap }, i) => {
+      if (baseMap) covered.set(baseMap, (covered.get(baseMap) || 0) + triangleArea(pieces[i]));
+    });
+    const kept = new Set([...covered].sort((a, b) => b[1] - a[1]).slice(0, STAND_IN_PICTURES).map(([map]) => map));
+    const byPicture = new Map();
+    surfaces.forEach((surface, i) => {
+      const picture = kept.has(surface.baseMap) ? surface.baseMap : null;
+      paintStandInPiece(pieces[i], surface, surface.baseMap && !picture);
+      let list = byPicture.get(picture);
+      if (!list) byPicture.set(picture, list = []);
+      list.push(i);
+    });
+    parts = [];
+    for (const [baseMap, list] of byPicture) {
+      const own = list.map((i) => pieces[i]);
+      const indexed = own.every((piece) => piece.index);
+      const ready = indexed ? own : own.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
       const geometry = mergeCompatibleGeometries(ready);
-      for (const piece of new Set([...pieces, ...ready])) piece.dispose();
+      for (const piece of new Set([...own, ...ready])) piece.dispose();
       if (!geometry) return refuseStandInMerge(record);
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
       geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true, standInMerged: true };
-      parts.push({ geometry, material, leaves: list.map((primitive) => `StandIn_${primitive.name || 'Primitive'}`) });
+      parts.push({
+        geometry,
+        material: sharedStandInMaterial({ color: 0xffffff, emissive: 0, baseMap }, true),
+        leaves: list.map((i) => `StandIn_${usable[i].name || 'Primitive'}`),
+      });
     }
   } catch (_) {
     return refuseStandInMerge(record);
@@ -599,7 +646,11 @@ export function createOpeningStandInWarmSubject() {
   standIn.castShadow = false;
   standIn.receiveShadow = false;
   standIn.userData.authoredResolvingMarker = true;
-  const standInInst = new THREE.InstancedMesh(standInGeo, standInMat, 1);
+  // The form a waiting ship really draws: painted vertices, one row per ship.
+  standInGeo.setAttribute('color', new THREE.BufferAttribute(
+    new Float32Array(standInGeo.getAttribute('position').count * 3).fill(1), 3));
+  const standInInst = new THREE.InstancedMesh(
+    standInGeo, sharedStandInMaterial({ color: 0xffffff, emissive: 0, baseMap: null }, true), 1);
   standInInst.name = 'StandIn_OpeningWarmInstanced';
   standInInst.castShadow = false;
   standInInst.receiveShadow = false;
@@ -1465,6 +1516,52 @@ function packagedFitRadius(entity, spec) {
   return Number(entity && entity.radius) || 1;
 }
 
+// The shop light is directly above a wall gun. White ceramic clips there even
+// with its maps intact. Seat a pair of gunmetal breeches in the same receiver
+// envelope. The cheeks, bolts and louvres share the head's one material slot.
+function dressFloorOffer(group, pad, file) {
+  if (!pad) return;
+  if (file === 'pods/pod_cargo_container.glb') {
+    // The pulsing hoop belongs to loose cargo. A till already has a work light.
+    group.getObjectByName('LOD0_MOTION_POD_PING_Lights_Cyan')?.removeFromParent();
+    return;
+  }
+  if (file !== 'weapons/weapon_turret_dual.glb') return;
+  const head = group.getObjectByName('Turret_Head');
+  if (!head?.isMesh) return;
+  const original = head.geometry;
+  if (!original.boundingBox) original.computeBoundingBox();
+  const size = original.boundingBox.getSize(new THREE.Vector3());
+  const center = original.boundingBox.getCenter(new THREE.Vector3());
+  const pieces = [];
+  const part = (x, y, z, w, h, d, hex) => {
+    const geo = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const shade = new THREE.Color(hex);
+    const colors = [];
+    for (let i = 0; i < geo.attributes.position.count; i++) {
+      const gain = geo.attributes.normal.getY(i) > .5 ? 1 : .46;
+      colors.push(shade.r * gain, shade.g * gain, shade.b * gain);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    pieces.push(geo);
+  };
+  part(0, -.18, 0, .91, .64, .89, 0x303b49);
+  for (const side of [-1, 1]) {
+    part(0, .1, side * .275, 1, .52, .33, 0x344151);
+    part(-.05, .16, side * .46, .71, .34, .08, 0xaf6e21);
+    part(.33, .4, side * .275, .12, .08, .32, 0xb07825);
+    for (const x of [-.38, .43]) part(x, .43, side * .29, .075, .14, .07, 0xadb8bc);
+    for (let i = 0; i < 4; i++) part(-.24 + i * .13, .405, side * .275, .064, .09, .245, 0x121a25);
+  }
+  head.geometry = mergeCompatibleGeometries(pieces).scale(size.x, size.y, size.z)
+    .translate(center.x, center.y, center.z);
+  head.material = cloneMaterialPreservingShaderHooks(head.material);
+  head.material.vertexColors = true;
+  head.material.roughness = .83;
+  head.material.metalness = .42;
+  head.material.clearcoat = 0;
+}
+
 function attachPackagedScenarioProp(root, entity, options = {}) {
   if (!root || !root.userData) return root;
   if (root.userData.authoredPackageUrl) return root;
@@ -1663,6 +1760,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           root.userData.authoredAssetState = 'unavailable';
           return false;
         }
+        dressFloorOffer(packaged, pad, spec.file);
         claimLamp = prepareGenericCargoMaterials(packaged, root, liveEntity, spec);
         // One released latch's painted shell; clone before tinting so shared steel and
         // every other salvage clamp retain their authored materials.

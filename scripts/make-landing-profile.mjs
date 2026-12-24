@@ -75,8 +75,15 @@ async function capture(dir, spec) {
     const bot = createPilotBot({ persona: spec.driver.persona, seed });
     const bridge = new BotInputBridge({ state, getSystem: name => registry.get(name) });
     const ropeReady = () => state.masslineAcquisition?.selected?.status === 'ready';
-    const ready = () => state.tick >= MIN_TICK && collectSelectable(state, 'hostile').length && ropeReady()
-      && state.entities.get(state.playerId)?.alive && !state.ui.dockedStationId;
+    // A passing hostile the save would drop is not one the player finds on loading.
+    const kept = hostiles => {
+      if (!hostiles.length) return false;
+      const rows = save.serialize('auto').data.entities.persistent;
+      return hostiles.some(({ e }) => rows.some(row => row.id === e.id));
+    };
+    const ready = () => state.tick >= MIN_TICK && ropeReady()
+      && state.entities.get(state.playerId)?.alive && !state.ui.dockedStationId
+      && kept(collectSelectable(state, 'hostile'));
     for (let step = 0; step < MAX_TICK && !ready(); step++) {
       const snapshot = createBotWorldSnapshot(state);
       const intent = route.controls(snapshot) ?? bot.decide(snapshot);
@@ -97,8 +104,6 @@ async function capture(dir, spec) {
     bus.emit('ui:setCourse', { ...course, autopilot: false });
     assert.equal(state.nav.waypoint?.kind, 'nav');
     assert.equal(state.nav.autopilot.active, false);
-    const hostiles = collectSelectable(state, 'hostile');
-    assert.ok(hostiles.length, 'no hostile in Tab range');
     assert.equal(state.masslineAcquisition?.selected?.status, 'ready', 'no ready rope target');
 
     // Only calendar metadata is canonicalized, on detached records before checksumming.
@@ -108,8 +113,6 @@ async function capture(dir, spec) {
     const bytes = await encodeSfs({ ...settings.header, savedAt: defaults.updatedAt }, new TextEncoder().encode(JSON.stringify(defaults)));
     await writeFile(join(dir, settingsFile), bytes);
     const { data, checksum, ...base } = save.serialize('auto');
-    assert.ok(hostiles.some(({ e }) => data.entities.persistent.some(row => row.id === e.id)),
-      'the hostile in range would disappear on load');
     for (const slot of slots) {
       // Continue selects the autosave. F9 reads the same moment from the quick slot.
       const savedAt = new Date(slot === 'auto' ? stamp : stamp - 1).toISOString();

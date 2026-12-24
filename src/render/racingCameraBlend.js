@@ -39,7 +39,29 @@ export const RACING_CAMERA = Object.freeze({
 });
 
 export function createRacingCameraBlend() {
-  return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0 };
+  return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0, launch: 0 };
+}
+
+/**
+ * On a launch totem the ship turns four times a second, and an eye behind it would too. So the eye hangs behind
+ * the post instead, further out, and comes round to the arrow at an easy pace; when he lets go it runs after him
+ * the way he is going. `ride` is state.player.launchTotem and `origin` the drawn frame's. Moves `anchor` and
+ * `rig`, and returns the heading to follow, or null for the ship's own.
+ */
+export function launchCameraHeading(memory, dt, ride, anchor, origin, rig) {
+  const spinning = ride?.phase === 'spin';
+  if (!spinning && !(memory.launch > 0.001)) { memory.launch = 0; return null; }
+  const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+  memory.launch += ((spinning ? 1 : 0) - memory.launch) * -Math.expm1(-step * 5);
+  if (ride) { memory.postX = ride.x; memory.postZ = ride.z; }
+  const k = memory.launch;
+  anchor.x += (memory.postX - origin.x - anchor.x) * k;
+  anchor.z += (memory.postZ - origin.z - anchor.z) * k;
+  rig.distance *= 1 + 1.1 * k;
+  rig.height *= 1 + 1.6 * k;
+  if (!ride) return null;
+  const way = Math.atan2(ride.dz, ride.dx);
+  return spinning && Number.isFinite(memory.yaw) ? memory.yaw + angleDelta(memory.yaw, way) * 0.3 : way;
 }
 
 export function stepRacingCameraBlend(memory, dt, enabled, anchor, yaw, speed, rig,

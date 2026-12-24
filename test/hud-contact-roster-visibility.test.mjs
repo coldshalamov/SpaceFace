@@ -136,9 +136,9 @@ test('mounted HUD roster stays visible, capped, clickable, and rebuild-free at h
         `${fps} FPS keeps a populated real roster visible`);
       assert.equal(rows.length, 5, `${fps} FPS mounts the responsive five-row cap`);
       assert.deepEqual(rows.map((row) => row.querySelector('.sf-overview-row__name')?.textContent),
-        ['Selected Wreck', 'Threat One', 'Threat Two', 'Wing Ally', 'Other Wreck'],
-        `${fps} FPS keeps selected/threat/ally/wreck ordering in the mounted DOM`);
-      assert.equal(overview.querySelector('.sf-overview-footer')?.textContent, '+2 OTHERS',
+        ['Threat One', 'Threat Two', 'Wing Ally', 'Other Wreck', 'Ambient One'],
+        `${fps} FPS orders threats, wing, wrecks, then the rest; the target panel names the selection`);
+      assert.equal(overview.querySelector('.sf-overview-footer')?.textContent, '+1 OTHER',
         `${fps} FPS mounts truthful compact overflow`);
       // The roster is reconciled by entity id, so a moving contact never tears the subtree down.
       // The 5 Hz cadence itself is covered by hud-contact-roster-keyed-rows.test.mjs, which counts
@@ -148,7 +148,7 @@ test('mounted HUD roster stays visible, capped, clickable, and rebuild-free at h
 
       let toast = null;
       fixture.bus.on('toast', (payload) => { toast = payload; });
-      rows[1].click();
+      rows[0].click();
       assert.equal(fixture.state.player.targetId, 'threat-1', `${fps} FPS real row click selects target`);
       assert.match(toast?.text || '', /Selected target: Threat One/,
         `${fps} FPS real row click emits selection feedback`);

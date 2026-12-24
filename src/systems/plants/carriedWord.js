@@ -24,6 +24,8 @@
 // - Bounded Maps capped by tuning.memoryCap; one carried word at a time; TTL despawns;
 //   nothing runs while docked (dock:range is only the relay seam).
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
@@ -57,11 +59,6 @@ export const CARRIED_WORD_TEXT = 'VELL — MIDNIGHT — YES.';
 export const CARRIED_WORD_RELAYED_LINE = 'Read aloud: VELL — MIDNIGHT — YES.';
 export const CARRIED_WORD_SMEARED_LINE = 'Bar hears: VELL — MIDNIGHT — NO. Hull named.';
 export const CARRIED_WORD_GOSSIP_LINE = 'They are still telling the word.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is the player out of comms range? No station in reach at all (Infinity) is out. */
 export function outOfCommsRange(nearestStationDistWu, tuning = CARRIED_WORD_TUNING) {
@@ -133,40 +130,15 @@ export const carriedWordPlant = {
     }
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _nearestStationDist(pos) {
     const s = this.state;
@@ -325,11 +297,7 @@ export const carriedWordPlant = {
     this.bus.emit(CARRIED_WORD_EVENT, { kind: 'hauler_dead', hullId: p.id, t: this._now() });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     for (const [id, row] of this._owned) {
@@ -341,12 +309,7 @@ export const carriedWordPlant = {
     if (gossip && now >= gossip.until) this._memory.delete('smearGossip');
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -371,11 +334,6 @@ export const carriedWordPlant = {
     this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
   },
 
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _comms: encounter.trafficComms,
+  _cue: encounter.spatialCue,
 };

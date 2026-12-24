@@ -244,6 +244,8 @@ export function buildSessionReportData(session) {
     },
 
     cohort: s.cohort || null,
+    stranger: s.stranger || null,
+    deathLog: s.deathLog || [],
     testerId: s.testerId || null,
     playerId: s.playerId || null,
     sessionNumber: s.sessionNumber || null,

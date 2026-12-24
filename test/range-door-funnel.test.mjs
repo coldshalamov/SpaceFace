@@ -14,7 +14,6 @@ import { onboarding } from '../src/systems/onboarding.js';
 import { RANGE_POINTER_LINE } from '../src/ui/hudAttention.js';
 import {
   buildRangeOpenedFunnelEvent,
-  freshRescueState,
   makeRescueCastSpecs,
   RESCUE_PROOF_SEED,
 } from '../src/onboarding/rescueOpening.js';
@@ -174,14 +173,15 @@ test('SWING, DO NOT PULL is the entry rung when that is the lesson', () => {
   h.bus.emit('tether:latched', { targetId: 20 });
   assert.equal(resolveRescueEntryRung(h.state), 2, 'prompt armed: entry rung is SWING, DO NOT PULL (2)');
 
-  // 3. During swing beat: entry rung is 2 (SWING, DO NOT PULL)
-  h.state.onboarding.rescue.current = 'swing';
+  // 3. During the rope beat (the folded swing): entry rung is 2 (SWING, DO NOT PULL).
+  // The five-beat rail's current beat index replaced the old rescue rail (openingQuiet).
+  h.state.onboarding.currentBeat = 0;
   assert.equal(resolveRescueEntryRung(h.state), 2, 'swing beat: entry rung is SWING, DO NOT PULL (2)');
 
-  // 4. During shove beat: no dedicated rung -> falls back to top of rail (0)
+  // 4. During the raider beat: no dedicated rung -> falls back to top of rail (0)
   h.state.onboarding.rangePromptActive = false;
   h.state.onboarding.pointedAtRange = false;
-  h.state.onboarding.rescue.current = 'shove';
+  h.state.onboarding.currentBeat = 1;
   assert.equal(resolveRescueEntryRung(h.state), 0, 'shove beat starts at rail top (0)');
 });
 

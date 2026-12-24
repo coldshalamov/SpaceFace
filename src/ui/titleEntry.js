@@ -390,6 +390,9 @@ export async function presentTitle({
     if (!early.leaving()) return loader.prewarmAuthoredAssetDecoders();
   }),
 }) {
+  // Let the menu lay out behind the opaque hangar before this same frame lifts it.
+  const overlay = doc.getElementById?.('boot-overlay');
+  if (!early.pressed() && overlay?.dataset) overlay.dataset.veilScene = '1';
   await new Promise(requestUiFrame);
   function stream() {
     const loadSourceModules = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__
@@ -403,7 +406,7 @@ export async function presentTitle({
   if (early.leaving()) return stream();
   // A veil raised for a screen belongs to that press; the screen lowers it when it opens.
   if (!early.pressed()) {
-    loadingPresenter.hide();
+    loadingPresenter.hide({ dissolve: true });
     bootMarkOnce('title-visible');
     bootMarkOnce('title-interactive');
   }

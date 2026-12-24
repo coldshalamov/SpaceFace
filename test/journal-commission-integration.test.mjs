@@ -31,7 +31,7 @@ test('mounted journal selects live commissions, refreshes identities and sends c
           window.__BENCH_BUS.on(event, payload => window.__journalEvents.push({event, payload}));
         window.__benchRefresh();
       });
-      assert.match(await page.locator('.sf-mlog-stage').innerText(), /No active missions/);
+      assert.match(await page.locator('.sf-mlog-stage').innerText(), /No contract/);
       await page.evaluate(() => {
         const s = window.__BENCH_STATE;
         s.cinderglassJobView = { operationId: 'cg:1', revision: 2, journal: { id:'cinderglassJob', title:'The Cinderglass Job', objective:'Tow the same CG-7 pod to Tala’s cradle below 8 WU/s. Khand accepts only an intact original.', facts:[], outcome:null },
@@ -80,7 +80,7 @@ test('mounted journal selects live commissions, refreshes identities and sends c
       await page.evaluate(() => { window.__BENCH_STATE.missions.active=[]; window.__benchRefresh(); });
       await page.locator('.sf-mlog-commissions .k-row').filter({hasText:'Counterweight Circuit'}).click();
       assert.match(await stage.innerText(), /Attach the same original pod/);
-      assert.match(await stage.innerText(), /82%/); assert.match(await stage.innerText(), /1 retry/);
+      assert.match(await stage.innerText(), /82%/); assert.match(await stage.innerText(), /1 repeat/);
       await page.screenshot({path:`${shots}/circuit-${name}.png`});
       await page.locator('.sf-mlog-commissions .k-row').filter({hasText:'Breakwater Spur'}).click();
       assert.equal(await stage.evaluate(el => el.scrollTop), 0, 'switching work starts its dossier at the top');

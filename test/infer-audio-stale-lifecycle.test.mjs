@@ -7,7 +7,7 @@ function hostFor(ctx) {
   const host = Object.create(audio);
   host.rt = { ctx, _lifecycleSuspended: false, _resumeAfterLifecycle: true, _contextEverRan: true };
   host.resumes = 0;
-  host._resumeMusicSchedulers = () => host.resumes++;
+  host._wakeMusic = () => host.resumes++;
   return host;
 }
 

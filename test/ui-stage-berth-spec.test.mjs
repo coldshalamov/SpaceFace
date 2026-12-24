@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { SpaceRenderGraph, scaleViewportRect } from '../src/render/post/spaceRenderGraph.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { presentUiStage, releaseWorksBoard, retireUiStageForContextLoss, worksBufferRect, uiStageBerthSpecFor } from '../src/render/uiStage.js';
-import { SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky } from '../src/data/sectorVisualProfiles.js';
+import { SECTOR_VISUAL_PROFILES, resolveBackgroundSky } from '../src/data/sectorVisualProfiles.js';
 
 const shared = uiStageBerthSpecFor('station_ceres');
 
@@ -22,9 +22,9 @@ test('stations without a look get the shared berth spec untouched', () => {
 
 test('Helios stands its window on the painted harbour sky plate', () => {
   const helios = uiStageBerthSpecFor('station_helios');
-  const painted = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+  const painted = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
   assert.equal(helios.sky.plate.plate, painted.plate);
-  assert.match(helios.sky.plate.url, /helios-amber-estuary-x3\.png$/);
+  assert.match(helios.sky.plate.url, /sky-helios-sunward-limb\.png$/);
   assert.ok(helios.sky.plate.strength > 0.5, 'the painting is the window, not a faint accent');
   assert.equal(uiStageBerthSpecFor('station_helios'), helios, 'one frozen spec, built once');
 });

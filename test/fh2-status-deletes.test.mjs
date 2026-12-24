@@ -9,7 +9,7 @@ import {
   createLandingChecker, deleteSyntaxProblem, findTestTodos, jobTagLanded, landedTagsFromSubjects, parseDelete,
 } from '../scripts/lib/landingDeletes.mjs';
 import {
-  jobForPacket, lintJobs, packetKeysForJob, packetTextForJob, parallelBatches, readFoundationJobs, retirePacketPaths,
+  jobForPacket, lintJobs, packetKeysForJob, packetTextForJob, parallelBatches, readFoundationJobs, reservations, retirePacketPaths,
 } from '../plans/first-hour/fh2-status.mjs';
 import { deletesStage } from '../scripts/fleet/gate.mjs';
 import { callersOf } from '../scripts/fleet/fnd-packet.mjs';
@@ -132,8 +132,8 @@ test('the shared work list provides lintable inline packets and serializes repla
   assert.deepEqual([...tags], ['GATE-1', 'GATE-2']);
   const writers = jobs.filter(j => j.movesReplays && !j.absorbedInto);
   assert.ok(writers.length > 1);
-  assert.ok(writers.every(j => j.serialOn.includes('replays')));
-  const rows = writers.slice(0, 2).map(j => ({ ...j, files: [j.id + '.js'], dependsOn: [] }));
+  assert.ok(writers.every(j => reservations(j).includes('replays')));
+  const rows = writers.slice(0, 2).map(j => ({ ...j, files: [j.id + '.js'], dependsOn: [], serialOn: [] }));
   assert.equal(parallelBatches(rows, []).batches.length, 2);
 });
 
@@ -292,7 +292,19 @@ test('the gate fails a landed FND tag that names no row while legacy fh2 tags st
   assert.ok(result.unmatchedTags.includes('x-orphan-triage'));
 });
 
-test('prefetchSymbols ignores git grep hits whose path is not the exact entry path', (t) => {
+test('committed blob checks preserve binary boundaries, shared content and absent files', (t) => {
+  const f = tempRepo(t);
+  f.write('src/a.js', '// café\0legacy');
+  f.write('src/b.js', '// café\0legacy');
+  f.write('src/c.js', 'fresh');
+  const ref = f.commit('[FND:PACK]', ['src/a.js', 'src/b.js', 'src/c.js']);
+  f.write('src/a.js', 'fresh');
+  const job = { id: 'fh2-PACK', deletes: ['src/a.js:legacy', 'src/b.js:fresh', 'src/c.js:fresh', 'src/d.js:legacy'] };
+  const checker = createLandingChecker({ root: f.dir, ref, landedTags: ['PACK'], jobs: [job] });
+  assert.deepEqual(checker.status(job).survivingDeletes, ['src/a.js:legacy', 'src/c.js:fresh']);
+});
+
+test('a directory does not inherit a symbol from a file below it', (t) => {
   const f = tempRepo(t);
   f.write('src/folder/kept.js', 'export const legacy = 1;\n');
   const commit = f.commit('Keep the folder [FND:DIR-TEST]', ['src/folder/kept.js']);
@@ -355,7 +367,7 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
   assert.match(openLint.stdout, /0 findings/);
 });
 
-test('packetTextForJob carries title, headers, files, deletes, check, budget and dependsOn', () => {
+test('a reference packet leads with the outcome and leaves the verification script in the plan', () => {
   const job = {
     id: 'STRUCT-7', title: 'Fleet packets are generated from rows',
     design: 'Generate the packet from the row.',
@@ -368,11 +380,11 @@ test('packetTextForJob carries title, headers, files, deletes, check, budget and
   assert.match(text, /^# FND-STRUCT-7 · Fleet packets are generated from rows$/m);
   assert.match(text, /^Budget: 90 minutes$/m);
   assert.match(text, /^Changes: plans\/first-hour\/fh2-status\.mjs, scripts\/fleet\/run\.mjs$/m);
-  assert.match(text, /^Number: node --test test\/fh2-status-deletes\.test\.mjs$/m);
+  assert.match(text, /^Number: Fleet packets are generated from rows$/m);
   assert.match(text, /## Brief\nGenerate the packet from the row\./);
   assert.match(text, /^DependsOn: GATE-19$/m);
   assert.match(text, /## Remove in the same change\n- design\/program\/fleet\/packets\/OLD-1\.md/);
-  assert.match(text, /## Check\nnode --test test\/fh2-status-deletes\.test\.mjs/);
+  assert.ok(!text.includes(job.check));
 });
 
 test('packetTextForJob defaults the budget, reads the brief file, and still emits every header', () => {

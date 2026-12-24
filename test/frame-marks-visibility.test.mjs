@@ -1,4 +1,4 @@
-// frameMarks.js + its one draw path (targetReticle -> selectionSigil / freePointer):
+// frameMarks.js + its one draw path (targetReticle -> livingPointer):
 // the red circle, the free pointer instrument and the hard lead glyph clear out of the way when the
 // hand of 3 opens (run draft phase) or the player dies (not alive), fading over 0.2 s, and come back
 // clean at the next round start. Driven through the live update, never a hand-set field.
@@ -39,7 +39,7 @@ function rig() {
     }
   };
   const lock = (s) => { sel = s; state.player.targetId = s ? s.id : null; };
-  const fade = () => reticle.sigil._u.uFade.value;
+  const fade = () => reticle.mark.inspect().fade;
   return { reticle, state, move, run, lock, fade, target };
 }
 const hostile = (id = 7, x = 40, z = -20) => ({ id, x, z, radius: 10, klass: SIGIL_CLASS.HOSTILE });
@@ -49,6 +49,9 @@ test('pure predicate: draft and a dead player hide the marks, live play keeps th
   assert.equal(marksVisibility({ run: { phase: 'combat' }, player: { alive: true } }), 1);
   assert.equal(marksVisibility({ run: { phase: 'draft' }, player: { alive: true } }), 0);
   assert.equal(marksVisibility({ run: { phase: 'combat' }, player: { alive: false } }), 0);
+  // The cards are taken and the pilot is flying the cleared floor, waiting to call the next round.
+  assert.equal(marksVisibility({ run: { ruleset: 'swarm', phase: 'draft', wave: 3, pilot: { offer: null } },
+    player: { alive: true } }), 1);
 });
 
 test('fade scalar steps 1 -> 0 over exactly 0.2 s and snaps back clean', () => {
@@ -67,7 +70,7 @@ test('hand open (draft phase) fades the circle and lead glyph out through the li
   lock(hostile());
   state.run = { phase: 'combat' };
   run(0.1);
-  assert.ok(reticle.sigil.mesh.visible, 'the circle is on in live play');
+  assert.ok(reticle.mark.inspect().visible, 'the circle is on in live play');
   const full = reticle._debug.glyph.alpha;
   assert.ok(full > 0.5, 'the lead glyph is drawn while locked');
 
@@ -122,7 +125,7 @@ test('in-flight locked state keeps the marks fully visible and unchanged', () =>
   run(0.2);
   assert.equal(reticle._debug.mode, 'locked');
   assert.equal(fade(), 1, 'no fade in ordinary flight');
-  assert.ok(reticle.sigil.mesh.visible, 'the circle stays');
+  assert.ok(reticle.mark.inspect().visible, 'the circle stays');
   assert.ok(reticle._debug.glyph.alpha > 0.5, 'the lead glyph stays');
   run(1.0);
   assert.equal(fade(), 1, 'still fully on after a second of flight');

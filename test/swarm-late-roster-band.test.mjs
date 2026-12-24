@@ -39,7 +39,6 @@ import {
   SWARM_ROSTER,
   SWARM_RULESET,
   SWARM_SPAWN_CAP,
-  isSwarmBossWave,
   swarmCatalogIssues,
   swarmNewcomerFor,
   swarmOpeningCount,
@@ -56,7 +55,7 @@ const DT = 1 / 60;
 // can never quietly drift while the late table grows.
 const PRE_BAND_ROSTER_IDS = [
   'wasp_swarmer', 'reaver_pirate', 'choir_zealot', 'detonator_dart', 'mine_layer_jackal',
-  'lancer_sniper', 'warden_escort', 'corsair_raider', 'customs_cutter', 'quiet_ghost',
+  'lancer_sniper', 'load_tug', 'warden_escort', 'corsair_raider', 'customs_cutter', 'quiet_ghost',
   'pd_screen_escort', 'patrol_lawman', 'tether_control_raider', 'bruiser_brawler',
   'field_anchor_controller',
 ];
@@ -288,14 +287,8 @@ test('nothing in the band scales: stock stats only, no multipliers', () => {
   }
 });
 
-test('the ten-clock stays clean: no band gate lands on a champion row', () => {
-  // C01-03: the deep course runs again — every late-band gate sits on a real non-champion
-  // round (the champions hold the decade marks: 40, 50, 60, …).
-  for (const band of BROOD_BAND) {
-    assert.equal(isSwarmBossWave(band.fromWave), false,
-      `${band.id} gates at wave ${band.fromWave}, a champion row`);
-  }
-  for (const w of [30, 40, 50, 60]) {
+test('a champion\'s round never doubles as a ship debut', () => {
+  for (const w of [30, 40, 50, 55, 60]) {
     const plan = swarmPlan(w);
     assert.ok(!plan.error, `wave ${w}`);
     assert.equal(plan.swarm.boss, true, `wave ${w} lost its champion`);

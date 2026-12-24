@@ -56,11 +56,11 @@ function run(state, seconds, dt = 1 / 60) {
 }
 
 test('a powered fit recharges the capacitor at regen minus fitted continuous drain', () => {
-  // The real new-game fit draws 12/s against the Kestrel's 12/s reactor — the forecast
+  // The real new-game fit draws against the Hitch's 16/s reactor — the forecast
   // the shipyard shows is a near-saturated line, not flavor text.
   const derived = getDerivedStats(NEW_GAME.shipId, NEW_GAME.fittedModules, null);
   assert.ok(derived.continuousDrain > 0, 'starter fit carries real module draw');
-  assert.equal(derived.capRegen, 12);
+  assert.equal(derived.capRegen, 16);
 
   const ship = makeShip({ id: 7, cap: 0, capMax: derived.capMax, capRegen: derived.capRegen, drain: derived.continuousDrain });
   const state = makeState([ship], 7);

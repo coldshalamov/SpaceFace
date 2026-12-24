@@ -2,7 +2,7 @@
 // Pure presentation rules used by hud.js, toasts.js, and onboarding. Tests drive these
 // functions directly — do not re-implement them in a check.
 
-import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { firstMinuteQuiet } from '../onboarding/openingQuiet.js';
 import { firstUseLine } from '../onboarding/firstUse.js';
 import { openingWindowActive, openingInstructionSolo } from '../core/onboardingReadModel.js';
 import { validCharonApproachReceipt } from '../world/charonSupplyReadout.js';
@@ -19,6 +19,8 @@ import { injectOrrery } from './orrery/tokens.js';
 
 
 export const RECEIPT_MAX = 2;
+/** In a fight the receipt lane collapses to one counting row (STRUCT-ONE-VOICE-TALLY). */
+export const RECEIPT_MAX_FIGHT = 1;
 export const HUD_ATTENTION_HULL_HIT_WINDOW_S = 8;
 
 /**
@@ -282,10 +284,10 @@ export function admitReceipt({
       return { admit: false, reason: 'adventure-glass' };
     }
   }
-  // OPENING-1b: until the first job is handed in the flight glass carries one voice -
+  // OPENING-1b: in the first minute, and until the first job is handed in, the flight glass carries one voice -
   // the objective line and the verb tag. Sector wire, calendar, rumor and hint toasts wait; errors,
   // warnings, stunt/throw words and the tutorial's own lines still draw.
-  if (openingQuiet(state) && state.ui?.docked !== true && !charonDiscovery) {
+  if (firstMinuteQuiet(state) && state.ui?.docked !== true && !charonDiscovery) {
     const k1 = String(kind || 'info');
     if (k1 === 'info' && channel !== 'tutorial' && channel !== 'massline' && channel !== 'stunt') {
       return { admit: false, reason: 'opening-quiet' };

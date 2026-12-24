@@ -398,8 +398,8 @@ test('a catalog gun carries its figures; a stake tile carries its yield', () => 
   const rig = MODULES.find((m) => m.slotType === 'utility');
   assert.equal(catalogBlurbFor(rig).includes('dps'), false, 'a rig keeps its sentence');
   for (const stake of SWARM_STAKES) {
-    assert.match(swarmStakeYield(stake.id), /^(normal|half|double|\d+% (more|less)) Scrap per cleared round · (normal|half|double|\d+% (more|less)) score points$/,
-      'the Scrap a cleared round pays and the score points are spelled out once in plain words, never as ×');
+    assert.match(swarmStakeYield(stake.id), /^(normal|half|double|\d+% (more|less)) Scrap per cleared round · (the full|half the|double the|50% more) years$/,
+      'the Scrap a cleared round pays and the years are spelled out once in plain words, never as ×');
   }
 });
 

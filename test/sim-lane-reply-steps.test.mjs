@@ -159,6 +159,71 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
   assert.equal(worldHoldPlateWillClearOnSubmit(), true);
 });
 
+test('late pictures from a slow worker keep a live round free of the Loading word', (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const plates = [];
+  let queued = [];
+  const put = { document: { createElement: () => ({ style: {}, remove() {} }), body: { appendChild: (el) => plates.push(el) } },
+    requestAnimationFrame: (fn) => queued.push(fn) };
+  const restore = Object.keys(put).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  for (const key of Object.keys(put)) Object.defineProperty(globalThis, key, { configurable: true, value: put[key] });
+  t.after(() => {
+    clearWorldHoldPlate();
+    for (const [key, was] of restore) if (was) Object.defineProperty(globalThis, key, was); else delete globalThis[key];
+  });
+  const parts = buildSimInitParts();
+  const h = makeLane(t, {
+    combatDraw: true, initParts: parts,
+    leanTransport: { enabled: true, ringMode: 'ring', renderTable: true, renderRoster: true, transferRoster: false },
+  });
+  const writer = createRenderTableWriter(parts.renderTableDescriptor, {
+    actors: createRepresentativeCombatActorWriter(),
+    groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
+  });
+  const player = {
+    ...makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, factionId: 'faction_free', appearance: defaultShipAppearance('ship_kestrel'),
+      fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules),
+    }),
+    id: 1, occupantGeneration: 41, alive: true, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0,
+  };
+  const { state } = h;
+  Object.assign(state, { playerId: 1, entities: new Map([[1, player]]), entityList: [player],
+    entityIndex: { ready: true, projectiles: [] }, player: { tether: { active: false } },
+    combat: { attachments: { byId: {} }, beams: [] } });
+  state.render.admissionRunGeneration = 7;
+  h.lane.runner.setClockActive(true);
+  const frame = () => {
+    const due = queued;
+    queued = [];
+    for (const fn of due) fn();
+    h.pump();
+  };
+  frame();
+  // The worker finishes a tick every 300 ms and each one is 250 ms old by the time the page has it.
+  for (let tick = 1; tick <= 8; tick++) {
+    now += 150;
+    frame();
+    now += 150;
+    state.tick = tick;
+    state.simTime = tick / 60;
+    writer.writeTick(state, tick, state.simTime, 0, null,
+      { lifecycleGeneration: h.lane.runner.getLifecycleGeneration(), stepCount: tick, appliedCommandSequence: 1 }, null, {
+        epoch: 1, sequence: tick, admissionGeneration: 7, gameplayCommit: tick, physicsCommit: tick,
+        resolvedInputSequence: 0, stepCount: tick, timeOrigin: performance.timeOrigin, monotonicMs: now - 250, outcomeSequence: 0,
+      });
+    frame();
+    assert.equal(h.diag().worldRun.pictureStale, true, 'the picture is an old one');
+    assert.equal(worldHoldPlateVisible(), true);
+    assert.equal(plates.at(-1).style.opacity, '0', 'but it is a new one, so nothing is written over it');
+  }
+  assert.equal(plates.length, 1, 'one hold the whole way: 2.4 s of late pictures and not a word');
+  now += 16;
+  frame();
+  assert.match(plates[0].style.transition, / 3000ms$/, 'if they stop coming the word still has its turn');
+});
+
 test('shared RTB2 publishes births, retirements, shot, beam and rope together and retires on admission change', (t) => {
   const parts = buildSimInitParts();
   const h = makeLane(t, {
@@ -235,6 +300,7 @@ test('shared RTB2 publishes births, retirements, shot, beam and rope together an
   assert.equal(actorsView.removedAt(2, 42)?.generation, 42, 'retired actor leaves the picture');
   assert.equal(state.render.combatBeams.beams.length, 0);
   assert.equal(state.render.combatLine.tether, null);
+  assert.equal(state.render.combatLine.cut, true, 'the picture is told the line was cut, so a late player mirror cannot redraw it');
   const replacement = { ...target, id: 3, occupantGeneration: 43, pos: { x: 30, y: 0, z: 4 } };
   state.entities.set(3, replacement);
   state.entityList = [player, replacement];

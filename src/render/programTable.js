@@ -404,8 +404,6 @@ function createBindFlightProgram(maps) {
         p.uniforms.specular ??= { value: [0, 0, 0] };
         p.uniforms.shininess ??= { value: 1 };
       }
-      const gain = p.fragmentShader.match(/sfWreckSeam\( sfWreckPos \) \* emissive \* ([\d.]+)/);
-      p.uniforms.sfWreckGain = { value: Number(gain?.[1]) || 0 };
       p.uniforms.sfSurfaceMode = { value: mode };
       p.uniforms.sfMaterialFeatures = { value: [
         +p.fragmentShader.includes('sfPackedOrmTexel'), +p.vertexShader.includes('vSfGeologyPbr'),
@@ -414,6 +412,7 @@ function createBindFlightProgram(maps) {
       p.fragmentShader = surface.fragmentShader;
       p.flightSurface = surface.name;
       fillSamplers(p.uniforms, surface, maps);
+      if (p.shaderID === 'physical') p.uniforms.sfOrmMap = { value: white };
     }
   }
   if (!p.flightOutput) {
@@ -504,7 +503,7 @@ const materialBlock = `layout(std140) uniform SfFlightMaterial {
   vec4 sfFlightMaps;
   vec4 sfFlightDetail;
   vec4 sfFlightPass;
-  vec2 sfMaterialFeatures; int sfSurfaceMode; float sfWreckGain;
+  vec2 sfMaterialFeatures; int sfSurfaceMode;
   vec3 sfPaintPigment; float sfPaintStrength;
   vec3 sfLayoutAccent; float sfLayoutKind;
   vec3 sfHullCenter; float sfLayoutStrength;
@@ -534,6 +533,23 @@ function writeVector(data, index, uniform) {
   else data[index] = data[index + 1] = data[index + 2] = 0;
 }
 
+// Shadowing, roughness and metalness are one packed picture on every shipped surface (the asset loader refuses
+// anything else), so the shared shaders bind it once. Three names for it once took a ship past the 16 pictures a
+// graphics chip can hold. Each lookup keeps its own coordinates.
+const realMap = texture => texture && !texture.isSpacefaceNeutralMap ? texture : null;
+const samePicture = (a, b) => a === b || (!!a.source && a.source === b.source);
+let splitOrmReported = false;
+function packedOrm(material, slot, orm, flag) {
+  const texture = material[slot];
+  if (!flag || texture?.isSpacefaceNeutralMap) return 0;
+  if (!texture || !orm || samePicture(texture, orm)) return flag;
+  if (!splitOrmReported) {
+    splitOrmReported = true;
+    console.warn('[render] a surface has separate shadowing, roughness and metalness pictures; only one is drawn', material.name, slot);
+  }
+  return 0;
+}
+
 // Keep the linked layout when an authored texture replaces a neutral slot.
 // The actual texture can change without a material version or program change.
 function writeMaterialBlock(block, material, u) {
@@ -542,9 +558,14 @@ function writeMaterialBlock(block, material, u) {
   const output = u.sfFlightOutput.value, maps = u.sfFlightMaps.value, detail = u.sfFlightDetail.value;
   const map = material.map?.isSpacefaceNeutralMap ? 0 : maps[0];
   const emission = material.emissiveMap?.isSpacefaceNeutralMap ? 0 : maps[1];
-  const roughness = material.roughnessMap?.isSpacefaceNeutralMap ? 0 : maps[2];
-  const metalness = material.metalnessMap?.isSpacefaceNeutralMap ? 0 : maps[3];
-  const ao = material.aoMap?.isSpacefaceNeutralMap ? 0 : detail[0];
+  let roughness = maps[2], metalness = maps[3], ao = detail[0];
+  if (u.sfOrmMap) {
+    const orm = realMap(material.roughnessMap) || realMap(material.metalnessMap) || realMap(material.aoMap);
+    u.sfOrmMap.value = orm || white;
+    roughness = packedOrm(material, 'roughnessMap', orm, roughness);
+    metalness = packedOrm(material, 'metalnessMap', orm, metalness);
+    ao = packedOrm(material, 'aoMap', orm, ao);
+  } else if (material.aoMap?.isSpacefaceNeutralMap) ao = 0;
   const normal = material.normalMap?.isSpacefaceNeutralMap ? 0 : detail[1];
   const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
     || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
@@ -568,7 +589,6 @@ function writeMaterialBlock(block, material, u) {
     data[16] = u.sfMaterialFeatures?.value[0] || 0;
     data[17] = u.sfMaterialFeatures?.value[1] || 0;
     block.ints[18] = u.sfSurfaceMode?.value || 0;
-    data[19] = u.sfWreckGain?.value || 0;
     writeVector(data, 20, u.sfPaintPigment);
     data[23] = u.sfPaintStrength?.value || 0;
     writeVector(data, 24, u.sfLayoutAccent);
@@ -760,15 +780,18 @@ function expandFragment(p, block, physical, geology) {
       .replace('#include <lights_fragment_maps>', physicalEnvironment)
       .replace('#include <roughnessmap_fragment>', `
         vec4 sfOrm = vec4(1.0);
-        if (sfFlightMaps.z > 0.5) sfOrm = texture2D(roughnessMap, vRoughnessMapUv);
+        if (sfFlightMaps.z > 0.5) sfOrm = texture2D(sfOrmMap, vRoughnessMapUv);
         float roughnessFactor = ${bodyFinish ? 'vBodyPaint.w' : 'roughness'} * sfOrm.g;`)
       .replace('#include <metalnessmap_fragment>', `
         float metalnessFactor = ${bodyFinish ? 'vBodyLight.w' : 'metalness'};
         if (sfFlightMaps.w > 0.5) metalnessFactor *= sfMaterialFeatures.x > 0.5
-          ? sfOrm.b : texture2D(metalnessMap, vMetalnessMapUv).b;`)
+          ? sfOrm.b : texture2D(sfOrmMap, vMetalnessMapUv).b;`)
       .replace('#include <aomap_fragment>', 'if (sfFlightDetail.x > 0.5) {\n'
         + ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r',
-          '(sfMaterialFeatures.x > 0.5 ? sfOrm.r : texture2D(aoMap, vAoMapUv).r)') + '\n}');
+          '(sfMaterialFeatures.x > 0.5 ? sfOrm.r : texture2D(sfOrmMap, vAoMapUv).r)') + '\n}')
+      .replace('#include <roughnessmap_pars_fragment>', 'uniform sampler2D sfOrmMap;')
+      .replace('#include <metalnessmap_pars_fragment>', '')
+      .replace('#include <aomap_pars_fragment>', 'uniform float aoMapIntensity;');
   }
   p.fragmentShader = `uniform vec4 sfFlightOutput;
 uniform vec4 sfFlightMaps;

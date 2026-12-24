@@ -11,6 +11,8 @@
 // time (the caller passes the same wallDt the rest of the UI uses), so it keeps moving while the world
 // is held behind the cards.
 
+import { runHandUp } from '../data/swarmFloor.js';
+
 export const MARKS_FADE_SECONDS = 0.2;
 
 // A hitch must not snap the fade through itself.
@@ -18,14 +20,14 @@ const MAX_STEP_SECONDS = 0.1;
 
 /**
  * Are the aiming marks wanted this frame? 1 = fully on, 0 = fully hidden.
- * Hand-open is the run's draft phase; death is a player that is no longer alive.
+ * Hand-open is runHandUp: once the cards close the pilot flies the floor and needs the pointer; death is a player that is no longer alive.
  * @param {object|null} state the live simulation state (read only).
  * @returns {number} 1 when marks should show, 0 when they should be gone.
  */
 export function marksVisibility(state) {
   if (!state) return 1;
   const run = state.run;
-  if (run && run.phase === 'draft') return 0;
+  if (runHandUp(run)) return 0;
   const player = state.player;
   if (player && player.alive === false) return 0;
   return 1;

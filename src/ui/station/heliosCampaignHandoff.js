@@ -129,33 +129,32 @@ export function heliosCampaignChoices(s, stationId) {
 export function heliosCampaignReply(s, stationId, choiceId) {
   if (![FILE, ORIGINAL].includes(choiceId)) return null;
   const f = heliosCampaignStage(s, stationId);
-  if (!f) return { text: 'Kessler closes the file. “Out of date. Bring me the current contract.”' };
+  if (!f) return { text: 'That one’s out of date.' };
   const kept = originalKept(s);
   const opening = choiceId === ORIGINAL
-    ? 'Kessler thumbs the seal twice. “Old figure stays. A note, not a payment.” '
-    : kept ? 'Kessler leaves the old figure uncovered. “You asked me to leave it.” '
-      : paidFirstShift(s) ? 'Kessler draws a second file from under your paid ticket. '
-        : 'Kessler draws the next posting from under the receiving slip. ';
+    ? 'I’ll leave the old weight. A note, not a payment. '
+    : kept ? 'You asked me to leave it. I did. '
+      : '';
   let text;
   switch (f.stage) {
     case 'sample_outbound':
-      text = '“This is 47-A, not another iron quota.” Mine the marked sample in Helios Prime and bring it here: 12.4 t on the line, reference 44-C, no payout yet.'; break;
+      text = 'Rope the marked sample in Helios Prime. Watch for the black ship. Bring it home to Helios.'; break;
     case 'sample_return':
       text = f.mission.params.skimResolved === true
-        ? '“Sample recorded. The Skim is a separate entry.” Re-dock at Helios; the receiving desk closes 47-A, not this chair.'
-        : '“Sample recorded. A conversation is not a delivery.” Take it through the Helios receiving desk; if already docked, launch and re-dock.'; break;
+        ? 'Got your reading. Dock again at Helios with the sample.'
+        : 'Keep the Rope on the sample. Launch and dock again at Helios.'; break;
     case 'alloy_ready':
-      text = `“47-A received. Freight payment withheld.” ${paidFirstShift(s) ? 'Your wages stand.' : 'This posting does not settle the old claim.'} Next: ${f.offer.params.qty} units of sealed alloys, loaded on acceptance, Helios to Tethys Junction for ${f.offer.reward_cr} cr; the delivered crate stays on Scale 4 to be weighed.`; break;
+      text = `They’re holding the freight pay. ${paidFirstShift(s) ? 'Your wages stand.' : 'Old claim’s still open.'} Take the job and I’ll load ${f.offer.params.qty} units. ${f.offer.reward_cr} cr for an intact seal at Tethys. Leave the crate on Scale 4.`; break;
     case 'alloy_outbound':
-      text = '“The alloy run is signed. Deliver it whole.” Take the reserved load to Tethys Junction; do not sell or jettison it, and Tethys puts the delivered crate on Scale 4.'; break;
+      text = 'Don’t sell it. Don’t dump it. Dock at Tethys at walking pace. Then watch your crate on Scale 4.'; break;
     case 'alloy_wait':
-      text = '“47-A received. Freight payment withheld.” The sealed-alloy run to Tethys is next, but this desk has no single current posting; check Contracts.'; break;
+      text = 'They’re holding the freight pay. No crate for you yet. Check the board.'; break;
     case 'scale_outbound':
-      text = '“Your crate is on Scale 4. Watch it.” Fly to Scale 4 at Tethys; the delivered crate stays on the plate until the read settles.'; break;
+      text = 'Fly to Scale 4 at Tethys. Your crate’s still there. Wait for the needle to stop.'; break;
     case 'scale_return':
-      text = `“Your stamp: ${f.reading.stamp.toFixed(1)} tonnes. My plate: ${f.reading.plate.toFixed(1)}.” ${kept ? '“Now you have two documents to disagree with.”' : '“Keep both. Neither corrects the other.”'} The variance is filed; it does not release 47-A’s withheld payment. Next: the Furnace Detail on the Tethys board; check its armament and cargo terms before Ceres.`; break;
+      text = `Your stamp says ${f.reading.stamp.toFixed(1)}. My scale says ${f.reading.plate.toFixed(1)}. ${kept ? 'You kept the first weight.' : 'Keep both.'} They’re still holding the freight pay. Pick up Furnace detail at Tethys.`; break;
     default:
-      text = '“No paired numbers. I will not invent them.” Scale 4 is recorded; next is the Furnace Detail on the Tethys board.';
+      text = 'I’m missing a weight. I won’t guess. Pick up Furnace detail at Tethys.';
   }
   return { text: opening + text, campaignHandoffAnswer: true,
     ...(f.offer ? { missionOffer: f.offer } : {}),

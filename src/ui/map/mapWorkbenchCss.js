@@ -125,9 +125,7 @@ ${CHART} .gm-tab.k-word { min-height:29px !important; padding:5px 7px !important
 ${CHART} .gm-tab.k-word[aria-selected="true"] { background:var(--dp-field-ink) !important; color:var(--dp-hand-hot) !important; }
 ${CHART} .gm-tab.k-word:focus-visible { outline:2px solid var(--dp-hand) !important; outline-offset:-2px; text-shadow:none !important; }
 ${CHART} .orr-chart-tabscale, ${CHART} .orr-chart-lever :is(.orr-band,.orr-lit-bloom,.orr-bead-bloom) { display:none !important; }
-${CHART} .gm-tabs.k-words::before, ${CHART} .gm-nav-row::before, ${CHART} .gm-nav-row::after { content:none !important; }
-${CHART} .gm-navfoot { border-top:1px solid var(--dp-rule) !important; padding-top:12px !important; background:var(--dp-metal-0) !important; }
-${CHART} .gm-navfoot .gm-nav-row[data-tone="tracked"] .gm-nav-row-v { color:var(--dp-hand-hot) !important; }
+${CHART} .gm-tabs.k-words::before { content:none !important; }
 ${CHART} .gm-right-inspector { border-left:1px solid var(--dp-rule) !important; padding-left:14px !important;
   background:linear-gradient(90deg, var(--dp-metal-0), var(--dp-field)) !important; }
 ${CHART} .gm-left-rail { background:var(--dp-field) !important; border:1px solid var(--dp-rule) !important; border-radius:4px !important; }
@@ -146,18 +144,7 @@ ${CHART}:not([data-layout="wide"]) .gm-locate-goal:not([hidden]) { display:flex;
 ${CHART} .gm-rail-sec:not([open]) > :not(summary) { display:none !important; }
 ${CHART} .gm-rail-sum.k-caps { letter-spacing:0 !important; text-transform:none !important; color:var(--dp-ink) !important; }
 ${CHART} .gm-left-rail .gm-layer-btn.k-word { text-transform:none; letter-spacing:0; min-height:32px; }
-${CHART}:not([data-scale="local"]) :is([data-layer="traffic"], [data-map-symbol="hostile"]) { display:none !important; }
-${CHART}[data-scale="galaxy"] .gm-quick-key { display:none; }
-${CHART} .gm-quick-key {
-  display:grid; gap:8px; margin:10px 0 0 9px; padding:12px 4px 12px 2px;
-  border-top:1px solid var(--dp-rule); color:var(--dp-ink-dim); font:500 13px/1.15 var(--dp-face-read);
-}
-${CHART} .gm-quick-key > span { display:flex; gap:6px; align-items:center; }
-${CHART} .gm-quick-key svg { flex:none; width:19px; height:19px; }
-${CHART} .gm-quick-key [data-map-symbol="station"] svg { color:#b9d9cc; }
-${CHART} .gm-quick-key [data-map-symbol="gate"] svg { color:#bcb7d9; }
-${CHART} .gm-quick-key [data-map-symbol="goal"] svg { color:var(--dp-hand-hot); }
-${CHART} .gm-quick-key [data-map-symbol="hostile"] svg { color:var(--dp-danger-hot); }
+${CHART}:not([data-scale="local"]) [data-layer="traffic"] { display:none !important; }
 ${CHART}[data-layout="wide"] { --gm-rail-w:138px; }
 ${CHART}[data-layout="wide"] .gm-left-rail { align-self:start; width:100%; padding:4px 5px !important; max-height:100%; overflow:auto; }
 ${CHART}[data-layout="wide"] .gm-layer-buttons { display:grid; grid-template-columns:minmax(0, 1fr); }
@@ -169,7 +156,6 @@ ${CHART}[data-layout="wide"] .gm-rail-sec[open] > .gm-rail-sum::before { transfo
 ${CHART}[data-layout="wide"] .gm-rail-sum:focus-visible { outline:2px solid var(--dp-hand) !important; outline-offset:-2px; background:none !important; }
 ${CHART}[data-layout="wide"] .gm-rail-body { padding-left:4px !important; }
 ${CHART}[data-layout="wide"] .gm-rail-sec + .gm-rail-sec { border-top:1px solid var(--dp-rule) !important; }
-${CHART}:not([data-layout="wide"]) .gm-quick-key { display:none; }
 /* MAPS-2: the rail never runs under the zoom keys: it stops above them and scrolls its own list. */
 ${CHART} .gm-left-rail { max-height:calc(100vh - 300px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 /* MAPS-2: the four lens chips sit in the rail under the objective, one column of icon + word. */

@@ -267,9 +267,10 @@ function launcherHarness(seed) {
       return entity;
     },
   };
-  // No unlockTech: unlockAllTech early-returns without it; the player already sits on the
-  // setup hull with an empty loadout, so applyCombatLabSetup fits trivially (w3 pattern).
-  const registry = { get: (name) => (name === 'ships' ? { buyShip: () => true } : null) };
+  // No unlockTech: unlockAllTech early-returns without it. The player already sits on the setup
+  // hull; a bare launch is handed that hull's starter gun, which this shipyard fits.
+  const ships = { buyShip: () => true, grantModule: () => true, fitModule: () => true };
+  const registry = { get: (name) => (name === 'ships' ? ships : null) };
   const ctx = { state, bus, helpers, registry };
   runSession.init(ctx);
   survivalRun.init(ctx);

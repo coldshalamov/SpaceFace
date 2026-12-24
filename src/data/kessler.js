@@ -21,10 +21,10 @@ export const KESSLER_SCALE = Object.freeze({
   comparisonFlag: 'kessler_comparison',
   comparisonSpokenFlag: 'kessler_comparison_spoken',
   sender: 'KESSLER DESK',
-  announce: 'Scale deck open at the weigh-slip. Pods rest on the plate, the plate reports. Mind the seal.',
+  announce: 'Set the pod down on the plate. Let it settle.',
   // {plate} = skimmed read, {true} = the honest mass the pod stamps.
-  read: 'Plate reads {plate}t. Your stamp says {true}t. Desk codes it within tolerance.',
-  firstVariance: "The plate shows {plate} t. The crate stamp says {true} t. I've logged the difference.",
+  read: 'My plate says {plate} t. Your stamp says {true} t. I trust the plate.',
+  firstVariance: "My plate says {plate} t. Your stamp says {true} t. I weighed it twice.",
   // B1 (design/game/16): a second, differently-stamped load reads short too — Kessler at
   // the window says the one line, once, through the story-line voice.
   comparisonLine: 'Twelve point four. Again.',

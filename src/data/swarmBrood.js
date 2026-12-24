@@ -433,13 +433,13 @@ const BROOD_FAMILY_IDS = new Set(SWARM_BROOD_FAMILIES.map((row) => row.id));
  *
  * Returns [{ id, count }] in roster order. Never empty; always inside the cap band.
  */
-export function swarmBroodPlan(wave, rng) {
+export function swarmBroodPlan(wave, rng, bossId = swarmBroodBossFor(wave)) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
   const total = swarmBroodPopulation(w);
   // THE QUEEN'S FLOOD: her wave is nothing but mites — the spec's signature is the room
   // drowning in the base family, not a specialist mix. Still lawful: the mite unlocks at
   // wave 1 and the population law above already held the count inside the band.
-  if (swarmBroodBossFor(w) === SWARM_BROOD_QUEEN_ID) {
+  if (bossId === SWARM_BROOD_QUEEN_ID) {
     return [{ id: 'mite', count: total }];
   }
   const roster = swarmBroodRosterFor(w);

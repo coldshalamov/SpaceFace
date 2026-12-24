@@ -125,13 +125,23 @@ test('a projectile hit still pays the full flat armor', () => {
 // tick's dissipation, which always pulled it back under heatMax first. A beam never vented: Beam
 // Laser M (55 heat/s against 25.3 dissipation) held full damage forever. It now trips the vent the
 // tick it pegs, like the projectile paths.
+// Wave B: player guns carry no heat at all, so this law now pins the NPC beam the player meets;
+// the shooter below flies as a hostile mount with a held trigger intent, not as the player ship.
 test('a held beam pegs, vents every mount, then comes back (production profile)', () => {
   const env = bootWorld(9033);
   const ship = shooter(env, { defId: 'wpn_beam_laser_m', slotIndex: 0 });
-  plated(env, 0);
+  const target = plated(env, 0);
+  env.state.playerId = target.id;
+  ship.isPlayer = false;
+  ship.data.intent = { fire: true, aimAngle: 0 };
+  // The kernel admits combatants in its pre-physics walk, which this harness never runs;
+  // without a runtime row the NPC fire gate (canStartCombatAction) holds this ship silent.
+  primeCoreRows(env.state);
+  env.combatHost.kernel.prePhysics(SIM_DT);
+  // NPC vents lock every mount without a receipt (weapons:vent receipts were the player's,
+  // deleted with player heat), so watch the mount lockout itself.
   const vents = [];
-  env.bus.on('weapons:vent', (ev) => { if (ev.phase === 'start') vents.push(env.state.simTime); });
-  let firedTicks = 0, firstVentTick = null, firedDuringVent = 0;
+  let firedTicks = 0, firstVentTick = null, firedDuringVent = 0, wasLocked = false;
   const ticks = Math.round(10 / SIM_DT);
   for (let i = 0; i < ticks; i++) {
     const venting = env.state.simTime < ((ship.data.weapons[0] && ship.data.weapons[0]._lockUntil) || 0);
@@ -139,6 +149,9 @@ test('a held beam pegs, vents every mount, then comes back (production profile)'
     const fired = env.state.combat.beams.length > 0;
     if (fired) firedTicks++;
     if (fired && venting) firedDuringVent++;
+    const lockedNow = env.state.simTime < ((ship.data.weapons[0] && ship.data.weapons[0]._lockUntil) || 0);
+    if (lockedNow && !wasLocked) vents.push(env.state.simTime);
+    wasLocked = lockedNow;
     if (firstVentTick == null && vents.length) firstVentTick = i;
   }
   const duty = firedTicks / ticks;

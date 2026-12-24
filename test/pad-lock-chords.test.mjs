@@ -1,4 +1,4 @@
-// Pad lock chords: the flick lock must spend LB so its release never fires the Plow, and
+// Pad lock chords: the flick lock must spend LB so its release never opens a box, and
 // LB+B must clear a lock while a Telekinesis cast is aiming (never a silent swallow: the
 // clear edge and the scanner gate read one resolved decision). Driven through the REAL
 // poller (createGamepad over a synthetic standard-mapping pad) and the REAL input host,
@@ -41,7 +41,7 @@ function makeRig(contacts) {
   state.ui = { screenStack: [], dockInRange: false };
   const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
     radius: 8, mass: 16, data: {} };
-  state.player = { id: 1, targetId: null, targetKind: null,
+  state.player = { id: 1, targetId: null, targetKind: null, pilot: { nodes: ['conjurer_telekinesis'] },
     tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' } };
   const list = [player, ...contacts];
   state.entities = new Map(list.map((e) => [e.id, e]));
@@ -86,7 +86,7 @@ function flickLock(rig) {
   assert.equal(rig.state.player.targetId, 10, 'the flick locked the hostile');
 }
 
-test('releasing LB after a flick lock never fires the Plow; a plain LB tap still does', () => {
+test('releasing LB after a flick lock never opens a box; a plain LB tap still does; LB+X is the Plow', () => {
   const rig = makeRig([ship(10, 200, 0)]);
   try {
     flickLock(rig);
@@ -94,18 +94,29 @@ test('releasing LB after a flick lock never fires the Plow; a plain LB tap still
     // Stick back to centre, then let LB go: the release must stay quiet.
     rig.step((pad) => { pad.axes = [0, 0, 0, 0]; });
     rig.step((pad) => press(pad, BTN.l1, false));
-    assert.equal(rig.gp.actions.rig.pressed, false,
-      'the flick spent LB, so its release is not a solo Rig tap');
-    assert.notEqual(rig.state.input.actions.toggleClearingCone, true,
-      'the Plow does not toggle on the flick release');
+    assert.equal(rig.gp.actions.telekinesis.pressed, false,
+      'the flick spent LB, so its release is not a solo telekinesis tap');
+    assert.ok(!(rig.state.input.telekinesisEdges || []).some((e) => e.kind === 'right' && e.pressed),
+      'no box opens on the flick release');
 
-    // A plain LB tap (no flick, no chord) still owns the Plow on release.
+    // A plain LB tap (no flick, no chord) still owns telekinesis on release.
     rig.step((pad) => press(pad, BTN.l1));
-    assert.equal(rig.gp.actions.rig.pressed, false, 'a plain LB press still waits for the release');
+    assert.equal(rig.gp.actions.telekinesis.pressed, false, 'a plain LB press still waits for the release');
     rig.step((pad) => press(pad, BTN.l1, false));
-    assert.equal(rig.gp.actions.rig.pressed, true, 'a plain LB tap fires the Plow on release');
+    assert.equal(rig.gp.actions.telekinesis.pressed, true, 'a plain LB tap fires telekinesis on release');
+    assert.ok((rig.state.input.telekinesisEdges || []).some((e) => e.kind === 'right' && e.pressed),
+      'the box opens through the real input host');
+
+    // LB+X is the Plow, and it spends LB: no box opens on the way in or out.
+    rig.step((pad) => press(pad, BTN.l1));
+    rig.step((pad) => press(pad, BTN.action));
+    assert.equal(rig.gp.actions.rig.pressed, true, 'LB+X fires the Plow');
     assert.equal(rig.state.input.actions.toggleClearingCone, true,
-      'the clearing wedge toggles on the plain tap release');
+      'the clearing wedge toggles on LB+X');
+    rig.step((pad) => press(pad, BTN.action, false));
+    rig.step((pad) => press(pad, BTN.l1, false));
+    assert.equal(rig.gp.actions.telekinesis.pressed, false,
+      'releasing LB after the chord never opens a box');
   } finally { rig.releaseAll(); }
 });
 
@@ -114,10 +125,9 @@ test('LB+B during a Telekinesis aim clears the lock and does not ping the scanne
   try {
     flickLock(rig);
 
-    // Open the cast the pad way (LB+X), then let the sim say the cast is aiming.
-    rig.step((pad) => { pad.axes = [0, 0, 0, 0]; press(pad, BTN.action); });
+    // Let the sim say the cast is aiming (LB is still held from the flick).
+    rig.step((pad) => { pad.axes = [0, 0, 0, 0]; });
     rig.state.player.telekinesis = { phase: 'aim' };
-    rig.step((pad) => press(pad, BTN.action, false));
 
     const clearEdges = rig.step((pad) => press(pad, BTN.cancel)); // LB+B while aiming
     assert.ok(clearEdges.some((e) => e.kind === 'clear'),

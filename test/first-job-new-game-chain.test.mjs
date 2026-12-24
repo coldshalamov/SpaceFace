@@ -37,7 +37,8 @@ test('first job on a real New Game: ticket, cutter, hail, marked iron, then the 
     await send(30);
     assert.ok(state.onboarding.currentBeat < beatIndex('ticket'), 'the rail is before the ticket beat');
 
-    // 1. take the Hitch ticket from the Helios board, the way the dock does
+    // 1. with the rope job behind them, take the Hitch's iron ticket from the Helios board, the way the dock does
+    state.missions.starterJobStep = { starter_hitch: 1 };
     const ticket = owner.ensureBoard('station_helios').slots.find(m => m.params?.starterJobId === 'starter_hitch');
     assert.ok(ticket, 'the Helios board carries the Hitch ticket');
     assert.equal(owner.acceptMission(ticket.id), true, 'the pilot can take the Hitch ticket');

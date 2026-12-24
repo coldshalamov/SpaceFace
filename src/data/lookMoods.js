@@ -272,13 +272,12 @@ export const LOOK_MOODS = deepFreeze({
     rig: { keyHex: 0xffae76, rimHex: 0x99e5ff, fillHex: 0x9ab9d0, ambientHex: 0x586574, ambientGain: 0.45 },
   },
 
-  // The Rift's accretion glow is the key; the rim is the cool edge against it
-  // (FX-PUNK-LAGRANGE-RIM, dir.punk-layer.md section 2), so hulls separate from the sun.
-  // The surface shader's grazing fill stays cold.
+  // One hard blue-white star is the key, always from the side the core is on; everything turned away from
+  // it falls to blue-black, with a thin cool rim so a hull never sinks into the dark.
   lagrange_core: {
     surface: {
       shadowTint: [0.29, 0.46, 0.94],
-      lightTint: [1.10, 0.98, 0.83],
+      lightTint: [1.02, 1.01, 1.0],
       rim: [0.15, 0.25, 0.52],
       rimStrength: 0.38,
       rockFill: 0.14,
@@ -288,11 +287,11 @@ export const LOOK_MOODS = deepFreeze({
       grade: 0.50,
       vignette: 0.10,
       shadowTint: [0.73, 0.88, 1.13],
-      highlightTint: [1.08, 1.00, 0.90],
+      highlightTint: [1.00, 1.00, 1.02],
       vignetteTint: [0.01, 0.02, 0.05],
     },
     rig: {
-      keyHex: 0xff8a3d, rimHex: 0x7cc4ff, ambientHex: 0x1a2a4a,
+      keyHex: 0xe4eeff, rimHex: 0x7cc4ff, ambientHex: 0x1a2a4a,
       ambientGain: 1,
     },
   },

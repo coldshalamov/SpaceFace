@@ -1,4 +1,3 @@
-import { createPacePresentation } from '../render/pacePresentation.js';
 import { collectCameraWitness } from '../render/cameraWitness.js';
 import { beginWorldFrame, getWorldFrame, resetWorldFrame, setWorldClockPublishTarget } from '../render/worldFrame.js';
 import { readFrameOriginSeq } from '../render/frameCoordinates.js';
@@ -277,7 +276,6 @@ export function createPresentationRuntimeCloser({
  * Dependencies are injectable so lifecycle policy can be verified without real timers or DOM work.
  */
 export function createPresentationRunner(state, registry, simulationRunner, deps = {}) {
-  const pacePresentation = createPacePresentation(state);
   if (!simulationRunner || typeof simulationRunner.prepareWithoutAdvance !== 'function') {
     throw new TypeError('PresentationRunner requires a SimulationRunner');
   }
@@ -1564,7 +1562,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         state.render.presentDtBaselineMs = Number.isFinite(prior) ? prior + (presentMs - prior) * 0.05 : presentMs;
       }
     }
-    pacePresentation.frame(record.wallDt);
     presentationFrame.lifecycleState = lifecycleState;
     presentationFrame.lifecycleGeneration = lifecycleGeneration;
     // A window packet host may submit while choosing the frame used by the HUD.

@@ -8,23 +8,24 @@ import {
 import { SCENES } from '../scripts/lib/soundBenchScenes.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { MUSIC_STEMS, RECIPES } from '../src/data/audioRecipes.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
+import { PLACE_SCORES } from '../src/data/scoreSheet.js';
 
-test('the catalog holds every recipe, every stem and the fight scenes', () => {
+test('the catalog holds every recipe, the music of every place and the fight scenes', () => {
   const catalog = buildCatalog();
   assert.equal(catalog.filter((job) => job.kind === 'recipe').length, RECIPES.length);
-  assert.equal(catalog.filter((job) => job.kind === 'stem').length, MUSIC_STEMS.length);
+  assert.equal(catalog.filter((job) => job.kind === 'music').length, Object.keys(PLACE_SCORES).length);
   assert.deepEqual(catalog.filter((job) => job.kind === 'scene').map((job) => job.id), [...SCENE_IDS]);
   assert.deepEqual(Object.keys(SCENES), [...SCENE_IDS]);
   assert.equal(new Set(catalog.map((job) => job.id)).size, catalog.length, 'ids name one file each');
 });
 
 test('--only picks ids, groups and prefixes, and names what it does not know', () => {
-  const catalog = buildCatalog([{ id: 'sfx.a' }, { id: 'sfx.b' }, { id: 'ui' }], [{ id: 'stem_a' }], ['fight_x']);
+  const catalog = buildCatalog([{ id: 'sfx.a' }, { id: 'sfx.b' }, { id: 'ui' }], ['a'], ['fight_x']);
   const ids = (only) => selectJobs(catalog, only).jobs.map((job) => job.id);
-  assert.deepEqual(ids(null), ['sfx.a', 'sfx.b', 'ui', 'stem_a', 'fight_x']);
+  assert.deepEqual(ids(null), ['sfx.a', 'sfx.b', 'ui', 'music_a', 'fight_x']);
   assert.deepEqual(ids(['ui', 'sfx.a']), ['sfx.a', 'ui']);
-  assert.deepEqual(ids(['stems', 'scenes']), ['stem_a', 'fight_x']);
+  assert.deepEqual(ids(['music', 'scenes']), ['music_a', 'fight_x']);
   assert.deepEqual(ids(['sfx.*']), ['sfx.a', 'sfx.b']);
   assert.deepEqual(selectJobs(catalog, ['nope']), { jobs: [], unknown: ['nope'] });
   assert.deepEqual(parseArgs(['--only=ui, sfx.a', '--list']).only, ['ui', 'sfx.a']);

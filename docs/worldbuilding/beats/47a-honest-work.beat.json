@@ -107,14 +107,14 @@
     {
       "id": "comms.47a.b1.primary",
       "speaker": "KESSLER",
-      "line": "The book posts the alloy run. Scale 4 and the furnace follow.",
+      "line": "You held it. I've a sealed crate for Tethys.",
       "consequence": "Player reads the alloy run first. No menu.",
       "cite": "src/story/campaign47a/embodiedDialogue.js#comms.47a.b1.primary"
     },
     {
       "id": "comms.47a.b1.recovery",
       "speaker": "KESSLER",
-      "line": "Honest work holds. The book re-posts the next job.",
+      "line": "Still got work for you. Check the board.",
       "consequence": "Leftover recovery. The next job re-posts on the board.",
       "cite": "src/story/campaign47a/embodiedDialogue.js#comms.47a.b1.recovery"
     }

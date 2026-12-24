@@ -16,6 +16,7 @@
 // The chalk is physical: the board prop at the station carries data.swarmFloorPad {label}
 // (rendered by the existing pad-label layer) plus the plantsBoardName stamp PL-250 reads.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -44,11 +45,6 @@ export const OTHER_NAME_POOL = Object.freeze([
 /** ≤8 words, plain: the town keeps both names and says so once per visit. */
 export function otherNameEarnedLineFor() {
   return 'Both names stay chalked.';
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**

@@ -9,7 +9,7 @@ import { carryFractureSocket } from './attachmentWorlds.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
-import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { hasSwarmIronMawMouth, ironMawPart, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   requestCapitalBossWing,bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
@@ -26,7 +26,7 @@ import { waveOwnerId } from './survivalWave.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from './foundryGate.js';
-import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
+import { KILN_BOSS_EVENT_LINES } from '../data/barks.js';
 
 // Same thrown-mass part tear missions.js applies to a contract capital. The router there is not
 // exported and writes mission params, so a swarm champion — no mission row — emits the same
@@ -95,7 +95,7 @@ export function observeCapitalBody(entity,capabilityView=null,previousPos=null) 
   const capabilities=capabilityView?.capabilities||{};
   return {id:entity.id,alive:entity.alive!==false,hull:entity.hull,hullMax:entity.hullMax,
     pos:{x:entity.pos.x,z:entity.pos.z},previousPos:previousPos?{...previousPos}:null,
-    radius:entity.radius||0,rot:entity.rot||0,
+    radius:entity.radius||0,rot:entity.rot||0,laneWidth:Number(entity.data?.capitalLaneWidth)||0,
     // Temporary statuses may block an action family without destroying its subsystem.
     blockedActionTags:[...(capabilityView?.blockedActionTags||[])],
     disabled:Object.entries(CAPABILITIES).filter(([k])=>capabilities[k]===false).map(([,v])=>`subsystem_${v}`)};
@@ -187,7 +187,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
     const said = record.mawLines ??= {};
     if (said[moment] === true) return false;
     said[moment] = true;
-    const text = KILN_FIGHT_LINES[moment];
+    const text = KILN_BOSS_EVENT_LINES.iron_maw[moment];
     if (!text) return false;
     const say = ctx.helpers.voice?.say;
     if (say) say.call(ctx.helpers.voice, { channel: 'chatter', text, kind: 'info', ttl: 4, id: `capital-kiln:${record.fightId}:${moment}` });
@@ -497,7 +497,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   };
   const openingMaw = (r, beatId) => beatId === 'sounding_shot' && r?.wave === 5
     && ctx.state.run?.arenaId === FOUNDRY_ARENA_ID && isSwarmIronMawFight(r);
-  const canAdmitWing = wing => (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
+  // SIM-MAW-THIRDS: in Swarm the Maw comes alone — its screen stayed in Adventure.
+  const canAdmitWing = wing => wing.id !== 'maw_screen'
+    && (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
   // Screen wings are static encounter data: resolve each encounter's act-1 wing
   // once per system instance. Fight liveness is still read live on every call, so
   // a cached wing can never resurrect a dead boss's screen.
@@ -612,15 +614,17 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       bindCapitalBossWing(r,c.wing.id,ids);
       for(const id of ids) if(id!=null) store.orders[capitalOrderKey(id)]={fightId:r.fightId,scoreOwnsAttacks:false,suppressStockFire:true};
       const bark=typeof c.wing?.bark==='string'?c.wing.bark.trim():'';
-      if(bark && ids.some(id => id != null)) {
+      if(r.mode !== 'swarm' && bark && ids.some(id => id != null)) {
         const say=ctx.helpers.voice?.say;
         if(say) say.call(ctx.helpers.voice,{channel:'chatter',text:bark,kind:'info',ttl:4,id:`capital-wing:${r.fightId}:${c.wing.id}`});
         else ctx.bus.emit('toast',{text:bark,kind:'info',ttl:4,channel:'capitalBoss'});
       }
     } else if(c.type==='voice') {
-      const say=ctx.helpers.voice?.say;
-      if(say) say.call(ctx.helpers.voice,{channel:c.priority,text:c.text,kind:'info',ttl:4,id:`capital:${r.fightId}`});
-      else ctx.bus.emit('toast',{text:c.text,kind:'info',ttl:4});
+      if (r.mode !== 'swarm') {
+        const say=ctx.helpers.voice?.say;
+        if(say) say.call(ctx.helpers.voice,{channel:c.priority,text:c.text,kind:'info',ttl:4,id:`capital:${r.fightId}`});
+        else ctx.bus.emit('toast',{text:c.text,kind:'info',ttl:4});
+      }
     }
     // GOLD-COLOSSI: entering an act tears the plates whose shedOnAct is the act that just
     // ended — the rope is the faster route; the act shed guarantees the ladder.
@@ -1012,6 +1016,11 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
           // Exactly one active dt elapsed: consume only that one score step, retaining
           // the cast/phase clock. No attack executes for any frozen counter tick.
           r.lastTick=state.tick-1;
+        }
+        // SIM-MAW-THIRDS: stamp the Swarm Maw's part end and gun fraction before this tick's damage.
+        if (boss?.alive !== false && boss?.data && hasSwarmIronMawMouth(r, boss)) {
+          boss.data.hullPartEnd = ironMawPart(boss).end;
+          boss.data.weaponDamageMult = mawSpec.gunDamage;
         }
         for(const c of stepCapitalBossFight(r,{...o,
           canAdmitWing: r.mode === 'swarm' ? canAdmitWing : undefined,

@@ -159,7 +159,7 @@ function reuseFromWaitedRun({ root, commit, waited }) {
     const logPath = join(runDir, 'products.log');
     if (existsSync(logPath)) {
       for (const line of readFileSync(logPath, 'utf8').split(/\r?\n/)) {
-        if (line.startsWith('[generated]')) productLines.push(line);
+        if (line.startsWith('[fresh]')) productLines.push(line);
       }
     }
     return { pid, runId, productLines };
@@ -249,7 +249,7 @@ export function runPrecheck({ root = ROOT, commit: ref, waitMin = DEFAULT_WAIT_M
   if (logPath && existsSync(logPath)) {
     productsLog = readFileSync(logPath, 'utf8');
     for (const line of productsLog.split(/\r?\n/)) {
-      if (line.startsWith('[generated]')) say(line);
+      if (line.startsWith('[fresh]')) say(line);
     }
   }
   const failures = steps.filter(step => !step.ok).length;

@@ -191,7 +191,7 @@ test('no mark lands outside the hall', () => {
   fm.dispose();
 });
 
-test('a settled scorch fades to 55% by 40 s and stays; a retiring totem mark still reaches zero', () => {
+test('a settled scorch fades to 55% by 40 s, holds its floor, then retires at the pool max age; a retiring totem mark still reaches zero', () => {
   const { fm, bus } = makeSystem([ship(1, 'fighter', 12)]);
   bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: 0, z: 0 } });
   const slot = slotsOf(fm, FLOOR_MARK_KIND.scorch)[0];
@@ -207,10 +207,13 @@ test('a settled scorch fades to 55% by 40 s and stays; a retiring totem mark sti
   fm.ring.computeSlotVisual(slot, vis);
   assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'settled at 55% by 40 s');
 
-  fm.ring.step(600);
+  fm.ring.step(17);
   fm.ring.computeSlotVisual(slot, vis);
-  assert.equal(fm.ring.active[slot], 1, 'ten minutes on, the mark is still there');
-  assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'never below the floor, never zero');
+  assert.equal(fm.ring.active[slot], 1, 'still there just before the pool max age');
+  assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'never below the floor while settled');
+
+  fm.ring.step(600);
+  assert.equal(fm.ring.active[slot], 0, 'past the decal pool max age the settled mark retires');
 
   // The totem path shares KIND.scorch but retires to zero: the floor must not spare it.
   const totem = fm.addStrikeScorch(300, 300);

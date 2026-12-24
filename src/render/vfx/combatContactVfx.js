@@ -51,6 +51,7 @@ const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const recipe=(color,life)=>Object.freeze({color:new THREE.Color(color),life});
 const RECIPES=Object.freeze({
+  'haul:launched':recipe(0x45ddff,.26),'haul:burst':recipe(0xff711c,.39),
   contact:recipe(0xa88a62,.42),consequence:recipe(0x7ea6be,.68),
   bank:recipe(0xd49c60,.58),mirror:recipe(0x88b8e2,.68),
   'subsystem.disabled':recipe(0xe79e52,1.10),'subsystem.restored':recipe(0x73c6bb,.95),
@@ -69,21 +70,22 @@ export function reflectedContactExtent(radius,speed){
   return clamp(Math.max(1,finite(radius,6))*.22+1.5+Math.sqrt(clamp(finite(speed)/150))*2,4,10);
 }
 
-// The receipt names the breakup position and how many bodies broke off.
+// The receipt names the breakup position and how many bodies broke off. Count 0 is
+// the haul-broken frozen hull: no shard bodies exist, but the ice still bursts.
 export function emitCombatShatter(receipt, fragments, toLocal, flash) {
   const pos = receipt?.pos;
   const count = receipt?.count;
-  if (!point(pos) || !Number.isInteger(count) || count <= 0) return;
+  if (!point(pos) || !Number.isInteger(count) || count < 0) return;
   if (fragments) {
     const local = toLocal(pos.x, pos.z, { x: 0, z: 0 });
-    fragments.spawnCrystalShards(local.x, 1.2, local.z, count);
+    fragments.spawnCrystalShards(local.x, 1.2, local.z, count > 0 ? count : 6);
   }
   flash(pos.x, 1.2, pos.z, 0.08, 4, 5.8, 0.95, 0, 0xe2f5ff, 0, 0);
 }
 
 // ---- The haul (src/systems/haul.js) ----
-// Everything here is light, sparks and a flash where two things touched. Nothing is drawn while a haul is
-// only held: it is a pile of painted ships. `sparks` flies in local positions, `flash` and `light` in world.
+// The throw gets a cold wake on release and a hot split on contact. Both stay behind in the world.
+// `sparks` flies in local positions, `flash` and `light` in world.
 const FLASH_Y = 1.2;
 const FLASH_S = 0.06;
 const WELD_LIGHT = Object.freeze({ ttl: FLASH_S });
@@ -101,6 +103,22 @@ function haulSparks(sparks, toLocal, seed, x, z, angle, spread, slow, fast, coun
 }
 
 const haulSeed = (event, p, more) => hash32(event, Math.round(p.x * 8), Math.round(p.z * 8), more);
+
+/** Twin cutters throw chips out along the lip of the rock, clear of the next load. */
+export function emitWinchCut(p, sparks, toLocal, flash, light, { reduced }) {
+  const pos = p?.position;
+  if (!point(pos) || !Number.isFinite(p.bearing) || !(p.qty > 0)) return;
+  const seed = haulSeed('winch', pos, p.loadId);
+  const hot = p.goodId === 'cmdty_scrap_metal';
+  const size = Math.min(14, 6 + Math.sqrt(p.qty));
+  for (const side of [-1, 1]) {
+    const angle = p.bearing + side * 1.27;
+    const x = pos.x + 5 * Math.cos(angle), z = pos.z + 5 * Math.sin(angle);
+    haulSparks(sparks, toLocal, seed + side, x, z, angle, 0.48, 48, 125, hot ? 12 : 6, reduced);
+    if (!reduced) flash(x, FLASH_Y, z, 0.08, size, 2, 0.78, 0, hot ? 0xffca67 : 0x9bf4ff, 0, 0);
+  }
+  if (!reduced && hot) light(pos, 0xffad43, 2, 18, 60, 0.7, null, 'haul_weld', WELD_LIGHT);
+}
 
 /** A wreck slams into its place: a white weld at the seam and sparks away from the core. */
 export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
@@ -146,13 +164,68 @@ function haulBurstSeat(p, pilot, core) {
   return { x: p.x + x * back, z: p.z + z * back };
 }
 
-/** The throw goes off: sparks all round, and one blue-white light over the deck and every hull near it. */
-export function emitHaulBurst(p, sparks, toLocal, flash, light, { reduced, pilot, core }) {
+/** Return the exit bearing so the torn metal and fast sparks cut the same path. */
+export function emitHaulBurst(p, sparks, toLocal, flash, light, { reduced, pilot, core, launch }) {
   if (!point(p)) return;
-  const met = haulBurstMet(p);
-  haulSparks(sparks, toLocal, haulSeed('burst', p, p.count), p.x, p.z, 0, ROUND, 80, 260,
-    met ? 24 + 4 * p.count : 8, reduced);
-  if (met) light(haulBurstSeat(p, pilot, core), 0x9fd2ff, 11.25, 6, 6 * p.radius, 1, null, 'haul_burst', BURST_LIGHT);
+  const seed = haulSeed('burst', p, p.count);
+  if (!haulBurstMet(p)) {
+    haulSparks(sparks, toLocal, seed, p.x, p.z, 0, ROUND, 80, 260, 8, reduced);
+    return;
+  }
+  light(haulBurstSeat(p, pilot, core), 0x9fd2ff, 11.25, 6, 6 * p.radius, 1, null, 'haul_burst', BURST_LIGHT);
+  // A core may already have bounced, despawned or been recycled. Use the flight chord first.
+  const dx = p.x - launch?.x, dz = p.z - launch?.z;
+  const heading = Math.hypot(dx, dz) > 1 ? Math.atan2(dz, dx) : launch?.angle;
+  const count = 24 + 4 * clamp(finite(p.count), 0, 24);
+  if (!Number.isFinite(heading)) {
+    haulSparks(sparks, toLocal, seed, p.x, p.z, 0, ROUND, 80, 260, count, reduced);
+    return;
+  }
+  const steel = p.reason === 'wall' || p.reason === 'machine';
+  const exit = heading + (steel ? Math.PI : 0), split = steel ? .88 : .36;
+  const speed = clamp(finite(p.speed), 100, 300);
+  // Two fast shears, then a short, slower shower at the seat. Same total particle budget.
+  const pair = 2 * Math.round(count * .19);
+  for (let side = -1; side <= 1; side += 2) {
+    haulSparks(sparks, toLocal, hash32(seed, side + 2), p.x, p.z,
+      exit + side * split, .56, 110, 140 + speed * .5, pair, reduced);
+  }
+  haulSparks(sparks, toLocal, seed, p.x, p.z, 0, ROUND, 80, 128, count - pair * 2, reduced);
+  return exit;
+}
+
+// A break in the collar leaves the flight axis legible. On a hit the two teeth
+// drive through first, followed by irregular strips peeling away from their edges.
+function drawThrow(composer, s, t, r, reduced, flash) {
+  const { x, z, angle, strength, seed } = s;
+  const launch = s.kind === 'haul:launched';
+  const alpha = (1 - smooth((t - .24) / .76)) * flash * (.72 + strength * .28);
+  const travel = reduced ? .32 : 1 - (1 - t) ** 3;
+  const heat = 1 - smooth(t / .78), cut = reduced ? -.1 : smooth((t - .23) / .77) - .1;
+  const reach = r * (launch ? .84 + travel * .38 : .24 + travel * .82);
+  for (let side = -1; side <= 1; side += 2) {
+    const phase = seed * 5 + side, arc = angle + side * (launch ? 1.87 : .98);
+    composer.piece(4, x, z, arc, -.48, .48, r * (launch ? .055 : .095), r * .18,
+      0, 0, reach, phase, alpha * (reduced ? .52 : .93), 1, cut, heat);
+    if (reduced) continue;
+    if (launch) {
+      const tail = r * (.48 + travel * (1 + strength * .48));
+      composer.piece(2, x, z, angle, r * .31, -tail, r * .068, r * .09,
+        side * r * .12, side * reach * .91, 0, phase, alpha * .9, 1, cut, heat);
+      composer.piece(3, x, z, angle, -tail * .29, -tail * .83, r * .035, r * .04,
+        0, side * reach * 1.1, 0, phase + 2, alpha * .7, 1, cut, heat);
+    } else {
+      const blade = angle + side * (s.steel ? .88 : .36);
+      const length = r * (.33 + travel * (.82 + strength * .46 + side * (seed - .5) * .48));
+      composer.piece(6, x, z, blade, length * .06, length, r * .087, r * .13,
+        side * r * .08, 0, 0, phase, alpha, 1, cut, heat);
+      composer.piece(5, x, z, blade - side * .22, length * .26, length * .79,
+        r * .042, r * .08, side * r * .13, 0, 0, phase + 3, alpha * .91, 1, cut, heat);
+      composer.piece(3, x, z, blade + side * (.21 + travel * .21), length * .35, length * 1.09,
+        r * .065, r * .08, side * r * .07, 0, 0, phase + 1, alpha * .88,
+        smooth((t - .07) / .29), cut, heat * .72);
+    }
+  }
 }
 
 export class CombatContactVfx {
@@ -206,6 +279,13 @@ export class CombatContactVfx {
       s=this._admitOverFullPool(priority,pos,now,key,state);
       if(s==='merged')return true;
       if(!s)return false;
+    }
+    if(kind==='haul:launched'||kind==='haul:burst'){
+      Object.assign(s,{alive:true,key,kind,priority,recipe:RECIPES[kind],born:now,seed:seedOf(key),
+        x:pos.x,z:pos.z,y:finite(pos.y,1.2),body:null,angle:p.angle,
+        steel:pos.reason==='wall'||pos.reason==='machine',radius:clamp(finite(pos.radius,16),8,48),
+        strength:clamp(finite(pos.speed)/420 + finite(pos.count)/22)});
+      this.live++;this.dirty=true;return true;
     }
     const radius=Math.max(1,finite(body?.radius,6)),normal=p.normal||p.receipt?.normal;
     let nx=finite(normal?.x,1),nz=finite(normal?.z);const nl=Math.hypot(nx,nz)||1;nx/=nl;nz/=nl;
@@ -291,6 +371,7 @@ export class CombatContactVfx {
   }
   _draw(s,age,reduced,flash,size){
     const p=this.composer,r=s.radius*size,x=s.x,z=s.z,a=s.angle,t=age/s.recipe.life;
+    if(s.kind==='haul:launched'||s.kind==='haul:burst')return drawThrow(p,s,t,r,reduced,flash);
     const alpha=smooth(age/.025)*(1-smooth((t-.62)/.38))*flash;
     const heat=1-smooth((t-.10)/.75),cut=smooth((t-.34)/.65)*1.15-.1;
     const motion=age*(reduced?.25:1),phase=s.seed*6.28318;

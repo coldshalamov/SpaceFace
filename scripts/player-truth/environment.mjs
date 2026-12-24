@@ -52,12 +52,12 @@ const STARTER_GLB = /\/render-packages\/(kestrel|hornet-production-v1|drifter-pr
 
 /** Player-facing sentences that mean the route could not load. The harness quotes these; it does not grade them as a gameplay FAIL. */
 const LOAD_ERROR_RES = [
-  /The authored starter ship could not be loaded\.\s*Retry Launch; saved games are unchanged\./,
-  /The starter ship did not finish preparing\.\s*Retry Launch; saved games are unchanged\./,
-  /The flight renderer did not finish preparing\.\s*Retry Launch; saved games are unchanged\./,
-  /The opening flight materials did not finish preparing\.\s*Retry Launch; saved games are unchanged\./,
-  /The flight physics systems did not finish preparing\.\s*Retry Launch; saved games are unchanged\./,
-  /The game could not start\.\s*Retry Launch; saved games are unchanged\./,
+  /The authored starter ship could not be loaded\.\s*Try again\. Your saves are unchanged\./,
+  /The starter ship did not finish preparing\.\s*Try again\. Your saves are unchanged\./,
+  /The flight renderer did not finish preparing\.\s*Try again\. Your saves are unchanged\./,
+  /The opening flight materials did not finish preparing\.\s*Try again\. Your saves are unchanged\./,
+  /The flight physics systems did not finish preparing\.\s*Try again\. Your saves are unchanged\./,
+  /The game could not start\.\s*Try again\. Your saves are unchanged\./,
   /That New Run\+ legacy could not be restored\./,
   /The opening scenario could not be loaded/,
   /SpaceFace could not finish starting/,

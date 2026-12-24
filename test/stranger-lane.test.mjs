@@ -129,10 +129,10 @@ test('(g) dust lane excludes strangers', () => {
 // or a dock towards the next place and somebody hails.
 const ROUTES = {
   tin_hymn: ['sector_helios_prime', { x: 1280, z: -420 }, { x: -2388, z: 1592 }],
-  dark_cones: ['sector_ceres_belt', { x: 2866, z: -1910 }, { x: -1100, z: 620 }],
-  relief_lamp: ['sector_vesta_forge', { x: 0, z: -3526 }, { x: -480, z: 720 }],
-  cold_kettle: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -3280, z: 0 }],
-  skiff_saturday: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -2729, z: 1819 }],
+  dark_cones: ['sector_ceres_belt', { x: 1870, z: -1230 }, { x: -1100, z: 620 }],
+  relief_lamp: ['sector_vesta_forge', { x: 900, z: -1890 }, { x: -480, z: 720 }],
+  cold_kettle: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -2520, z: 120 }],
+  skiff_saturday: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -2310, z: 1610 }],
 };
 
 function realFlight(id) {

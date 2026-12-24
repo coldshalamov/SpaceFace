@@ -10,18 +10,18 @@ export const COUNTER_LINES = Object.freeze({
       "Chit's on the spike.",
       'Scale liked that one.',
       "Ink's dry. It's gone.",
-      'Logged under your berth.',
-      'Paid in full. Rare.',
+      'Off the scale. Next.',
+      'Every last coin.',
       "Freight's somebody else's now.",
       "Tray's empty. Deal's done.",
     ]),
     refusal: Object.freeze([
-      "We don't weigh that here. Not on this spike.",
-      'No form for that. No form, no freight.',
+      "I haven’t got a scale for that.",
+      'Take that back off my counter.',
     ]),
     short: Object.freeze([
-      '{item} is {short} cr past your purse.',
-      'The scale wants {short} cr more for {item}.',
+      'Short {short} cr for {item}.',
+      'Another {short} cr buys the {item}.',
     ]),
   }),
   smelter: Object.freeze({
@@ -35,7 +35,7 @@ export const COUNTER_LINES = Object.freeze({
     ]),
     refusal: Object.freeze([
       "That won't melt. We don't buy what won't melt.",
-      'Not for the furnace. The furnace has standards.',
+      'That’ll foul the whole pour.',
     ]),
     short: Object.freeze([
       "{short} cr short on {item}. The pour won't wait.",
@@ -44,20 +44,20 @@ export const COUNTER_LINES = Object.freeze({
   }),
   plateshop: Object.freeze({
     sale: Object.freeze([
-      'Within tolerance. Paid.',
+      'Good fit. Paid.',
       'Torqued, tagged, paid.',
       'Measured twice. Paid once.',
       "Fits the jig. It's yours.",
-      "Bench signed. It's gone.",
+      "Bench is clear. Next.",
       'Cut clean. Billed clean.',
     ]),
     refusal: Object.freeze([
       "Out of tolerance. The bench won't touch it.",
-      'Wrong spec. The jig says no.',
+      'Won’t fit my jig.',
     ]),
     short: Object.freeze([
-      '{item}: {short} cr short. The torque wrench waits.',
-      '{short} cr shy of {item}. Purse out of tolerance.',
+      '{item} stays here till I see {short} cr.',
+      'You’re {short} cr shy of {item}.',
     ]),
   }),
   claim: Object.freeze({
@@ -65,15 +65,15 @@ export const COUNTER_LINES = Object.freeze({
       'Dry weight. Paid.',
       'Bagged, sealed, sold.',
       "Dust's ours now.",
-      "Shift ledger's square.",
+      "That squares us.",
     ]),
     refusal: Object.freeze([
-      "Claim doesn't buy that. Claim barely buys ore.",
+      "Try the yard. I buy rock.",
       'Not ore. Not ours.',
     ]),
     short: Object.freeze([
-      "{short} cr short for {item}. Dust doesn't lend.",
-      '{item} needs {short} cr more. The seal stays shut.',
+      "{short} cr short for {item}. No tabs.",
+      'Another {short} cr and I’ll unseal the {item}.',
     ]),
   }),
 });

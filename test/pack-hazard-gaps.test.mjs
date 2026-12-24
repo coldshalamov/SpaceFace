@@ -57,7 +57,7 @@ function productionGaps(brain, entity, candidates, tick = 24) {
   const rec = { entity, hz: new Float32Array(SLOTS * 3) };
   const state = { tick, entityList: candidates.map((b, id) => ({ ...b, id, alive: true, collides: true })) };
   const grid = buildStepSpatialQuery(state);
-  brain._refreshHazards(state, rec, tick);
+  brain._refreshHazardsBatch(state, [rec], tick);
   assert.equal(grid.counts.queries, 1);
   assert.equal(rec.hzTick, tick);
   return { slots: rec.hz, count: rec.hzCount };
@@ -114,7 +114,7 @@ test('a moved observer and a separate world get fresh retained gaps', () => {
 
 const shortlist = (brain, state, pos) => {
   const rec = { entity: { type: 'ship', pos }, hz: new Float32Array(SLOTS * 3) };
-  brain._refreshHazards(state, rec, state.tick);
+  brain._refreshHazardsBatch(state, [rec], state.tick);
   return rec;
 };
 
@@ -220,7 +220,7 @@ test('shared cell-group hazard queries match sequential refreshes with fewer bro
   };
   const tick = state.tick;
   flush();
-  const sequential = recs.map(rec => { brain._refreshHazards(state, rec, tick); return snap(rec); });
+  const sequential = recs.map(rec => { brain._refreshHazardsBatch(state, [rec], tick); return snap(rec); });
   const seqCounts = flush();
   flush();
   const queries = brain._refreshHazardsBatch(state, recs, tick);
@@ -241,7 +241,7 @@ test('shared cell-group hazard queries match sequential refreshes with fewer bro
   rockNear.alive = false;
   sim.step();
   flush();
-  const moved = recs.map(rec => { brain._refreshHazards(state, rec, state.tick); return snap(rec); });
+  const moved = recs.map(rec => { brain._refreshHazardsBatch(state, [rec], state.tick); return snap(rec); });
   flush();
   brain._refreshHazardsBatch(state, recs, state.tick);
   assert.deepEqual(recs.map(snap), moved, 'regrouped batch still matches sequential refreshes');
@@ -303,7 +303,7 @@ test('live brain tick shares hazard queries across co-due pilots and matches seq
   // never calls them — planFighters picked the due set and ran the batch.
   const oracle = () => wing.map(e => {
     const rec = { entity: e, hz: new Float32Array(SLOTS * 3) };
-    brain._refreshHazards(state, rec, state.tick);
+    brain._refreshHazardsBatch(state, [rec], state.tick);
     return snap(rec);
   });
 

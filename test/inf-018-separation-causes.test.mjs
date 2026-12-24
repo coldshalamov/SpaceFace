@@ -56,9 +56,9 @@ test('INF-018: one separation emits one distinguishable alert per cause', () => 
     const seen = {};
     for (const [reason, text] of [
       ['threshold', 'OVERLOAD BREAK'],
-      ['monofilament_sweep', 'LINE SEVERED'],
+      ['monofilament_sweep', 'ROPE SEVERED'],
       ['target_lost', 'LOST'],
-      ['line_broken', 'MASSLINE BROKEN'],
+      ['line_broken', 'ROPE BROKEN'],
     ]) {
       h.state.tick += 11;
       const before = alerts.length;
@@ -76,7 +76,7 @@ test('INF-018: one separation emits one distinguishable alert per cause', () => 
     h.bus.emit('tether:broken', { actorId: 1, ownerId: 1, targetId: 2, attachmentId: 'att_hand', reason: 'accepted', tension: 5 });
     h.bus.emit('tether:broken', { actorId: 1, ownerId: 1, targetId: 2, attachmentId: 'att_bound', reason: 'sector_changed', tension: 5 });
     h.bus.flush();
-    assert.equal(alerts.length, quietHandoff, 'a handoff or a sector drop is not MASSLINE BROKEN');
+    assert.equal(alerts.length, quietHandoff, 'a handoff or a sector drop is not ROPE BROKEN');
 
     h.state.tick += 11;
     const beforeSever = alerts.length;
@@ -85,7 +85,7 @@ test('INF-018: one separation emits one distinguishable alert per cause', () => 
     });
     h.bus.flush();
     assert.equal(alerts.length, beforeSever + 1, 'a hostile cut of the player line still banners');
-    assert.equal(alerts[alerts.length - 1].text, 'LINE SEVERED');
+    assert.equal(alerts[alerts.length - 1].text, 'ROPE SEVERED');
     assert.equal(tetherBreakCueSourceId(h.state, {
       actorId: 2, ownerId: 1, targetId: 9, reason: 'monofilament_sweep',
     }), 1);
@@ -96,7 +96,7 @@ test('INF-018: one separation emits one distinguishable alert per cause', () => 
       actorId: 1, ownerId: 2, targetId: 9, attachmentId: 'att_npc', reason: 'monofilament_sweep', tension: 5,
     });
     h.bus.flush();
-    const npcCue = alerts.slice(beforeNpc).find((a) => a.text === 'LINE SEVERED');
+    const npcCue = alerts.slice(beforeNpc).find((a) => a.text === 'ROPE SEVERED');
     assert.equal(tetherBreakCueSourceId(h.state, {
       actorId: 1, ownerId: 2, targetId: 9, reason: 'monofilament_sweep',
     }), 2, 'cutting an NPC line does not make the player the source');

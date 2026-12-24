@@ -422,7 +422,6 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
 
   function clearLine() {
     if (!activeLine) return;
-    activeLine.stopSpeech();
     activeLine = null;
     replayedLine = null;
     speakerCard.clear();
@@ -442,8 +441,8 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
     activeLine = {
       entry,
       until: now + line.holdSec * 1000,
-      stopSpeech: playCommsLine(ctx, line, entry.shown),
     };
+    playCommsLine(ctx, line, entry.shown);
     entry.shown = true;
     return true;
   }
@@ -506,7 +505,8 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
   function onLineKey(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
       || isTextEntryTarget(event.target) || !lineSurfaceOpen()) return;
-    const skip = event.code === BINDINGS.commsSkip.code && !!activeLine && !backlogOpen
+    // In flight Space rolls the ship, so it only skips the radio in a dock.
+    const skip = event.code === BINDINGS.commsSkip.code && state.ui?.docked === true && !!activeLine && !backlogOpen
       && !event.target?.closest?.('button, a, [role="button"]');
     const replay = event.code === BINDINGS.commsReplay.code && !!lastLine && lineLull();
     if (!skip && !replay) return;

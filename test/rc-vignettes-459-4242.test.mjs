@@ -1065,10 +1065,12 @@ test('two-hour route: every curated scene fires, works, speaks distinctly, once'
   // Every started scene resolved through its physical await — no stalls, no aborts.
   const notDone = startedIds.filter((id) => run.started[id] !== 'a');
   assert.deepEqual(notDone, [], `every curated scene completed physically — stalled/aborted: ${notDone.join(',')}`);
-  // No transmitted line repeats across the route (dialogue was not suppressed, and no
-  // scene reused another's voice).
+  // No curated transmitted line repeats across the route (dialogue was not suppressed, and
+  // no curated scene reused another's voice). Filler vignettes the director fires during
+  // the two-hour tail speak from shared template pools by design; they are not this
+  // route's subject, so the distinctness scope is the curated thirty's own lines.
   const texts = run.lines
-    .filter((l) => String(l.id).includes('lived_'))
+    .filter((l) => [...curatedIds].some((id) => String(l.id || '') === `lived:${id}`))
     .map((l) => l.text).filter(Boolean);
   assert.ok(texts.length >= 30, 'the route spoke at least thirty transmitted lines');
   const counts = new Map();

@@ -6,7 +6,7 @@
 // a light body that met a ship has already stopped. The haul is judged by the speed it had going
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { HAUL, haulStrength } from '../data/haul.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isClaimed } from '../matter/aggregateEligibility.js';
@@ -146,19 +146,106 @@ export function haulCarriedBy(state, id, generation) {
     : haulInAir(state, id, generation);
 }
 
+/** True when the haul on the Rope has ships aboard and `id` is its core or one of them. */
+export function haulHolds(state, id) {
+  const haul = state && state.haul;
+  if (!haul || haul.coreId == null || !haul.ships || haul.ships.length === 0) return false;
+  if (id === haul.coreId) return true;
+  for (const ship of haul.ships) if (ship.id === id) return true;
+  return false;
+}
+
+function haulCoreTouched(state, haul, test) {
+  if (!haul || haul.coreId == null || !haul.ships || haul.ships.length === 0) return null;
+  const core = state.entities?.get(haul.coreId);
+  if (!core || (haul.coreGen != null && core.occupantGeneration !== haul.coreGen)) return null;
+  if (test(core)) return core;
+  for (const ship of haul.ships) {
+    const body = state.entities?.get(ship.id);
+    if (body && (ship.gen == null || body.occupantGeneration === ship.gen) && test(body)) return core;
+  }
+  return null;
+}
+
 /**
- * What this body weighs by itself. One that carries a throw through the air weighs in as all of it, so
- * whoever makes the wreck of a ship that dies carrying one asks here.
+ * The core of the held haul, or else of the flying one, when `test(body)` is true for that core or
+ * any ship aboard it; otherwise null. A bare body on the Rope carries no haul here.
+ */
+export function haulTouched(state, test) {
+  if (!state || typeof test !== 'function') return null;
+  return haulCoreTouched(state, state.haul, test) || haulCoreTouched(state, state.haulFlying, test);
+}
+
+/**
+ * What this body weighs by itself. One that carries a haul weighs in as more: in the air as all of it, on
+ * the Rope as what the pilot swings. Whoever breaks one, or asks how big a ship it was, asks here.
  */
 export function ownMassOf(state, body) {
-  const flying = haulInAir(state, body.id, generationOf(body));
-  return flying ? flying.coreMass : body.mass;
+  const haul = haulCarriedBy(state, body.id, generationOf(body));
+  return haul ? haul.coreMass : body.mass;
 }
 
 /** The same for its physics body: its own, not the one that stands for the whole lump. */
 export function ownBodyOf(state, body) {
-  const flying = haulInAir(state, body.id, generationOf(body));
-  return flying ? flying.coreBody : body.physicsBody;
+  const haul = haulCarriedBy(state, body.id, generationOf(body));
+  return haul ? haul.coreBody : body.physicsBody;
+}
+
+/** The body an entity had before the haul took it, scaled when salvage has made it lighter since. */
+export function ownBody(entity, saved, share) {
+  const revision = Math.max(saved.revision || 0, (entity.physicsBody && entity.physicsBody.revision) || 0) + 1;
+  const body = { ...saved, revision };
+  if (share !== 1) {
+    body.mass = saved.mass * share;
+    if (Number.isFinite(saved.inertiaY)) body.inertiaY = saved.inertiaY * share;
+  }
+  return body;
+}
+
+/**
+ * What a carrier or a ship aboard was before it joined, for a save: the haul itself is never saved, so
+ * everything on it is written down as the loose body it will be. Null for every other body.
+ */
+export function haulOwnBody(state, entity) {
+  const at = left => (left == null ? null : state.simTime + left);
+  const generation = generationOf(entity);
+  for (const haul of [state.haul, state.haulFlying]) {
+    if (!haul || haul.coreId == null) continue;
+    if (haul.coreId === entity.id && haul.coreGen === generation) {
+      return { mass: haul.coreMass, physicsBody: ownBody(entity, haul.coreBody, 1), collides: entity.collides, despawnAt: at(haul.coreDespawnLeft) };
+    }
+    for (const ship of haul.ships) {
+      if (ship.id !== entity.id || ship.gen !== generation) continue;
+      const share = ship.ownMass > 0 ? entity.mass / ship.ownMass : 1;
+      return { mass: entity.mass, physicsBody: ownBody(entity, ship.body, share), collides: ship.collides, despawnAt: at(ship.despawnLeft) };
+    }
+  }
+  return null;
+}
+
+/** Does the pilot's Rope keep this body into the next round? It has to move, and not outweigh him too far. */
+export function ropeKeepsBody(state, body) {
+  const pilot = state.entities.get(state.playerId);
+  return !!pilot && !!body && body.alive !== false && isDynamicPhysicsBodyEntity(body)
+    && resolvePhysicsBodySpec(body).mass <= HAUL.roundMassRatio * resolvePhysicsBodySpec(pilot).mass;
+}
+
+/**
+ * The ids of what stays the pilot's from one round to the next: the body on his Rope, every ship aboard it,
+ * and all of a throw still in the air. A room that is tidying itself up leaves these alone.
+ */
+export function haulKeepIds(state) {
+  const ids = new Set();
+  const held = heldBody(state), flying = state.haulFlying;
+  if (held && ropeKeepsBody(state, held)) ids.add(held.id);
+  if (flying) ids.add(flying.coreId);
+  for (const haul of [state.haul, flying]) if (haul) for (const ship of haul.ships) ids.add(ship.id);
+  return ids;
+}
+
+/** Did the pilot throw this body in the last four seconds, off the Rope or out of a haul that burst (stampPlayerThrow)? */
+export function pilotJustThrew(state, body) {
+  return Number(body.data?.thrownByPlayerUntil) >= state.simTime;
 }
 
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
@@ -257,11 +344,12 @@ export function haulObstacle(state, body, strength) {
 }
 
 /**
- * True when this contact is a haul against its own ships, or two of them parting: no harm either way.
+ * True when this contact is a haul against its own ships, or two of them parting, or a load on a claim's
+ * hook (yardWinch.js) being reeled in through whatever lies there: no harm either way.
  * A dead ship has one point of hull and still carries the pilot's cause, so any of these would break it.
  */
 export function haulNoHurt(state, a, b) {
-  if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a))) return true;
+  if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a)) || a.data?.yardReel || b.data?.yardReel) return true;
   const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
   if (leftA && leftB) return true;
   // What knocked it off is still in the way, and so is the haul it came off. A hall's wall is many
@@ -277,8 +365,8 @@ export function haulNoHurt(state, a, b) {
 
 /**
  * May this wreck stick to a haul now, when it has stood for at least `minAge` ticks? Its salvage does
- * not hold it back. Mission and lasting world bodies stay where they are, and so does anything
- * another tool already owns.
+ * not hold it back. Mission and lasting world bodies stay where they are, and so do the pilot's own
+ * lost ship and anything another tool already owns.
  */
 export function haulMaySeat(state, wreck, minAge) {
   const stamp = wreck && wreck.alive !== false && wreck.type === 'wreck' && !wreck._haul ? readHaulStamp(wreck) : null;
@@ -287,7 +375,41 @@ export function haulMaySeat(state, wreck, minAge) {
   if (!(wreck.mass >= HAUL.looseMinMass) || !wreck.physicsBody || !isDynamicPhysicsBodyEntity(wreck)) return false;
   const { flags, data } = wreck;
   return !isClaimed(wreck) && !(flags && (flags.persistent || flags.missionPinned))
-    && !(data && (data.persistent || data.missionPinned || data.missionTargetSlot != null || data.cargoManifest));
+    && !(data && (data.persistent || data.missionPinned || data.missionTargetSlot != null || data.cargoManifest
+      || data.playerWreck || data.salvageSourceKey || data.physicalCustodyOnly));
+}
+
+/** What this wreck's ship weighed alive, by its mark or by the one the world remembers it by. 0 for any other body. */
+export function haulLivingMass(body, marker) {
+  return readHaulStamp(body)?.mass || marker?.haulMass || marker?.victimMass || 0;
+}
+
+/** Both a dock and a yard must leave protected wrecks in the world. */
+export function mayScrapWreck(body, marker) {
+  const { flags, data = {} } = body;
+  return body.type === 'wreck' && !flags?.persistent && !flags?.missionPinned && !data.missionPinned && !data.missionId
+    && !data.missionTag && !data.cargoManifest && !data.playerWreck && data.provenance?.source !== 'authored_site'
+    && !data.persistent && data.missionTargetSlot == null && !data.physicalCustodyOnly && !marker?.victimMission;
+}
+
+/**
+ * The dead ships on the pilot's Rope that a dock buys: everything aboard, and what the Rope itself holds when
+ * that is one too (`sellsCore`). Null with no Rope out. `markerOf` finds a wreck's marker, or null.
+ */
+export function haulForSale(state, markerOf) {
+  const line = state.combat?.attachments?.byId[String(state.player?.tether?.attachmentId)];
+  if (!line || line.state !== 'active' || line.ownerId !== state.playerId) return null;
+  const ships = [];
+  const add = body => {
+    const marker = body && body.alive !== false ? markerOf(body) : null;
+    if (!body || body.alive === false || !mayScrapWreck(body, marker) || !haulLivingMass(body, marker)) return false;
+    ships.push({ entity: body, mass: haulLivingMass(body, marker), markerId: marker ? marker.markerId : null });
+    return true;
+  };
+  const core = state.entities.get(line.targetId) || null;
+  const sellsCore = add(core);
+  if (state.haul && state.haul.coreId === line.targetId) for (const ship of state.haul.ships) add(state.entities.get(ship.id));
+  return { line, core, sellsCore, ships };
 }
 
 /** One note per victim: which body broke it and where. Written before the kill that reads it. */
@@ -332,6 +454,12 @@ export function noteHaulLeavings(state, facts, piece) {
   if (core && generationOf(core) === facts.coreGen) noteHaulScrap(state, core, piece);
 }
 
+/** A ship the haul breaks and keeps: an enemy, also a raider the station's law or his own nerve has turned round. */
+export function isHaulPrey(state, body, pilot) {
+  const ai = body.data?.ai;
+  return isHostileForAI(state, body, pilot) || (ai?.pirateDisengaged === true && ai.fsm !== 'surrender');
+}
+
 /**
  * What a dead ship leaves behind, for `wreck:settled`. `p` is the entity:killed payload, and this is
  * read inside that kill: the wreck may come later, when the ship itself is gone. Null without a victim.
@@ -345,7 +473,7 @@ export function settleFacts(state, p) {
     victimId: victim.id,
     mass: ownMassOf(state, victim),
     // May this wreck stick to a haul?
-    sticks: victim.type === 'ship' && victim.data?.boss == null && isHostileForAI(state, victim, pilot),
+    sticks: victim.type === 'ship' && victim.data?.boss == null && isHaulPrey(state, victim, pilot),
     coreId: note ? note.coreId : null,
     coreGen: note ? note.coreGen : null,
     x: note ? note.x : null,

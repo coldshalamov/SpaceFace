@@ -77,6 +77,19 @@ test('the kill feed reads its Rope verdict from the compact record', () => {
   assert.equal(resolveKillCauseLabel(thrownPayload()), 'Wall crush');
 });
 
+test('the kill feed names the pilot\'s own ball by its tag, and a wall that breaks a ship is still a wall', () => {
+  const kill = (provenance) => ({ id: 7, killerId: PLAYER, tick: 150, provenance: { kind: 'collision', ...provenance },
+    presentation: { cause: 'terrain_collision', surface: 'terrain', playerCaused: true } });
+  for (const [tag, cause, said] of [
+    ['haul_ball', 'Wrecking ball', 'You wrecked the Wasp with the wrecking ball'],
+    ['haul_throw', 'Thrown ball', 'You wrecked the Wasp with a thrown ball'],
+    [undefined, 'Wall crush', 'You smashed the Wasp into the wall'],
+  ]) {
+    assert.equal(resolveKillCauseLabel(kill({ tag }), PLAYER), cause);
+    assert.equal(killFeedSentence({ victim: 'Wasp', playerCaused: true, cause }), said);
+  }
+});
+
 // The detector's own trick shape: causeChain entries carry kind/entityId/sourceId/
 // targetId/tick (stuntRecognition maps journal nodes into exactly this).
 function trickWithChain(chain, over = {}) {

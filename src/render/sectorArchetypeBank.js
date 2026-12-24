@@ -19,14 +19,13 @@
 import { levelStackFor, needSetFor } from './contentManifest.js';
 import cooked from '../../assets/cooked/archetypes.index.json' with { type: 'json' };
 import { collectPlayerTowBodies } from '../core/loadSession.js';
-import { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { authoredPrewarmRequestsForEntities } from './partsLibrary.js';
 import { wreckPackagedFile } from './visualFactory.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { HULL_HALF_FILES } from '../data/hullHalves.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residency/planTable.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
-  canonicalWholeHulkDefId,
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
   WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
@@ -144,9 +143,10 @@ function sortedCastEntries(byKey) {
     || ((a.slot || '') < (b.slot || '') ? -1 : (a.slot || '') > (b.slot || '') ? 1 : 0));
 }
 
-function addFractureFiles(byKey, defId) {
-  const files = fractureFragmentFilesForDef(defId);
-  if (files) for (const file of files) addCastItem(byKey, file, 'wreck', 'hull-fracture', 'place');
+/** A hull and, when it parts in two, both halves of its wreck. */
+function addHull(byKey, file, kind, tag, slot) {
+  addCastItem(byKey, file, kind, tag, slot);
+  for (const half of HULL_HALF_FILES[file] || []) addCastItem(byKey, half, 'wreck', 'hull-fracture', 'place');
 }
 
 function castKindOfEntity(obj, defaultKind, state) {
@@ -176,10 +176,9 @@ function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag, state = null)
   if (obj.placeId) addCastItem(byKey, obj.placeId, kind, sourceTag);
   const defId = data.defId || data.hullDefId;
   if (defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[defId] || defId, kind, sourceTag);
-  if (obj.type === 'ship') addFractureFiles(byKey, defId);
   const hostile = data.hostileId || (WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.lootTableId] ? data.lootTableId : null);
   if (hostile && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[hostile]) {
-    addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[hostile], 'enemy', sourceTag);
+    addHull(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[hostile], 'enemy', sourceTag);
   }
   if (data.trafficRole && WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE?.[data.trafficRole]) {
     addCastItem(byKey, WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE[data.trafficRole], 'ship', sourceTag);
@@ -213,12 +212,7 @@ function castKindOfRow(row) {
 
 function addCastRow(byKey, row) {
   const kind = castKindOfRow(row);
-  for (const file of row.files) {
-    addCastItem(byKey, file, kind, row.family, row.slot);
-    if (kind === 'ship' || kind === 'enemy' || kind === 'player') {
-      addFractureFiles(byKey, row.shipId || canonicalWholeHulkDefId(file));
-    }
-  }
+  for (const file of row.files) addHull(byKey, file, kind, row.family, row.slot);
 }
 
 function buildStaticCastEntries(stack, { includeMode = true, approach = null } = {}) {

@@ -394,13 +394,11 @@ test('disabled choices never claim a digit — the key routes to the next visibl
   assert.equal(routeDigit(entries, 'law', '7'), null);
 });
 
-test('countdown grammar counts whole seconds and stands down to the flight-active line', () => {
+test('countdown grammar counts whole seconds and says nothing on an untimed card', () => {
   assert.equal(deadlineText(30, 18.4), 'Choose a response · 12 seconds');
   assert.equal(deadlineText(30, 29.2), 'Choose a response · 1 second');
   assert.equal(deadlineText(30, 40), 'Choose a response · 0 seconds');
-  assert.equal(deadlineText(null, 10), 'Choose a response. Flight remains active.');
-  assert.equal(deadlineText(30, 18, 'SCAN AUTHORIZED'), 'SCAN AUTHORIZED',
-    'an explicit status flag replaces the countdown line (the flag slot repeats it)');
+  assert.equal(deadlineText(null, 10), '');
 });
 
 test('slot claim mirrors the digit walk — borrowed rail sockets show the printed answers', () => {
@@ -820,6 +818,25 @@ const deckChoiceKeys = (deck) => deckChoiceButtons(deck)
 
 const deckMoreButton = (deck) => deckChoiceButtons(deck)
   .find((btn) => btn.classList.contains('sf-prompt__choice--more'));
+
+test('touch decisions drop the key column and restore it when the keyboard returns', () => {
+  const deck = createPromptDeck({ document: promptDeckDocument(844, 390), state: { mode: 'flight', simTime: 10, ui: {} } });
+  try {
+    setPromptDevice('touch');
+    deck.offerDecision({ id: 'tow', headline: 'Cargo', choices: [{ id: 'take', label: 'Take' }], onChoose() {} });
+    deck.tick();
+    const [button] = deckChoiceButtons(deck);
+    assert.equal(button.firstElementChild.textContent, '');
+    assert.ok(button.parentNode.classList.contains('is-touch'));
+    setPromptDevice('kbm');
+    deck.tick();
+    assert.equal(button.firstElementChild.textContent, '6');
+    assert.ok(!button.parentNode.classList.contains('is-touch'));
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
 
 test('TIDY-3F rule 1: five plain choices keep keys 6-9 and 0 unpaged; cancel on 0 pages above four', () => {
   const doc = promptDeckDocument(1500, 900);

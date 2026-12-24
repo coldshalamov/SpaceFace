@@ -8,19 +8,19 @@
 
 **Check.** Eight bars with no picture. Someone says "punk" and "machine".
 
-**Now.** Not built — today's score is electronic. Row FX-BAND-PLAYS-PIT open.
+**Now.** Built, played by arithmetic rather than people: `src/audio/bandKit.js`, `src/audio/band.js`. Real players stay on the owner's list.
 
 **Picture.** No
 
 ### MUS-02 What does the haul do to it?
 
-**Decision.** Nothing aboard: the clock and the room. One: bass. Three: drums. Five: guitar. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops but the bass for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
+**Decision.** Nothing aboard: the clock and the room. One: bass. Two: its answer. Three: the kick. Four: the backbeat, on a hung girder. Five: the fuzz opens. Six: guitar. Seven: a second pattern in metal. Eight: the full riff an octave deep, after a fill. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops: half a second of nothing, then the bass alone for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
 
 **Why.** Greed, in your ears. You start the band.
 
 **Check.** Eyes shut, say how many are aboard, near enough.
 
-**Now.** Not built — rows FX-HAUL-BUILDS-THE-BAND and FX-BAND-DROPS-OUT open. Layer turns by round landed (FX-MUSIC-ARRANGEMENT-ROUND).
+**Now.** Built: `arrange()` and `drop()` in `src/audio/band.js`. The drums also come in as a round runs out, under a ratchet that climbs. Not yet heard by the owner.
 
 **Picture.** No
 
@@ -32,7 +32,7 @@
 
 **Check.** Twenty sticks in a row sound like a tune by accident, never a wrong note.
 
-**Now.** Partly — sector beds exist, `src/audio/sectorScoreBeds.js`. Row FX-ROOM-KEYS open.
+**Now.** Built: `src/data/scoreSheet.js`. The other sectors play the Helios tune in their own key and scale.
 
 **Picture.** No
 
@@ -44,7 +44,7 @@
 
 **Check.** Three clips, no picture. Which was which?
 
-**Now.** Not built — row FX-STINGS-PIT open.
+**Now.** Built: a death cuts the power mid-note and one plate falls; walk out and the players leave on the bar behind a closing wall; win round thirty and everyone lands together, plays the song out for ten seconds and ends it on a roll and one last stroke (`finish()` in `src/audio/band.js`).
 
 **Picture.** No
 
@@ -56,7 +56,7 @@
 
 **Check.** Drums start. The player looks round.
 
-**Now.** Partly — calm, danger and docked states are live, `src/audio/scoreDirector.js`.
+**Now.** Built: `arrange()` in `src/audio/band.js`. Not yet heard on a long flight.
 
 **Picture.** No
 

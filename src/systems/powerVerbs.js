@@ -18,8 +18,8 @@
 //
 // Owners publish the result once, after the simulation accepts or refuses the action.
 
-import { swarmCallinCount } from '../data/swarmDraft.js';
 import { MASSLINE_COMBOS } from '../data/impulseCharges.js';
+import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { createHitFactPipeline, defineAbilityModifier } from '../data/runModifiers.js';
 // OVH-01c2: re-exported so the power owners (fields, impulseCharges) read the pilot record through this seam.
@@ -200,6 +200,7 @@ export function chargeHostEligible(state, host, ownerId, age) {
     || (host.id === ownerId && age < 0.35)) return false;
   const line = state.player?.tether;
   return host.type === 'ship' || host.type === 'drone' || host.type === 'asteroid'
+    || ((host.type === 'wreck' || host.type === 'prop') && isDynamicPhysicsBodyEntity(host))
     || !!(line?.active && line.targetId != null && host.id === line.targetId);
 }
 
@@ -254,20 +255,6 @@ export function playerImpulseCharges(state) {
  * by the bombs system; this only reads it). A chosen bomb with nothing loaded falls back to the
  * charge, so the key is never dry while a charge is aboard.
  */
-/**
- * SEED-SW-01/03 — which swarm call-in charge a Bomb press would spend, or null. The swarm
- * charges sit in the ordnance fallback AFTER the cargo impulse charge and BEFORE the drift
- * bomb: a stocked smart bomb throws first, then a stocked lance paints and strikes, and only a
- * dry rack falls through to the bay's own bomb. Reads the run's own ledger; never writes it.
- */
-export function swarmBombSelection(state) {
-  const run = state && state.run;
-  if (!run || typeof run !== 'object' || run.kind !== 'survival') return null;
-  if (swarmCallinCount(run, 'smart_bomb') > 0) return 'smart_bomb';
-  if (swarmCallinCount(run, 'orbital_lance') > 0) return 'orbital_lance';
-  return null;
-}
-
 export function bombUsesCharge(state) {
   if (playerImpulseCharges(state) <= 0) return false;
   const bay = state && state.bombs;
@@ -297,6 +284,10 @@ export function resolveRigTarget() {
 export function pilotPowerCooldownScale(state, power) {
   let scale = pilotHas(state, 'conjurer_quick_cast') ? 0.75 : 1;
   if (power === 'shove' && pilotHas(state, 'conjurer_shove_wave')) scale *= 0.75;
+  if (state.run?.ruleset === 'swarm') {
+    if (power === 'pin' && pilotHas(state, 'conjurer_pin_rank')) scale *= 0.75;
+    if ((power === 'bomb' || power === 'charge') && pilotHas(state, 'conjurer_bomb_rank')) scale *= 0.75;
+  }
   return scale;
 }
 
@@ -323,7 +314,7 @@ const POWER_DEPTH_HOLD_TICKS = Object.freeze({
   pull: Object.freeze(['deployWellHoldTicks']),
   shove: Object.freeze(['deployRepulsorHoldTicks']),
   pin: Object.freeze(['deployMassSeedHoldTicks']),
-  bomb: Object.freeze(['chargeThrowHoldTicks', 'dropBombHoldTicks', 'swarmBombThrowHoldTicks']),
+  bomb: Object.freeze(['chargeThrowHoldTicks', 'dropBombHoldTicks']),
 });
 export function pilotPowerDepthScale(state, power) {
   if (!power || !pilotHas(state, 'conjurer_deep_cast')) return 1;

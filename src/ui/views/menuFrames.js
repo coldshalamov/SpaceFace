@@ -47,7 +47,7 @@ export function createTitleFrame(root) {
   const backdrop = el('div', 'k-world k-world--plate');
   backdrop.setAttribute('aria-hidden', 'true');
   if (backdrop.style) {
-    backdrop.style.backgroundImage = `url("${TITLE_PLATE_SRC}")`;
+    backdrop.style.backgroundImage = `url("${TITLE_PLATE_SRC}"), var(--hangar-preview, none)`;
     backdrop.style.backgroundPosition = TITLE_PLATE_POSITION;
   }
 
@@ -109,13 +109,13 @@ export function createPauseFrame(root, { titleText = 'Paused' } = {}) {
   const briefKicker = el('span', 'dp-etch sf-slot-sub');
   briefKicker.dataset.typeInk = 'keep';
   const briefObjective = el('p', 'dp-read sf-slot-name');
-  const briefNext = el('p', 'dp-copy sf-muted');
-  const briefSave = el('p', 'dp-copy dp-copy--fine sf-slot-sub');
-  for (const node of [briefKicker, briefObjective, briefNext, briefSave]) brief.appendChild(node);
+  const briefHit = el('p', 'dp-copy sf-muted');
+  briefHit.dataset.role = 'last-hit';
+  brief.append(briefKicker, briefObjective, briefHit);
 
   const body = el('div', 'dp-frame__body');
   const column = el('div', 'dp-frame__col dp-frame__scroll');
   body.appendChild(column);
   root.append(head, body, brief);
-  return { title: head, briefKicker, briefObjective, briefNext, briefSave, column, body };
+  return { title: head, briefKicker, briefObjective, briefHit, brief, column, body };
 }

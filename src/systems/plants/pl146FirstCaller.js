@@ -13,6 +13,7 @@
 // - PL-151's dark-sale flag silences the lane: honest haulers miss it. Once the lamp has been
 //   snuffed, the caller's cadence is permanently slower (durable flag `plantsPl146EverSnuffed`).
 
+import * as encounter from '../plantSupport.js';
 import { isNightAt, YARD_DAY } from '../plantNight.js';
 export { isNightAt };
 import { PL_151_DARK_SOLD_FLAG } from './pl151NoPapers.js';
@@ -122,15 +123,8 @@ export function createPl146FirstCaller() {
       this._visitor = null;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _removeOwned() {
       const rm = this.helpers?.removeEntity;

@@ -668,23 +668,6 @@ test('lean: optical g-lag still steps with no DOM reticle to paint (fh2-feel-fra
   }
 });
 
-test('lean: autofire puts the one word AUTO on the weapon heat row and takes it away', () => {
-  const fx = mountLeanFixture();
-  try {
-    const heatTexts = () => fx.hudRoot.querySelectorAll('.orr-value').map((n) => n.textContent).join('|');
-    fx.steps(10);
-    assert.ok(!heatTexts().includes('AUTO'), `no AUTO word while autofire is off: ${heatTexts()}`);
-    fx.state.input.autoFire = true;
-    fx.steps(10);
-    assert.ok(heatTexts().includes('AUTO'), `the heat row says AUTO under autofire: ${heatTexts()}`);
-    fx.state.input.autoFire = false;
-    fx.steps(10);
-    assert.ok(!heatTexts().includes('AUTO'), `the AUTO word leaves with autofire: ${heatTexts()}`);
-  } finally {
-    fx.restore();
-  }
-});
-
 test('lean: reduced motion keeps the crosshair still and the vignette dark', () => {
   const fx = mountLeanFixture({ motionReduce: true });
   try {

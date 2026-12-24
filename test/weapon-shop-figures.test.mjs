@@ -14,5 +14,6 @@ test('every gun has rate/punch/reach/kick, and either a sustain time or a plain 
   }
   const pulse = weaponShopFigures(WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s'));
   assert.equal(pulse.family, 'pew');
-  assert.ok(pulse.sustainS > 5 && pulse.sustainS < 8, `the starter fires ~6-7 s before it overheats (${pulse.sustainS})`);
+  // Wave B raised the starter to 7.5 shots/s, so it now burns its heat in ~4 s of held fire.
+  assert.ok(pulse.sustainS > 3 && pulse.sustainS < 5, `the starter fires ~4 s before it overheats (${pulse.sustainS})`);
 });

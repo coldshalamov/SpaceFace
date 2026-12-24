@@ -43,9 +43,9 @@ import {
   REEF_DEBRIS_OUTER,
   REEF_DEBRIS_SEPARATION,
   REEF_DEBRIS_TARGET,
-  SWARM_DEBRIS_FIGHT_RADIUS,
   SWARM_DEBRIS_TAG,
 } from '../src/systems/swarmArena.js';
+import { SWARM_DEBRIS_FIGHT_RADIUS } from '../src/data/swarmArenaLayout.js';
 
 const SEED = 90210;
 const ARENA = 'helios_core';

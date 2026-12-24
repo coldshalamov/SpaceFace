@@ -12,13 +12,11 @@ import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
 import { damp } from '../core/math.js';
-import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
-import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
-import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
+import { createCameraGlide, nearbySolidScale, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { readOwnedExceptionalSpeed, readVelocityLanguage } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isSwarmControls } from '../data/swarmControls.js';
@@ -31,7 +29,7 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
-import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend } from './racingCameraBlend.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -452,9 +450,7 @@ function cameraViewport(source) {
 
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
-  const foundryOpening = createFoundryOpeningCamera();
   // The loading veil stamps its lift in page-relative milliseconds.
-  const pageOriginMs = globalThis.performance?.timeOrigin ?? 0;
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
   // The desktop host may create a run while the surface is minimized.
   // Never put a singular projection into the shared camera, even at startup.
@@ -549,6 +545,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _viewPush = 0;
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
+  const _racingAnchor = { x: 0, z: 0 };
   const _overheadPose = {};
   const _racingPose = {};
   let _exceptionalHold = 0;
@@ -733,9 +730,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     for (const event of ['game:started', 'save:loaded']) {
       eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; noteHaulAboard(_framing, 0, 0); });
     }
-    eventBus.on('run:started', (payload) => {
-      if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
-    }, { presentation: true });
     eventBus.on('telekinesis:cast', () => {
       const tk = state.player && state.player.telekinesis;
       const lastCast = tk && tk.lastCast;
@@ -774,10 +768,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         ? resolvePinchZoomTarget(c.zoom, z / c.zoom, pinchDefault)
         : resolveInitialChaseZoom(finiteOr(z, c.zoom));
       if (next !== c.zoom) _industrialZoomRevision++;
-      if (pilotControlled) {
-        cameraDirector.cancelLookKind('framing');
-        foundryOpening.dismiss(state.run);
-      }
+      if (pilotControlled) cameraDirector.cancelLookKind('framing');
       c.zoom = next;
       lastOpeningZoomRequest = next;
     },
@@ -1026,7 +1017,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // roof boundary.
     // World travel, steering (including timed stops), and unpaused photo motion
     // are all stamped on the record that supplied the drawn hull.
-    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt, foundryCenter, foundryGateOpen) {
+    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt) {
       const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0, wallNowMs = 0,
         rate = 1, lifecycleGeneration = 0, admissionGeneration = 0 } = frame;
       const newRun = state.meta !== _doorRun;
@@ -1049,10 +1040,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       trailerStaging.step(this);
       syncDoorZoom();
       // A phone layout or run setup can seed the request outside the pilot controls.
-      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') {
-        cameraDirector.cancelLookKind('framing');
-        if (state.render && getLoadSession(state.render).veil.liftCost?.release === true) foundryOpening.dismiss(state.run);
-      }
+      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') cameraDirector.cancelLookKind('framing');
       lastOpeningZoomRequest = c.zoom;
       const alpha = Number.isFinite(alphaParam)
         ? Math.max(0, Math.min(1, alphaParam))
@@ -1064,7 +1052,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       syncPhotoFilterStage(state);
       if (photo && photo.active && photo.freeCamera !== false) {
         cameraDirector.cancelLookKind('framing');
-        foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
         stepPhotoFreeCamera(photo, state.input, wallDt);
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
@@ -1195,7 +1182,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (_racingBlend.mix === 0 && Number.isFinite(currentBaseZoom) && currentBaseZoom > 0
           && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
           && currentBaseZoom !== _lastBaseZoom) {
-          const manualRatio = currentBaseZoom / _lastBaseZoom;
+          // A haul has already opened the view to what it needs. Only the part of a turn past that moves
+          // the picture now; the rest is the distance it goes home to.
+          const haulZoom = _framing.output.haulZoom;
+          const manualRatio = Math.max(currentBaseZoom, haulZoom) / Math.max(_lastBaseZoom, haulZoom);
           if (Number.isFinite(manualRatio) && manualRatio > 0) {
             const zoomCeil = Math.max(COMPOSITION_ZOOM_MAX, currentBaseZoom * 1.25);
             _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(zoomCeil, _dynamicZoom * manualRatio));
@@ -1249,6 +1239,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX, and in a Swarm run never
         // past the close fight distance.
+        _framingView.racing = resolveSteeringView(state, { death: _deathCam }) === 'racing';
         _framingView.groupFitZoomCap = swarmPackCap(state, resolveCombatCompositionZoomCap(p, {
           fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt,
         }), currentBaseZoom);
@@ -1326,7 +1317,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.ropeInFraming = isSwarmControls(state);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam
-          || resolveSteeringView(state, { death: _deathCam }) === 'racing';
+          || _framingView.racing;
         // Seed pair entry from the pose the player actually saw last frame, not the director's
         // undamped FOLLOW request. Functional pair framing is identical under reduced motion.
         if (_directorFrame.mode === CameraDirectorMode.FOLLOW) {
@@ -1364,7 +1355,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // same way (fh2-feel-frame-06): it is solved at the framing's own clamped focus, and
           // re-clamping here would pull the focus off that fit and crop the leased contact. A Tab
           // lock is a bounded pull, so the HUD-safe rect still applies to it.
-          if (!framingOut.lineActive || framingOut.lockFit) {
+          // A boss fit already clamps the pilot at the solved distance.
+          if (!framingOut.bossFit && (!framingOut.lineActive || framingOut.lockFit)) {
             _safeFocusInputScratch.x = fx;
             _safeFocusInputScratch.z = fz;
             _safeFocusOptionsScratch.zoom = snap ? framingOut.zoom : _dynamicZoom;
@@ -1518,7 +1510,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // CX-019 caps the combined ordinary Swarm frame (solver + velocity) after
         // every focus contribution has landed. Measure the player's exact tilted projection at
         // the applied zoom; Adventure and authored/director compositions keep their own framing.
-        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive) {
+        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive && !_framing.output.bossFit) {
           const cappedFocus = clampFocusOffsetToScreenFraction(
             c.focus.x,
             c.focus.z,
@@ -1538,7 +1530,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         // Fit the complete chase lead, including overspeed and the follow spring's
         // turn lag. As above, leave authored Line and flyby compositions alone.
-        if (!_framing.output.lineActive || _framing.output.lockFit) {
+        if (!_framing.output.bossFit && (!_framing.output.lineActive || _framing.output.lockFit)) {
           const dx = c.focus.x - _playerLocalScratch.x;
           const dz = c.focus.z - _playerLocalScratch.z;
           // Lead is authored at baseZoom. Don't spend an automatic zoom-out on
@@ -1561,22 +1553,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       const reduced = motionReducedFromSettings(state?.settings);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
-      const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
-        !reduced && !state.settings?.accessibility?.motionReduce && !_deathCam
-          && !photo?.active && !_fieldBuildActive && !directorOwnsComposition && cam.aspect >= 1.6,
-        wallNowMs - pageOriginMs, stern, foundryGateOpen) : 0;
-      let displayedDistance = _dynamicZoom;
-      if (openingWeight > 0) {
-        const origin = readFrameOrigin(state, _frameOriginScratch);
-        const x = foundryCenter.x - origin.x + FOUNDRY_OPENING_VIEW.x;
-        const z = foundryCenter.z - origin.z + FOUNDRY_OPENING_VIEW.z;
-        c.focus.x += (x - c.focus.x) * openingWeight;
-        c.focus.z += (z - c.focus.z) * openingWeight;
-        displayedDistance += (FOUNDRY_OPENING_VIEW.distance - displayedDistance) * openingWeight;
-        c.displayedZoom = displayedDistance;
-        c.composedZoom = displayedDistance;
-      }
-      computeOffset(displayedDistance);
+      computeOffset(_dynamicZoom);
       const panX = _fieldBuildPanX * _fieldBuildBlend;
       const panZ = _fieldBuildPanZ * _fieldBuildBlend;
       _overheadPose.eyeX = c.focus.x + panX + offset.x;
@@ -1590,20 +1567,27 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;
       _racingMotion.vz = p && p.vel ? p.vel.z : NaN;
       // Follow the heading drawn with this anchor, including while climbing back out.
-      const heading = p && (stern || _racingBlend.mix > 0)
-        ? readPresentedRot(p, playerPoseAlpha, -1, state) : 0;
+      const behind = p && (stern || _racingBlend.mix > 0), ride = behind ? state.player?.launchTotem : null;
+      _racingAnchor.x = _playerLocalScratch.x; _racingAnchor.z = _playerLocalScratch.z;
+      const launching = behind ? launchCameraHeading(_racingBlend, frameDt, ride, _racingAnchor,
+        readFrameOrigin(state, _frameOriginScratch), _racingRig) : null;
+      const heading = launching ?? (behind ? readPresentedRot(p, playerPoseAlpha, -1, state) : 0);
       const pose = stepRacingCameraBlend(_racingBlend, frameDt, stern,
-        p ? _playerLocalScratch : c.focus, heading, playerSpeed,
+        p ? _racingAnchor : c.focus, heading, playerSpeed,
         _racingRig, _overheadPose, reduced, _racingPose,
-        _deathCam || !!(photo && photo.active) || _fieldBuildBlend > 0.05, _racingMotion);
+        _deathCam || !!(photo && photo.active) || _fieldBuildBlend > 0.05,
+        launching == null ? _racingMotion : null);
       // BOTH views use the same predictive solid-clearance solver. The stern rig is anchored
       // to the presented hull, not the overhead camera's velocity/threat-biased focus.
       let camX = pose.eyeX, camY = pose.eyeY, camZ = pose.eyeZ;
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
-        const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
+        let scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling);
+        // Hold the closest zoom above the tallest nearby solid, not just the roofs on the
+        // eye path: a hull at the nose must not tower over the lens and hide the contact.
+        scale = nearbySolidScale(clearanceAt.roofAt, pose.lookX, pose.lookZ, camY, scale);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;

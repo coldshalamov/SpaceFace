@@ -31,7 +31,7 @@ import {
   bestMomentFor, buildCodeFor, buildNameFor, counterplayFor, deathCauseText, deathSentence, storyMomentsFor,
 } from '../src/systems/survivalResults.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
-import { ghostHash, loadCrucibleMeta, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { ghostHash, loadCrucibleMeta, saveCrucibleMeta, writeSwarmResume } from '../src/systems/survivalRecords.js';
 import { createComboState } from '../src/systems/stuntCombo.js';
 import { injectHudCss } from '../src/ui/views/hudStyles.js';
 import { ensureStylesheet as ensureStationStylesheet } from '../src/ui/station/stationStyles.js';
@@ -54,6 +54,7 @@ import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
 import { hangRoom } from '../src/ui/screenRooms.js';
+import { screenShellDisplay } from '../src/ui/screenManager.js';
 import { readFactionDesk } from '../src/systems/factionDesk.js';
 import { pitbornCull } from '../src/systems/faction_pitborn.js';
 
@@ -518,6 +519,7 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree) |
  *          'ranked' (fh2-feel-swarm-curve-05: three rank-2 picks that compose with each other) |
  *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it) |
+ *          'work' (one trading, one mining, one building card) |
  *          'kiln' (the full hand with Kiln's bet for round 4 standing, as the run owner offers it)
  */
 function seedPilotCardsShot(shot) {
@@ -530,10 +532,11 @@ function seedPilotCardsShot(shot) {
     full: [['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'],
       ['bruiser_knockback', 'juggernaut_plating', 'evolution_orbital_saw']],
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
-    two: [['gunner_gold_thread', 'rigger_hummingbird'], ['ghost_cloak']],
+    two: [['rigger_cheese_wire', 'conjurer_shove_rank'], ['conjurer_pull_rank']],
     capstone: [['bruiser_newtons_cradle', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
-    // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
-    ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
+    work: [['builder_tight_packing', 'trader_golden_route', 'prospector_deep_assay'], ['builder_foundations', 'trader_bulk_ledger', 'prospector_motherlode']],
+    // Each composes with a held partner. Plating is on its last rank, whose line is the longest there is.
+    ranked: [['gunner_plus_shot', 'juggernaut_plating', 'gunner_rapid_fire'],
       ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],
     legendary: [['legendary_domino', 'gunner_bounce', 'juggernaut_plating'],
       ['legendary_second_sun', 'gunner_pierce', 'conjurer_strong_mind']],
@@ -545,7 +548,7 @@ function seedPilotCardsShot(shot) {
   run.level = 4;
   run.pilot = {
     nodes: variant === 'ranked'
-      ? ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce']
+      ? ['gunner_plus_shot', 'gunner_bounce', 'juggernaut_plating', 'juggernaut_plating', 'juggernaut_shield']
       : variant === 'legendary'
         ? ['gunner_steady_hands', 'gunner_bounce', 'juggernaut_plating']
         : variant === 'deal' ? []
@@ -674,6 +677,11 @@ function seedCrucibleShot(screenId, shot) {
   if (screenId === 'pause' && shot.heldRanks) {
     seedCrucibleRun(state, { ruleset: 'swarm', phase: 'active', wave: 4, credits: 640, score: 1180 });
     seedHeldRanksPilot();
+    const { wave, seed, arenaId, ruleset, credits } = state.run;
+    const starter = COMBAT_LAB_STARTER_PACKAGES.find(entry => entry.id === 'ricochet_runner');
+    writeSwarmResume({ wave, seed, arenaId, ruleset, ship: { defId: starter.hullId, loadout: starter.loadout },
+      run: { wave: wave - 1, credits, telemetry: {} } });
+    if (shot.slowOffer) state.render.slowOffer = 'bench';
     return;
   }
   if (screenId === 'pilotCards') {
@@ -688,7 +696,8 @@ function seedCrucibleShot(screenId, shot) {
       if (shot.firstDoor) meta.history = [];
       meta.records.lifetime.runs = shot.firstDoor ? 0 : 1;
       meta.records.lifetime.deepestWave = shot.firstDoor ? 0 : 3;
-      if (shot.demoHull === 'ship_hornet') meta.unlocks.unlock_hull_hornet = { condition: 'finished_run' };
+      // Every hull but the first three has to be earned before the door will show it.
+      if (shot.demoHull) meta.unlocks[shot.demoHull.replace('ship_', 'unlock_hull_')] = { condition: 'finished_run' };
       if (shot.id === 'crucible-door-all-ships' || shot.sevenShips) {
         for (const name of ['hornet', 'drifter', 'hawser', 'ironback', 'atlas', 'pelican', 'ranger']) {
           if (shot.sevenShips && ['atlas', 'pelican', 'ranger'].includes(name)) continue;
@@ -1196,48 +1205,22 @@ function seedAutomationShot(gameState) {
   a.accumulators = { ...(a.accumulators || {}), upkeepDebt: 540 };
 }
 
-/**
- * The loading shot (catalog id 'loading'). Not a screen: it stages #boot-overlay — the game's own
- * markup, styled by the same intro.css — with createLoadingPresenter on the bench bus, fires the
- * scripted stage sequence so the ring carries 4 ticks + a 62% arc, and waits for the smoothed
- * value to settle before capture. The tableaux run on the main-thread 2D engine: no worker in
- * the bench (the canvas guard hands the presenter this same instance).
- */
-const BENCH_LOADING_STAGES = Object.freeze([
-  Object.freeze({ id: 'restoring-save', progress: 0.08, label: 'Restoring flight state', detail: 'Rebuilding the saved sector' }),
-  Object.freeze({ id: 'authored-library', progress: 0.25, label: 'Loading the ships', detail: 'Bringing the saved sector back with its ships intact' }),
-  Object.freeze({ id: 'authored-visuals', progress: 0.5, label: 'Building the opening scene', detail: 'Placing ships and stations before you arrive' }),
-  Object.freeze({ id: 'restoring-flight', progress: 0.62, label: 'Restoring flight state', detail: 'Rebuilding the current sector' }),
-]);
+// Match newGameStartTransition, saveSystem and the boot-menu handoff.
+const BENCH_LOADING_STAGES = [
+  { id: 'preparing-run', progress: .08, label: 'Preparing flight systems' },
+  { id: 'authored-library', progress: .25, label: 'Loading the ships' },
+  { id: 'authored-visuals', progress: .5, label: 'Building the opening scene' },
+  { id: 'render-pipelines', progress: .78, label: 'Preparing the visuals' },
+];
 
 let benchLoadingPresenter = null;
 
-function ensureBenchLoadingDom() {
-  let overlay = document.getElementById('boot-overlay');
-  if (overlay) return overlay;
-  overlay = document.createElement('div');
-  overlay.id = 'boot-overlay';
-  overlay.setAttribute('role', 'status');
-  overlay.setAttribute('aria-live', 'polite');
-  overlay.setAttribute('aria-busy', 'true');
-  // index.html's overlay minus the intro video (a bench still never plays it).
-  overlay.innerHTML = `
-      <canvas id="boot-terminal-canvas" class="boot-canvas"></canvas>
-      <div class="boot-scrim" aria-hidden="true"></div>
-      <header class="boot-meta" aria-hidden="true">
-        <span class="boot-meta__registry">SPACEFACE</span>
-        <span class="boot-meta__clock" data-loading-clock>00:00</span>
-      </header>
-      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
-      <div class="boot-lockup">
-        <span class="boot-wordmark">SPACEFACE</span>
-        <span class="boot-label" data-loading-label>Getting ready</span>
-        <span class="boot-detail" data-loading-detail></span>
-        <div class="boot-progress-row" aria-hidden="true">
-          <span class="boot-progress"><span data-loading-progress></span></span>
-          <span class="boot-progress-pct" data-loading-pct>0%</span>
-        </div>
-      </div>`;
+async function ensureBenchLoadingDom() {
+  // Parse inertly. The bench never runs the page's entry scripts.
+  const response = await fetch('../index.html');
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const overlay = page.getElementById('boot-overlay');
+  document.getElementById('boot-overlay')?.remove();
   document.body.appendChild(overlay);
   return overlay;
 }
@@ -1257,42 +1240,38 @@ async function mountLoadingShot(shot = {}) {
     setRuntimeReconnecting(document, 'graphics', true);
     return;
   }
-  const overlay = ensureBenchLoadingDom();
+  const overlay = await ensureBenchLoadingDom();
   overlay.classList.remove('hidden');
   overlay.style.display = 'flex';
-  const [{ createLoadingPresenter }, { createTerminalArtwork, ensureBootTerminalCanvas }] = await Promise.all([
-    import('../src/ui/loadingPresenter.js'),
-    import('../src/ui/loadingTerminalArt.js'),
-  ]);
-  const canvas = ensureBootTerminalCanvas(document);
-  if (canvas && !canvas.__sfTerminalArt) {
-    // Hide the worker while the artwork is acquired so the factory takes the main-thread path,
-    // and ask for the 2D engine outright. Restored before anything else runs.
-    const RealWorker = globalThis.Worker;
-    try {
-      globalThis.Worker = undefined;
-      const art = createTerminalArtwork({ canvas, waveformCanvas: null, overlay, force2D: true, document });
-      art.start();
-    } catch (error) {
-      note(`loading art: ${error && error.message ? error.message : String(error)}`);
-    } finally {
-      globalThis.Worker = RealWorker;
-    }
+  if (shot.loading === 'interrupted') {
+    const { createRuntimeFailurePresenter } = await import('../src/ui/runtimeFailurePresenter.js');
+    benchLoadingPresenter = createRuntimeFailurePresenter({ document });
+    benchLoadingPresenter.show();
+    return;
   }
+  const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
   try { benchLoadingPresenter?.destroy(); } catch { /* a re-mounted shot replaces the presenter */ }
   benchLoadingPresenter = createLoadingPresenter({ document, bus, state });
   // LOADING-02: the launch names its place first, as the game's own game:new / game:load do.
   const kind = (shot && shot.loading) || 'restore';
   // The presenter follows the game's mode: a launch is 'loading' (the bench state otherwise flies).
   const benchPriorMode = state.mode;
-  if (kind !== 'boot') state.mode = 'loading';
+  state.mode = kind === 'opening-screen' ? 'menu' : kind === 'boot' ? 'boot' : 'loading';
   if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
-  // The live embark's payload (newGame.js onEmbark): the starter id and its hull, so the still carries
-  // the release docket the game prints for that ship.
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
-  else if (kind === 'restore') bus.emit('game:load', { slot: 'quick' });
+  else if (kind === 'restore') {
+    bus.emit('game:load', { slot: 'quick' });
+    bus.emit('save:envelopePrepared', { slot: 'quick', data: { player: { activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel' }] } } });
+  }
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const stage of BENCH_LOADING_STAGES) {
+  const stages = kind === 'opening-screen'
+    ? [{ id: 'opening-screen', progress: .35, label: 'Starting a new game.', reset: true }]
+    : kind === 'boot' || kind === 'startup-failed'
+      ? [{ id: 'boot-modules', progress: .1, ceiling: .14 }]
+    : kind === 'restore'
+      ? [{ id: 'restoring-save', progress: .17, label: 'Restoring flight state', detail: 'Opening your save', transition: 'continue' }]
+      : BENCH_LOADING_STAGES;
+  for (const stage of stages) {
     bus.emit('game:loadingProgress', { ...stage });
     await sleep(100);
   }
@@ -1314,9 +1293,13 @@ async function mountLoadingShot(shot = {}) {
   }
   // The bar chases each stage through the presenter's easing; hold the shot until it has settled.
   await sleep(1500);
+  if (kind === 'startup-failed') {
+    const { presentStartupFailure } = await import('../src/ui/bootStartupFailure.js');
+    presentStartupFailure({ overlay, error: new Error('A flight system did not load.'), reload() {} });
+  }
   if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;
-  note('— loading mounted (4 stages, ring at 62%)');
+  note('— loading mounted: ' + kind);
 }
 
 function closeTopScreen(next) {
@@ -1483,6 +1466,7 @@ function benchCrucibleResult(shot) {
       bestMoment: { kind: 'relay', source: 'Reaver', victim: 'Wasp', line: 'Round 4' } };
   }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
+  if (shot?.id === 'run-over-flown') return { saucerFlight: true, ruleset: 'swarm', seed: BENCH_CRUCIBLE_RESULT.seed };
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
   return { ...BENCH_CRUCIBLE_RESULT, ...(shot?.heldRanks ? {
     cabinetEntryId: 'bench-2', bankedBounty: 261, unlocksEarned: [{ label: 'Physics Toolkit' }],
@@ -1598,6 +1582,8 @@ async function finishShot(shot) {
         }
       }
       if (shot.rig === 'adventure') {
+        // One gun in the hold, so the rack shows Fit and Sell beside a stored part.
+        state.player.moduleInventory = [{ instanceId: 'bench-spare', defId: 'wpn_pulse_laser_s' }];
         const socket = screensEl.querySelector('.sx-hardpoint--weapon[data-spatial-slot]')
           || screensEl.querySelector('.orr-sw-node[data-slot="0"]');
         if (socket) socket.click();
@@ -1733,7 +1719,7 @@ async function goto(rawId) {
         timestop: shot.timestop,
         hudState: shot.overlay === 'speaker' ? 'calm' : null,
       });
-      if (id === 'mobileFlight') await mountMobileDeck(shot);
+      if (PHONE || id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
     } else {
@@ -1842,7 +1828,20 @@ async function goto(rawId) {
         state.ui.manifestOpponent = { id: opponent.id, name: opponent.name };
         state.player.credits = 200;
       }
-      screen.mount(root, ctx);
+      if (shot.stopped) {
+        const prior = window.spacefaceShell;
+        window.spacefaceShell = {
+          async crashNoteStatus() { return { pending: true }; },
+          async crashNote() { return { ok: true, canceled: false }; },
+        };
+        try { screen.mount(root, ctx); }
+        finally {
+          if (prior === undefined) delete window.spacefaceShell;
+          else window.spacefaceShell = prior;
+        }
+      } else screen.mount(root, ctx);
+      // The game opens every screen with this inline display; a sheet that loses to it must lose here too.
+      root.style.display = screenShellDisplay(root);
       hangRoom(root.dataset.screen, root)?.enter();
       screen.onShow?.(ctx);
       if (id === 'manifest' && Number.isFinite(shot.manifestStake)) {
@@ -2057,6 +2056,14 @@ async function openOverlay(kind) {
     window.__BENCH_OVERLAY = lane.querySelector('.sf-toast') ? 'receipt visible' : 'receipt did not open';
     return;
   }
+  if (kind === 'confirm-retire') {
+    state.run.retireToken = 1;
+    const end = [...document.querySelectorAll('[data-action]')].find(b => /End run/i.test(b.textContent));
+    if (!end) throw new Error('Missing End run on Swarm pause');
+    end.click();
+    window.__BENCH_OVERLAY = document.querySelector('.sf-confirm') ? 'retire open' : 'retire did not open';
+    return;
+  }
   if (kind === 'confirm' || kind === 'confirm-danger') {
     const { confirm } = await import('../src/ui/confirm.js');
     const danger = kind === 'confirm-danger';
@@ -2190,7 +2197,11 @@ async function mountMobileDeck(shot) {
   // the next frame with the flag set, so give the HUD those frames too (phone-only text, seats).
   try {
     const hud = window.__benchHud;
-    if (hud && typeof hud.frame === 'function') for (let i = 0; i < 4; i++) hud.frame(1 / 60);
+    // Real frames between them: warnings seat around the thumb keys only once the page has measured the keys.
+    if (hud && typeof hud.frame === 'function') for (let i = 0; i < 6; i++) {
+      hud.frame(1 / 60);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
   } catch (error) { note(`HUD phone frame: ${error && error.message ? error.message : String(error)}`); }
   note('— phone deck mounted (' + pose + ', ' + cfg.layout + ')');
 }
@@ -2825,6 +2836,8 @@ async function mountFlightHud(opts = {}) {
   // index.html seats it inside the Stage banner slot, so banner cards (postcard, tutorial card)
   // join the same lane the HUD places; the bench page carries the same slot.
   (document.getElementById('sf-stage-banner') || hudRoot.parentElement || hudRoot).appendChild(alertsRoot);
+  // The game always runs its banners through the Stage: one seat, most urgent first.
+  ctx.stage = (await import('../src/ui/stage.js')).createStage(ctx);
   const alerts = createAlerts(ctx);
   hudRoot.dataset.threat = hudRoot.dataset.threat || 'contact';
   document.body.classList.remove('sf-swarm-flight');
@@ -2864,7 +2877,8 @@ async function mountFlightHud(opts = {}) {
     kind: 'news', sourceRef: 'bench:helios-relief', stationId: 'station_helios',
   });
   // A live FLYBY telegraph aimed at the player, from the hostile projected over the command deck.
-  if (!calmBenchMode) {
+  // A Swarm fight never prints it, and the run is not marked Swarm until after this mount.
+  if (!calmBenchMode && opts.adventure !== false) {
     bus.emit('ai:telegraph', {
       kind: 'engine_flare', entityId: 12, targetId: state.playerId, durationTicks: 600,
     });
@@ -3041,7 +3055,6 @@ async function mountCrucibleHud() {
     bus.emit('swarm:overdrive', { active: true });
     bus.emit('swarm:announce', { kind: 'multikill', text: 'SWARM WIPE', count: 5 });
     bus.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
-    bus.emit('ai:telegraph', { kind: 'engine_flare', entityId: 13, targetId: state.playerId, durationTicks: 600 });
     swarmJuiceHud.update(1 / 60, state);
     survivalHud._overdrive = true;
   }
@@ -3665,22 +3678,23 @@ function flightHudAudit() {
   // DOM the player sees. Swarm adds its top-centre lane and purse; both modes keep the fight
   // cluster, its power row and the minimap dock.
   const swarm = hud.querySelector('.sf-swhud:not([hidden])');
+  const touch = document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
   const required = [
-    ['line ratchet', '.orr-ratchet'],
-    ['power row', '.orr-cluster__keys'],
+    touch ? ['Rope', '.mf-tether', document] : ['line ratchet', '.orr-ratchet'],
+    touch ? ['Boost', '.mf-boost', document] : ['power row', '.orr-cluster__keys'],
     ['minimap dock', '.sf-rightdock'],
   ];
   if (swarm) {
     required.push(
       ['LV chip', '.sf-swhud__lv'],
       ['round plate', '.sf-swhud__centre'],
-      ['scrap and score', '.sf-swhud__purse'],
+      ['Scrap', '.sf-swhud__purse'],
     );
   } else {
     required.push(['objective card', '.sf-mission-tracker']);
   }
-  for (const [name, selector] of required) {
-    const el = hud.querySelector(selector);
+  for (const [name, selector, scope = hud] of required) {
+    const el = scope.querySelector(selector);
     if (!el || !shownRect(el)) {
       findings.push(`${name} (${selector}) is missing from the ${swarm ? 'Swarm' : 'Adventure'} HUD`);
     }

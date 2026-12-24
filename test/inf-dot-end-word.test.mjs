@@ -17,7 +17,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { killEndLabelFor, buildKillPresentationReceipt } from '../src/systems/combat.js';
 import { styleCauseFromKill } from '../src/systems/survivalStyle.js';
-import { swarmKillCauseWord, SWARM_ARENA_KILL_WORDS, SWARM_KILL_WORDS } from '../src/data/swarmJuice.js';
+import { swarmKillCauseWord, SWARM_KILL_WORDS } from '../src/data/swarmJuice.js';
 
 test('a status end labels wasted; weapon, collision and room ends do not', () => {
   assert.equal(killEndLabelFor({ origin: { kind: 'status', id: 'status_burning' } }), 'wasted');
@@ -28,12 +28,13 @@ test('a status end labels wasted; weapon, collision and room ends do not', () =>
 });
 
 test('the room speaks the wasted end in its own language, friendly fire outranks it', () => {
-  assert.equal(SWARM_KILL_WORDS.wasted, 'WASTED');
-  for (const [arenaId, words] of Object.entries(SWARM_ARENA_KILL_WORDS)) {
+  assert.equal(SWARM_KILL_WORDS.wasted, 'WORE IT DOWN');
+  for (const arenaId of ['helios_core', 'cryo_drift', 'lagrange_crucible']) {
+    const words = SWARM_KILL_WORDS;
     assert.equal(swarmKillCauseWord({ cause: 'direct', killLabel: 'wasted', arenaId }), words.wasted);
   }
   // Without the label the same read stays the gun word (no vocabulary drift).
-  assert.equal(swarmKillCauseWord({ cause: 'direct', arenaId: 'cinder_sluice' }), 'SCORED');
+  assert.equal(swarmKillCauseWord({ cause: 'direct', arenaId: 'cinder_sluice' }), 'SHOT DOWN');
   // Friendly fire outranks the label, in every room.
   assert.equal(swarmKillCauseWord({ cause: 'direct', killLabel: 'wasted', friendlyFire: true }), 'FRIENDLY FIRE');
   // The label speaks the WORD only: the style family stays on the canonical cause.
@@ -92,5 +93,5 @@ test('the label outranks nothing on the payload side the chronicler reads', () =
   // flow into a canonical kill cause or a campaign consequence receipt.
   const payload = { cause: 'wasted', presentation: { cause: 'generic' } };
   assert.equal(styleCauseFromKill(payload), 'direct');
-  assert.equal(swarmKillCauseWord({ cause: styleCauseFromKill(payload), killLabel: payload.cause, arenaId: 'the_hive' }), 'SCALDED');
+  assert.equal(swarmKillCauseWord({ cause: styleCauseFromKill(payload), killLabel: payload.cause, arenaId: 'the_hive' }), 'WORE IT DOWN');
 });

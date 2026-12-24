@@ -149,22 +149,22 @@ test('mounted Tethys bar lists Rook only while the real Cinder record stands, an
   try {
     const rook = generateContacts(TETHYS, h.sim.state).find(c => c.id === 'contact_station_tethys_rook');
     assert.ok(rook, 'the desk relay mints a rail row only while its receipts and board stand');
-    assert.match(rook.line, /desk relay/);
+    assert.equal(rook.line, 'Three names. One hull.');
     assert.equal(generateContacts(TETHYS, h.sim.state).filter(c => c.id === rook.id).length, 1, 'no duplicate relay row');
     open(h, rook.id);
     const read = choice(h, 'cinder_departure:read:'); assert.ok(read, 'the read choice is rendered');
     read.click();
-    assert.match(reply(h), /DMC recorded 480 cr for 3 received pods|Their book, not mine/);
+    assert.match(reply(h), /Ceres paid for 3 pods\. I pay for hulls/);
     const offer = choice(h, 'cinder_departure:offer:'); assert.ok(offer, 'the offer choice is rendered');
     offer.click();
-    assert.match(reply(h), /700 cr contract pay|exact posting/);
+    assert.match(reply(h), /700 cr for the job/);
     const accept = h.stage.querySelector('[data-accept-mission]'); assert.ok(accept, 'the posting renders its own Accept + track');
     const intents = []; h.sim.bus.on('ui:acceptMission', e => intents.push(e));
     accept.click(); await flush();
     assert.equal(intents.length, 1, 'the accept button emits the real board intent');
     assert.ok(h.sim.state.missions.active.some(m => m.storyTag === 'campaign47a:b2:cinder'),
       'the missions owner accepted the genuine posting');
-    assert.match(reply(h), /Accepted \+ tracked/);
+    assert.match(reply(h), /You’ve got the job/);
   } finally { h.close(); }
 });
 
@@ -193,13 +193,13 @@ test('the Ceres host carries the same record — a pointer to the Tethys desk, n
     open(h, host.id);
     const courses = []; h.sim.bus.on('ui:setCourse', e => courses.push(e));
     choice(h, 'cinder_departure:next:').click();
-    assert.match(reply(h), /Rook is posting Cinder work at Tethys/);
+    assert.match(reply(h), /Try Rook at Tethys/);
     assert.equal(courses.length, 0, 'the ledger answer marks nothing');
     choice(h, 'cinder_departure:desk:').click();
     assert.equal(courses.length, 1, 'the desk choice plots the authored Tethys berth');
     assert.equal(courses[0].stationId, TETHYS); assert.equal(courses[0].sectorId, TETHYS_SECTOR);
     assert.equal(courses[0].autopilot, false);
-    assert.match(reply(h), /two different stops/);
+    assert.match(reply(h), /Marked Tethys.*His ring’s at Expanse/);
     assert.equal(generateContacts(CERES, h.sim.state).some(c => c.canonicalKey === 'rook'), false,
       'no relay row is invented at Ceres');
   } finally { h.close(); }

@@ -16,6 +16,7 @@
 // - Day boundaries come from the fixed sim clock; at most one home beat per in-world day.
 // - Turret-class modules are recognized by modId vocabulary (turret/defense/gun/battery).
 
+import * as encounter from '../plantSupport.js';
 export const PL_150_HOME_EVENT = 'plants:pl150:home';
 
 export const ITS_SPOT_TUNING = Object.freeze({
@@ -79,13 +80,7 @@ export function createPl150ItsSpot() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       if (this._plinthId != null) this.helpers?.removeEntity?.(this._plinthId);
@@ -96,10 +91,7 @@ export function createPl150ItsSpot() {
       this._lastHomeBeatDay = -1;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     // Claim bodies live in state.claims.bodies (claims.js owns them; they are NOT entities).
     _yardPosOf(bodyId) {

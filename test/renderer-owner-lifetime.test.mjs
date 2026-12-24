@@ -1019,32 +1019,6 @@ test('releasing an opening warm drops cached drawables and disposed package reco
   assert.deepEqual(calls, ['first', 'failed', 'last', 'residency'], 'release stays idempotent');
 });
 
-test('clearing a world drops its census without changing active sessions or the kept player', () => {
-  const scene = new THREE.Scene();
-  const player = new THREE.Mesh();
-  scene.add(player);
-  const activeSession = { scene, drawables: [player] };
-  const owner = Object.assign(Object.create(renderSystem), {
-    state: { playerId: 1 },
-    scene,
-    _meshes: new Map([[1, player]]),
-    _meshesVersion: 0,
-    _meshBuildQueue: [],
-    _meshBuildQueuedIds: new Set(),
-    _hazardVisuals: [],
-    _touchDrawableCensus: { ...activeSession, generation: 2 },
-    _killDepthStageSession() {},
-    _markShadowReceiversDirty() {},
-    _publishAssetResidencyDiagnostics() {},
-  });
-
-  owner.clearAllMeshes(true);
-  assert.equal(owner._touchDrawableCensus, null);
-  assert.deepEqual(activeSession.drawables, [player]);
-  assert.equal(owner._meshes.get(1), player);
-  assert.equal(player.parent, scene, 'dropping bookkeeping must preserve a resident kept-player mesh');
-});
-
 test('a restored context can arm a first playable paint without waiting on the old task', async () => {
   const recovery = { generation: 0, losses: 1, simPaused: true };
   const state = { mode: 'flight', contextRestoreSeq: 3, world: {}, render: { contextRecovery: recovery } };

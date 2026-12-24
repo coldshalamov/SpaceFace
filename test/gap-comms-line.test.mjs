@@ -57,21 +57,6 @@ function mount(t) {
   const audioHost = Object.create(audio);
   const registry = { get: name => name === 'audio' ? audioHost : null };
   audioHost.init({ state, bus, registry });
-  const speeches = [];
-  const speechDescriptors = ['speechSynthesis', 'SpeechSynthesisUtterance']
-    .map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
-  Object.defineProperty(globalThis, 'speechSynthesis', {
-    configurable: true,
-    value: {
-      getVoices: () => [{ localService: true, lang: 'en-US' }],
-      speak: (line) => speeches.push(line),
-      cancel() {},
-    },
-  });
-  Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
-    configurable: true,
-    value: class { constructor(text) { this.text = text; } },
-  });
   const stage = createStage({ document: doc });
   let screen = null;
   const screenManager = { top: () => screen, isOpen: () => screen !== null };
@@ -85,13 +70,16 @@ function mount(t) {
     missionHost.destroy();
     stage.destroy();
     audioHost.destroy();
-    for (const [name, descriptor] of speechDescriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete globalThis[name];
-    }
     restore();
   });
-  return { doc, state, bus, comms, cues, speeches, missionHost, advanceTime, press,
+  // Space skips a line in a dock only.
+  const skip = () => {
+    const was = [state.ui.docked, screen];
+    [state.ui.docked, screen] = [true, 'station'];
+    press('Space');
+    [state.ui.docked, screen] = was;
+  };
+  return { doc, state, bus, comms, cues, missionHost, advanceTime, press, skip,
     setScreen: (name) => { screen = name; },
     line: () => doc.querySelector('.sf-speaker__line')?.textContent || null };
 }
@@ -145,11 +133,15 @@ test('the live episode clear puts Kiln, the payout and one hero stinger on the s
   ]);
 
   h.press('Space');
+  assert.equal(h.line(), row.kilnLine, 'in flight Space rolls the ship and leaves the radio alone');
+  assert.equal(h.doc.querySelector('.sf-speaker__controls').querySelectorAll('kbd')[0].hidden, true,
+    'so the card names no key for Skip');
+  h.skip();
   assert.equal(h.line(), null);
   h.press('KeyR');
   assert.equal(h.line(), row.kilnLine);
-  assert.equal(h.cues.length, 1, 'replay does not play the completion stinger again');
-  assert.deepEqual(h.speeches.map((line) => line.text), [row.kilnLine, row.kilnLine]);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_squelch_story'],
+    'a replay keys the radio and does not play the completion stinger again');
   h.advanceTime(Math.max(2500, 45 * row.kilnLine.length) - 1);
   h.comms.tickLines();
   assert.equal(h.line(), row.kilnLine);
@@ -185,15 +177,15 @@ test('the queue waits for a lull, puts authored dialogue first and drops chatter
   h.doc.body.setAttribute('data-sf-voice-seat', 'deck');
   h.comms.tickLines();
   assert.equal(h.line(), null);
-  assert.equal(h.speeches.length, 0);
+  assert.equal(h.cues.length, 0);
   h.doc.body.removeAttribute('data-sf-voice-seat');
   h.comms.tickLines();
   assert.equal(h.line(), opening.text);
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), 'First.');
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), 'Second.');
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), null);
 
   spawnBoss();
@@ -244,12 +236,12 @@ test('the active payout returns ahead of later payouts after the map and danger 
   h.doc.body.removeAttribute('data-sf-voice-seat');
   h.comms.tickLines();
   assert.equal(h.line(), first);
-  assert.deepEqual(h.speeches.map(({ text }) => text), [first, first, first]);
-  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete']);
-  h.press('Space');
+  const heard = ['sfx_mission_complete', 'sfx_squelch_story', 'sfx_squelch_story'];
+  assert.deepEqual(h.cues.map(({ id }) => id), heard);
+  h.skip();
   assert.equal(h.line(), second);
-  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_mission_complete']);
-  h.press('Space');
+  assert.deepEqual(h.cues.map(({ id }) => id), [...heard, 'sfx_mission_complete']);
+  h.skip();
   assert.equal(h.line(), null);
 });
 
@@ -264,7 +256,7 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
     { id: 'deny', hero: true, duck: true },
   ]);
   const outcome = h.line();
-  h.press('Space');
+  h.skip();
 
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
   const oldGetGamepads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
@@ -293,10 +285,9 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
   assert.equal(pressY(false), false);
   assert.equal(h.state.input.actions.dropBomb, false);
   assert.equal(h.line(), outcome);
-  assert.equal(h.cues.length, 1);
-  assert.deepEqual(h.speeches.map((line) => line.text), [outcome, outcome]);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['deny', 'sfx_squelch_story']);
 
-  h.press('Space');
+  h.skip();
   assert.equal(pressY(true), false);
   h.doc.body.setAttribute('data-hud-attention', resolveHudAttention(h.state, {
     lastPlayerHullHitAt: h.state.simTime,
@@ -380,7 +371,7 @@ test('a new-game boundary empties the radio log history', (t) => {
   assert.doesNotMatch(logText(), /Restored run marker\./);
 });
 
-test('finishing Book 0 puts the mining laser in the hold behind a discovery plate', (t) => {
+test('finishing Book 0 hands over a part behind a discovery plate', (t) => {
   const h = mount(t);
   const plate = createDiscoveryPlate({ state: h.state, bus: h.bus });
   t.after(() => plate.destroy());
@@ -390,19 +381,19 @@ test('finishing Book 0 puts the mining laser in the hold behind a discovery plat
   h.bus.on('story:partGranted', (p) => partEvents.push(p));
   h.state.story = { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 };
   h.missionHost._advanceStory(STORY_BEATS[0]);
-  assert.deepEqual(grants.map((g) => g.defId), ['mod_mining_laser_s'], 'the named part goes through the ships grant seam');
+  assert.deepEqual(grants.map((g) => g.defId), ['mod_swing_drive_s'], 'the named part goes through the ships grant seam');
   assert.equal(partEvents.length, 1);
   assert.equal(partEvents[0].giver, 'KESSLER');
-  assert.equal(h.state.story.flags.part_granted_mod_mining_laser_s, true);
+  assert.equal(h.state.story.flags.story_part_kessler, 'mod_swing_drive_s');
   // the live route can never refire: repeat advance and repeat grant both stay spent
   h.missionHost._advanceStory(STORY_BEATS[0]);
   h.state.story.beatIndex = 0;
-  assert.equal(h.missionHost._grantStoryPart('mod_mining_laser_s', 'KESSLER', 'again', 'test'), false);
+  assert.equal(h.missionHost._grantStoryPart('kessler', 'test'), false);
   assert.equal(grants.length, 1);
   const plateEl = h.doc.querySelector('.sf-discovery-plate');
   assert.ok(plateEl, 'the discovery plate is up');
-  assert.match(plateEl.textContent, /Mining Laser S/, 'the plate names the part');
-  assert.match(plateEl.textContent, /Cutting gear's yours now/, "the plate carries Kessler's line");
+  assert.match(plateEl.textContent, /Swing Drive S/, 'the plate names the part');
+  assert.match(plateEl.textContent, /Hook something heavy, then boost/, "the plate carries Kessler's line");
 });
 
 test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job", (t) => {
@@ -428,7 +419,7 @@ test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job
   assert.equal(h.state.bombs.stock.bomb_frag, 8, 'never handed over twice');
 });
 
-test("the cinder board hands over Rook's pulse laser at the step, once", (t) => {
+test("the cinder board hands over Rook's gun at the step, once", (t) => {
   const h = mount(t);
   const grants = [];
   const partEvents = [];
@@ -441,7 +432,7 @@ test("the cinder board hands over Rook's pulse laser at the step, once", (t) => 
     params: { bookScene: 'cinder_board', physicalVerb: 'hunt', completionMethods: ['clear_and_tow', 'tow_under_fire'] },
   };
   assert.equal(h.missionHost._advanceEmbodiedStoryMission(board), true);
-  assert.deepEqual(grants.map((g) => g.defId), ['wpn_pulse_laser_s'], 'the pulse laser lands at cinder_board');
+  assert.deepEqual(grants.map((g) => g.defId), ['wpn_concussion_cannon_s'], 'the gun lands at cinder_board');
   assert.equal(partEvents[0].giver, 'ROOK');
   // the book's end must not hand it over a second time
   h.missionHost._advanceStory(STORY_BEATS[2]);
@@ -461,14 +452,14 @@ test('a part handed over at the dock waits for the undock before it shows', (t) 
   assert.equal(shown(), '', 'nothing is spent under the station screen');
   h.state.ui.docked = false;
   plate.tick();
-  assert.match(shown(), /Mining Laser S/, 'the reveal shows once the pilot is flying');
+  assert.match(shown(), /Swing Drive S/, 'the reveal shows once the pilot is flying');
   // Covered again before its time is up, it comes back rather than running out unseen.
   h.state.ui.docked = true;
   plate.tick();
   assert.equal(shown(), '');
   h.state.ui.docked = false;
   plate.tick();
-  assert.match(shown(), /Mining Laser S/);
+  assert.match(shown(), /Swing Drive S/);
   // A new run drops a reveal still waiting from the last one.
   h.state.ui.docked = true;
   plate.tick();

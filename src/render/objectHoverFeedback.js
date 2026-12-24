@@ -103,6 +103,15 @@ export function createObjectHoverFeedback(env) {
   let warmMesh = null;
   let disposed = false;
 
+  // The interface refreshes this before the frame has moved the bodies, so a fast one would leave its
+  // tint a whole picture behind. Read the pose again as each mesh is drawn, once the body has its own.
+  function placeOnDrawnLeaf() {
+    const leaf = this.userData.leaf;
+    if (!leaf) return;
+    if (leaf.userData?.asteroidInstanceAdopted) readAsteroidDraw(leaf, this.matrixWorld);
+    else this.matrixWorld.copy(leaf.matrixWorld);
+  }
+
   function takeMesh() {
     let m = pool.pop();
     if (!m) {
@@ -110,6 +119,7 @@ export function createObjectHoverFeedback(env) {
       m.matrixAutoUpdate = false;
       m.frustumCulled = true;
       m.renderOrder = 2;
+      m.onBeforeRender = placeOnDrawnLeaf;
     }
     group.add(m);
     return m;
@@ -117,6 +127,7 @@ export function createObjectHoverFeedback(env) {
 
   function releaseMesh(m) {
     group.remove(m);
+    m.userData.leaf = null;
     m.visible = false;
     m.geometry = placeholderGeometry;
     pool.push(m);
@@ -151,7 +162,7 @@ export function createObjectHoverFeedback(env) {
     }
     for (const leaf of scratchLeaves) {
       let m = leafMeshes.get(leaf);
-      if (!m) { m = takeMesh(); leafMeshes.set(leaf, m); }
+      if (!m) { m = takeMesh(); m.userData.leaf = leaf; leafMeshes.set(leaf, m); }
       if (m.geometry !== leaf.geometry) m.geometry = leaf.geometry;
       const member = leaf.userData?.asteroidInstanceAdopted ? readAsteroidDraw(leaf, m.matrix) : undefined;
       if (member === null) { m.visible = false; continue; }

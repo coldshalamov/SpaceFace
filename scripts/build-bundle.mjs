@@ -150,17 +150,13 @@ async function build() {
 async function bundleScripts(write) {
   const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   const screens = await screenEntries();
-  // bootEntry is the bundled entry: it paints the boot instrument, then imports the game graph.
-  // loadingTerminalArt and introSignalRemixBoot stay stable-named entry chunks so the dynamic
-  // imports inside bootEntry resolve to the same names in dev and retail.
-  const entryPoints = { main: join(SRC, 'ui/bootEntry.js'), 'ui/loadingTerminalArt': join(SRC, 'ui/loadingTerminalArt.js'),
-    'ui/introSignalRemixBoot': join(SRC, 'ui/introSignalRemixBoot.js'),
+  const entryPoints = { main: join(SRC, 'ui/bootEntry.js'),
     // Module Workers join the main build as entries so code splitting dedupes
     // their vendored deps and gameplay modules into one shared graph instead of
     // re-bundling them or emitting a second worker-only build.
     ...moduleWorkerEntryPoints(ROOT) };
 
-  console.log('[bundle] entry points:', Object.keys(entryPoints).length, '(bootEntry -> game + loadingTerminalArt + intro remix optics; ' + screens.length + ' screens via dynamic imports)');
+  console.log('[bundle] entry points:', Object.keys(entryPoints).length, '(bootEntry -> title -> game; ' + screens.length + ' screens via dynamic imports)');
   const result = await esbuild.build({
     write: false,
     chunkNames: '[name]-[hash]',
@@ -489,7 +485,7 @@ async function runLockedBuild() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    await runNodeGate('scripts/generated.mjs', ['--check']);
+    await runNodeGate('scripts/fresh.mjs', ['--write', '--cheap', '--also=archetypes']);
     if (process.argv.includes('--scripts-only')) await bundleScripts(false);
     else await runLockedBuild();
   } catch (error) {

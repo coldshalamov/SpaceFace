@@ -12,6 +12,7 @@
 //   little more toward the bearing each day and grows visualRadius toward a cap.
 // - Following the lean once pays one quiet beat; ignoring it costs nothing — it grows anyway.
 
+import * as encounter from '../plantSupport.js';
 export const PL_149_FOLLOW_EVENT = 'plants:pl149:followed';
 
 export const SEEDLING_LEAN_TUNING = Object.freeze({
@@ -83,13 +84,7 @@ export function createPl149SeedlingLean() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       if (this._seedlingId != null) this.helpers?.removeEntity?.(this._seedlingId);
@@ -100,10 +95,7 @@ export function createPl149SeedlingLean() {
       this._followedThisSeedling = false;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onClaimed(payload) {
       const body = payload.body || {};

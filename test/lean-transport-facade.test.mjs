@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
-import { createLeanTransport, LEAN_FRAME_BUDGET_MS } from '../src/core/leanTransport.js';
+import { createLeanTransport, LEAN_FRAME_BUDGET_MS, LEAN_PICTURE_BUDGET_MS } from '../src/core/leanTransport.js';
 import { SimEventRingConsumer } from '../src/core/simEventRing.js';
 import { applyFacadeHotFields } from '../src/sim/runtime/simReadModel.js';
 
@@ -515,6 +515,49 @@ test('catch-up: listeners costlier than the base budget keep the presented strea
     assert.ok(worst <= bound, `${perTick} events of ${costMs} ms per tick: the stream stays within ${bound} ticks (worst ${worst})`);
     const lastHalf = Math.max(...heard.slice(heard.length >> 1));
     assert.ok(lastHalf <= bound, `${perTick}x${costMs} ms: no drift over ten seconds (worst late ${lastHalf})`);
+  }
+});
+
+test('a big hit never holds the picture still: the messages it brings are heard within two drawn frames', async (t) => {
+  const { writeLeanTurnRecords } = await leanWorkerModule(t, 'bighit');
+  const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
+  // The page can draw any of the four newest ticks whose whole turn has been heard (renderTable.js).
+  const HISTORY = 4;
+  for (const [label, frameMs, costMs] of [['a busy laptop', 1000 / 14, 0.8], ['a half-speed screen', 1000 / 30, 0.5], ['a full-speed screen', 1000 / 60, 0.25]]) {
+    const table = fakeTable();
+    const producer = new SimEventRingProducer(null);
+    let now = 0;
+    const transport = createLeanTransport({
+      consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
+      lane: stubLane({ replayEvent() { now += costMs; } }), now: () => now,
+    });
+    const ends = new Map();
+    let shown = 0, still = 0, worstStill = 0, worstDrain = 0;
+    while (now < 4000) {
+      const frameStart = now;
+      for (const due = Math.floor(now * 60 / 1000); table.tick < due;) {
+        const tick = ++table.tick;
+        table.publish = tick;
+        // Two events a tick in a fight; the hit at tick 120 brings fifty.
+        const events = Array.from({ length: tick === 120 ? 50 : 2 }, (_, n) => ({ t: 'combat:fire', p: { tick, n },
+          lane: 'sim', m: 'flight', es: 0, s: tick / 60 }));
+        writeLeanTurnRecords(producer, { tick, stateTick: tick, simTime: tick / 60, lifecycleGeneration: 0,
+          pack: { count: 0, start: 0, end: 0 }, events }, { boundaries: [], durableSequence: 0 });
+        ends.set(tick, producer.seq);
+      }
+      transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
+      transport.readTable();
+      worstDrain = Math.max(worstDrain, transport.drain(transport.frameBudgetMs()));
+      let drawn = 0;
+      for (let back = 0; back < HISTORY && !drawn; back++) {
+        const tick = table.tick - back;
+        if (ends.has(tick) && transport.prefixReady(0, ends.get(tick))) drawn = tick;
+      }
+      if (drawn > shown) { shown = drawn; still = 0; } else if (table.tick) worstStill = Math.max(worstStill, ++still);
+      now = Math.max(now, frameStart + frameMs);
+    }
+    assert.ok(worstStill <= 2, `${label}: the picture stood still for ${worstStill} frames`);
+    assert.ok(worstDrain <= LEAN_PICTURE_BUDGET_MS + 1, `${label}: one frame never pays for all of it (${worstDrain.toFixed(1)} ms)`);
   }
 });
 

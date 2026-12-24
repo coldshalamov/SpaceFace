@@ -168,6 +168,7 @@ import {
   resolveVoiceSeat,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
 } from './hudAttention.js';
+import { publishSeat } from './hudSeat.js';
 import { getStage } from './stage.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
@@ -436,8 +437,6 @@ export function respawnToastText(payload = {}) {
   const cargoLostQty = Math.max(0, Math.round(Number(payload.cargoLostQty) || 0));
   if (cargoLostQty > 0) parts.push('Lost ' + cargoLostQty + ' cargo.');
   else if (payload.cargoLost) parts.push('Lost cargo.');
-  const invulnS = Math.max(0, Math.round(Number(payload.invulnS) || 0));
-  if (invulnS > 0) parts.push('Shields back in ' + invulnS + (invulnS === 1 ? ' second.' : ' seconds.'));
   return parts.join(' ');
 }
 
@@ -1591,7 +1590,7 @@ export function tellBearingMark(placement) {
 // M1 doctrine player-tells: map live ai:telegraph kinds (+ doctrineId fallback) to HUD tell ids.
 const DOCTRINE_TELL_BY_KIND = Object.freeze({
   engine_flare: 'FLYBY',
-  attach_spool: 'TETHER',
+  attach_spool: 'ROPE',
   weapon_charge: 'CHARGE',
   shield_lance: 'CHARGE',
   // S7 — the swarm sheet's cue kinds, mapped so every telegraphed cohort ability lands a
@@ -1619,7 +1618,7 @@ const DOCTRINE_TELL_BY_KIND = Object.freeze({
 });
 const DOCTRINE_TELL_BY_ID = Object.freeze({
   interceptor_flyby: 'FLYBY',
-  tether_control_raider: 'TETHER',
+  tether_control_raider: 'ROPE',
   ranged_disengager: 'CHARGE',
   shield_breaker: 'CHARGE',
 });
@@ -1627,7 +1626,7 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
 // (actionVfx's committed lanes, wind-ups and flares). Three words or fewer, sentence case.
 const DOCTRINE_TELL_HINT = Object.freeze({
   FLYBY: 'Slide off',
-  TETHER: 'Tow it in',
+  ROPE: 'Tow it in',
   PROW: 'Get behind it',
   DISH: 'Leave the cone',
   CHARGE: 'Get behind cover',
@@ -1666,11 +1665,13 @@ export function tellAnswerShowings(settings, tellId) {
   const n = seen && typeof seen === 'object' ? Number(seen[tellId]) : 0;
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
+/** A Swarm fight prints only the answers the Rope gives; every other wind-up is read off the hull. */
+const SWARM_TELL_ANSWERS = new Set(['ROPE', 'INCOMING', 'LOAD']);
 const DOCTRINE_TELL_ICON = Object.freeze({
   // Fallback literals carry \uFE0E (monochrome text presentation) themselves because ⚠/⛔ default
   // to color emoji on platforms that ship an emoji font; the palette's own icons are pre-fixed.
   FLYBY: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
-  TETHER: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  ROPE: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   PROW: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   DISH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   CHARGE: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
@@ -1710,7 +1711,7 @@ const DOCTRINE_TELL_GLYPH_ALIAS = Object.freeze({
 });
 // Warning-family tells render the amber drawn mark; every other tell is the red danger mark.
 const TELL_WARNING_KINDS = new Set([
-  'TETHER', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
+  'ROPE', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
 ]);
 function tellGlyphName(tellId) {
   // Every tell is a warning about to happen, so every chip carries the drawn triangle; the family
@@ -1733,7 +1734,7 @@ const TELL_LAYOUT_GAP = 8;
 // Every tell id that can dress a chip slot. Swap/retire paths clear the whole set so a reused
 // slot never carries two kind classes at once.
 const TELL_KIND_CLASSES = Object.freeze([
-  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
+  'sf-tell--FLYBY', 'sf-tell--ROPE', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
   'sf-tell--CALL', 'sf-tell--MINES', 'sf-tell--ANCHOR', 'sf-tell--GHOST', 'sf-tell--FUSE',
   'sf-tell--BROADSIDE', 'sf-tell--VENT', 'sf-tell--FINAL', 'sf-tell--CURTAIN', 'sf-tell--FURNACE',
   'sf-tell--IRIS', 'sf-tell--STALK', 'sf-tell--SCAN', 'sf-tell--RETURN', 'sf-tell--SEAL',
@@ -2280,7 +2281,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const rect = geometry.rect(occupant);
     if (!rect) return; // the geometry owner re-publishes once the cluster has been laid out
     const h = Math.max(0, (typeof window !== 'undefined' ? window.innerHeight : 0) - rect.top);
-    setCssVar(root, '--sf-cluster-h', `${Math.ceil(h)}px`);
+    setCssVar(leftContext, '--sf-cluster-h', `${Math.ceil(h)}px`);
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishClusterReserve));
@@ -2291,21 +2292,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // below it in the authored gap instead of drawing over the tracker. Published on a real geometry
   // change only; removed when the column is empty, which returns such a panel to its authored top.
   const publishLeftReserve = () => {
-    if (typeof document === 'undefined' || !document.documentElement) return;
     const rect = geometry.rect(leftContext);
-    const style = document.documentElement.style;
-    const value = rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '';
-    // The column's left edge and width ride along, so a panel seated under it lines up with the
-    // objective plate's edges instead of floating on an edge and width of its own.
-    const left = value ? `${Math.round(rect.left)}px` : '';
-    const width = value ? `${Math.round(rect.width)}px` : '';
-    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value
-      && style.getPropertyValue?.('--sf-leftcontext-left') === left
-      && style.getPropertyValue?.('--sf-leftcontext-width') === width) return;
-    for (const [name, v] of [['--sf-leftcontext-bottom', value], ['--sf-leftcontext-left', left], ['--sf-leftcontext-width', width]]) {
-      if (v) style.setProperty(name, v);
-      else style.removeProperty(name);
-    }
+    publishSeat('--sf-leftcontext-bottom', rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '');
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
@@ -2440,14 +2428,14 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     '<div class="sf-mt-time mono"></div>';
   // ORRERY: the objective's bearing as a small dial beside its words -- a ring, its quarter ticks,
   // and the amber needle toward the objective (the skin shows it; the old face never does)
-  const mtDial = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  mtDial.setAttribute('class', 'sf-mt-dial');
-  mtDial.setAttribute('viewBox', '0 0 34 34');
+  // The needle is a drawing of its own: turning a part inside one lays the page out every frame.
+  const mtDial = document.createElement('span');
+  mtDial.className = 'sf-mt-dial';
   mtDial.setAttribute('aria-hidden', 'true');
   mtDial.style.display = 'none';
-  mtDial.innerHTML = '<circle cx="17" cy="17" r="13" class="sf-mt-dial__ring"/>'
-    + '<path d="M17 2.5 L17 6.5 M31.5 17 L27.5 17 M17 31.5 L17 27.5 M2.5 17 L6.5 17" class="sf-mt-dial__ticks"/>'
-    + '<g class="sf-mt-dial__needle"><path d="M14.4 17 L17 3.8 L19.6 17 Z"/><circle cx="17" cy="17" r="2.8"/></g>';
+  mtDial.innerHTML = '<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="13" class="sf-mt-dial__ring"/>'
+    + '<path d="M17 2.5 L17 6.5 M31.5 17 L27.5 17 M17 31.5 L17 27.5 M2.5 17 L6.5 17" class="sf-mt-dial__ticks"/></svg>'
+    + '<svg viewBox="0 0 34 34" class="sf-mt-dial__needle"><path d="M14.4 17 L17 3.8 L19.6 17 Z"/><circle cx="17" cy="17" r="2.8"/></svg>';
   missionTracker.prepend(mtDial);
   const mtNeedle = mtDial.querySelector('.sf-mt-dial__needle');
   let mtNeedleDeg = null;
@@ -2515,7 +2503,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   });
   // The secondary tracker line carries tutorial captions; it is a labelled line inside the
   // tracker's existing region, not a second live region.
-  if (mtTime) mtTime.setAttribute('aria-label', 'Tutorial caption');
+  if (mtTime) mtTime.setAttribute('aria-label', 'Guidance caption');
   const objectiveRecall = createObjectiveRecall();
   let lastFlightObjectiveOwner = null;
   let temporaryCircuit = false;
@@ -3595,7 +3583,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     .sf-tell.is-compact :is(.sf-tell__hint, .sf-tell__dir) { display:none; }
     .sf-tell__icon { font-size:var(--dp-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
       color:var(--k-red); }
-    .sf-tell--TETHER .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
+    .sf-tell--ROPE .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
     .sf-tell--DISH .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
     .sf-tell--CURTAIN .sf-tell__icon, .sf-tell--STALK .sf-tell__icon,
     .sf-tell--SCAN .sf-tell__icon, .sf-tell--SEAL .sf-tell__icon,
@@ -3797,7 +3785,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       const sameAttack = last && last.entityId === entityId && tick >= last.fromTick && tick <= last.untilTick;
       if (!sameAttack) {
         const shown = tellAnswerShowings(state.settings, tellId);
-        if (shown >= TELL_ANSWER_SHOWINGS || !DOCTRINE_TELL_HINT[tellId]) return;
+        if (shown >= TELL_ANSWER_SHOWINGS || !DOCTRINE_TELL_HINT[tellId]
+          || (isSwarmGlass(state) && !SWARM_TELL_ANSWERS.has(tellId))) return;
         recordTellAnswerShown(tellId, shown + 1);
         tellLastShowing.set(tellId, { entityId, fromTick: tick, untilTick: tick + durationTicks + TELL_SAME_ATTACK_TICKS });
       } else {
@@ -4550,7 +4539,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     let tagShown = false;
     let gunsTagSeat = null;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
-    if (lineDivergent && helpers.worldToScreen) {
+    // In a Swarm the word is a lesson: it rides the pilot's first real run, then the gear alone says it.
+    const gunsTaught = isSwarmGlass(state) && state.run?.telemetry?.newPilot !== 1;
+    if (lineDivergent && !gunsTaught && helpers.worldToScreen) {
       const effId = truth.effectiveGunTargetId;
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
@@ -4605,7 +4596,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
-      rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections);
+      rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections, floatingText.floorPadDots?.shop);
     if (rankContacts || reranked || contactMarkLifeLost()) solveContactMarks();
     rankContacts = false;
     if (overlayTick) updateSensePips(p);
@@ -6445,7 +6436,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     invalidateObjectiveEdgeBoxes();
     invalidateReceiptLane(true, { layout: true });
   }
-  let lastRightDockLeft = '';
   function objectiveEdgeObstacles() {
     if (!objectiveEdgeBoxes.stale) return objectiveEdgeBoxes;
     objectiveEdgeBoxes.stale = false;
@@ -6488,20 +6478,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       addPanel('cluster', objectiveEdgeBoxes.rail);
     }
     objectiveEdgeBoxes.panels = panels;
-    // Finish the read batch before publishing a CSS variable that can dirty the HUD subtree.
+    // Finish the read batch before publishing the seat: its write dirties the deck.
     // The prompt deck anchors its right edge to this var (styles/prompt-deck.css): measured here so
     // decisions sit left of the dock column instead of growing over the target card. The dock's
     // left edge only moves with the layout step, which is exactly this box's stale lifecycle.
-    if (objectiveEdgeBoxes.right && typeof document !== 'undefined'
-      && document.documentElement && document.documentElement.style
-      && typeof document.documentElement.style.setProperty === 'function') {
-      const value = `${Math.round(objectiveEdgeBoxes.right.left)}px`;
-      const style = document.documentElement.style;
-      if (lastRightDockLeft !== value) {
-        lastRightDockLeft = value;
-        style.setProperty('--sf-rightdock-left', value);
-      }
-    }
+    if (objectiveEdgeBoxes.right) publishSeat('--sf-rightdock-left', `${Math.round(objectiveEdgeBoxes.right.left)}px`);
     return objectiveEdgeBoxes;
   }
   // Other persistent UI owners may register a short-lived flight caption. Keep those captions in
@@ -7689,8 +7670,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function publishSwarmReceiptTop() {
     if (typeof document === 'undefined') return;
     const body = document.body;
-    const rootEl = document.documentElement;
-    if (!body || !rootEl?.style) return;
+    if (!body) return;
     if (!body.classList.contains('sf-swarm-flight') && !body.classList.contains('sf-swarm-hud')) return;
     const lane = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
     const mayShare = receiptGeometryRects && alertLanePlacementStale;
@@ -7708,11 +7688,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
       if (bottom > 0) top = Math.round(bottom + 8);
     }
-    const key = String(top);
-    if (rootEl.dataset.sfSwarmReceiptTop !== key) {
-      rootEl.dataset.sfSwarmReceiptTop = key;
-      rootEl.style.setProperty('--sf-swarm-receipt-top', `${top}px`);
-    }
+    publishSeat('--sf-swarm-receipt-top', `${top}px`);
     return measuredAlerts;
   }
   function placeReceiptLane(resolvedLayout = null) {
@@ -8097,6 +8073,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     frame, frameTasks, projections, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles, mountAdventure, unmountAdventure, get cargoBag() { return cargoBag; },
+    reticleScreenPoint,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
     getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),

@@ -46,7 +46,7 @@ export const NOCTURNE_LIGHT_PROFILES = freeze({
   // CX-093: pooled point lights for LARGE canisters/cargo ONLY (priority 0; small pickups stay
   // purely material-lit with zero light-pool cost). Each lamp sits on its real emissive source.
   pickup_repair: light('point', 0xb8ffe6, 900, 48, 0),
-  pickup_charge: light('point', 0xb45cff, 950, 48, 0),
+  pickup_charge: light('point', 0xb45cff, 360, 34, 0),
   pickup_cargo: light('point', 0xffaa2b, 850, 52, 0),
 });
 

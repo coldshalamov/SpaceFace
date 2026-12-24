@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { SWARM_HUD_LAYER_CSS, createSwarmHudLayer } from '../src/ui/swarmHudLayer.js';
+import { takeSeat } from '../src/ui/hudSeat.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
 const JUICE_SRC = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
@@ -41,11 +42,7 @@ function mountLayer() {
   doc.getElementById = (id) => (id === 'hud' ? hud : getById(id));
   globalThis.document = doc;
   const writes = [];
-  const setProperty = doc.documentElement.style.setProperty.bind(doc.documentElement.style);
-  doc.documentElement.style.setProperty = (name, value) => {
-    if (name === '--sf-swhud-centre-foot') writes.push(String(value));
-    setProperty(name, value);
-  };
+  takeSeat('--sf-swhud-centre-foot', { style: { setProperty: (name, value) => writes.push(value), removeProperty() {} } });
   const layer = createSwarmHudLayer();
   return {
     layer, writes, observers,
@@ -66,7 +63,7 @@ const VIEW = {
   roundKicker: 'ROUND 4', roundName: 'Mind the Gap', roundNum: '5', roundUnit: 'left', roundMode: 'fight',
   chainVisible: true, chainMult: '×2', chainCount: 18, chainLine: '', chainTier: 2,
   chainOverdrive: false, chainUrgency: '', chainDepleteQ: 0.8, chainAria: 'Chain ×2',
-  scrapVal: 240, scoreVal: 1860, scrapText: '240', scoreText: '1,860', roomMultText: '', roomFlashAt: -1,
+  scrapVal: 240, scrapText: '240', roomMultText: '', roomFlashAt: -1,
   castSig: '', guidanceText: '', guidanceWarn: false, twistText: '', heroCueText: '', heroCueState: '',
   modsText: '', deathText: '',
 };
@@ -131,7 +128,7 @@ test('CX-138: the Swarm lane inventory is exactly the contract table, with no Ad
       for (const child of node.children || []) walk(child);
     };
     walk(root);
-    // Top-centre: round plate + chain readout. Top-left: LV chip. Top-right: scrap and score.
+    // Top-centre: round plate + chain readout. Top-left: LV chip. Top-right: Scrap.
     for (const cls of ['sf-swhud__lv', 'sf-swhud__centre', 'sf-swhud__round', 'sf-swhud__chain',
       'sf-swhud__purse', 'sf-swhud__scrap-num']) {
       assert.ok(classes.has(cls), `the Swarm HUD must mount .${cls}`);

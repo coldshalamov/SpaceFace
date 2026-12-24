@@ -12,6 +12,9 @@
 import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
+import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
+import { stampPlayerThrow } from '../../../src/systems/collisionConsequences.js';
+import { STRANGE_KINDS } from '../../../src/data/strangeCargo.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -851,8 +854,154 @@ function shipLineup({ state, spawn }) {
   return { events: [], holdFrames: 3, placed };
 }
 
+/** Every kind with a tell of its own, stood round the pilot and caught two thirds through its wind-up. */
+function enemyTells({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const kinds = ['corsair_raider', 'reaver_pirate', 'bruiser_brawler', 'choir_zealot', 'load_tug', 'mine_layer_jackal',
+    'warden_escort', 'quiet_ghost', 'field_anchor_controller', 'pd_screen_escort'];
+  const events = [], placed = [];
+  kinds.forEach((id, i) => {
+    const row = Math.floor(i / 5);
+    const pos = { x: pl.pos.x - 165 + (i % 5) * 68, z: pl.pos.z + (row ? 52 : -52) };
+    const e = spawn({ ...makeEnemySpawnSpec(id, 1, pos), rot: row ? -1.2 : 1.2 });
+    if (!e) return;
+    e.data.runCohort = 'survival';
+    placed.push(id);
+    events.push(['ai:telegraph', { entityId: e.id, targetId: pl.id, tick: state.tick, doctrineId: 'still', phase: 'windup', kind: 'engine_flare', durationTicks: 36 }]);
+  });
+  return { events, holdFrames: 24, placed };
+}
+
+/** Twelve Wasps firing in mid turn, caught three frames in: the bow and stern side jets and the gun's own light.
+ *  It must read as twelve clean ships spitting light, with nothing pale beside a hull. */
+function waspGuns({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const events = [], placed = [];
+  for (let i = 0; i < 12; i++) {
+    const rot = 0.5 + i * 0.52, cos = Math.cos(rot), sin = Math.sin(rot);
+    const pos = { x: pl.pos.x - 105 + (i % 4) * 70, z: pl.pos.z - 62 + Math.floor(i / 4) * 55 };
+    const e = spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, pos), rot, vel: { x: cos * 60, z: sin * 60 } });
+    if (!e) continue;
+    placed.push(e.id);
+    const at = (ahead, side) => ({ x: pos.x + cos * ahead - sin * side, z: pos.z + sin * ahead + cos * side });
+    for (const end of [1, -1]) {
+      events.push(['ship:rcsPulse', { shipId: e.id, ...at(end * 5.3, end * 2.6), dirX: -sin * end, dirZ: cos * end,
+        intensity: 1, radius: e.radius, runaway: false }]);
+    }
+    events.push(['combat:fire', { ownerId: e.id, weaponId: 'wpn_pulse_laser_s', origin: at(11, 0), dir: { x: cos, z: sin }, angle: rot }]);
+  }
+  return { events, holdFrames: 3, placed: placed.length };
+}
+
+/** The haul in mid swing: a rock on the pilot's Rope breaks three real Wasps, one after another, and carries them
+ *  round while the camera draws 15 pictures a second. A live Wasp hangs beside it to compare. Nothing is posed:
+ *  the kills, the wrecks and the swing come out of the simulation. */
+// A thrown rock breaks one ship of each hull that parts in two; `after` ticks later the halves are photographed.
+const shipHalves = (after) => ({ state, spawn, step, handsOff }) => {
+  const pl = state.entities.get(state.playerId);
+  handsOff();
+  const kinds = ['wasp_swarmer', 'reaver_pirate', 'bruiser_brawler', 'tether_control_raider'];
+  const ships = kinds.map((id, i) => spawn({ ...makeEnemySpawnSpec(id, 1, { x: pl.pos.x - 105 + i * 70, z: pl.pos.z - 45 }), rot: 0.5 }));
+  step(1);
+  for (const ship of ships) {
+    Object.assign(ship, { hull: 1, shield: 0, armorHp: 0 });
+    const rock = spawn({ type: 'asteroid', pos: { x: ship.pos.x + 4, z: ship.pos.z - 42 }, vel: { x: 0, z: 130 }, radius: 8, mass: 34,
+      hull: 400, hullMax: 400, physicsBody: { mass: 34, dynamic: true }, data: { typeId: 'ast_common_rock' } });
+    stampPlayerThrow(state, rock);
+  }
+  let ticks = 0;
+  while (ships.some((ship) => ship.alive !== false) && ticks++ < 40) step(1);
+  step(after);
+  return { events: [], holdFrames: 2, ticks, focus: { x: pl.pos.x, z: pl.pos.z - 30 },
+    pieces: state.entityList.filter((e) => e?.type === 'wreck' && e.data?.fractureVisual).map((e) => [e.data.fracturePiece, e.data.fractureVisual.lootTableId, Math.round(e.mass)]) };
+};
+
+function haulSwing({ state, spawn, system, step, handsOff }) {
+  const pl = state.entities.get(state.playerId);
+  if (!pl) return { events: [], holdFrames: 4 };
+  handsOff();
+  system('tetherGameplay').letGo(state);
+  step(2);
+  const reach = 90, turn = 1, pace = 185;
+  const start = (Number(pl.rot) || 0) - 1.9;
+  const at = (angle, r = reach) => ({ x: pl.pos.x + Math.cos(angle) * r, z: pl.pos.z + Math.sin(angle) * r });
+  const rock = spawn({ type: 'asteroid', pos: at(start), vel: { x: 0, z: 0 }, radius: 12, mass: 34, hull: 400, hullMax: 400,
+    physicsBody: { mass: 34, dynamic: true }, data: { typeId: 'ast_common_rock' } });
+  step(1);
+  const rope = system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: rock.id });
+  const angleOf = () => Math.atan2(rock.pos.z - pl.pos.z, rock.pos.x - pl.pos.x);
+  const push = () => {
+    const a = angleOf(), mass = rock.mass;
+    queuePhysicsImpulse(rock, { x: (-Math.sin(a) * turn * pace + (pl.vel?.x || 0) - rock.vel.x) * mass, y: 0,
+      z: (Math.cos(a) * turn * pace + (pl.vel?.z || 0) - rock.vel.z) * mass }, { tick: state.tick, kind: 'still' });
+  };
+  const broken = [];
+  for (let n = 0; n < 3; n++) {
+    push();
+    step(3);
+    const foe = spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(angleOf() + turn * 0.42)), rot: angleOf() + 0.8 });
+    let ticks = 0;
+    while (foe.alive !== false && ticks++ < 40) step(1);
+    broken.push(foe.alive === false ? ticks : null);
+  }
+  push();
+  step(2);
+  const aboard = state.entityList.filter((e) => e?.type === 'wreck' && e.collides === false);
+  spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(angleOf() + turn * 3.3, 70)), rot: 0.6 });
+  return { events: [], holdFrames: 14, ticksPerPicture: 4, rope: rope?.ok === true || rope?.reason, broken,
+    aboard: aboard.map((e) => ({ piece: e.data.fracturePiece, of: e.data.hulkVisual?.lootTableId })),
+    pace: Math.round(Math.hypot(rock.vel.x, rock.vel.z)), out: Math.round(Math.hypot(rock.pos.x - pl.pos.x, rock.pos.z - pl.pos.z)) };
+}
+
+/** Lagrange's star `mass` full (of 60), from close by: `swell` half way through it, or its shove going out. */
+const starRead = (mass, { swell = false, burst = false } = {}) => ({ state, system, step }) => {
+  const pl = state.entities.get(state.playerId);
+  Object.assign(pl.pos, { x: pl.pos.x - 1130 + 190, z: pl.pos.z - 220 - 190 });
+  pl.vel.x = pl.vel.z = 0;
+  step(1);
+  system('runSession').setStar({ mass, swellAt: swell ? state.simTime - 1.4 : null });
+  return { events: burst ? [['lagrange:starBurst', {}]] : [], holdFrames: burst ? 24 : 50 };
+};
+
+/** The Foundry's launch totem in round seven: lit and waiting, a pilot `t` seconds into the spin, or on his way. */
+const launchRead = (t, { fire = false } = {}) => ({ state, system, step, spawn, handsOff }) => {
+  handsOff();
+  const pl = state.entities.get(state.playerId), arena = system('survivalArena');
+  state.run = { ...state.run, wave: 7 };
+  arena.bus.emit('survivalArena:installed', {});
+  const totem = state.entityList.find((e) => e.data?.launchSpot === 'launch_west');
+  const { x, z } = totem.pos;
+  Object.assign(pl.pos, { x: x + 90, z: z + 70 });
+  pl.vel.x = pl.vel.z = 0;
+  step(2);
+  if (t > 0) system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: totem.id });
+  for (let i = 0; i < 7; i++) spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 7, { x: x + 170 + i * 44, z: z + 40 + (i % 3) * 34 }), rot: Math.PI });
+  for (let i = 0; i < t * 60; i++) { Object.assign(state.input.aimWorld, { x: x + 400, z: z + 90 }); step(1); }
+  if (fire) { system('tetherGameplay').letGo(state); step(14); }
+  return { events: [], holdFrames: 6, launch: state.player.launchTotem?.phase };
+};
+
+/** A bought strike on the frames it is drawn: the receipts src/systems/swarmCallins.js sends. */
+function callin(events, holdFrames) {
+  return ({ state }) => {
+    const { x, z } = state.entities.get(state.playerId).pos;
+    const lance = { callinId: 'orbital_lance', pos: { x: x + 90, z: z - 40 }, radius: 34, leadS: 0.8 };
+    return { events: events.map((e) => [e, e === 'swarm:smartBomb' ? { pos: { x, z }, radius: 240 } : lance]), holdFrames };
+  };
+}
+
 export const STAGES = Object.freeze({
+  'callin-bomb': callin(['swarm:smartBomb'], 9),
+  'callin-lance-paint': callin(['swarm:callinTelegraph'], 24),
+  'callin-lance': callin(['swarm:callinStrike'], 6),
+  'launch-lit': launchRead(0), 'launch-spin': launchRead(1.3), 'launch-shot': launchRead(1.6, { fire: true }),
+  'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
+  'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
+  'haul-swing': haulSwing,
+  'ship-halves': shipHalves(6), 'ship-halves-late': shipHalves(90),
   'ship-lineup': shipLineup,
+  'enemy-tells': enemyTells,
+  'wasp-guns': waspGuns,
   'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,
   gunhit,
@@ -867,6 +1016,7 @@ export const STAGES = Object.freeze({
   'station-fuel-tank': stationFuelTank(false),
   'station-fuel-tank-wreck': stationFuelTank(true),
   'kelp-focus': kelpFocus,
+  'strange-cargo': strangeCargoRow,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
   'totem-crucible': crucibleRead(false), 'totem-crucible-charged': crucibleRead(true),
@@ -884,6 +1034,22 @@ export const STAGES = Object.freeze({
   'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });
 
+/** The three pieces of strange cargo beside the pilot, each doing what it does before and after it is let go. */
+function strangeCargoRow({ state, spawn }) {
+  const pl = state.entities.get(state.playerId), bodies = [];
+  const put = (kind, x, z, data = {}, vel = { x: 0, z: 0 }) => {
+    const k = STRANGE_KINDS[kind];
+    const e = spawn({ type: 'payload', name: k.name, team: 2, pos: { x: pl.pos.x + x, z: pl.pos.z + z }, vel, radius: k.radius, mass: k.mass,
+      hull: 1, hullMax: 1, collides: true, physicsBody: { dynamic: true, radius: k.radius, mass: k.mass }, flags: { invuln: true },
+      data: { strangeKind: kind, masslineTetherable: true, packagedPropFile: k.file, packagedPropSlot: 'place', packagedPropRadius: k.radius, ...data } });
+    if (e) bodies.push(e.id);
+  };
+  put('heartstone', -72, -30); put('seed', -36, 38, {}, { x: 14, z: -6 }); put('seed', 30, 44, { strangeRooted: true });
+  put('drum', 40, -34); put('drum', 88, 6, { strangeLit: true });
+  state.player.strange = { ...state.player.strange, bodies };
+  return { events: [], holdFrames: 40, focus: { x: pl.pos.x, z: pl.pos.z } };
+}
+
 /** The flown hull's own trick on the frame it lands, from the receipt the simulation publishes for it. */
 function shipTrick({ state, spawn }) {
   const pl = state.entities.get(state.playerId);
@@ -897,6 +1063,12 @@ function shipTrick({ state, spawn }) {
     ship_hornet: () => [['tether:cut', { targetId: null, launchDv: 70, velocity }]],
     ship_mule: () => [['blade:struck', { shipId: pl.id, targetId: foe(34, 10).id, stopped: false, side: 1, count: 1,
       speed: 300, mass: 40, pos: at(22, 4), tick: state.tick, impactNormal: { x: -cos, z: -sin } }]],
+    ship_hawser: () => [40, 76, 112].map((side, i) => ['hull:trick', { shipId: pl.id, trick: 'trawl', targetId: foe(20, side).id,
+      ...at(20, side), dx: cos, dz: sin, speed: 130, mass: 20, count: i + 1 }]),
+    ship_ironback: () => [['hull:trick', { shipId: pl.id, trick: 'brace', targetId: null, ...at(0, 0), dx: cos, dz: sin, speed, whipTo: 0 }]],
+    ship_atlas: () => [['hull:trick', { shipId: pl.id, trick: 'broadside', targetId: foe(-80, 30).id, ...at(0, 0),
+      dx: -cos, dz: -sin, speed: 110, charge: 1, count: 1 }]],
+    ship_ranger: () => [['hull:trick', { shipId: pl.id, trick: 'mark', fresh: true, targetId: foe(120, 40).id }]],
   }[pl.data.defId]();
   return { events, holdFrames: 4 };
 }

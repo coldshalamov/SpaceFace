@@ -373,8 +373,8 @@ test('parseLsTree reads blob size and path', () => {
 });
 
 test('quoteLoadError returns the player sentence and ignores ordinary text', () => {
-  const q = quoteLoadError('boot\nThe authored starter ship could not be loaded. Retry Launch; saved games are unchanged.\nstack');
-  assert.equal(q, 'The authored starter ship could not be loaded. Retry Launch; saved games are unchanged.');
+  const q = quoteLoadError('boot\nThe authored starter ship could not be loaded. Try again. Your saves are unchanged.\nstack');
+  assert.equal(q, 'The authored starter ship could not be loaded. Try again. Your saves are unchanged.');
   assert.equal(quoteLoadError('The opening scenario could not be loaded today'), 'The opening scenario could not be loaded');
   assert.equal(quoteLoadError('SpaceFace could not finish starting'), 'SpaceFace could not finish starting');
   assert.equal(quoteLoadError('Launch round 1'), null);

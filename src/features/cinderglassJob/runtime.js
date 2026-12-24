@@ -279,7 +279,7 @@ export const cinderglassJobSystem = {
       headline = 'Preparing the original convoy hardware.';
       detail = st.admissionReason ? `Waiting for ${st.admissionReason.replaceAll('_', ' ')}. No deposit has been charged.` : 'Preparing the eight original hulls and receiving sites. Track the convoy while they prepare; no deposit has been charged.';
       choices.push({ id: 'track', markerId: 'cinderglassJob:marshal', label: 'Track Dask convoy' },
-        { id: 'retryAdmission', label: 'Retry preparation' }, { id: 'abandon', label: 'Abandon this recovery' });
+        { id: 'retryAdmission', label: 'Try again' }, { id: 'abandon', label: 'Abandon this recovery' });
     } else if (st.serviceActive) {
       headline = `Servicing the external latch · ${Math.floor(st.serviceProgressS / CINDERGLASS_JOB_SERVICE_SECONDS * 100)}%`;
       detail = `Hold close, matched drift and clear sightlines for ${CINDERGLASS_JOB_SERVICE_SECONDS} seconds.`;

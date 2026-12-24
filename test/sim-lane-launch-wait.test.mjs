@@ -14,7 +14,7 @@ test('a launch press observes only the lane verdict and cannot time out on its o
   resolve({ ok: true });
   await Promise.resolve();
   assert.deepEqual(calls, ['ready']);
-  assert.match(SIM_WORKER_UNAVAILABLE_TEXT, /Retry/);
+  assert.match(SIM_WORKER_UNAVAILABLE_TEXT, /Try again/);
 });
 
 test('a launch cannot race a closed or failed worker', async () => {

@@ -14,6 +14,7 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
 
@@ -38,11 +39,6 @@ export const WRONG_WAY_TUNING = Object.freeze({
   withFlowDecayS: 6,          // flying WITH the flow this long stands the tug down
   memoryCap: 32,
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: an oncoming civilian hauler running the lane the player is flying against.

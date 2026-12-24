@@ -360,7 +360,7 @@ export const SOUTH_ANCHORS = Object.freeze({
       // internal → Sedna Dark (5,15)
       Object.freeze({
         to: 'sector_sedna_dark',
-        pos: Object.freeze({ x: -4181, z: 836 }),
+        pos: Object.freeze({ x: -2190, z: 1050 }),
       }),
     ]),
     fields: Object.freeze([

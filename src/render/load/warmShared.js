@@ -1,7 +1,8 @@
 // Shared by speculative warm paths and the renderer's live admission and teardown code.
 import { playerEntityForRenderState } from '../runtime/residencyAdmissionQueries.js';
-import { fractureFragmentFilesForDef, wreckPackagedFile } from '../visualFactory.js';
+import { wreckPackagedFile } from '../visualFactory.js';
 import { packagedPropSpec } from '../visualOverrides.js';
+import { HULL_HALF_FILES } from '../../data/hullHalves.js';
 import {
   authoredPreloadPlanForEntity,
   collectFirstFlightCookEntities,
@@ -204,20 +205,13 @@ export function warmKillHulkDecode(owner, entity, sectorIdOverride) {
   const sectorId = sectorIdOverride !== undefined
     ? sectorIdOverride
     : (state.world && state.world.currentSectorId) || null;
-  const warmFile = (warmFilePath) => {
-    if (!warmFilePath) return;
-    const url = releasePartUrl(warmFilePath);
-    sharedWarmRequest(owner, '_decodeRunwayHulkFiles', warmFilePath, () => loadAuthoredPart(url, {
+  if (!file) return;
+  // A ship that parts in two needs its halves as soon as it needs its wreck.
+  for (const body of [file, ...(HULL_HALF_FILES[file] || [])]) {
+    const url = releasePartUrl(body);
+    sharedWarmRequest(owner, '_decodeRunwayHulkFiles', body, () => loadAuthoredPart(url, {
       renderer, slot: 'place', optional: true, residencyRole: 'kill-hulk-decode-runway', sectorId,
     }), { sectorId, assetKeys: [authoredPartCacheKey(url, 'place')] });
-  };
-  warmFile(file);
-  // Overkill fractures tear the hull into authored fragment GLBs on 'place'-slot pieces —
-  // slam kills are always on-glass at focal distance, so a hull that carries a fragment
-  // table warms those files alongside its whole-ship hulk.
-  const defId = entity.data && entity.data.defId;
-  for (const fragmentFile of fractureFragmentFilesForDef(defId) || []) {
-    warmFile(fragmentFile);
   }
 }
 

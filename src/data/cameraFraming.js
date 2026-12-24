@@ -148,14 +148,19 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   }),
 
   // A haul on the Rope (Swarm): from `fromCount` ships aboard the view shows the whole lap. The
-  // distance is solved for the ball hanging straight below the pilot at the full Rope, never for where
-  // it is, so the picture does not breathe as it goes round, and the look point rests a fixed way down
-  // the glass, which shows more above the pilot than below. SWARM_ZOOM.open is the ceiling.
+  // distance is solved for the full circle the ball swings through, never for where it is, so the
+  // picture does not breathe as it goes round, and the look point rests a fixed way down the glass,
+  // which shows more above the pilot than below. SWARM_ZOOM.open is the ceiling. A Rope too long for
+  // it, or a screen too narrow, would swing the ball off the glass: there the look point leans to the
+  // ball as it does for anything else on the Rope.
   haulFraming: Object.freeze({
     fromCount: 3,
     lookDownWu: 20,
     lookSettleS: 0.6,     // there, and back when fewer are aboard
-    safeNdc: 0.9,         // the ball needs nearly all of the glass
+    stretchFadeS: 4,      // how long the view remembers how far a fast swing stretched the Rope
+    safeNdc: 0.96,        // the ball needs nearly all of the glass
+    leanFrom: 1.04,       // the circle asks for this much more than the ceiling: it touches the edge
+    leanFull: 1.3,        // and from here the look point leans all the way
   }),
 
   // Flyby Focus lease (fh2-feel-frame-06): a live lease (state.player.flybyFocus, granted by

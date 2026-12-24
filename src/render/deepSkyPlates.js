@@ -33,15 +33,6 @@ import { wallNowMs as now } from '../core/wallNow.js';
  * matching paintedPlanets.js. `residentBytes` is RGBA8 including the full mip tail.
  */
 export const DEEP_SKY_PLATES = Object.freeze({
-  // Helios's accent: the gold-green estuary repaint (master art/masters/helios). Same 1672x941
-  // frame as the plate it replaced, so the sector's residency budget is unchanged.
-  'helios-amber-estuary': Object.freeze({
-    id: 'helios-amber-estuary',
-    url: '/assets/background/helios-amber-estuary-x3.png',
-    width: 1672,
-    height: 941,
-    residentBytes: 8387888,
-  }),
   'core-lantern-shelf': Object.freeze({
     id: 'core-lantern-shelf',
     url: '/assets/background/deep-sky/core-lantern-shelf.png',
@@ -63,22 +54,21 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // §22.5 C6 sector skies — the six baked backdrops from vm-drop/sector-skies (set manifest:
+  // Helios's whole sky in one painting: the gas giant's sunlit limb and the star's glow upper
+  // right, true darks where the ship flies. It is the base sky, so nothing is mixed over it.
+  'sky-helios-sunward-limb': Object.freeze({
+    id: 'sky-helios-sunward-limb',
+    url: '/assets/background/deep-sky/sky-helios-sunward-limb.png',
+    width: 2048,
+    height: 1152,
+    residentBytes: 12582892,
+  }),
+  // §22.5 C6 sector skies — five baked backdrops from vm-drop/sector-skies (set manifest:
   // assets/background/deep-sky/sector-skies/manifest.json). These are the region's BASE sky
   // image (profile background.sky), not paintedSky accent plates: they answer the darker
   // action-over-sky luminance budget (~0.013-0.017 mean), which is why they are not entries in
   // the accent-plate bake manifest above. `sky-galactic-spur` is the single galaxy-allowed
   // image and only the tethys profile binds it.
-  'sky-helios-orbital-void': Object.freeze({
-    id: 'sky-helios-orbital-void',
-    url: '/assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png',
-    // Scene-linear scattered light under the warm painted estuary. Applied in
-    // the existing composite, so the original texture and upload stay shared.
-    lift: Object.freeze([0.006, 0.024, 0.064]),
-    width: 2048,
-    height: 1024,
-    residentBytes: 11184812,
-  }),
   'sky-core-trade-constellation': Object.freeze({
     id: 'sky-core-trade-constellation',
     url: '/assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png',

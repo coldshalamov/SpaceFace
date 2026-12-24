@@ -112,6 +112,10 @@ html:root:root:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-stat
 @media (min-width:901px) and (max-height:800px) {
   html:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row { box-sizing:border-box !important; padding-block:2px !important; display:flex !important; align-items:center !important; align-content:center !important; flex-wrap:wrap !important; column-gap:8px !important; min-height:38px !important; height:auto !important; }
   html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row__role { margin:0 0 0 auto !important; }
+  /* under the desk there is room for two leads and the board keys */
+  html:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__desk { margin:0 0 4px !important; }
+  html:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__leads:has(.sx-bar__desk) :is(.sx-lead__rows, .sx-bar__foot) { margin-block:4px 0 !important; }
+  html:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar__desk ~ .sx-lead__rows > .sx-lead:nth-child(n+3) { display:none !important; }
 }
 ${T} .sx-bar__hang[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
 /* A tall stage carries the scene: the portrait grows with the window and fills its own column (the talk grid

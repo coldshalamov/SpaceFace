@@ -6,6 +6,7 @@ import { makeShipEntitySpec } from './ships.js';
 import { forEachJobInteractable } from '../world/livingWorldViews.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { NPC_JOB_PHASE } from './npcJobs.js';
+import { firstMinuteQuiet } from '../onboarding/openingQuiet.js';
 import { CHARON_SUPPLY } from '../world/charonSupplyReadout.js';
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE, MAX_GENERAL_SALVORS_PER_SECTOR, MAX_YARD_TUGS_PER_SECTOR, PINNED_BODY_MASS, TOWABLE_BODY_MIN_RADIUS_WU, TRAFFIC_ROLES, YARD_TUG_LOT, factionHullFor, stationIdentity } from './traffic.js';
 
@@ -187,6 +188,9 @@ export const trafficTugOps = {
     const assign = this.helpers && this.helpers.npcJobs && this.helpers.npcJobs.assign;
     if (typeof assign !== 'function') return 0; // golden / headless without job runtime → no tugs
     if ((this.state.mode || 'flight') !== 'flight') return 0;
+    // The tug works the berth nearest the pilot, so on a new game it came up on the opening seat and rammed
+    // it. The yard starts towing once the opening is over.
+    if (this.state.world?.sectors?.[sectorId]?.openingSeat && firstMinuteQuiet(this.state)) return 0;
     this._ensureState();
     const stations = this._sectorStations();
     if (stations.length < 2) return 0; // a tow needs somewhere to take the body

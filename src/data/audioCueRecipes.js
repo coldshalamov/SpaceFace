@@ -8,6 +8,13 @@ export const MINE_CAP_REFUSAL_RECIPE = 'sfx_massline_deny';
 
 export const CAPITAL_PREDET_RECIPE = 'sfx_doctrine_ranged_charge';
 
+// The moments the band answers itself, in the room's key and on the beat (bandScore.js playBandMoment).
+export const BAND_CUES = Object.freeze({
+  'swarm.clearResolve': 'won',
+  'swarm.bossIntro': 'boss',
+  'swarm.newBest': 'best',
+});
+
 // Semantic cue ids (audio:cue / toast / ui:*) -> recipe id.
 export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'mines:capReached': MINE_CAP_REFUSAL_RECIPE,
@@ -17,14 +24,12 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'swarm.slamThud': 'sfx_swarm_slam_thud',
   'swarm.slamStinger': 'sfx_moment_stinger',
   'swarm.tallyTick': 'sfx_ui_confirm',
-  'swarm.clearResolve': 'sfx_round_clear',
-  'swarm.bossIntro': 'sfx_champion_arrive',
   'swarm.bossDown': 'sfx_boss_down',
   'swarm.chainTier': 'sfx_promotion_chord',
   'swarm.chainShatter': 'sfx_swarm_chain_shatter',
   'swarm.chainWarn': 'sfx_swarm_alert_tick',
-  click: 'sfx_ui_click', ui_click: 'sfx_ui_click', uiClick: 'sfx_ui_click',
-  hover: 'sfx_ui_hover', ui_hover: 'sfx_ui_hover', uiHover: 'sfx_ui_hover',
+  click: 'sfx_ui_click', ui_click: 'sfx_ui_click',
+  hover: 'sfx_ui_hover', ui_hover: 'sfx_ui_hover',
   confirm: 'sfx_ui_confirm', ui_confirm: 'sfx_ui_confirm', buy: 'sfx_ui_confirm', sell: 'sfx_ui_confirm',
   deny: 'sfx_ui_error', error: 'sfx_ui_error', alert: 'sfx_ui_alert', warning: 'sfx_ui_alert',
   pickup: 'sfx_loot_collect', cash: 'sfx_ui_confirm',
@@ -43,11 +48,10 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'service.decantRefused': MINE_CAP_REFUSAL_RECIPE,
   // Station hub / mission-log navigation cues (must not collapse to generic click).
   ui_accept: 'sfx_ui_confirm', ui_undock: 'sfx_undock_release',
-  ui_charge_start: 'sfx_jump_charge', ui_charge_abort: 'sfx_ui_back',
   // Salvage scan resolve — soft Focus-adjacent ping, distinct from lock_acquired.
   scan_resolve: 'sfx_scan_pulse',
   // Gameplay cues with dedicated recipes (drill.js loot/hazard, countermeasures.js, combat shield break).
-  loot_collect: 'sfx_loot_collect', mining_core_fizzle: 'sfx_mining_core_fizzle',
+  mining_core_fizzle: 'sfx_mining_core_fizzle',
   shield_break: 'sfx.shieldBreak', cm_chaff: 'sfx_cm_chaff', cm_ecm: 'sfx_cm_ecm',
   // WANTED heat escalation/clear — gameplay warning voices, not menu feedback. They ride the ui
   // bus like every established warning: the alarm cuts through squelch as a priority voice
@@ -60,7 +64,6 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'presentation.tether.whip_impact': 'sfx.tetherSnap',
   // Massline Physics Identity (Wave M2): throw/sling/tumble/bullet-time/cloak semantic cues.
   'massline.throw': 'sfx_massline_throw',
-  'massline.solutionLock': 'sfx_massline_solution',
   'massline.sling': 'sfx_massline_sling',
   // Apex crest release (tetherGameplay.rateRelease releasedAtApex): the "you nailed that" whoosh.
   'massline.slingshotApex': 'sfx_massline_apex',
@@ -75,7 +78,6 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'massline.bombDrop': 'sfx_massline_bomb_drop',
   'massline.reel': 'sfx_massline_reel_whine',
   'massline.release': 'sfx_massline_release',
-  'massline.bridle': 'sfx_massline_bridle_chord',
   // Gyre Snare (held-verb katamari lash): wake shimmer, snag latch, per-absorb glass tick,
   // strain tension, launch bowl, lash release, beam power-down, ball-death grave shatter.
   gyre_snare_beam: 'sfx_gyre_beam', gyre_snare_snag: 'sfx_gyre_snag',
@@ -93,9 +95,7 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   // Rung-10 threat warning (massline.threat / massline.counter_tether.* presentation cues): the
   // low growl authored beside the other massline recipes — a live line under load, not a break.
   'presentation.massline.threat': 'sfx_massline_threat',
-  'presentation.tether.reel': 'sfx_massline_reel_whine',
   'presentation.tether.release': 'sfx_massline_release',
-  'presentation.tether.bridle': 'sfx_massline_bridle_chord',
   'presentation.travel.cruise_charge': 'sfx.cruiseCharging',
   'presentation.travel.lane_lock': 'sfx_travel_motif',
   'presentation.travel.cancel': 'sfx_travel_cancel',
@@ -217,7 +217,6 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'presentation.scenario.signal': 'sfx_scenario_signal',
   'presentation.comms.kessler': 'sfx_comms_kessler',
   'presentation.comms.denial': 'sfx_comms_denial',
-  'presentation.comms.priority': 'sfx_ui_alert',
   'presentation.objective.split': 'sfx_objective_priority_split',
   'presentation.branch.resolved': 'sfx_branch_resolved',
   // Causal grammar family voices (causalVfxGrammar.audioCue). field/reaction are the
@@ -258,16 +257,6 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'fields:deployed:cone': 'sfx_field_deploy_cone',
   'fields:deployed:skim': 'sfx_field_deploy_skim',
   'fields:deployed:seed': 'sfx_field_deploy_seed',
-  'fields.deployed.well': 'sfx_field_deploy_well',
-  'fields.deployed.repulsor': 'sfx_field_deploy_repulsor',
-  'fields.deployed.cone': 'sfx_field_deploy_cone',
-  'fields.deployed.skim': 'sfx_field_deploy_skim',
-  'fields.deployed.seed': 'sfx_field_deploy_seed',
-  'field.deploy.well': 'sfx_field_deploy_well',
-  'field.deploy.repulsor': 'sfx_field_deploy_repulsor',
-  'field.deploy.cone': 'sfx_field_deploy_cone',
-  'field.deploy.skim': 'sfx_field_deploy_skim',
-  'field.deploy.seed': 'sfx_field_deploy_seed',
   well: 'sfx_field_deploy_well',
   repulsor: 'sfx_field_deploy_repulsor',
   cone: 'sfx_field_deploy_cone',

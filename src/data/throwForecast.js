@@ -18,10 +18,12 @@ import { launchPlan, burstPlan, springAccel } from '../matter/aggregateMass.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
+import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, lagrangeStarAimed, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
+import { SIM_DT } from '../core/clock.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
 const CORRIDOR_PAD_WU = 90;       // how far off the line a body is still swept
-const COLLIDER_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'station', 'structure', 'payload', 'gate']);
+const COLLIDER_TYPES = new Set(['ship', 'drone', 'asteroid', 'prop', 'wreck', 'station', 'structure', 'payload', 'gate']);
 
 const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : ((state && state.tick) || 0) / 60);
@@ -35,6 +37,7 @@ const _profile = {};
 const _cands = [];
 
 const _spring = { ax: 0, az: 0 };
+const _ride = { x: 0, z: 0 };
 
 /**
  * Run the release the way execution runs it, from the ball's CURRENT state: `coilTicks` ticks of the
@@ -76,7 +79,8 @@ function liveFields(state) {
 
 /**
  * Forecast a thrown ball. `ball` = the live core entity (read only); `start` = { x, z } where the
- * integration begins and `exit` = { x, z } the velocity there. Returns
+ * integration begins and `exit` = { x, z } the velocity there. `opts.steer(x, z, vx, vz, t, out)` adds the
+ * turn of a throw that is on its way to the body `opts.goalId` to out.ax and out.az. Returns
  * `{ points: [x0,z0,…], hit: {id,t,x,z,relSpeed}|null, moves: [], endT, conditional: true }` or null.
  */
 export function forecastThrow(state, ball, start, exit, opts = {}) {
@@ -86,11 +90,17 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (!(speed > 1e-3)) return null;
   const horizonS = TRAJECTORY_BUDGET.horizonS;
 
+  const live = liveFields(state);
+  // In the Rift a throw goes round the core, so nothing beside its first heading is out of its way.
+  const core = lagrangeCoreField(state, live);
+
   // Candidate corridor along the straight line, widened for the ball and the pad.
-  const reach = speed * horizonS;
+  const reach = (core ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed) * horizonS;
   const ux = exit.x / speed, uz = exit.z / speed;
-  const mid = { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
-  queryPhysicalBodies(state, mid, reach * 0.5 + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
+  // So does one that is being steered.
+  const turns = !!(core || opts.steer);
+  const mid = turns ? start : { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
+  queryPhysicalBodies(state, mid, (turns ? reach : reach * 0.5) + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
   _cands.length = 0;
   const skip = opts.skipIds || null;
   for (let i = 0; i < _query.length; i++) {
@@ -101,11 +111,11 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     if (e.physicsBody && e.physicsBody.material === 'sensor') continue;
     if (e.data && (e.data.gyreLaunched || e.data.gyreCore || e.data.collectorCore)) continue; // another aggregate: a ghost in the forecast
     const rx = e.pos.x - start.x, rz = e.pos.z - start.z;
-    const along = rx * ux + rz * uz;
+    const along = e.id === opts.goalId ? 0 : turns ? Math.hypot(rx, rz) : rx * ux + rz * uz;
     const across = Math.abs(rx * uz - rz * ux);
     const er = Math.max(1, finite(e.physicsBody && e.physicsBody.radius, finite(e.radius, 8)));
     if (along < -er - radius || along > reach + er + radius) continue;
-    if (across > radius + er + CORRIDOR_PAD_WU) continue;
+    if (!turns && across > radius + er + CORRIDOR_PAD_WU) continue;
     _cands.push({
       id: e.id, x: e.pos.x, z: e.pos.z, vx: finite(e.vel && e.vel.x), vz: finite(e.vel && e.vel.z),
       radius: er, along, type: e.type, anchored: e.type === 'station' || e.type === 'gate',
@@ -116,8 +126,8 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (_cands.length > TRAJECTORY_BUDGET.maxBodies) _cands.length = TRAJECTORY_BUDGET.maxBodies;
 
   // The same field kernel the ball feels in execution, sampled per fixed step.
-  const live = liveFields(state);
-  let fieldAccel = null;
+  const intoStar = !!core && lagrangeStarAimed(state, core.center);
+  let fieldAccel = null, ride = null, rideFrom = Infinity, rideTo = Infinity;
   if (live.length) {
     const profile = fieldBodyProfile(ball, state, _profile);
     const gated = fieldVelocityTermApplies(ball, profile);
@@ -128,7 +138,23 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
       if (!_inside.length) { out.ax = 0; out.az = 0; return out; }
       _P.x = x; _P.z = z; _V.x = vx; _V.z = vz;
       sampleFieldAcceleration(_P, gated ? _V : null, _inside, now + t, profile, out);
+      if (core && rideTo === Infinity) {
+        const dx = x - core.center.x, dz = z - core.center.z;
+        if (!ride && (ride = startLagrangeRide(dx, dz, vx, vz))) rideFrom = t;
+        const went = ride && stepLagrangeRide(ride, dx, dz, vx, vz, SIM_DT, _ride, intoStar);
+        if (went) { out.ax += (_ride.x - vx) / SIM_DT; out.az += (_ride.z - vz) / SIM_DT; }
+        if (ride && went !== 'round') rideTo = t;
+      }
       return out;
+    };
+  }
+
+  // A throw that is being sent somewhere turns as it flies.
+  const steer = opts.steer || null, field = fieldAccel;
+  if (steer) {
+    fieldAccel = (x, z, vx, vz, t, out) => {
+      if (field) field(x, z, vx, vz, t, out); else { out.ax = 0; out.az = 0; }
+      return steer(x, z, vx, vz, t, out);
     };
   }
 
@@ -143,6 +169,7 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     hit: im.hit ? { id: im.id, t: im.t, x: im.x, z: im.z, relSpeed: im.relSpeed } : null,
     hitBody: im.hit && im.index >= 0 ? _cands[im.index] : null,
     endT: _buf.endT, fieldAware: _buf.fieldAware, conditional: true, radius,
+    rideFrom, rideTo, // when it is on its way round Lagrange's core
   };
 }
 

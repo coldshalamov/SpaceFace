@@ -78,8 +78,8 @@ const NEXT_ACTION = Object.freeze({
   active_hunter_pursuit: 'Stay on the legal mark.',
   active_awaiting_choice: 'Choose how this closes.',
   active_hauler_lane_tax_choice: 'Pay, run, or veer — pick the lane.',
-  recovering_wait: 'Wait {n}s, then retry.',
-  recovering_ready: 'Retry the step.',
+  recovering_wait: 'Wait {n}s, then try again.',
+  recovering_ready: 'Try again.',
   completed: 'Path complete. Others stay open.',
   declined: 'Still available later. Start when ready.',
   abandoned: 'Path closed. Others stay open.',
@@ -432,7 +432,7 @@ function receiptLineOf(leaf, def) {
   }
   if (kind === 'step_done') return 'Step complete.';
   if (kind === 'step_failed') return 'Step failed.';
-  if (kind === 'recovered') return 'Retry armed.';
+  if (kind === 'recovered') return 'Ready to try again.';
   if (kind === 'abandoned') return 'Path closed.';
   if (kind === 'completed' || kind === 'ladder_completed') return 'Path complete.';
   if (kind === 'accepted') return 'Path started.';

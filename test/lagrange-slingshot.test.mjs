@@ -80,3 +80,98 @@ test('a launched rock routes its impact through combat as thrown mass', () => {
     assert.equal(kills[0].presentation.cause, 'body_collision');
   } finally { collisions.destroy(); swarmArena.destroy(); }
 });
+
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { createRunState } from '../src/core/runState.js';
+import { fields } from '../src/systems/fields.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
+import { forecastThrow } from '../src/data/throwForecast.js';
+
+/** Round 1 of the real room: its plates, its two pulls and the real solver. The pilot sits at the launch. */
+async function openRoom(t) {
+  const sim = createSimulation({ seed: 4, systems: [survivalArena, fields, collisionConsequences, physics, swarmArena] });
+  const { state, bus, registry } = sim, solver = registry.get('physics');
+  t.after(() => { solver._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(state.run, { arenaId: 'lagrange_crucible', wave: 1, phase: 'active' });
+  state.playerId = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { x: 80, z: 220 }, player: state.player })).id;
+  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed: 4, arenaId: 'lagrange_crucible', wave: 1 }), tick: 0 });
+  assert.ok(await solver.prepareBackend(state, { reset: true }));
+  for (const e of state.entityList) if (e.type === 'asteroid' || e.type === 'wreck') e.alive = false;
+  const step = n => { for (let i = 0; i < n; i++) sim.step(SIM_DT); };
+  step(70);
+  const { at } = activeSwarmSpaceLevel(state), core = { x: at.x + LAGRANGE_CORE.x, z: at.z + LAGRANGE_CORE.z };
+  const rides = [], slings = [];
+  bus.on('lagrange:ride', p => rides.push(p.entityId));
+  bus.on('lagrange:slingshot', p => slings.push(p.entityId));
+  // `tilt` turns the throw outward from the way round.
+  const load = (r, angle, speed, { way = 1, tilt = 0, thrown = true } = {}) => {
+    const head = angle + way * (Math.PI / 2 - tilt);
+    const body = sim.spawn({ type: 'payload', pos: { x: core.x + r * Math.cos(angle), z: core.z + r * Math.sin(angle) },
+      vel: { x: Math.cos(head) * speed, z: Math.sin(head) * speed }, radius: 7, mass: 10, hull: 200, hullMax: 200,
+      physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 },
+      data: { payloadType: 'freight' } });
+    if (thrown) stampPlayerThrow(state, body);
+    return body;
+  };
+  return { state, step, load, rides, slings };
+}
+
+test('wherever in the band a load is let go, it goes round clear of the jaws and comes back in seconds, thrown on along the same line', async t => {
+  const h = await openRoom(t);
+  for (const [r, angle, speed, how] of [[380, 0.2, 130], [520, 0.2, 130], [520, 2.9, 130, { way: -1 }],
+    [600, -0.6, 130], [700, 0.2, 250], [520, 0.2, 130, { tilt: 0.6 }], [380, 0.2, 250, { tilt: -0.6 }], [450, 0.2, 700]]) {
+    const body = h.load(r, angle, speed, how), from = { ...body.pos }, threw = { ...body.vel };
+    h.slings.length = h.rides.length = 0;
+    const since = h.state.simTime;
+    while (!h.slings.includes(body.id) && h.state.simTime < since + 10) h.step(1);
+    h.step(1);
+    const what = `let go ${r} out at ${speed}`, took = h.state.simTime - since;
+    assert.ok(h.slings.includes(body.id), `${what}: it comes round`);
+    assert.ok(took < 8.5, `${what}: in ${took.toFixed(1)} s`);
+    assert.ok(Math.hypot(body.pos.x - from.x, body.pos.z - from.z) < 90, `${what}: to where it was let go`);
+    const now = Math.hypot(body.vel.x, body.vel.z), want = Math.min(1400, speed * 1.6);
+    assert.ok(Math.abs(now - want) < want * 0.05, `${what}: thrown on at ${now.toFixed(0)}, not ${want}`);
+    assert.ok((body.vel.x * threw.x + body.vel.z * threw.z) / (now * speed) > 0.99, `${what}: the way it was thrown`);
+    assert.ok(body.data.thrownByPlayerUntil > h.state.simTime, 'still his throw when it lands');
+    assert.deepEqual(h.rides, [body.id], 'the picture is told once');
+    h.step(200);
+    assert.deepEqual([h.rides.length, h.slings.length], [1, 1], 'one lap a throw, one kick');
+    body.alive = false;
+    h.step(1);
+  }
+});
+
+test('a load nobody threw, and one still on the Rope, are not carried round', async t => {
+  const h = await openRoom(t);
+  h.load(500, 0.2, 200, { thrown: false });
+  h.step(30);
+  const held = h.load(500, 0.2, 200);
+  h.state.player.tether = { active: true, targetId: held.id };
+  h.step(30);
+  assert.deepEqual(h.rides, []);
+});
+
+test('the dotted line bends round the core the way the load goes', async t => {
+  const h = await openRoom(t);
+  const body = h.load(520, 0.2, 250);
+  const { points, rideFrom, rideTo } = forecastThrow(h.state, body, body.pos, body.vel);
+  assert.deepEqual([rideFrom, rideTo], [0, Infinity]);
+  for (let i = 0; i < 12; i++) {
+    h.step(10);
+    let off = Infinity;
+    for (let k = 2; k < points.length; k += 2) {
+      const x = points[k - 2], z = points[k - 1], dx = points[k] - x, dz = points[k + 1] - z;
+      const along = Math.max(0, Math.min(1, ((body.pos.x - x) * dx + (body.pos.z - z) * dz) / (dx * dx + dz * dz)));
+      off = Math.min(off, Math.hypot(x + dx * along - body.pos.x, z + dz * along - body.pos.z));
+    }
+    assert.ok(off < 12, `${(i + 1) / 6} s on it is ${off.toFixed(0)} off the line`);
+  }
+});

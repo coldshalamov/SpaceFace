@@ -325,7 +325,6 @@ function suppressBombCommand(state) {
   if (actions.bomb && typeof actions.bomb === 'object') actions.bomb.pressed = false;
   actions.dropBomb = false;
   actions.chargeThrow = false;
-  actions.swarmBombThrow = false;
 }
 
 function manualOverride(state) {

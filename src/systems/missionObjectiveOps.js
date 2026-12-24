@@ -5,7 +5,7 @@ import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missio
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
+import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, observeCinderKill, cinderExtrasSatisfied, acceptCinderRookReceipt, driveCinderRoute } from '../missions/cinderRoute.js';
 import { recordFurnaceAftermathFact, prepareFurnaceSettlement } from '../missions/furnaceWorksiteRuntime.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
@@ -76,10 +76,10 @@ const ROPE_BOULDER_TRANSIENT_REMOVAL_REASONS = new Set([
 // for every mission that is not the Hitch rope leg (checked first, before any data import use).
 function ropeDeliverStageFor(m) {
   if (!m || m.type !== 'tow_recovery' || !m.params) return null;
-  if (m.params.starterJobId !== 'starter_hitch' || Number(m.params.starterStep) !== 2) return null;
+  if (m.params.starterJobId !== 'starter_hitch') return null;
   const job = starterJobForShip('ship_kestrel');
-  const step = job && job.steps.find((row) => row && row.step === 2);
-  if (!step || step.objectiveOp !== 'rope_deliver') return null;
+  const step = job && job.steps.find((row) => row && row.objectiveOp === 'rope_deliver');
+  if (!step) return null;
   if (!HITCH_CLAIM_STAGE || step.claimBodyId !== HITCH_CLAIM_STAGE.claimBodyId) return null;
   return HITCH_CLAIM_STAGE;
 }
@@ -371,13 +371,11 @@ export const missionObjectiveOps = {
       }
       if (m.status !== 'active' || m.type !== 'mining_quota') continue;
       if (m.params.cmdtyId !== p.commodityId) continue;
-      // A starter cut pays only while its tool is fitted. The Hitch contract is a rich-core
-      // hold (Drill Amp) plus the mining laser. Iron mined without that fit does not count.
+      // A starter cut pays only while the mining laser is fitted. The Drill Amp an older ticket
+      // names is not asked for: Kessler's Swing Drive takes that mount.
       if (!starterMiningReceiptMatches(m, p, this.state)) continue;
       if (m.params.starterJobId) {
-        const ship = activeOwnedShip(this.state);
-        if (!shipCarriesModule(ship, m.params.requiredModule)) continue;
-        if (!shipCarriesModule(ship, 'mod_mining_laser_s')) continue;
+        if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_mining_laser_s')) continue;
       }
       const collected = m.params.starterWorkdayVersion && m.params.starterJobId === 'starter_hitch'
         ? (p.acceptedAmount ?? p.qty) : p.qty;
@@ -540,7 +538,7 @@ export const missionObjectiveOps = {
     }
     if (m.params && m.params.requiredModule === 'mod_ram_plate') {
       if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_ram_plate')) return;
-      if (!isBlindPass(m) && !starterRamKill(p)) return;
+      if (!isBlindPass(m) && !starterRamKill(p, this.state.playerId)) return;
     }
     if (m.storyTag === CONTRACT_47A_B2_TAG) {
       if (!registryWritForce(this.state, m, p)) return;
@@ -727,6 +725,12 @@ export const missionObjectiveOps = {
         // never a fabricated player kill or an extra bounty payment. Missing or
         // merely unloaded bodies do not qualify, and a dead slot never respawns.
         if (isWeighingCasualty(this.state, m, p)) this._settleBountyTargetKill(m, i, p);
+        continue;
+      }
+      // A runner that flies into the pilot's plate is rammed, not lost to somebody else.
+      if (m.params?.requiredModule === 'mod_ram_plate' && p.impactorId === this.state.playerId
+        && m.type === 'bounty_hunt') {
+        this._settleBountyTargetKill(m, i, p);
         continue;
       }
       const gone = (id) => {
@@ -2054,6 +2058,9 @@ export const missionObjectiveOps = {
     const helpers = this.helpers;
     if (!helpers || !helpers.spawnEntity || !m) return;
     if (m.params?.workingBattlefield) { spawnWorkingBattlefield(this, m); return; }
+    // A starter ticket's bodies stand at its own marked place, not round the berth it was taken at.
+    const starterSite = m.type === 'demolition' || m.type === 'rescue_under_fire' ? authoredStarterSite(m) : null;
+    if (starterSite) ({ x: px, z: pz } = sectorLocalToGlobalForSector(starterSite.pos, m.destSectorId));
     const b2RescueDefinition = isCampaign47aB2Rescue(m) ? authoredDefinitionOf(m) : null;
     const b2Rescue = !!b2RescueDefinition;
     const rescueEncounter = b2Rescue ? authoredEncounterOf(b2RescueDefinition) : null;
@@ -2235,10 +2242,23 @@ export const missionObjectiveOps = {
           missionTag: m.id,
           physicalRole: PHYSICAL_ROLE.TOWER,
           proportions: WRECK_COLLIDER_PROPORTIONS,
-          scanLabel: 'DEAD TOWER',
+          scanLabel: starterSite ? starterSite.label.toUpperCase() : 'DEAD TOWER',
           tetherable: true,
         },
       });
+      // Something to throw. Plain loose rock: nobody's target, and it stays whether or not it is used.
+      for (let i = 0; starterSite && i < 3; i++) {
+        const a = ang + (i + 1) * Math.PI / 2;
+        const rock = {
+          type: 'asteroid', team: 2, radius: 11, mass: 34, hull: 220, hullMax: 220, collides: true,
+          pos: { x: px + Math.cos(ang) * r + Math.cos(a) * 130, z: pz + Math.sin(ang) * r + Math.sin(a) * 130 },
+          vel: { x: 0, z: 0 }, rot: a,
+          physicsBody: { radius: asteroidColliderRadius(null, 11) },
+          data: { scanLabel: 'LOOSE ROCK', tetherable: true },
+        };
+        resolveClearSpawnPos(this.state, rock);
+        helpers.spawnEntity(rock);
+      }
     }
     if (m.type === 'rescue_under_fire') {
       // FB-067 pocket_pull: the variant's podSpreadWu is the pocket's own radius — a tight
@@ -2320,7 +2340,9 @@ export const missionObjectiveOps = {
         const ang = rng() * Math.PI * 2;
         const defaultPos = tower
           ? { x: anchor.x + Math.cos(ang) * (120 + rng() * 60), z: anchor.z + Math.sin(ang) * (120 + rng() * 60) }
-          : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
+          : starterSite
+            ? { x: px + Math.cos(ang) * (300 + rng() * 100), z: pz + Math.sin(ang) * (300 + rng() * 100) }
+            : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
         const escortActor = rescueEscortActor || {};
         const pos = authoredRescuePos(escortActor, i, defaultPos);
         const spec = makeEnemySpawnSpec(escortActor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
@@ -3137,7 +3159,7 @@ export const missionObjectiveOps = {
 
   // fh2-content-first-hour-hitch-iron-then-rope: the `rope_deliver` objective op. The board
   // injection copies only the starter ids onto the offer, so the op derives its stage from the
-  // landed chain row (starter_hitch step 2) against the claim data — one definition, no second
+  // landed chain row (the starter_hitch tow) against the claim data — one definition, no second
   // copy on the mission. Complete when the stamped claim boulder (latched, in the reel/latch/
   // release receipts below) enters the hopper radius; the landed tow dock settle stays as the
   // fallback route home in _tryPhysicalDockComplete.
@@ -3349,13 +3371,13 @@ export const missionObjectiveOps = {
       if (isSlateCore(m) && m.params.slateCore?.entityId === target.id
           && (p.sourceId === this.state.playerId || p.ownerId === this.state.playerId || p.actorId === this.state.playerId || p.controllerId === this.state.playerId)) {
         m.params.slateCore.handled = true;
-        this._sayStoryLine('Slate: East beacon. Give the drum a wide berth. Within 70 m, below 18 m/s. Tow it in or let it fly.', 8);
+        this._sayStoryLine('Slate: Miss the drum. East beacon, dead slow.', 8);
       }
       if (hasMawReceiving(m) && m.params.mawStuns === 3
           && m.params.mawBodies?.[0]?.entityId === target.id
           && (p.sourceId === this.state.playerId || p.ownerId === this.state.playerId || p.actorId === this.state.playerId || p.controllerId === this.state.playerId)) {
         m.params.mawHandledAfterStun = true;
-        this._sayStoryLine('Ceres traffic: receiving beacon west of the worksite. Within 80 m, below 18 m/s. Short pulls, early release. Keep clear of its drift.', 8);
+        this._sayStoryLine('Ceres traffic: West beacon, dead slow. Stay clear when you cut loose.', 8);
       }
       // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
       // the player tether is null, so stamping it would let a foreign latch deliver via dock.
@@ -3400,7 +3422,7 @@ export const missionObjectiveOps = {
     this.bus.emit('mission:updated', { missionId: m.id, reason });
     this.bus.emit('comms:popup', {
       id: 'tow_retry', sender: 'YARD', category: 'story', ttl: 8, persist: true,
-      text: `${reason} · Hook it here for 120 s, then back at pickup. Jobs → Retry tow · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
+      text: `${reason} · Hook it here for 120 s, then back at pickup. Jobs → Try again · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
     });
     return true;
   },
@@ -3597,8 +3619,8 @@ export const missionObjectiveOps = {
         }
         delete m._extrasAnnounced;
         this._sayStoryLine(m.params.mawStuns >= m.params.mawStunsNeeded
-          ? (hasMawReceiving(m) ? 'Three hits logged. Latch the 120t Maw, then move it west to the exterior receiving beacon. It anchors a light hull and barely moves: hold a steady pull, build speed slowly, then release.' : 'The maw is stunned. Latch its body and tow it to Ceres yard, or sling it into the berth.')
-          : `The maw shudders — stun ${m.params.mawStuns}/${m.params.mawStunsNeeded}.${isMawWorksite(m) ? ' Use another marked hot-slag pod.' : ''}`, 6);
+          ? (hasMawReceiving(m) ? 'Three hits. Rope the Maw. Pull west, slow and steady.' : 'The maw is stunned. Latch its body and tow it to Ceres yard, or sling it into the berth.')
+          : `Maw hit ${m.params.mawStuns}/${m.params.mawStunsNeeded}.${isMawWorksite(m) ? ' Use another marked hot-slag pod.' : ''}`, 6);
         this._refreshTrackedMissionNav(m);
         this.bus.emit('mission:updated', { missionId: m.id });
         continue;

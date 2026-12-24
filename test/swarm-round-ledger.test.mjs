@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
+import { runSession } from '../src/systems/runSession.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
@@ -14,7 +16,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const SEED = 4242;
 
-function boot(wave) {
+function boot(wave, pay = false) {
   const state = createGameState(SEED);
   const rawBus = createBus();
   const emitted = [];
@@ -44,6 +46,7 @@ function boot(wave) {
   state.tick = 0;
 
   const ctx = { state, bus, helpers: {}, registry: { get: () => null } };
+  if (pay) { runSession.init(ctx); survivalRewards.init(ctx); }
   swarmCourseTwists.init(ctx);
 
   const factsList = [];
@@ -82,13 +85,13 @@ function boot(wave) {
 
   function clear(atS) {
     setClock(atS);
-    bus.emit('run:waveCleared', { wave });
+    bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: 1 });
     rawBus.flush();
   }
 
   return {
     state, bus, emitted, factsList, turns, player, addShip, setClock, start, kill, clear,
-    destroy() { swarmCourseTwists.destroy(); },
+    destroy() { swarmCourseTwists.destroy(); if (pay) { survivalRewards.destroy(); runSession.destroy(); } },
   };
 }
 
@@ -273,3 +276,25 @@ test('the twist turn fires once through the host seam, and never on a row withou
     assert.equal(bare.factsList[0].facts.turnAtS, null);
   } finally { bare.destroy(); }
 });
+
+for (const [wave, line] of [[1, 'Opened with a throw.'], [16, 'Clean through traffic.'],
+  [23, 'Shot the conductor.'], [29, 'Dropped ten in ten seconds.']]) {
+  test('PLAY-TRICK-RECEIPT pays a tenth once for ' + line, t => {
+    const h = boot(wave, true);
+    t.after(h.destroy);
+    const singer = wave === 23 && h.addShip('choir_zealot');
+    h.start(0);
+    if (wave === 1) h.kill(h.addShip('wasp_swarmer'), 1, { killerId: h.player.id, presentation: { cause: 'body_collision' } });
+    if (wave === 16) h.bus.emit('freight:departed', { stringId: 'one' });
+    if (wave === 23) h.kill(singer, 1, { killerId: h.player.id, cause: 'player_gun' });
+    if (wave === 29) {
+      h.setClock(40);
+      swarmCourseTwists.update(1 / 60);
+      for (let i = 0; i < 10; i++) h.kill(h.addShip('wasp_swarmer'), 41 + i / 2, { killerId: h.player.id, cause: 'player_gun' });
+    }
+    h.clear(50);
+    h.clear(51);
+    const paid = h.emitted.filter(e => e.event === 'run:awarded' && e.payload.reason === 'swarm:flourish');
+    assert.deepEqual(paid.map(e => [e.payload.causePhrase, e.payload.credits]), [[line, wave * 5]]);
+  });
+}

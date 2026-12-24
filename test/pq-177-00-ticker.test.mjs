@@ -134,7 +134,7 @@ test('every ticker line traces to a sim event; a blockade line and dock card exi
     const blockadeRef = tickerEventRef(blockade);
     assert.equal(blockadeRef.eventId, ev.id);
     assert.equal(blockadeRef.source, 'economy:eventStarted');
-    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs|cordon|inspectors|patrol net|throughput|gate queue|Watch ships paint/i);
+    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs|cordon|inspectors|patrols?|patrol net|throughput|gate queue|Watch ships paint/i);
     assert.equal(blockadeBerthLine, blockade.text);
 
     t.bus.emit('dock:docked', { stationId: STATION });
@@ -245,7 +245,7 @@ test('a leftover dock paints leftover card fields the berth actually writes', ()
     assert.equal(view.eventCard.title, card.title);
     assert.equal(view.eventCard.body, card.body);
     assert.equal(view.eventCard.eventId, ev.id);
-    assert.match(view.eventCard.body, /iron ore is frozen/i);
+    assert.match(view.eventCard.body, /far apart on iron ore/i);
 
     const frame = stationFrameHtml();
     assert.match(frame, /sxb-event__badge/);
@@ -265,7 +265,7 @@ test('a leftover dock paints leftover card fields the berth actually writes', ()
     assert.equal(cardEl.querySelector('.sxb-event__title').textContent, card.title);
     assert.equal(cardEl.querySelector('.sxb-event__body').textContent, card.body);
     assert.equal(cardEl.getAttribute('data-event-id'), ev.id);
-    assert.match(cardEl.querySelector('.sxb-event__body').textContent, /iron ore is frozen/i);
+    assert.match(cardEl.querySelector('.sxb-event__body').textContent, /far apart on iron ore/i);
 
     const quiet = writeBerthArrival(
       { newsEl: { textContent: '' }, cardEl: berthCardHost() },
@@ -317,7 +317,7 @@ test('the second leftover source paints too: a live event with no stored card fo
     assert.equal(view.eventCard.badge, 'BLOCKADE');
     assert.equal(view.eventCard.eventId, ev.id);
     assert.notEqual(view.eventCard.eventId, otherEv.id, "the other berth's card must not leak here");
-    assert.match(view.eventCard.body, /iron ore is frozen/i);
+    assert.match(view.eventCard.body, /far apart on iron ore/i);
 
     const cardEl = berthCardHost();
     const painted = writeBerthArrival({ newsEl: { textContent: '' }, cardEl }, view);

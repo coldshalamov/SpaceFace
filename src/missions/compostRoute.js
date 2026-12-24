@@ -99,9 +99,9 @@ export function compostRouteFocus(owner) {
       const gap = Math.hypot(held.entity.pos.x - garden.pos.x, held.entity.pos.z - garden.pos.z)
         - gardenGrowthRadius(garden) * UNDERSTORY_GARDENS.absorbPadding - (Number(held.entity.radius) || 0);
       if (Number.isFinite(gap)) arrival = gap > 0
-        ? `Load ${Math.ceil(gap)} WU outside the living mouth. ` : 'Load at the mouth; wait for the garden to take it. ';
+        ? `Load ${Math.ceil(gap)} m outside the living mouth. ` : 'Load at the mouth; wait for the garden to take it. ';
     }
-    return { ...base, reason: reason(`${number(held.mass)}t valid feed on your Line. ${arrival}Tow it into the living mat from the east. Keep your cockpit outside. Rookside shell · ${Math.ceil(loadSpeed(held.entity))} WU/s. Drift at ${quietSpeed} or less to slip by, or fling scrap sideways above ${quietSpeed} and cut to draw the needles off. Only consumed mass counts.`) };
+    return { ...base, reason: reason(`${number(held.mass)}t valid feed on your Rope. ${arrival}Tow it into the living mat from the east. Keep your cockpit outside. Rookside shell · ${Math.ceil(loadSpeed(held.entity))} m/s. Drift at ${quietSpeed} or less to slip by, or fling scrap sideways above ${quietSpeed} and cut to draw the needles off. Only consumed mass counts.`) };
   }
   const player = state.entities?.get(state.playerId);
   const towCapacity = player?.alive === true ? towClassMassFor(player.data?.derived) : 0;
@@ -109,7 +109,7 @@ export function compostRouteFocus(owner) {
   const cargo = typeof cargoOwner?.jettison === 'function' && typeof podOwner?.gardenFeedMass === 'function'
     ? freeFeedCargo(state, needed, towCapacity) : null;
   const partialCargo = cargo && cargo.mass + 1e-9 < needed;
-  const cargoPlan = cargo ? { ...base, reason: reason(`You have free ${cargo.name}: jettison ${cargo.quantity}u (${number(cargo.mass)}t feed) at the east approach, then catch the pod with the Line and tow it into the mat. Keep your cockpit outside and the Line attached until intake; releasing near a station can sell the pod instead. ${partialCargo ? `This load alone is short: ${number(Math.ceil((needed - cargo.mass) * 10) / 10)}t would still be needed. You may feed this part now or keep it and collect a larger load.` : 'This is enough for the next growth if it all reaches the garden.'} Jettison alone is not growth.`) } : null;
+  const cargoPlan = cargo ? { ...base, reason: reason(`You have free ${cargo.name}: jettison ${cargo.quantity}u (${number(cargo.mass)}t feed) at the east approach, then catch the pod with the Rope and tow it into the mat. Keep your cockpit outside and the Rope attached until intake; releasing near a station can sell the pod instead. ${partialCargo ? `This load alone is short: ${number(Math.ceil((needed - cargo.mass) * 10) / 10)}t would still be needed. You may feed this part now or keep it and collect a larger load.` : 'This is enough for the next growth if it all reaches the garden.'} Jettison alone is not growth.`) } : null;
   if (cargoPlan && !partialCargo) return cargoPlan;
   // A partial hold is a real choice, not a reason to hide an available acquisition
   // route. Prefer a live source when one is usable; fall back to feeding this part.
@@ -128,7 +128,7 @@ export function compostRouteFocus(owner) {
     if (d < distance) { source = e; distance = d; sourceMass = mass; }
   }
   if (source) return { ...base, label: 'Compost Run — recover loose feed', targetEntityId: source.id,
-    pos: { x: source.pos.x, z: source.pos.z }, reason: reason(`${number(sourceMass)}t usable loose feed located. Approach and catch it with the Line; clear any obstruction before latching. Then return to Rookside's east approach. Other valid feed also counts.`) };
+    pos: { x: source.pos.x, z: source.pos.z }, reason: reason(`${number(sourceMass)}t usable loose feed located. Approach and catch it with the Rope; clear any obstruction before latching. Then return to Rookside's east approach. Other valid feed also counts.`) };
   if (typeof cargoOwner?.jettison !== 'function' || typeof podOwner?.gardenFeedMass !== 'function') return unavailable('Cargo delivery eligibility is unavailable. No mining-to-feed supply is being promised.');
   const iron = IRON;
   if (!(towCapacity >= cargoPodMassForContents(iron.massPerU, 1))) return unavailable('No usable feed is held. This fit cannot put a 20t cargo pod under way; restore tow capability or bring a lighter eligible load. No feed is supplied.');
@@ -145,6 +145,6 @@ export function compostRouteFocus(owner) {
     reason: reason('No eligible live or dormant Charon iron face located. Search for another real loose load or free cargo; an exhausted field is not a supply promise.') };
   return { ...base, label: 'Compost Run — Charon iron face',
     targetEntityId: face.fieldResident ? null : face.id, pos: { x: face.pos.x, z: face.pos.z },
-    reason: reason(`${partialCargo ? `Your free ${cargo.quantity}u ${cargo.name} is ${number(cargo.mass)}t, short of this growth. You can feed it at Rookside now and make up the difference later, or keep it. ` : ''}Mine ordinary iron at this face; ${Math.ceil(needed / iron.massPerU)}u would supply ${number(needed)}t or more. Only actual ore collected counts; keep enough unsold for the garden. Once enough free cargo is aboard, return to Rookside to jettison and Line-feed it; other valid material also works.`) };
+    reason: reason(`${partialCargo ? `Your free ${cargo.quantity}u ${cargo.name} is ${number(cargo.mass)}t, short of this growth. You can feed it at Rookside now and make up the difference later, or keep it. ` : ''}Mine ordinary iron at this face; ${Math.ceil(needed / iron.massPerU)}u would supply ${number(needed)}t or more. Only actual ore collected counts; keep enough unsold for the garden. Once enough free cargo is aboard, return to Rookside to jettison and Rope-feed it; other valid material also works.`) };
 }
 

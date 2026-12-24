@@ -14,7 +14,8 @@ The Rope is one button with one grammar: tap to latch what the aim means, tap ag
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A body let go at speed that
 hits something deals damage and may tumble. The cable colours and hums with load. In Swarm the Rope is the main weapon
-against the crowd. In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
+against the crowd. In both modes the dead ships you break stick to what you have roped (`src/systems/haul.js`).
+In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
 weight (Line Class, still its name on screen) and by rope heads bought or earned.
 
 ## 2. How it works
@@ -34,7 +35,7 @@ calls `stepMassline` and `scaleMasslineDefForClass` from `src/core/constraints/m
 
 **Combat actions.** `action_attach`, `action_reel`, `action_sling` in `src/data/combatDefs.js`; attachment
 defs `tether_standard` (the player's line), `attachment_massline`, `attachment_twin_bridle`,
-`attachment_transverse_snare`, `attachment_flail_link`.
+`attachment_transverse_snare`.
 
 **Input.** `src/systems/input.js` turns F, pad LT and the touch key into one plain toggle: a press
 latches, a press on a live line lets go that same tick, and holding the key does nothing more.
@@ -117,6 +118,11 @@ profile (`src/runtime/runtimeProfiles.js`).
 - `tether_standard`: `maxLength` 390, `minLength` 18, `reelRate` 69, spring `K 140, zeta 0.95,
   captureS 0.35, maxStretchRatio 1.44`, `automaticBreakPolicy: 'extreme_load_only'` (ordinary play
   cannot auto-break it; a pilot cut and subsystem or destruction cuts remain).
+- Swarm only: what the pilot ropes winds itself in to `HAUL.swingLength` 90 at the winch's own rate when it is
+  dynamic and at most `HAUL.swingMassRatio` 2 pilots' mass (`_windIn`). One touch of the reel ends that for the
+  catch, and it never pays out. As the catch arrives the winch holds it back (`_settleCatch`, `HAUL.settleRate`,
+  `HAUL.settleTicks`): an equal push on ship and load, never more than the line has pulled since the catch, so it
+  hangs at that length. A test that swings a body on a longer line has to touch the reel first.
 - `attachment_massline`: break `maxTension 10250, maxImpulse 206.25, maxYank 525`, spring `K 170,
   zeta 0.90, captureS 0.30`. `DEFAULT_MASSLINE_DEF`: length 8..220 (default 70), reel in 28, out 42.
 - `action_attach`: range 140, capacitor 5, heat 1, cooldown 6 ticks.

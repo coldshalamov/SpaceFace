@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasAttestedIllustratedPlowRimHook } from './illustratedSurface.js';
 
 // The normal Three traversal reads this only on Groups. Symbols keep clones
 // and serialised scenes free of the runtime ownership records.
@@ -171,6 +172,106 @@ export function installStaticLodLeafMatrixUpdate(object) {
   return true;
 }
 
+// A body's parts in tree order, one row each, built when the crowd compiles the
+// body and dropped the moment its tree changes shape. The matrix pass walks the
+// rows once and leaves what is hidden beside them; the crowd and the projector
+// read that instead of climbing or walking the tree again.
+const MOVED = 1, SKIPPED = 2;
+export const BODY_HIDDEN = 4;
+
+// The scene pass whose rows are current. The renderer clears it once that picture is listed.
+export const bodyPass = THREE.Object3D._sfBodyPass = { serial: 0, scene: null };
+
+export function createBodyTable(nodes, parents) {
+  const own = [], draws = [], orders = [], groups = [];
+  let lists = true;
+  for (let i = 0; i < nodes.length; ++i) {
+    const node = nodes[i];
+    // Cameras and other bodies with a matrix rule of their own keep it.
+    own[i] = node.updateMatrixWorld !== nativeMatrixWorldUpdate
+      && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld;
+    groups[i] = node.isGroup ? node : i ? groups[parents[i]] : null;
+    // A detail switch picks its child inside the walk, and four or more loose
+    // copies share one draw there. Both keep the ordinary walk.
+    if (node.isLOD || node.sfRigidGroup?.batch) lists = false;
+    if (node.isGroup) continue;
+    if (node.isLight || node.isLightProbeGrid || node.isSprite || node.isMesh || node.isLine || node.isPoints
+        || (node.geometry && node.material)) {
+      draws.push(i);
+      orders.push(groups[i]);
+    }
+  }
+  return { nodes, parents: Int32Array.from(parents), own, draws, orders, lists,
+    state: new Uint8Array(nodes.length), serial: -1 };
+}
+
+// A part's matrix never projects, so its bottom row stays 0 0 0 1 and the terms
+// that multiply by it drop out of the ordinary product unchanged.
+function placePart(out, a, b) {
+  const a0 = a[0], a1 = a[1], a2 = a[2], a4 = a[4], a5 = a[5], a6 = a[6], a8 = a[8], a9 = a[9], a10 = a[10];
+  for (let c = 0; c < 12; c += 4) {
+    const x = b[c], y = b[c + 1], z = b[c + 2];
+    out[c] = a0 * x + a4 * y + a8 * z;
+    out[c + 1] = a1 * x + a5 * y + a9 * z;
+    out[c + 2] = a2 * x + a6 * y + a10 * z;
+    out[c + 3] = 0;
+  }
+  const x = b[12], y = b[13], z = b[14];
+  out[12] = a0 * x + a4 * y + a8 * z + a[12];
+  out[13] = a1 * x + a5 * y + a9 * z + a[13];
+  out[14] = a2 * x + a6 * y + a10 * z + a[14];
+  out[15] = 1;
+}
+
+export function updateBodyTable(body, force) {
+  const { nodes, parents, own, state } = body;
+  body.serial = bodyPass.serial;
+  for (let i = 0; i < nodes.length; ++i) {
+    const node = nodes[i], above = i ? state[parents[i]] : (force ? MOVED : 0);
+    if (above & SKIPPED) {
+      state[i] = SKIPPED | BODY_HIDDEN;
+      continue;
+    }
+    let hidden = above & BODY_HIDDEN;
+    if (node.visible === false) {
+      // Hidden parts owe their latest pose on re-entry. Lights, cameras and
+      // bones are read whether or not they are shown.
+      if (i && !node.isCamera && !node.isLight && !node.isBone) {
+        if ((above & MOVED) || node.matrixAutoUpdate) node.matrixWorldNeedsUpdate = true;
+        state[i] = SKIPPED | BODY_HIDDEN;
+        continue;
+      }
+      hidden = BODY_HIDDEN;
+    }
+    if (own[i]) {
+      node.updateMatrixWorld((above & MOVED) !== 0);
+      state[i] = MOVED | hidden;
+      continue;
+    }
+    if (node.matrixAutoUpdate) {
+      if (node.sfComposeLocal) node.sfComposeLocal();
+      else node.updateMatrix();
+    }
+    if (!node.matrixWorldNeedsUpdate && !(above & MOVED)) {
+      state[i] = hidden;
+      continue;
+    }
+    if (node.matrixWorldAutoUpdate || node.userData.sfStaticWorld === true) {
+      if (node.parent) placePart(node.matrixWorld.elements, node.parent.matrixWorld.elements, node.matrix.elements);
+      else node.matrixWorld.copy(node.matrix);
+    }
+    node.matrixWorldNeedsUpdate = false;
+    state[i] = MOVED | hidden;
+  }
+}
+
+// The tree walk trusts marks these rows do not maintain, so hand it a moved root.
+export function releaseBodyTable(root) {
+  if (!root.sfBody) return;
+  root.sfBody = null;
+  root.matrixWorldNeedsUpdate = true;
+}
+
 // One pass per roster, including inactive LOD handling in the vendored
 // traversal. A hidden root always owes its latest world pose on re-entry.
 export function updatePresentedObjectMatrices(roots, force) {
@@ -183,7 +284,8 @@ export function updatePresentedObjectMatrices(roots, force) {
         root.matrixWorldNeedsUpdate = true;
         continue;
       }
-      root.updateMatrixWorld(force);
+      if (root.sfBody) updateBodyTable(root.sfBody, force);
+      else root.updateMatrixWorld(force);
     }
   } finally {
     THREE.Object3D._sfPresentedMatrixPass = previous;
@@ -269,8 +371,10 @@ function admitRigidGroup(group) {
   let batch = null;
   if (copies && (material?.isMeshStandardMaterial || material?.isMeshBasicMaterial)
       && !material.transparent && !material.transmission && material.depthWrite && material.depthTest
-      && !Object.hasOwn(material, 'onBeforeRender')) {
+      && (!Object.hasOwn(material, 'onBeforeRender') || hasAttestedIllustratedPlowRimHook(material))) {
     batch = new THREE.InstancedMesh(first.geometry, material, children.length);
+    batch.sfMarkedBy = first;
+    batch.sfAdmittedHook = material.onBeforeRender;
     batch.receiveShadow = first.receiveShadow;
     batch.renderOrder = first.renderOrder;
     batch.boundingSphere = sphere;

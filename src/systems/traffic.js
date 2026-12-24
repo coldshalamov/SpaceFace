@@ -640,12 +640,14 @@ export function occupationalJobKind(role) {
 // not a new write seam — runtime ownership of role resolution is unchanged.
 export { TRAFFIC_ROLES, priorityCourierServiceForSector };
 
-/** WORLD-20 — the memorial sightseer stands on the zone center, inside its radius. */
+/** WORLD-20 — the memorial sightseer circles the array. `pos` is the array's centre; its solid spokes
+ * reach 118 out, so the ship starts and stays beyond them. */
 export const HELIOS_MEMORIAL_TOURIST = Object.freeze({
   sectorId: 'sector_helios_prime',
   zoneId: 'zone_helios_memorial',
   role: 'tourist',
   pos: Object.freeze({ x: 1680, z: -820 }),
+  orbitWu: 150,
 });
 
 // The memorial disc is smaller than the civilian-core disc around it, so zoneAt's
@@ -3428,7 +3430,8 @@ export const traffic = {
     }
     if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
     const def = TRAFFIC_ROLES.tourist;
-    const pos = { x: HELIOS_MEMORIAL_TOURIST.pos.x, z: HELIOS_MEMORIAL_TOURIST.pos.z };
+    const { pos: centre, orbitWu } = HELIOS_MEMORIAL_TOURIST;
+    const pos = { x: centre.x + orbitWu, z: centre.z };
     const spec = makeShipEntitySpec(def.ship, {
       team: def.team,
       factionId: (sector && sector.factionId) || 'faction_scn',
@@ -3442,7 +3445,6 @@ export const traffic = {
     ent.data.trafficRole = 'tourist';
     ent.data.tourist = true;
     ent.data.trafficLabel = def.label;
-    ent.pos.copy(spec.pos);
     if (!this._active) this._active = [];
     this._active.push(ent.id);
     const station = (stations && stations[0]) || null;
@@ -3457,8 +3459,8 @@ export const traffic = {
       manifest: null,
       // Stay on the array. A scenic-body pick would walk the sightseer out of the
       // memorial before a firefight there could reach them.
-      scenicPos: { x: pos.x, z: pos.z },
-      scenicRadius: 90,
+      scenicPos: { x: centre.x, z: centre.z },
+      scenicRadius: orbitWu,
     });
   },
 

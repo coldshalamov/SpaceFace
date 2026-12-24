@@ -9,6 +9,7 @@ import {
 } from '../src/data/swarmOpeningTerrain.js';
 import { planSwarmTerrainStock, SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { haulKeepIds } from '../src/combat/haulState.js';
 import { ROCK_BODIES, ROCK_SUBSTANCES } from '../src/data/rockSubstances.js';
 
 const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
@@ -123,7 +124,7 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
     swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout, rockBodyIdsFor, themedRockBodyFor,
     mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }),
     validateRunStateForTick: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
-    entityIndexFresh, queryTypes,
+    entityIndexFresh, queryTypes, haulKeepIds,
     ENVIRONMENT_FAMILIES: ['rock', 'metal', 'crystal', 'volatile', 'debris', 'cryo', 'calcite'],
     environmentMaterialOf: e => e.data?.material,
     environmentSurfaceData: (material, data) => ({ ...data, material }),

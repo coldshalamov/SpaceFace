@@ -38,7 +38,7 @@ import {
 } from '../world/encounterCausality.js';
 import { getFarActor, removeFarRecord } from '../world/farActorTable.js';
 import { rememberChainDeath, bindChainWreck, clearChainWreckWitnesses } from '../combat/killCausality.js';
-import { announceWreckSettled, noteHaulLeavings, ownMassOf, settleFacts } from '../combat/haulState.js';
+import { announceWreckSettled, haulOwnBody, noteHaulLeavings, ownMassOf, readHaulStamp, settleFacts } from '../combat/haulState.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel, warmFreighterWorldScale } from '../data/warmFreighter.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
@@ -426,7 +426,8 @@ function boundedVictimMass(mass) {
 // presentation metadata — none of it feeds a gameplay decision.
 const VICTIM_VISUAL_FIELDS = Object.freeze(['defId', 'lootTableId', 'silhouette', 'assetRef', 'trafficRole']);
 
-export function victimVisualFor(data) {
+// `team` and the Swarm sheet's `hue` are what the live hull was painted from, so its wreck keeps its colours.
+export function victimVisualFor(data, team = data?.team) {
   const src = data && typeof data === 'object' ? data : {};
   const visual = {};
   let any = false;
@@ -436,6 +437,9 @@ export function victimVisualFor(data) {
   }
   // Its wreck keeps the freighter it was: the marker carries no side to tell it from the pilot's own.
   if (!visual.trafficRole && isFreightMule(src) && !MULE_FACTION_KIT_BY_FACTION[src.factionId]) visual.trafficRole = 'hauler';
+  if (any && Number.isInteger(team)) visual.team = team;
+  const hue = src.swarmCharacter?.hue ?? src.hue;
+  if (any && Number.isFinite(hue) && hue >= 0) visual.hue = hue & 0xffffff;
   return any ? visual : null;
 }
 
@@ -796,7 +800,7 @@ function makeMarker(state, payload, entity) {
     victimRadius: boundedVictimRadius(entity && entity.radius),
     // The hull it was: enough identity for a render pass to draw the victim's own hull dead.
     victimDefId: boundedIdentityText(data.defId || null),
-    victimVisual: victimVisualFor(data),
+    victimVisual: victimVisualFor(data, entity?.team),
     victimRot: boundedPoseAngle(entity && entity.rot),
     victimPitch: boundedPoseAngle(entity && entity.pitch),
     victimBank: boundedPoseAngle(entity && entity.bank),
@@ -858,7 +862,7 @@ function makePlayerWreckMarker(state, payload, entity) {
     victimMass: boundedVictimMass(entity && entity.mass),
     victimRadius: boundedVictimRadius(entity && entity.radius),
     victimDefId: boundedIdentityText(entity && entity.data && entity.data.defId || null),
-    victimVisual: victimVisualFor(entity && entity.data),
+    victimVisual: victimVisualFor(entity && entity.data, entity?.team),
     victimRot: boundedPoseAngle(entity && entity.rot),
     victimPitch: boundedPoseAngle(entity && entity.pitch),
     victimBank: boundedPoseAngle(entity && entity.bank),
@@ -1149,6 +1153,7 @@ function normalizeMarker(input) {
   // pool rebuilds its pool from its own residue, not from the generic class default.
   marker.manifestResidue = normalizeSalvagePool(input.manifestResidue);
   if (input.pinWreck === true) marker.pinWreck = true;
+  if (input.haulMass > 0) marker.haulMass = boundedVictimMass(input.haulMass);
   if (input.physicalBreakup === true) marker.physicalBreakup = true;
   if (input.fracturePiece === 'remainder') {
     marker.fracturePiece = 'remainder';
@@ -2909,6 +2914,7 @@ export const aftermathWrecks = {
             if (this.helpers.removeEntity) this.helpers.removeEntity(e.id, { immediate: true });
             else e.alive = false;
           }
+          this._mayStickAgain(marker, adopted);
           count++;
           continue;
         }
@@ -2922,6 +2928,7 @@ export const aftermathWrecks = {
       const entity = this.helpers.spawnEntity(this._specForMarker(marker));
       if (!entity) continue;
       this._bindLiveMarker(marker, entity);
+      this._mayStickAgain(marker, entity);
       count++;
     }
     this._syncEcologyForSector(sectorId);
@@ -2945,6 +2952,12 @@ export const aftermathWrecks = {
       });
     }
     return true;
+  },
+
+  /** A dead raider's wreck that is back in the world still climbs onto the haul that touches it. */
+  _mayStickAgain(marker, entity) {
+    if (!(marker.haulMass > 0) || readHaulStamp(entity)) return;
+    announceWreckSettled(this.bus, { victimId: marker.victimId, mass: marker.haulMass, sticks: true, coreId: null, coreGen: null }, [entity]);
   },
 
   // options.atKill: the body materializing in the same tick as the death keeps the recorded
@@ -3166,10 +3179,15 @@ export const aftermathWrecks = {
     if (entity.data?.salvageLots) marker.salvageLots = entity.data.salvageLots.filter(row => row.qty > 0);
     // Ordinary plates and arena shards debit the same body as a full split.
     // Persist that debit without marking an intact hull as fully fractured.
+    // One that carries a haul weighs in as the haul, and is written down as itself.
     const fractured = entity.data?.fracturePiece || entity.data?.physicalBreakup;
-    if (fractured || (entity.mass > 0 && entity.mass < marker.victimMass && entity.physicsBody?.mass === entity.mass)) {
-      marker.victimMass = boundedVictimMass(entity.mass);
+    const { mass, physicsBody } = haulOwnBody(this.state, entity) || entity;
+    if (fractured || (mass > 0 && mass < marker.victimMass && physicsBody?.mass === mass)) {
+      marker.victimMass = boundedVictimMass(mass);
     }
+    // It may stick to a haul, and still may when it is met again after a load or a jump.
+    const stamp = readHaulStamp(entity);
+    if (stamp) marker.haulMass = boundedVictimMass(stamp.mass);
     if (fractured) {
       marker.physicalBreakup = true;
       marker.victimRadius = boundedVictimRadius(entity.radius);

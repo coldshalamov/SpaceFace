@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); one active drone; slows capped.
 // - "Take a turn" is a physics fact: only a real entity:killed receipt for the active drone counts.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -114,13 +115,8 @@ export const pl190DroneRange = {
     this._nextDrillAt = -Infinity;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, DRONE_RANGE_TUNING.stationId);

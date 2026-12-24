@@ -114,12 +114,11 @@ function ear(settings) {
   return { host, bus, captions, state };
 }
 
-test('Hearing: the four key sounds caption by default even with Gameplay captions off', () => {
+test('Hearing: the key sounds caption by default even with Gameplay captions off', () => {
   const cases = [
     ['sfx_comms_key_click', 'hail', 'Radio keys open.'],
     ['sfx_lock_break', 'lockBreak', 'Target lock breaks.'],
     ['sfx_champion_arrive', 'bossPhase', 'A champion arrives.'],
-    ['sfx_round_clear', 'handDeal', 'Round clear.'],
   ];
   for (const [recipeId, key, expected] of cases) {
     const settings = createGameState(777).settings;

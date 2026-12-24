@@ -637,8 +637,8 @@ test('published grid: travel clearance agrees with the unindexed route at the ri
   uncoveredStatic.pos.z = oz + 10000;
   assert.deepEqual(assertPublishedAgrees('blockers clear'), { point: true, corridor: true });
 
-  // Post-physics snap, no caller sync: rockCore's flail solve
-  // (_tickFlail) writes a link's pos directly after physics' syncStepSpatialQuery
+  // Post-physics snap, no caller sync: a system that
+  // writes a body's pos directly after physics' syncStepSpatialQuery
   // and before claims runs, far past the grid's displacement pad. The rim
   // blocker is binned at oz+10000 by the rebuild above; this direct write lands
   // it 1 WU inside the point rim at the midpoint (72+24-1=95 from mid) and well

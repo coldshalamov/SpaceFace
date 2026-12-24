@@ -246,19 +246,19 @@ const SCORCH_TRANSFORMS = Object.freeze([
   { position: [-0.28, 0.360, -0.30], rotation: [-Math.PI / 2, 0, 0.32], scale: [0.10, 0.06, 1] },
 ]);
 
-// Local +Z is bow, +X is starboard, matching LIVING_HULL_SCAR_FACINGS (index 0 dead ahead,
-// then clockwise toward starboard). Marks sit on the deck the heat scorch already uses.
+// A hull's bow is local +X and its starboard side +Z, as the heat scorch above already has it. The spots match
+// LIVING_HULL_SCAR_FACINGS (index 0 dead ahead, then clockwise toward starboard) and stay on a thin delta's own deck.
 const SCAR_FACING_MARK = Object.freeze({
-  bow: Object.freeze([0, 0.372, 0.46]),
-  'starboard bow': Object.freeze([0.34, 0.36, 0.30]),
-  'starboard beam': Object.freeze([0.50, 0.348, 0]),
-  'starboard quarter': Object.freeze([0.34, 0.348, -0.30]),
-  stern: Object.freeze([0, 0.36, -0.46]),
-  'port quarter': Object.freeze([-0.34, 0.348, -0.30]),
-  'port beam': Object.freeze([-0.50, 0.348, 0]),
-  'port bow': Object.freeze([-0.34, 0.36, 0.30]),
+  bow: Object.freeze([0.18, 0.372, 0]),
+  'starboard bow': Object.freeze([0.05, 0.36, 0.14]),
+  'starboard beam': Object.freeze([-0.2, 0.348, 0.3]),
+  'starboard quarter': Object.freeze([-0.34, 0.348, 0.34]),
+  stern: Object.freeze([-0.46, 0.36, 0]),
+  'port quarter': Object.freeze([-0.34, 0.348, -0.34]),
+  'port beam': Object.freeze([-0.2, 0.348, -0.3]),
+  'port bow': Object.freeze([0.05, 0.36, -0.14]),
 });
-const SCAR_BAND_SCALE = Object.freeze({ graze: 0.07, hard: 0.10, heavy: 0.13, crushing: 0.17 });
+const SCAR_BAND_SCALE = Object.freeze({ graze: 0.06, hard: 0.08, heavy: 0.10, crushing: 0.12 });
 
 function scarLayoutKey(scars) {
   if (!Array.isArray(scars) || scars.length === 0) return '';
@@ -278,7 +278,7 @@ function scarMarkTransform(scar, index) {
   const scale = scar && scar.patchedAtT != null ? band * 0.62 : band;
   const slide = (index % 4) * 0.035;
   return {
-    position: [spot[0] + slide, spot[1], spot[2]],
+    position: [spot[0] - slide, spot[1], spot[2]],
     rotation: [-Math.PI / 2, 0, index * 0.17],
     scale: [scale, scale * 0.72, 1],
   };

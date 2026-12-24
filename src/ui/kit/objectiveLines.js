@@ -195,7 +195,7 @@ function pauseKeyHint(binding) {
 }
 
 /** { objective, next } for the live state: a Swarm round, the tracked job, an unpinned job, a nav marker, or nothing. */
-export function objectiveLines(state) {
+export function objectiveLines(state, { titleOnly = false } = {}) {
   // FIX-05: a live Swarm run owns no contract deck — its brief is the round itself, and
   // Adventure mission coaching (TRACKED · Contract 47-A …) must never paint over it. A
   // Circuit round names the rule that closes IT, not the pack (REVIEW-FIX05-BATCH finding 3).
@@ -246,6 +246,7 @@ export function objectiveLines(state) {
     };
   }
   if (tracked) {
+    if (titleOnly) return { objective: missionTitle(tracked), next: '' };
     return {
       objective: 'TRACKED · ' + missionTitle(tracked) + ' · ' + missionProgress(tracked) + deadlineText(state, tracked),
       next: missionNextStep(tracked),
@@ -254,6 +255,7 @@ export function objectiveLines(state) {
   const assignedActive = active.filter((m) => !isUnassignedContract47a(state, m));
   if (assignedActive.length) {
     const candidate = assignedActive[0];
+    if (titleOnly) return { objective: missionTitle(candidate), next: '' };
     return {
       objective: 'NOT PINNED · ' + missionTitle(candidate) + ' · ' + missionProgress(candidate) + deadlineText(state, candidate),
       next: 'Next: open Mission Log' + pauseKeyHint(BINDINGS.missionLog) + ' and track a job.',

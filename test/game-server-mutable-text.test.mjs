@@ -192,6 +192,18 @@ test('stable mutable text keeps its MIME and isolation headers and still honors 
   assert.equal(await revalidate.text(), '');
 });
 
+test('a module with a dash in it is served one byte a character and still means the same', async (t) => {
+  const source = '\ufeff// a note \u2014 with a dash\nexport const words = ["\u2014 \ud83d\ude00", `caf\u00e9 ${1 + 1}`, "\u2192".match(/[\u2192\u2190]/)[0]];\n';
+  const raw = 'export const mark = String.raw`\u2014`;\n';
+  const { baseUrl } = await serveFixture(t, { 'words.js': source, 'raw.js': raw });
+  const served = await (await fetch(`${baseUrl}/words.js`)).text();
+  assert.match(served, /^[\x00-\x7f]*$/, 'no character is left that would widen the whole file');
+  assert.equal(served.split('\n').length, source.split('\n').length, 'line numbers do not move');
+  const load = async (text) => ({ ...await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`) });
+  assert.deepEqual(await load(served), await load(source.slice(1)));
+  assert.equal(await (await fetch(`${baseUrl}/raw.js`)).text(), raw, 'String.raw would show the difference, so it is left alone');
+});
+
 test('non-text assets keep a declared Content-Length for the stream', async (t) => {
   const payload = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03]);
   const { baseUrl } = await serveFixture(t, { 'blob.bin': payload });

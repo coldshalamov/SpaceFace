@@ -90,6 +90,51 @@ test('flight batches admit resolved cargo once, then discover an inbound rock be
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
 });
 
+test('a wreck that gets the number of a coin just collected takes its place in the picture at once', () => {
+  const state = stateFor();
+  const scene = new THREE.Scene();
+  const world = createPresentationWorld();
+  const owner = Object.assign(Object.create(render), {
+    state, scene, _presentationWorld: world, _presentationHandleScratch: {},
+    _meshes: new Map(), _meshesVersion: 0, _meshBuildQueue: [], _meshBuildQueuedIds: new Set(),
+    _despawnDisposeQueue: [], _despawnDisposeHead: 0, _queueAssetResidencyDiagnosticsPublish() {},
+  });
+  getLoadSession(state).paint.firstPlayableFrameAt = 1;
+  const collect = life => {
+    const coin = new THREE.Group();
+    Object.assign(coin.userData, { presentationEntityId: 8, presentationEntityType: 'pickup', presentationOccupantGeneration: life });
+    scene.add(coin);
+    owner._meshes.set(8, coin);
+    return coin;
+  };
+  const wreckOf = life => {
+    const wreck = { id: 8, type: 'wreck', alive: true, occupantGeneration: life, pos: { x: 20, y: 0, z: 0 },
+      vel: { x: 90, z: 0 }, radius: 8, data: {}, flags: {} };
+    state.entities.set(8, wreck);
+    return wreck;
+  };
+
+  const coin = collect(396);
+  const wreck = wreckOf(416);
+  assert.equal(owner._admitSpawnedBody(wreck), true);
+  assert.equal(coin.parent, null, 'the coin no longer hangs where it was');
+  assert.equal(owner._meshes.has(8), false);
+  assert.deepEqual(owner._meshBuildQueue, [8], 'the wreck is next to get a body');
+
+  // Its birth can be told before its row is here. Then the first picture that has the row does the same.
+  owner._meshBuildQueue.length = 0;
+  owner._meshBuildQueuedIds.clear();
+  const late = collect(420);
+  assert.equal(owner._admitSpawnedBody({ ...wreck, occupantGeneration: 430 }), false);
+  assert.equal(late.parent, scene, 'nobody loses its body to a row that is not here');
+  const next = wreckOf(430);
+  world.allocateEntity(next);
+  setBackgroundIntake(() => true);
+  try { owner._maintainPresentedWorld(1 / 60); } finally { setBackgroundIntake(null); }
+  assert.equal(late.parent, null);
+  assert.deepEqual(owner._meshBuildQueue, [8]);
+});
+
 test('spawned mesh admission accelerates only picture-owed contacts', () => {
   const state = stateFor();
   const runway = {

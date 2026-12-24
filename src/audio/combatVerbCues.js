@@ -5,7 +5,7 @@ import { GOD_RANK_TOTAL, isSwarmRankCardId, swarmRankTotal } from '../data/swarm
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { SWARM_CUE_IMPORTANCE } from './cuePriorityBus.js';
 import { admitLayerVoice } from './hitVoice.js';
-import { registerFeelVerbCues } from './feelVerbCues.js';
+import { isHaulThrow, registerFeelVerbCues } from './feelVerbCues.js';
 
 const SILENT = (reason) => Object.freeze({ recipe: 'SILENT', reason });
 
@@ -58,7 +58,7 @@ const REFUSAL_ROW = Object.freeze({
 });
 
 const SWARM_RANK_CUES = Object.freeze({
-  'pick:rank': 'sfx_swarm_rank_pick',
+  'pick:rank': 'sfx_card_taken',
   'volley:layer': 'sfx_swarm_volley_body',
   'bolt:bounce': 'sfx_swarm_bolt_bounce',
   'bolt:pierce': 'sfx_swarm_bolt_pierce',
@@ -188,9 +188,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'vael:patrolHail': SILENT('The patrol hail speaks as its ledger bark line.'),
   // Claim disputes protest through their toasts, law reports and comms lines (salvage:claimJumped's rule).
   'frontier:disputeJumped': SILENT('The protest is the justice filing and the stead\'s log line.'),
-  // The interdiction pull is felt as thrust and says itself in the toast; the rope's weigh rides
-  // the strain instrument, and the reading is the customs desk's record.
-  'jump:interdictionWarning': SILENT('The pull is the toast and the felt thrust; no second siren.'),
+  // The pull out of a jump groans from the side it drags toward (playAuthoredVerbCue places it).
+  'jump:interdictionWarning': 'sfx_interdiction_groan',
+  // The rope's weigh rides the strain instrument, and the reading is the customs desk's record.
   'tether:massWeighed': SILENT('The strain instrument already carries the rope; the weigh is the desk\'s record.'),
 
   // ── The thrown-charge sequence earns its ladder (the detonation was already its own voice) ──
@@ -374,10 +374,10 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // the split's voice is the authored low fracture sub, never a second explosion.)
   'wreck:split': 'sfx_mining_fracture_sub',
   // The round-clear chord and the champion horn already ride their moment gates
-  // (swarm.clearResolve / swarm.bossIntro -> sfx_round_clear / sfx_champion_arrive);
+  // (swarm.clearResolve / swarm.bossIntro -> the band, bandScore.js);
   // a direct verb row on the raw emits would double both.
-  'swarm:roundClear': SILENT('Owned by the swarm.clearResolve moment gate (sfx_round_clear); a verb-cue row would double the round chord.'),
-  'swarm:bossIntro': SILENT('Owned by the swarm.bossIntro moment gate (sfx_champion_arrive); a verb-cue row would double the champion horn.'),
+  'swarm:roundClear': SILENT('Owned by the swarm.clearResolve cue: the band plays the round out. A verb-cue row would double it.'),
+  'swarm:bossIntro': SILENT('Owned by the swarm.bossIntro cue: the band plays the boss its own figure. A verb-cue row would double it.'),
   // Round start already has its slam line (swarmJuice run:waveStarted cues); no second voice.
   'run:waveStarted': SILENT('Round start already has its slam line; a second voice would double the opening beat.'),
   // The player's own death is player:death (combat never emits entity:killed for the
@@ -390,6 +390,15 @@ export const PLAYER_ACTION_CUES = Object.freeze({
 
   // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
   'blade:struck': 'sfx_hero_wallop',
+  // The heavy hulls' tricks, each in its own layers: the anchor, the broadside, the trawl and the mark.
+  'hull:trick': 'sfx_throw_impact_heavy',
+
+  // The haul: a plate for each wreck that sticks, a whoosh when it flies, and the burst, which is
+  // three sizes of the last recipe here.
+  'haul:grew': 'sfx_haul_clank',
+  'haul:launched': 'sfx_haul_whoosh',
+  'haul:burst': 'sfx_haul_anvil',
+  'haul:landed': 'sfx_haul_anvil',
 
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
@@ -441,7 +450,7 @@ export function combatVerbCueRow(verbId) {
 export function combatVerbRecipe(verbId, payload, trick = null) {
   if (verbId === 'tether:cut') {
     if (payload?.slackDrop) return 'sfx_rope_drop';
-    if (payload?.launchDv > 0) return trick === 'Fling' ? 'sfx_trick_fling' : 'sfx_rope_launch';
+    if (payload?.launchDv > 0) return trick === 'Fling' ? 'sfx_trick_fling' : payload.razor ? 'sfx_rope_launch_razor' : 'sfx_rope_launch';
   }
   const row = combatVerbCueRow(verbId);
   if (!row || row.recipe === 'SILENT') return '';
@@ -511,6 +520,11 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
   'blade:struck': 'feelVerbCues',
+  'hull:trick': 'feelVerbCues',
+  'haul:grew': 'feelVerbCues',
+  'haul:launched': 'feelVerbCues',
+  'haul:burst': 'feelVerbCues',
+  'haul:landed': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',
   'entity:killed': 'audioSystem._onKilled',
@@ -650,13 +664,24 @@ export function throwImpactRecipe(mass, fallback) {
   return 'sfx_throw_impact_medium';
 }
 
+/** A throw sounds as big as its speed: 40 WU/s is a quick flick (0.15 s), 300 a long heavy rush (0.45 s). */
+export function throwWhooshVoice(speed) {
+  const k = Number.isFinite(speed) ? Math.min(1, Math.max(0, (speed - 40) / 260)) : 0.3;
+  return { gain: 0.4 + 0.6 * k, rate: 1.6 - 1.1 * k };
+}
+
+const INTERDICTION_EAR_WU = 300;
+
+export const rankStampRate = (total) => 1 - Math.min(24, Math.max(0, total - 1)) / 72;
+
 function playRankPick(host, total, ranked) {
   const played = host._onCue({
     id: combatVerbRecipe('pick:rank'),
     cueId: 'pick:rank',
     importance: SWARM_CUE_IMPORTANCE['pick:rank'],
     gain: 0.72,
-    rate: 2 ** (Math.max(0, total - 1) / 24),
+    // Every rank drops the die a little lower, down to two-thirds pitch: the build you hold gets heavier.
+    rate: rankStampRate(total),
   });
   // runSession commits one rank per pick, so only the threshold pick earns the stinger.
   if (ranked && total === GOD_RANK_TOTAL) {
@@ -693,10 +718,14 @@ export function playAuthoredVerbCue(host, id, payload) {
     if (!admitLayerVoice(book, payload.targetId, id, host._wallClockMs())) return null;
     return host.play(row.recipe, { gain: 0.48, position: { x: payload.x, z: payload.z }, playerOwned: true });
   }
+  let throwVoice = null;
   if (id === 'massline:throw') {
     const rt = host.rt || (host.rt = {});
     const book = rt._throwQuietAt || (rt._throwQuietAt = new Map());
     noteThrowRelease(book, payload && payload.payloadId, cueSimSeconds(host, payload));
+    // A haul flies with a whoosh of its own, sized by what is on it.
+    if (isHaulThrow(host, payload)) return null;
+    throwVoice = throwWhooshVoice(payload?.payloadSpeed);
   }
   if (row.shape === REFUSAL_SHAPE) {
     const rt = host.rt || (host.rt = {});
@@ -774,12 +803,23 @@ export function playAuthoredVerbCue(host, id, payload) {
       : (Number.isFinite(payload.x) && Number.isFinite(payload.z)
         ? { x: payload.x, z: payload.z } : null))
     : null);
+  if (id === 'jump:interdictionWarning') {
+    // The warning carries a bearing and a pull, no place: hear it out along that bearing.
+    const from = host.state?.entities?.get?.(host.state.playerId)?.pos;
+    const { bearing, pull } = payload || {};
+    if (!from || !Number.isFinite(bearing)) return null;
+    return host.play(row.recipe, {
+      gain: 0.35 + 0.3 * Math.min(1, Math.max(0, pull || 0)),
+      position: { x: from.x + Math.cos(bearing) * INTERDICTION_EAR_WU, z: from.z + Math.sin(bearing) * INTERDICTION_EAR_WU },
+    });
+  }
   const recipe = row.shape === REFUSAL_SHAPE
     ? resolveRefusalRecipe(payload && payload.reason)
     : id === 'tether:whipImpact' ? throwImpactRecipe(payload && payload.mass, row.recipe)
       : row.recipe;
   const played = host.play(recipe, {
-    gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
+    gain: row.shape === REFUSAL_SHAPE ? 0.62 : throwVoice ? throwVoice.gain : 0.55,
+    ...(throwVoice ? { rate: throwVoice.rate } : null),
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
     // The break roll borrows the tumble whoosh, whose stock caption speaks of a hull tumbling
     // past. The pilot's own dodge is on screen, so it carries no caption.

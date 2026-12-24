@@ -18,6 +18,7 @@
 //   clears session state (tuning.memoryCap).
 // - The ordering contract is exact: Venn first lit, Venn last dark, every in-world day.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 
@@ -101,13 +102,7 @@ export function createPl230VennsWindow() {
       on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession(opts) {
       this._drop(opts);
@@ -126,10 +121,7 @@ export function createPl230VennsWindow() {
       this._parkSince = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _window(index) {
       const id = this._windowIds[index];

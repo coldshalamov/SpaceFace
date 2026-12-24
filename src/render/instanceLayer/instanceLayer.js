@@ -330,6 +330,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     return range.pending?.[rangeAdmission];
   };
 
+  // Seats built, though perhaps still waiting for a shadow pass; and seats the next draw pass can use.
+  range.staged = count => count <= stagedCapacity();
+  range.holds = count => range.staged(count) && ready(range.pending || range.mesh);
+
   range.reserve = (count) => {
     // Keep the old carrier drawable until its replacement has passed the
     // pipeline, exact-target and shadow gates. Overspill stays in the same

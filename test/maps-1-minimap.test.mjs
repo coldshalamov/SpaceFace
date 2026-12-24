@@ -84,6 +84,7 @@ test('labels fit whole or become a plain role word; nothing is clipped or ends i
 
 test('Swarm traffic has no hover caption', () => {
   assert.equal(contactDisplayName({ data: { trafficRole: 'hauler' } }, 'civilian', { isSwarm: true }), '');
+  assert.equal(contactDisplayName({ data: { callsign: 'Ace' } }, 'reach', { isSwarm: true }), '');
 });
 
 test('the room only draws rocks: ships returned by a spatial query never become rock marks', () => {

@@ -23,6 +23,7 @@
 //   interacting hull.
 // - The rope itself is never permanently destroyed for everyone: cutting is remembered per hull.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
@@ -146,13 +147,8 @@ export const pl346FixedRope = {
     this._frayDay = -1;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _hullKey(s, ent) {
-    return String(ent?.id ?? s?.playerId ?? 'unknown');
-  },
+  _now: encounter.timeOf,
+  _hullKey: encounter.hullKey,
 
   _ensureKnots(s, now, day) {
     const spawn = this.helpers?.spawnEntity;
@@ -207,17 +203,8 @@ export const pl346FixedRope = {
     }
   },
 
-  _voice(id, text, ttl = 5) {
-    if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
-      this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
-    } else {
-      this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-  },
-
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _voice: encounter.voiceTraffic,
+  _popup: encounter.trafficPopup,
 
   update(dt, state) {
     const s = state || this.state;

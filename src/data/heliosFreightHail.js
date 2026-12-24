@@ -71,5 +71,5 @@ export function heliosFreightHailLine(state, entity) {
   const assisted = causes.some(cause => cause.outcome === 'defended'
     && cause.adoptedWorkingBarge === true && cause.resolutionMethod === 'physical_escape'
     && cause.totalQty === tally.totalQty && cause.commodityId === tally.commodityId);
-  return assisted ? 'You kept that load aboard. Empty. Lovely.' : 'Empty. Lovely.';
+  return assisted ? 'You kept the load aboard. Got it all in.' : 'Empty. Heading back.';
 }

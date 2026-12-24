@@ -3,11 +3,11 @@
     "id": "wpn_pulse",
     "file": "assets/audio/wpn/wpn_pulse.wav",
     "family": "combat",
-    "seconds": 0.34,
-    "lufs": -16.9,
+    "seconds": 0.24,
+    "lufs": -17.4,
     "truePeakDb": -0.2,
     "target": -15,
-    "delta": -1.9
+    "delta": -2.4
   },
   {
     "id": "wpn_cannon",
@@ -640,16 +640,6 @@
     "delta": -8.6
   },
   {
-    "id": "jump_charge",
-    "file": "assets/audio/engine/jump_charge.wav",
-    "family": "combat",
-    "seconds": 1.7,
-    "lufs": -14.9,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": 0.1
-  },
-  {
     "id": "jump_arrive",
     "file": "assets/audio/engine/jump_arrive.wav",
     "family": "combat",
@@ -1170,26 +1160,6 @@
     "delta": -0.4
   },
   {
-    "id": "sfx_boss_down",
-    "file": "assets/audio/combat/sfx_boss_down.wav",
-    "family": "combat",
-    "seconds": 0.9,
-    "lufs": -15.6,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -0.6
-  },
-  {
-    "id": "sfx_round_clear",
-    "file": "assets/audio/combat/sfx_round_clear.wav",
-    "family": "combat",
-    "seconds": 0.5,
-    "lufs": -12.1,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": 2.9
-  },
-  {
     "id": "sfx_death_sting",
     "file": "assets/audio/combat/sfx_death_sting.wav",
     "family": "combat",
@@ -1618,56 +1588,6 @@
     "truePeakDb": -0.1,
     "target": -15,
     "delta": -7.3
-  },
-  {
-    "id": "theme_travel",
-    "file": "assets/audio/music/theme_travel.wav",
-    "family": "music",
-    "seconds": 16,
-    "lufs": -10.1,
-    "truePeakDb": -0.3,
-    "target": -18,
-    "delta": 7.9
-  },
-  {
-    "id": "theme_combat",
-    "file": "assets/audio/music/theme_combat.wav",
-    "family": "music",
-    "seconds": 16,
-    "lufs": -6.6,
-    "truePeakDb": 0.7,
-    "target": -18,
-    "delta": 11.4
-  },
-  {
-    "id": "theme_station",
-    "file": "assets/audio/music/theme_station.wav",
-    "family": "music",
-    "seconds": 16,
-    "lufs": -9.6,
-    "truePeakDb": -0.3,
-    "target": -18,
-    "delta": 8.4
-  },
-  {
-    "id": "theme_wanted",
-    "file": "assets/audio/music/theme_wanted.wav",
-    "family": "music",
-    "seconds": 16,
-    "lufs": -8.5,
-    "truePeakDb": -0.3,
-    "target": -18,
-    "delta": 9.5
-  },
-  {
-    "id": "theme_boss",
-    "file": "assets/audio/music/theme_boss.wav",
-    "family": "music",
-    "seconds": 16,
-    "lufs": -9.3,
-    "truePeakDb": 0.6,
-    "target": -18,
-    "delta": 8.7
   },
   {
     "id": "bed_helios",

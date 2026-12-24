@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); one see per cooldown; flag lamps never flash.
 // - Rey moves only his own authored body; facing is geometry (wrapAngle), not a render read.
 
+import * as encounter from '../plantSupport.js';
 import { hash32, wrapAngle } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -88,16 +89,7 @@ export const pl238SeeHim = {
     on('game:newGame', () => this._despawnAll());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._despawnAll();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndDespawn,
 
   _despawnAll() {
     const rm = this.helpers?.removeEntity;
@@ -112,13 +104,8 @@ export const pl238SeeHim = {
     this._lastSeenAt = -Infinity;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, SEE_HIM_TUNING.stationId);

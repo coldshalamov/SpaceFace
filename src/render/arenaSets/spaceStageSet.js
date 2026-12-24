@@ -21,10 +21,13 @@ import { isReleaseAssetMode } from '../releaseMode.js';
 import {
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
-  mountSingularityVortex,
   mountThermalPlume,
-  mountWarmIslandShimmer,
 } from './spaceArenaKit.js';
+import { mountCryoIce } from './cryoIce.js';
+import { mountLagrangeWell } from './lagrangeWell.js';
+
+/** What Lagrange's light turns to as its star fills. */
+const FED_STAR = new THREE.Color(0xff6a52);
 
 export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
   if (!renderer) return Promise.resolve();
@@ -81,6 +84,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   readyTasks.push(preloadThemedRocks({ arenaId, renderer, isActive, signal: opts.signal,
     loadPart: opts.loadPart }));
   let planet = null;
+  let ice = null;
   let vortex = null;
   let plume = null;
   let perimeter = null;
@@ -90,20 +94,18 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       readyTasks.push(planet.ready);
     }
     if (level.vortex) {
-      vortex = mountSingularityVortex(ctx, {
-        ...level.vortex,
-        accentHex: level.vortex.accentHex ?? 0x6ad4ff,
-      });
+      vortex = mountLagrangeWell(ctx, level.vortex);
     }
     if (level.plume) {
       plume = mountThermalPlume(ctx, {
         from: level.plume.from,
         to: level.plume.to,
         width: level.plume.width,
+        y: -24, // keep the exhaust below the pilot and the Rope
         accentHex: level.plume.accentHex ?? 0xff7b38,
       });
     }
-    if (arenaId === 'cryo_drift') mountWarmIslandShimmer(ctx, level.islands);
+    if (arenaId === 'cryo_drift') ice = mountCryoIce(ctx, level, center);
     perimeter = mountPerimeterGatesAndBuoys(ctx, {
       gates: level.gates || [],
       halfX: level.halfX,
@@ -111,6 +113,8 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       accentHex: level.gates?.[0]?.accentHex ?? (arenaId === 'cryo_drift' ? 0xff9e42 : 0x6ad4ff),
       markedCorridor: arenaId === 'cryo_drift' ? level.corridors?.find(row => row.id === 'cathedral-corridor') : null,
       approachChevrons: opts.approachChevrons,
+      // Cryo's shelter arrows stand beside the start: keep their amber under the pilot.
+      pipGlow: arenaId === 'cryo_drift' ? 0.26 : undefined,
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {
@@ -119,17 +123,10 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     }
   }
 
-  // The accretion glow is a real source: a warm stationary pool at the core lights the hulls and
-  // plate edges near it (the level's cyan 'core' light stays as the cold skirt).
-  const accretionLight = level?.vortex ? {
-    id: 'accretion', color: 0xffb066, x: level.vortex.x, z: level.vortex.z, y: 70,
-    intensity: 30000, range: 780, priority: 1,
-  } : null;
   // Practical local pools ride Nocturne's fixed GPU slots, never raw THREE.PointLights.
   if (nocturne && typeof nocturne.createLight === 'function') {
-    const defs = [...lightDefs, ...[accretionLight].filter(Boolean)];
-    for (let i = 0; i < defs.length; i++) {
-      const def = defs[i];
+    for (let i = 0; i < lightDefs.length; i++) {
+      const def = lightDefs[i];
       try {
         const light = nocturne.createLight(`arena-stage:${arenaId}:${i}`, 'point', {
           color: def.color,
@@ -145,7 +142,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
 
   if (scene && typeof scene.add === 'function') scene.add(root);
 
-  let clockS = 0;
+  const tick = { motionReduce: false, flashReduce: false, clock: 0, center };
   const stageSet = {
     root,
     center,
@@ -154,16 +151,18 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     omitDeck: true,
     spaceLevel: true,
     ready: Promise.all(readyTasks).then(() => undefined),
-    /**
-     * A hull went down the throat. `x`,`z` are the hull's sim-world position, `scale` its half-length
-     * in WU. Plays the 0.4 s stretch-and-flare on a ghost; the real entity is already gone.
-     */
+    /** A hull went down the throat: `x`,`z` its place in the world, `scale` its half-length. It is already gone. */
     swallow(info) {
       if (!vortex || !info) return false;
       const cx = level.vortex.x;
       const cz = level.vortex.z;
       return vortex.swallow({ x: info.x - center.x - cx, z: info.z - center.z - cz, scale: info.scale });
     },
+    /** The core has hold of this live body; `ride` is the event that said so. */
+    ride(body, ride) { vortex?.ride(body, ride, center); },
+    slung() { vortex?.slung(); },
+    burst() { vortex?.burst(); },
+    ice,
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
         ? frameOpts
@@ -172,16 +171,24 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       const motionReduce = frameOpts?.motionReduce === true;
       const flashReduce = frameOpts?.flashReduce === true;
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-      clockS += safeDt;
-      for (let i = 0; i < frameHandlers.length; i++) {
-        frameHandlers[i](safeDt, { motionReduce, flashReduce, clock: clockS });
-      }
+      tick.motionReduce = motionReduce;
+      tick.flashReduce = flashReduce;
+      tick.clock += safeDt;
+      tick.starFill = frameOpts?.starFill ?? 0;
+      tick.starSwell = frameOpts?.starSwell ?? -1;
+      ice?.frame(safeDt, frameOpts);
+      for (let i = 0; i < frameHandlers.length; i++) frameHandlers[i](safeDt, tick);
       if (membrane) membrane.toLocal(center, local);
       else { local.x = center.x; local.z = center.z; }
       root.position.set(local.x, 0, local.z);
       for (let i = 0; i < lights.length; i++) {
         const { light, def } = lights[i];
         light.position.set((def.x || 0) + local.x, def.y || 40, (def.z || 0) + local.z);
+        if (vortex && def.id === 'core') {
+          const glow = vortex.glow();
+          light.intensity = def.intensity * (1 + 1.5 * glow);
+          light.color.setHex(def.color).lerp(FED_STAR, Math.min(1, glow));
+        }
       }
     },
     dispose() {

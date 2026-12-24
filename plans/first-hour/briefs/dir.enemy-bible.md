@@ -31,7 +31,7 @@ Masses are Swarm masses (src/data/swarmCharacter.js). A heavier hull moves less 
 | Lancer 24 | Sniper | reach | One needle barrel at least 1.5x the hull length. The barrel points at the shot. | Barrel lights along its length, thin aim beam · rail charge whine · 36+ |
 | **Picket 30** (new) | Launcher | reach | Small body under a two-cell missile rack, lids standing half-open over two missiles. A bare engine block at the back is the glass stern. | The reach job's hull tell on its charge cue (`ENEMY_JOB_TELL.reach`: barrel light and the ranged-charge voice, through the doctrine's `weapon_charge`), under two always-lit red missile nose lamps · 36+ ticks |
 | Bruiser 160 | Ram | wall | A 1.6x block with a plough prow. The prow points along the charge. | Prow lamps go white, backs off 10 WU · low commit growl · 36+ |
-| Zealot 17 | Bodyguard | wall (PLAY-ENEMY-TELLS) | Thin spire with one shield vane. The vane faces you while it guards. | Vane swings forward, lit magenta · choir hum · 36 |
+| Zealot 17 | Bodyguard | wall (PLAY-ENEMY-TELLS) | Half-moon shield with a small capsule and exposed drive behind it. The shield faces you while it guards. | Shield swings forward, lit magenta · choir hum · 36 |
 | Warden 96 | Umbrella | deny | Bulwark with two shield wings. Open wings mean the link is up. | Wings open 35°, link reaches a packmate · screen hum · 36 |
 | PD Screen 75 | Flak | deny | Pod hull with two flak drums on top that track what you hold (new model, FX-PD-SCREEN-HULL) | Drums spin up, tracer test-fire · flak chatter · 36 |
 | Jackal 58 | Minelayer | deny | Squat body with rear mine gates. Open gates mean mines. | Gates open, three blinking mines in a line · mine beeps · 36 |
@@ -89,7 +89,7 @@ Every Swarm kill already leaves a wreck at the victim's real mass (aftermathWrec
 | Lancer | A long light wreck | "Rock beats rifle." | Shoots across the conveyor gaps | Perches on the rim of the well | Long sightlines down the cold channels |
 | Picket | A light wreck; its last pair still flies (4 s of fuel) | "Mail's in." | Racks the far wall | Seekers curve round the well | Seekers lose lock on warm wrecks |
 | Bruiser | A 160 hull: a wall you can move | "Big ones fall loud." | **Into the crusher** | Charges bend round the core | Frozen, its plates shatter |
-| Zealot | A light spire | "Bodyguard, meet body." | Guards the billet's target | Drifts in, guard broken | Thaws slowly; vane stuck |
+| Zealot | A light crescent | "Bodyguard, meet body." | Guards the billet's target | Drifts in, guard broken | Thaws slowly; shield stuck |
 | Warden | A 96 shielded wreck | "No more umbrella." | Link crosses the rail | The well stretches its link to breaking | Link dims in the cold |
 | PD Screen | A 75 pod, drums dead | "Shot down? Not that one." | Its drums can't shoot the billet | Tracers bend in the well | Fires at frozen shards |
 | Jackal | Its unarmed mines stay, throwable | "Mined his own business." | Mines ride the conveyor | Mines fall into the throat | Mines freeze inert until warmed |

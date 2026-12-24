@@ -24,6 +24,7 @@ import { stampThrownCarry, thrownCarrySnapshot } from './collisionConsequences.j
 import { powerContact } from './powerVerbs.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { haulHolds } from '../combat/haulState.js';
 
 const SHIP_TYPES = new Set(['ship', 'station', 'turret']);
 const NEVER_TYPES = new Set(['projectile', 'pickup', 'massSeed', 'charge', 'bomb', 'mine', 'beacon', 'fx', 'planet', 'field_emitter']);
@@ -141,6 +142,7 @@ export function plowPlan(state, player, radius, held = [], helpers = null, readO
   const plan = [];
   for (const source of found) {
     const body = readOnly ? { ...source, occupantGeneration: source.occupantGeneration } : source;
+    if (haulHolds(state, body.id)) continue;
     if (heldIds.has(body.id) || (!plowCapturable(body, state.playerId)
       && !landslideTakes(state, body, readOnly ? { ...player } : player, k))) continue;
     const loc = toLocal(player, body.pos.x, body.pos.z);

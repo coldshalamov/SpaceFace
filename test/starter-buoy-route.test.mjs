@@ -65,7 +65,7 @@ test('lost, recycled, foreign, copied and malformed occupants never receive a bu
     e=>e.occupantGeneration='recycled',e=>e.pos.x=NaN,e=>e.mass=999,e=>e.data.homeSectorId='foreign',
     e=>e.sectorId='foreign',e=>e.data.sectorId='foreign']) {
     const {m,e,s}=setup();mutate(e);const wp=nav(m,s);
-    assert.equal(wp.targetEntityId,undefined);assert.equal(wp.stationId,null);assert.match(wp.reason,/missing buoy is not a delivery/);
+    assert.equal(wp.targetEntityId,undefined);assert.equal(wp.stationId,null);assert.match(wp.reason,/Lost sight of .*Keep tracking it/);
   }
   const {m,e,s}=setup();s.entities.set(e.id,structuredClone(e));
   assert.equal(nav(m,s).targetEntityId,undefined);

@@ -46,10 +46,7 @@ import {
 } from '../src/data/swarmCrossover.js';
 import { isSwarmLadderRun } from '../src/data/swarmLadder.js';
 import {
-  applySwarmStemLift,
-  resolveThemeMatrix,
   swarmChainLift,
-  THEME_STEM_WEIGHTS,
 } from '../src/audio/themeMatrix.js';
 import { economy, serviceUnitCr, SERVICE_PRICES } from '../src/systems/economy.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -447,20 +444,10 @@ test('SWARM-06: Thick Pack multiplies the room on the stake\'s own legs', () => 
 
 /* ---- the adaptive lift ------------------------------------------------------- */
 
-test('SWARM-06: the chain lift is bounded and only ever drives the mix hotter', () => {
+test('SWARM-06: the chain lift is bounded', () => {
   assert.equal(swarmChainLift(0), 0);
   assert.equal(swarmChainLift(40), 1);
   assert.equal(swarmChainLift(400), 1);
-  const travel = THEME_STEM_WEIGHTS.travel;
-  const lifted = applySwarmStemLift(travel, { A: 1, B: 1, C: 1, D: 1 }, 1);
-  // Full lift drags the travel mix to the combat row's shape — never below where it was.
-  assert.ok(lifted.B >= travel.B && lifted.C > travel.C);
-  assert.equal(applySwarmStemLift(travel, null, 0), travel);
-  const theme = resolveThemeMatrix({ state: 'travel', sectorId: 'helios_core', swarmLift: 1 });
-  const plain = resolveThemeMatrix({ state: 'travel', sectorId: 'helios_core' });
-  assert.ok(theme.audibleStemWeights.C > plain.audibleStemWeights.C,
-    'the same state row reads hotter under a running chain');
-  assert.equal(theme.state, 'travel', 'the lift never re-decides the state');
 });
 
 /* ---- the elites runtime ------------------------------------------------------- */

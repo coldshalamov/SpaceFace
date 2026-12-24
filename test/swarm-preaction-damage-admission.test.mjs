@@ -61,6 +61,18 @@ for (const ruleset of ['swarm']) {
  }
 }
 
+test('nothing hurts the pilot while the cleared floor waits for the next round', () => {
+  const h = harness();
+  const slam = () => h.route({ attackerId: h.rock.id, targetId: h.player.id, origin: { kind: 'arena_slam' },
+    packet: scalarHitToDamagePacket({ damage: 50, damageType: 'kinetic', source: { kind: 'arena_slam' } }) });
+  h.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 3, pilot: { offer: null } };
+  slam();
+  assert.equal(h.player.hull, 200);
+  h.state.run = { ...h.state.run, phase: 'active', wave: 4 };
+  slam();
+  assert.ok(h.player.hull < 200, 'the press bites again once the round is on');
+});
+
 test('Adventure and other survival contacts keep their existing lethal damage', () => {
   for (const run of [{ kind: 'adventure', phase: 'active' },
     { kind: 'survival', ruleset: 'boss_circuit', phase: 'active', wave: 1 }]) {

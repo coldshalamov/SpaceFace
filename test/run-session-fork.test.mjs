@@ -150,13 +150,13 @@ test('the same burst leaves the same wallet, level, banked picks and threat coun
   assert.equal(run.credits, 400);
   assert.equal(run.xp, 200);
   assert.equal(run.score, 280);
-  assert.equal(run.level, 4);
+  assert.equal(run.level, 3);
   assert.deepEqual(run.telemetry, {});
   assert.equal(run.threatBudget, 6);
   assert.equal(run.spawnedThreat, 4);
   assert.equal(run.resolvedThreat, 3);
-  assert.equal(run.pilot.banked, 3);
-  assert.equal(named(emitted, 'run:levelUp').length, 3);
+  assert.equal(run.pilot.banked, 2);
+  assert.equal(named(emitted, 'run:levelUp').length, 2);
 });
 
 test('a level-up banks the pick on the copied pilot and emits run:levelUp once', () => {

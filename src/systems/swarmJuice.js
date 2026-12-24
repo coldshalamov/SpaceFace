@@ -8,34 +8,28 @@
 // (src/ui/swarmJuiceHud.js) draws them; this file never touches a document.
 //
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
-//   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
-//   swarm:word         { pos, word, mult, kind, atS } — one multi, hero or machine per impact tick
-//   swarm:announce     { kind, text, count } — COLLATERAL, REVENGE, CLOSE CALL
+//   swarm:killPopup    { pos, word, cause, ball, friendlyFire, score, credits, wave, atS } — ball is haulKillTag
+//   swarm:word         { pos, word, kind, count, deed, ball, atS } — one multi, hero or machine per
+//                      impact tick; deed is the hero beat's cause, so a first's stamp can stand in for it
+//   swarm:announce     { kind, text, count } — PAID THEM BACK, KILL AT LOW HULL, the chain star, OVERDRIVE, BOSS DOWN
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
 //                      CHAIN) plus the final-kill LAST ONE cue, carried on the tally line
-//   swarm:bossIntro    { name, line, wave } — the versus card
+//   swarm:bossIntro    { name, line, wave, bossId } — the versus card
 //   swarm:bossHp       { frac, alive, total, name } — the boss bar
-//   swarm:bossDown     { name, wave } — champion defeat confirmation
-//   swarm:chainTier    { name, at, chain } — IGNITION/FLARE/NOVA/SUPERNOVA/SINGULARITY
+//   swarm:bossDown     { name, wave, bossId } — champion defeat confirmation
+//   swarm:chainTier    { name, at, chain } — STREAK ×N
 //   swarm:chainShatter { chain, best } — a broken chain is loud, never silent
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
 //                      `feat:earned` receipt (achievements store) forwarded for the six verb
 //                      firsts only; chain_25/clean_round earn silently here
-//   swarm:lineTechniqueNear { id, name, text, wave } — fh2-u-line-techniques: a near-miss on a
-//                      named Line technique (Sling, Pendulum dodge, Reel-shot, Hammer, Whip);
-//                      the HUD's one-line card, at most once per run and never once learned
-//   swarm:masteryStamp { technique:true, techniqueId } — the same stamp surface, fired when a
-//                      technique is actually done (once per run here; the HUD marks it learned
-//                      ever and the card never shows again)
 //   swarm:rankUp       { entityId, id, rank, family } — fh2-feel-verbs-rank-up-moment: a power
 //                      card was taken; the render owner flares the hull in the family's colour
 //                      (250 ms, hullHitFlash) and the word path below stencils the card's name
 //   swarm:word         { pos, word, kind: 'rank', cause: 'rank', atS } — the rank-up word at
 //                      the ship ("+1 SHOT", "BOUNCE II"), drawn by the impact word path
 //   swarm:announce     { kind: 'overdrive', text, count } — the chain's score cap opens its one
-//                      overdrive window (guns cycle ×rate while the chain holds); the call names
-//                      the gear change when it opens and when the break takes it away
+//                      overdrive window (guns cycle ×rate while the chain holds)
 //
 // It also gives each big moment its own sound as `audio:cue` (SWARM_MOMENT_CUES): the round slam
 // (boss round heavier), one tick per tally row on the HUD's stagger then a resolve chord, the
@@ -47,19 +41,22 @@
 // Payment stays with runSession/survivalRewards exactly as before.
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
-import { playerThrowKind } from '../combat/killCausality.js';
+import { haulKillTag, playerThrowKind } from '../combat/killCausality.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { styleCauseFromKill } from './survivalStyle.js';
-import { SWARM_ROOM_KILL_PAY, swarmKillClass } from './survivalRewards.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
+import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { SWARM_DARES } from '../data/swarmDares.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
+import { swarmBossBillingFor } from '../data/barks.js';
+import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneFor, swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
 import { swarmBroodNewcomerFor } from '../data/swarmBrood.js';
@@ -73,9 +70,6 @@ import {
   SWARM_LAST_ONE_WINDOW_S,
   SWARM_MULTI_WINDOW_S,
   SWARM_NEWCOMER_COUNTERS,
-  SWARM_RECOVERY_WORDS,
-  SWARM_REVENGE_WINDOW_S,
-  SWARM_SCRAPE_WORDS,
   swarmChainTierCrossed,
   swarmKillCauseWord,
   swarmMachineKillWord,
@@ -91,13 +85,17 @@ function simTimeOf(state) {
 
 // bossBreak deliberately has no word here: swarm:bossDown already prints the named
 // BOSS DOWN banner, and a second stencil would say it twice. The beat's own timing
-// (heroBeat -> hero:beat) is untouched.
+// (heroBeat -> hero:beat) is untouched. razorRelease has none either: the beat is the let-go, and the
+// word waits to see what it hits (_landRazor).
 const HERO_WORDS = Object.freeze({
-  [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'HEAVY GOES DOWN',
-  [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'PLOUGH KILL',
-  [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'RAZOR RELEASE',
-  [HERO_BEAT_CAUSES.WING_BREAK]: 'FORMATION BROKEN',
+  [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'DROPPED A HEAVY',
+  [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'RAN ONE OVER',
+  [HERO_BEAT_CAUSES.WING_BREAK]: 'SPLIT THE WING',
 });
+/** How long a body let go in the best band may fly before what it hits is no longer the let-go's doing. */
+const RAZOR_FLIGHT_S = 4;
+/** The achievement store reports a first a few ticks late: a landing this fresh is still the one it means. */
+const RAZOR_FIRST_LATE_S = 1;
 
 /** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */
 const RANK_UP_MARKS = Object.freeze(['', 'II', 'III', 'IV', 'V']);
@@ -128,8 +126,8 @@ export const SWARM_MOMENT_CUES = Object.freeze({
   slamThud: 'swarm.slamThud',         // the round slam's low impact
   slamStinger: 'swarm.slamStinger',   // the swell that follows it (the shared moment stinger)
   tallyTick: 'swarm.tallyTick',       // one per tally row
-  clearResolve: 'swarm.clearResolve', // the chord that closes the tally (sfx_round_clear)
-  bossIntro: 'swarm.bossIntro',       // the champion horn: the boss round's one stinger
+  clearResolve: 'swarm.clearResolve', // the chord that closes the tally, played by the band
+  bossIntro: 'swarm.bossIntro',       // the boss's own figure, played by the band
   bossDown: 'swarm.bossDown',         // the boss's fall cue id; feelVerbCues voices swarm:bossDown itself (sfx_boss_down)
   chainTier: 'swarm.chainTier',       // IGNITION .. SINGULARITY
   chainShatter: 'swarm.chainShatter', // a broken chain
@@ -144,48 +142,19 @@ export const SWARM_MOMENT_CUES = Object.freeze({
  * `chain_25` and `clean_round` are deliberately absent: they earn silently on this surface.
  */
 export const SWARM_MASTERY_STAMPS = Object.freeze({
-  clean_tow: Object.freeze({ text: 'CLEAN TOW', hero: false }),
-  hopper_swing: Object.freeze({ text: 'HOPPER SWING', hero: false }),
-  tug_won: Object.freeze({ text: 'TUG WON', hero: false }),
-  first_rope: Object.freeze({ text: 'FIRST ROPE', hero: false }),
-  first_throw: Object.freeze({ text: 'FIRST THROW', hero: false }),
-  razor_release: Object.freeze({ text: 'FIRST RAZOR RELEASE', hero: true }),
-  throw_kill_heavy: Object.freeze({ text: 'HEAVY GOES DOWN', hero: true }),
-  plough_kill: Object.freeze({ text: 'PLOUGH KILL', hero: true }),
-  tk_box_3: Object.freeze({ text: 'BIG BOX', hero: false }),
+  clean_tow: Object.freeze({ text: 'TOWED IT INTACT', hero: false }),
+  hopper_swing: Object.freeze({ text: 'SWUNG IT IN', hero: false }),
+  tug_won: Object.freeze({ text: 'TOOK THE CRATE', hero: false }),
+  first_rope: Object.freeze({ text: 'HOOKED ONE', hero: false }),
+  first_throw: Object.freeze({ text: 'THREW ONE', hero: false }),
+  razor_release: Object.freeze({ text: 'THROW LANDED', hero: true }),
+  throw_kill_heavy: Object.freeze({ text: 'DROPPED A HEAVY', hero: true }),
+  plough_kill: Object.freeze({ text: 'RAN ONE OVER', hero: true }),
+  tk_box_3: Object.freeze({ text: 'GRABBED THREE', hero: false }),
   // A kept dare lands at the round's clear, so its mark is never over the fight.
   ...Object.fromEntries(SWARM_DARES.map(({ id, mark }) => [`dare_${id}`,
     Object.freeze({ text: mark.toUpperCase(), hero: false })])),
 });
-
-/**
- * fh2-u-line-techniques — the five named Line techniques (CX-107 copy). `how` is the one-line
- * card's teaching clause; the card itself reads `<name> · <how>`. Detection rides the existing
- * receipts below and never writes physics: the rope never refuses, and no technique pays a bonus
- * here — a done technique only earns its name (the mastery stamp surface).
- *   sling           deliberate release at the swing's apex (rateRelease's releasedAtApex)
- *   pendulum_dodge  latched under a live ai:telegraph, then a real swing release, undamaged
- *   reel_shot       reeled in hard, released close-in as a swing
- *   hammer          a lighter body orbited a full turn, released fast
- *   whip            a still-latched mass strikes solid (tether:whipImpact, not slung)
- */
-export const SWARM_LINE_TECHNIQUES = Object.freeze({
-  sling: Object.freeze({ name: 'SLING', how: 'Release on the curve to keep the speed.' }),
-  pendulum_dodge: Object.freeze({ name: 'PENDULUM DODGE', how: 'Swing through it.' }),
-  reel_shot: Object.freeze({ name: 'REEL-SHOT', how: 'Reel in, let go late.' }),
-  hammer: Object.freeze({ name: 'HAMMER', how: 'Spin it, then let go.' }),
-  whip: Object.freeze({ name: 'WHIP', how: 'A slack Line bites.' }),
-});
-/** A latch this soon after an `ai:telegraph` tell counts as latched under it (the tell's own window). */
-export const SWARM_LINE_TELEGRAPH_WINDOW_S = 3;
-/** Hammer: a full turn read off per-tick samples (2π minus the first sample's blind arc). */
-const LINE_HAMMER_FULL_TURN_RAD = Math.PI * 2 - 0.5;
-const LINE_HAMMER_NEAR_RAD = Math.PI * 0.9;
-/** Hammer: the released body's relative tangential speed — a spin at walking pace is a tow. */
-const LINE_HAMMER_MIN_TANGENTIAL = 30;
-/** Reel-shot: net reel-in (wu) and close-in release (fraction of the latch length) that count. */
-const LINE_REEL_MIN_WU = 15;
-const LINE_REEL_CLOSE_FRACTION = 0.55;
 
 // The stamp sounds only when a larger hero moment does not own the beat.
 export const SWARM_MASTERY_STAMP_CUE = Object.freeze({ id: 'sfx_feat_stamp', gain: 0.35, rate: 1 });
@@ -219,6 +188,14 @@ function hullFracOf(entity) {
   return Math.max(0, Math.min(1, (Number(entity.hull) || 0) / max));
 }
 
+/** The line under a boss's name: its authored billing, else the first sentence of its own row. */
+function bossBilling(name, line, bossId, run, wave) {
+  // Away from the Foundry the Maw's hull wears the room's own champion, so it wears that billing too.
+  const local = arenaBossIdentityFor(run.arenaId, wave);
+  return swarmBossBillingFor(local && name.startsWith(local.label) ? local.dressing : bossId)
+    ?? String(line || '').split(/(?<=[.!?])\s/)[0];
+}
+
 /** The boss card for a capital score id — matched back to the authored rotation row. */
 function capitalBossCard(scoreId) {
   const row = SWARM_BOSS_ROTATION.find((b) => b && b.scoreId === scoreId);
@@ -239,6 +216,11 @@ export const swarmJuice = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     this._unsubs.push(this.bus.on(HERO_BEAT_EVENT, (p) => this._onHeroBeat(p)));
+    this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onReleaseRated(p)));
+    this._unsubs.push(this.bus.on('combat:collisionConsequence', (p) => this._onBodyStruck(p)));
+    this._unsubs.push(this.bus.on('haul:burst', (p) => {
+      if (this._razor && p.struck >= 1 && p.coreId === this._razor.id) this._landRazor(p);
+    }));
     this._unsubs.push(this.bus.on('combat:crushed', (p) => this._onCrushed(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     // SWARM-07 B1 — the Brood tier's room wipes ride the same announcer/popups as ship kills.
@@ -247,24 +229,13 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('run:waveStarted', () => this._onWaveStarted()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (p) => this._onWaveCleared(p)));
     this._unsubs.push(this.bus.on('capitalBoss:start', (p) => this._onCapitalBoss(p)));
+    this._unsubs.push(this.bus.on('lagrange:fed', (p) => this._onStarFed(p)));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     this._unsubs.push(this.bus.on('swarm:chainBroken', (p) => this._onChainBroken(p)));
     // inf-overdrive-voice — the chain owner opens its one overdrive window at the score cap and
     // closes it on the break; the receipt had no consumer, so the triple-rate guns arrived and
     // left in silence.
     this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onOverdrive(p)));
-    // inf-storm-discharge — the lattice firing is a room moment, so it speaks through the
-    // one-voice announcer like every other named beat (the arena emits the receipt; the
-    // juice layer decides whether it is worth a word).
-    this._unsubs.push(this.bus.on('swarm:stormDischarge', (p) => this._onStormDischarge(p)));
-    // PRI-11e — recoveries are named when they happen: the room's own shed hazards ride the
-    // Brood counter receipt, the player's shield/hull recoveries ride the receipts their
-    // owners already emit, and Cryo's portable weather rides the room's cue receipt. All of
-    // them speak through the one-voice announcer, four words or fewer.
-    this._unsubs.push(this.bus.on('swarm:broodCounter', (p) => this._onBroodCounter(p)));
-    this._unsubs.push(this.bus.on('shieldRestored', (p) => this._onShieldRestored(p)));
-    this._unsubs.push(this.bus.on('swarm:supplyCollected', (p) => this._onSupplyCollected(p)));
-    this._unsubs.push(this.bus.on('service:completed', (p) => this._onServiceCompleted(p)));
     this._unsubs.push(this.bus.on('swarm:cryoWeather', (p) => this._onCryoWeather(p)));
     // fh2-feel-verbs-mastery-marks — the achievements store's once-ever receipt, forwarded to
     // the stamp surface. Ungated by ruleset on purpose: a first is a first in Swarm and in
@@ -272,21 +243,8 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('feat:earned', (p) => this._onMasteryFeat(p)));
     // fh2-feel-verbs-rank-up-moment — a taken power card flares the ship and stencils its name.
     this._unsubs.push(this.bus.on('run:primitiveRanked', (p) => this._onPrimitiveRanked(p)));
-    // curve-32 — a named pair's first combination this run (runSession emits run:comboSeen
-    // { id, name } once per combo per run); the word surface below stencils the pair name.
+    // A pair of cards just did its thing (swarmCardTricks spaces these out): stencil its name.
     this._unsubs.push(this.bus.on('run:comboSeen', (p) => this._onComboSeen(p)));
-    // fh2-u-line-techniques — the five named techniques read the Line's own receipts:
-    // latch/attach (mass ratio, rest length), reel (net drawn in), the telegraph tell, the
-    // rated deliberate release, and the whip-impact payoff. Ungated by ruleset like the
-    // mastery stamps: a technique is the same move in Swarm and in Adventure.
-    this._unsubs.push(this.bus.on('tether:attached', (p) => this._onLineAttached(p)));
-    this._unsubs.push(this.bus.on('tether:latched', (p) => this._onLineLatched(p)));
-    this._unsubs.push(this.bus.on('tether:reel', (p) => this._onLineReel(p)));
-    this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onLineReleaseRated(p)));
-    this._unsubs.push(this.bus.on('tether:broken', (p) => this._onLineBroken(p)));
-    this._unsubs.push(this.bus.on('tether:broke', (p) => this._onLineBroken(p)));
-    this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onLineWhipImpact(p)));
-    this._unsubs.push(this.bus.on('ai:telegraph', () => this._onLineTelegraph()));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -303,9 +261,6 @@ export const swarmJuice = {
   update(_dt, state) {
     const st = state || this.state;
     this._flushKillWord(st.tick);
-    // The hammer's orbit is read tick-by-tick off the live pair (no bus receipt carries the
-    // swept angle); sampled in both doors, and a no-op unless a player latch is being timed.
-    this._sampleLineSwing(st);
     const run = liveSwarmRun(st);
     if (!run) {
       if (this._cueQueue) this._cueQueue.length = 0; // a tally tick never outlives its run
@@ -330,8 +285,10 @@ export const swarmJuice = {
     this._recent = [];              // { t, cause } player-kill window for multi/pile-up
     this._pendingWord = null;      // let a hero receipt upgrade the word on the same step
     this._lastImpactKill = null;
-    this._lastHitterId = null;      // last body to damage the player
-    this._lastHitterAt = -Infinity;
+    this._razor = null;             // what F let go in the best band, while it flies: { id, generation, until }
+    this._razorLandedAt = -Infinity;
+    this._razorFirst = null;        // the once-ever razor receipt, owed its stamp until one lands
+    this._newGrudges();
     this._lastKillAt = -Infinity;   // LAST ONE proximity to the clear
     this._waveKills = 0;            // ROOM KILLS ×N tally figure
     this._hullLost = false;         // FLAWLESS latch
@@ -345,6 +302,7 @@ export const swarmJuice = {
     this._boss = new Map();         // entity ref -> { dead } — identity, never ids
     this._bossAlive = 0;
     this._bossName = null;
+    this._bossId = null;
     this._bossScanIn = 0;
     this._bossFrac = -1;
     this._bossHpAlive = -1;         // last published census — a count change is an emit
@@ -352,14 +310,8 @@ export const swarmJuice = {
     this._bossDownSent = false;
     this._cueQueue = [];            // { at, payload } sound cues due on the sim clock
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
-    this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
-    this._comboWordsSeen = new Set(); // combo ids already stencilled this run (runSession dedupes too)
-    this._lineLatch = null; // fh2-u-line-techniques: the latch being timed (see _onLineAttached)
-    this._lineNearSeen = new Set(); // technique ids already carded this run
-    this._lineStampsSeen = new Set(); // technique ids already stamped this run
-    this._lastTelegraphAt = -Infinity; // sim time of the last ai:telegraph tell
   },
 
   _onKilled(payload) {
@@ -392,8 +344,9 @@ export const swarmJuice = {
     const killLabel = payload.cause === 'wasted' ? 'wasted' : null;
     // The pilot's Rope or telekinesis put the mass there: the room's slung word, not the wall's.
     const thrown = playerKill && playerThrowKind(payload, st.playerId) !== null;
+    const ball = playerKill ? haulKillTag(payload) : null;
     // The live room's own vocabulary follows the Circuit's arena at kill time.
-    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel, thrown });
+    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel, thrown, ball });
     const threat = victim.data && victim.data.stuntThreat;
 
     if (playerKill) {
@@ -403,6 +356,7 @@ export const swarmJuice = {
         pos: payload.pos || victim.pos || null,
         word,
         cause,
+        ...(ball ? { ball } : null),
         friendlyFire: false,
         score: Math.max(0, Math.round(threat && threat.baseScore || 0)),
         credits: Math.max(0, Math.round(threat && threat.credits || 0)),
@@ -410,16 +364,14 @@ export const swarmJuice = {
         atS: contact + IMPACT_CHAIN.scorePopS,
       };
       this._emit('swarm:killPopup', popup);
-      this._noteImpactKill(payload, popup, now, contact, swarmKillClass(payload, victim, st) === 'room'
-        ? SWARM_ROOM_KILL_PAY : null);
-      this._onPlayerKill(victim, now);
+      this._noteImpactKill(payload, popup, now, contact);
+      this._onPlayerKill(victim);
     } else if (friendlyFire) {
       // Crossfire remains an arena report and earns no score popup.
       this._emit('swarm:killPopup', {
         pos: payload.pos || victim.pos || null, word, cause, friendlyFire: true, score: 0,
         credits: 0, wave: run.wave,
       });
-      this._emit('swarm:announce', { kind: 'collateral', text: 'FRIENDLY FIRE', count: 1 });
     }
 
     // A champion may die before any 15-tick sweep collected it — and a LIVE straggler may
@@ -431,6 +383,15 @@ export const swarmJuice = {
       this._collectChampions(st, run.wave);
     }
     if (this._boss.has(victim)) this._markBossDead(st, run.wave);
+  },
+
+  /** Lagrange's star has paid for what the pilot threw in. */
+  _onStarFed({ x, z, count, slung, score, credits }) {
+    const now = simTimeOf(this.state);
+    this._emit('swarm:killPopup', {
+      pos: { x, z }, word: count > 1 ? 'FED IT THE LOT' : slung ? 'SLUNG IT IN' : 'FED THE STAR', cause: 'environment',
+      friendlyFire: false, score, credits, wave: this.state.run.wave, atS: now + IMPACT_CHAIN.scorePopS,
+    });
   },
 
   _onAdventureKill(payload) {
@@ -452,11 +413,11 @@ export const swarmJuice = {
     if (payload.type === 'ship') this._noteImpactKill(payload, popup, now, contact);
   },
 
-  _noteImpactKill(payload, popup, now, contact, mult = null) {
+  _noteImpactKill(payload, popup, now, contact) {
     const tick = this.state.tick;
     const pos = payload.presentation?.position || popup.pos;
-    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, mult, contact };
-    this._recordKillWindow(popup, now, 1, mult, payload.id, contact);
+    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, ball: popup.ball, contact };
+    this._recordKillWindow(popup, now, 1, payload.id, contact);
     const crush = this._crushPending.get(payload.id);
     // A held bite qualifies only when this kill is the machine's own (combat stamps
     // cause 'crusher' on a crusher_jaws lethal): a gun finisher on the next tick
@@ -477,8 +438,47 @@ export const swarmJuice = {
       && kill.pos?.x === beat.pos?.x && kill.pos?.z === beat.pos?.z;
     this._queueKillWord({
       pos: beat.pos, word: match ? kill.word : HERO_WORDS[beat.cause],
-      mult: match ? kill.mult : null, cause: match ? kill.cause : beat.cause, kind: 'hero',
+      cause: match ? kill.cause : beat.cause, kind: 'hero', deed: beat.cause,
+      ...(match && kill.ball ? { ball: kill.ball } : null),
     }, match ? kill.contact : simTimeOf(this.state));
+  },
+
+  /** F in the best band says nothing yet. What it let go is followed until it lands, or is let go again. */
+  _onReleaseRated(p) {
+    if (!p || p.deliberate !== true || p.roundCut === true || !impactFeedbackLive(this.state)) return;
+    this._razor = p.classification === 'razor' && p.targetId != null
+      ? { id: p.targetId, generation: p.targetGeneration ?? null, until: simTimeOf(this.state) + RAZOR_FLIGHT_S }
+      : null;
+  },
+
+  /** It lands on the first enemy it breaks or slams into while it is off the Rope. */
+  _onBodyStruck(p) {
+    const cut = this._razor;
+    if (!cut || p?.otherId !== cut.id || p.targetHostile !== true || p.uncaused === true
+      || !(p.targetKilled === true || p.damageApplied === true)
+      || (cut.generation != null && p.otherGeneration != null && p.otherGeneration !== cut.generation)
+      || this.state.player?.tether?.targetId === cut.id) return;
+    const struck = this.state.entities?.get?.(p.targetId);
+    if (struck?.pos) this._landRazor(struck.pos);
+  },
+
+  /** A word where it landed, over the kill's own. The first one ever is its stamp too, and the page shows one. */
+  _landRazor({ x, z }) {
+    const now = simTimeOf(this.state);
+    const flew = this._razor.until >= now;
+    this._razor = null;
+    if (!flew) return;
+    this._razorLandedAt = now;
+    if (this._razorFirst) {
+      this._stampFeat(this._razorFirst);
+      this._razorFirst = null;
+    }
+    const kill = this._lastImpactKill?.tick === this.state.tick ? this._lastImpactKill : null;
+    const deed = HERO_BEAT_CAUSES.RAZOR_RELEASE;
+    this._queueKillWord({
+      pos: { x, z }, word: 'THROW LANDED', cause: kill?.cause ?? deed, kind: 'hero', deed,
+      ...(kill?.ball ? { ball: kill.ball } : null),
+    }, now);
   },
 
   _onCrushed(payload) {
@@ -508,7 +508,7 @@ export const swarmJuice = {
     const pending = this._pendingWord;
     if (!word || pending?.entityId !== entityId || pending.tick !== this.state.tick
       || pending.payload.kind !== 'multi') return false;
-    Object.assign(pending.payload, { word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY });
+    Object.assign(pending.payload, { word, cause: 'machine', machineId });
     return true;
   },
 
@@ -518,7 +518,7 @@ export const swarmJuice = {
     const word = swarmMachineKillWord({ machineId, cause });
     if (!word) return false;
     this._queueKillWord({
-      pos, word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY, kind: 'multi',
+      pos, word, cause: 'machine', machineId, kind: 'multi',
     }, contact, entityId);
     return true;
   },
@@ -535,51 +535,62 @@ export const swarmJuice = {
     this._flushKillWord(tick);
     const { pos } = payload;
     if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) return;
-    if (this._pendingWord?.payload.kind === 'hero') return;
+    if (this._pendingWord?.payload.kind === 'hero' && payload.deed !== HERO_BEAT_CAUSES.RAZOR_RELEASE) return;
     this._pendingWord = {
       tick, entityId,
       payload: { ...payload, pos: { x: pos.x, z: pos.z }, atS: now + IMPACT_CHAIN.wordS },
     };
   },
 
-  _recordKillWindow(popup, now, count, mult = null, entityId = null, contact = now) {
-    const { cause, pos } = popup;
+  _recordKillWindow(popup, now, count, entityId = null, contact = now) {
+    const { cause, pos, ball } = popup;
     for (let i = 0; i < count; i++) this._recent.push({ t: now, cause });
     while (this._recent.length && now - this._recent[0].t > SWARM_MULTI_WINDOW_S + 1e-9) this._recent.shift();
     const kills = this._recent.length;
     if (kills < 3) return;
     const word = swarmPileUp(this._recent.map((k) => k.cause))
       ? `Pile-up ${kills}` : swarmMultiKillWord(kills);
-    this._queueKillWord({ pos, word, cause, mult, kind: 'multi' }, contact, entityId);
+    this._queueKillWord({
+      pos, word, cause, kind: 'multi', count: kills, ...(ball ? { ball } : null),
+    }, contact, entityId);
   },
 
-  _onPlayerKill(victim, now) {
-    // REVENGE: the victim is the body that last put damage on you.
-    if (this._lastHitterId != null && victim.id === this._lastHitterId
-      && now - this._lastHitterAt <= SWARM_REVENGE_WINDOW_S) {
-      this._emit('swarm:announce', { kind: 'revenge', text: 'REVENGE', count: 1 });
-      this._lastHitterId = null;
+  /** What each ship has done to the pilot this round. */
+  _newGrudges() {
+    this._grudges = new Map();      // attacker id -> { generation, hull, shield }
+    this._avenged = false;          // one PAID THEM BACK a round
+  },
+
+  _onPlayerKill(victim) {
+    // PAID THEM BACK: it cut into your hull this round, and it is a heavy, a boss or the ship that broke your shield.
+    const grudge = this._grudges.get(victim.id);
+    if (!this._avenged && grudge?.hull && grudge.generation === occupantGenerationOf(victim)
+      && (grudge.shield || victim.data?.boss != null || hullClassForMass(victim.mass) === 'heavy')) {
+      this._avenged = true;
+      this._emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK', count: 1 });
     }
-    // CLOSE CALL: a kill landed while your hull was under a tenth.
+    // KILL AT LOW HULL: a kill landed while your hull was under a tenth.
     const player = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(this.state.playerId)
       : null;
     if (player && hullFracOf(player) < SWARM_CLOSE_CALL_HULL) {
-      this._emit('swarm:announce', { kind: 'closecall', text: 'CLOSE CALL', count: 1 });
+      this._emit('swarm:announce', { kind: 'closecall', text: 'KILL AT LOW HULL', count: 1 });
     }
   },
 
   _onDamage(payload) {
     if (!payload || payload.isPlayer !== true) return;
-    if (payload.attackerId != null) {
-      this._lastHitterId = payload.attackerId;
-      this._lastHitterAt = simTimeOf(this.state);
+    const hull = Number(payload.hullDamage) > 0;
+    const attacker = hull || payload.brokeShield === true
+      ? this.state.entities?.get?.(payload.attackerId) : null;
+    if (attacker) {
+      const generation = occupantGenerationOf(attacker);
+      let grudge = this._grudges.get(attacker.id);
+      if (grudge?.generation !== generation) this._grudges.set(attacker.id, grudge = { generation, hull: false, shield: false });
+      grudge.hull ||= hull;
+      grudge.shield ||= payload.brokeShield === true;
     }
-    if (Number(payload.hullDamage) > 0) this._hullLost = true;
-    // A pendulum dodge that took the hit was not a dodge — the latch timer reads it at release.
-    if (this._lineLatch && (Number(payload.hullDamage) > 0 || payload.shieldHit === true)) {
-      this._lineLatch.tookDamage = true;
-    }
+    if (hull) this._hullLost = true;
   },
 
   /**
@@ -659,7 +670,9 @@ export const swarmJuice = {
     }
     this._emit('swarm:roundSlam', slam);
     if (bossCard) {
-      this._emit('swarm:bossIntro', { name: bossCard.name, line: bossCard.line, wave });
+      this._bossId = planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null;
+      this._emit('swarm:bossIntro', { name: bossCard.name, wave, bossId: this._bossId,
+        line: bossBilling(bossCard.name, bossCard.line, this._bossId, run, wave) });
       this._bossWave = wave;
       this._bossName = bossCard.name;
       this._boss.clear();
@@ -681,6 +694,7 @@ export const swarmJuice = {
   _onWaveStarted() {
     this._waveKills = 0;
     this._hullLost = false;
+    this._newGrudges();
     this._waveStartAt = simTimeOf(this.state);
   },
 
@@ -717,80 +731,12 @@ export const swarmJuice = {
       this._bossWave = run.wave;
       this._bossName = card.name;
       this._bossDownSent = false;
-      this._emit('swarm:bossIntro', { name: card.name, line: card.line, wave: run.wave });
+      this._bossId = swarmBossFor(run.wave, run.arenaId)?.id ?? null;
+      this._emit('swarm:bossIntro', { name: card.name, wave: run.wave, bossId: this._bossId,
+        line: bossBilling(card.name, card.line, this._bossId, run, run.wave) });
       // A capital that arrives without a planned boss card is still a boss arriving.
       this._slamCues(true);
     }
-  },
-
-  /** inf-storm-discharge — the room's own arc walk bit someone; the moment gets its word. */
-  _onStormDischarge(payload) {
-    if (!payload) return;
-    if (!liveSwarmRun(this.state)) return;
-    const bites = Number.isFinite(payload.bites) ? payload.bites : 0;
-    if (bites <= 0) return;
-    this._emit('swarm:announce', {
-      kind: 'discharge',
-      text: 'GRID LIVE',
-      count: bites,
-    });
-  },
-
-  /**
-   * PRI-11e — a recovery is named when it happens, once per round per name (a shield that
-   * drops twice still got its word). `wave` is the receipt's own wave when it carries one.
-   */
-  _announceRecovery(run, wave, text, kind = 'recovery') {
-    const w = Number.isInteger(wave) ? wave : run.wave;
-    const key = `${w}:${text}`;
-    if (this._recoveryCalls.has(key)) return;
-    this._recoveryCalls.add(key);
-    this._emit('swarm:announce', { kind, text, count: 1 });
-  },
-
-  /**
-   * The Brood's counter receipt: a grip really shed on a wall or a glassback shell really
-   * broken — the changed hazard is named, never the attempt (the engine only emits after
-   * the body died). Gated to the live round so a stale receipt cannot speak over a restart.
-   */
-  _onBroodCounter(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight' || run.phase !== 'active') return;
-    if (payload.wave !== run.wave) return;
-    let text = null;
-    if (payload.kind === 'shell') text = SWARM_RECOVERY_WORDS.shell;
-    else if (payload.kind === 'scrape') {
-      text = SWARM_SCRAPE_WORDS[payload.familyId] || SWARM_SCRAPE_WORDS.default;
-    }
-    if (text) this._announceRecovery(run, payload.wave, text);
-  },
-
-  /** The player's shield came back up — the room names the recovery, not the timer. */
-  _onShieldRestored(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight' || run.phase !== 'active') return;
-    if (payload.combatantId !== st.playerId) return;
-    this._announceRecovery(run, run.wave, SWARM_RECOVERY_WORDS.shield);
-  },
-
-  /** A scooped repair cell patched the hull — the receipt already proved the heal. */
-  _onSupplyCollected(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight') return;
-    if (!(Number(payload.restored) > 0)) return;
-    this._announceRecovery(run, payload.wave, SWARM_RECOVERY_WORDS.hull);
-  },
-
-  /** The yard's patch bought between rounds is the same recovery, named the same way. */
-  _onServiceCompleted(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || payload.type !== 'repair') return;
-    if (!(Number(payload.restoredHull) > 0)) return;
-    this._announceRecovery(run, run.wave, SWARM_RECOVERY_WORDS.hull);
   },
 
   /**
@@ -820,7 +766,7 @@ export const swarmJuice = {
    * receipt in one run cannot re-stamp (a fresh run re-arms only what the store re-earns,
    * which after the first earning is nothing). Hero-beat feats request NO sound and no stop —
    * the hero beat already played its own; the other three play the one quiet stamp cue. No
-   * world stop anywhere on this path.
+   * world stop anywhere on this path. The razor release's first waits for one that lands.
    */
   _onMasteryFeat(payload) {
     if (!payload || typeof payload.id !== 'string') return;
@@ -829,6 +775,15 @@ export const swarmJuice = {
     if (!this._masteryStampsSeen) this._masteryStampsSeen = new Set();
     if (this._masteryStampsSeen.has(payload.id)) return;
     this._masteryStampsSeen.add(payload.id);
+    if (payload.id === 'razor_release' && simTimeOf(this.state) - this._razorLandedAt > RAZOR_FIRST_LATE_S) {
+      this._razorFirst = payload;
+      return;
+    }
+    this._stampFeat(payload);
+  },
+
+  _stampFeat(payload) {
+    const stamp = SWARM_MASTERY_STAMPS[payload.id];
     this._emit('swarm:masteryStamp', {
       id: payload.id,
       text: stamp.text,
@@ -870,23 +825,18 @@ export const swarmJuice = {
   },
 
   /**
-   * curve-32 — a ranked pair combined for the first time this run (`run:comboSeen
-   * { id, name }` from runSession, emitted once per combo per run). The pair's name is
-   * stencilled at the ship through the same swarm:word surface as a rank-up word, once
-   * per combo per run here as well, so a repeated receipt can never re-stencil it.
+   * A pair of cards did what only the pair does (`run:comboSeen { id, name, x, z }`): its name goes
+   * up where it happened, on the same swarm:word surface as a rank-up word.
    */
   _onComboSeen(payload) {
     if (!payload || typeof payload.id !== 'string' || !payload.id
       || typeof payload.name !== 'string' || !payload.name.trim()) return;
-    if (!this._comboWordsSeen) this._comboWordsSeen = new Set();
-    if (this._comboWordsSeen.has(payload.id)) return;
-    this._comboWordsSeen.add(payload.id);
     const st = this.state;
     if (!st) return;
     const player = st.playerId != null && st.entities && typeof st.entities.get === 'function'
       ? st.entities.get(st.playerId)
       : null;
-    const pos = player && player.pos;
+    const pos = Number.isFinite(payload.x) && Number.isFinite(payload.z) ? payload : player && player.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
     this._emit('swarm:word', {
       pos: { x: pos.x, z: pos.z },
@@ -895,185 +845,6 @@ export const swarmJuice = {
       cause: 'combo',
       atS: simTimeOf(st) + IMPACT_CHAIN.wordS,
     });
-  },
-
-  // --- fh2-u-line-techniques: five named Line techniques, judged off the Line's own receipts --
-  // Nothing here writes physics or pays a bonus: a technique earns its name only. A plain throw
-  // (a tow/radial rated release, a slung impact) names nothing — every detector below needs the
-  // swing, the reel, the full spin, the tell, or the still-latched strike it is named for.
-
-  _lineLive() {
-    return !!this.state && impactFeedbackLive(this.state);
-  },
-
-  _lineWave() {
-    const run = this.state && this.state.run;
-    return run && Number.isFinite(run.wave) ? run.wave : null;
-  },
-
-  _lineIsPlayer(id) {
-    const pid = this.state && this.state.playerId;
-    return pid == null || id == null || id === pid;
-  },
-
-  _newLineLatch(p, massRatio) {
-    const now = simTimeOf(this.state);
-    return {
-      targetId: p.targetId,
-      at: now,
-      massRatio: Number.isFinite(massRatio) ? massRatio : null,
-      initialRestLength: Number.isFinite(p.restLength) && p.restLength > 0 ? p.restLength : null,
-      netReeled: 0,
-      sweptRad: 0,
-      lastAngle: null,
-      telegraphLatch: now - (this._lastTelegraphAt ?? -Infinity) <= SWARM_LINE_TELEGRAPH_WINDOW_S,
-      tookDamage: false,
-    };
-  },
-
-  _onLineTelegraph() {
-    if (!this._lineLive()) return;
-    this._lastTelegraphAt = simTimeOf(this.state);
-  },
-
-  _onLineAttached(p) {
-    if (!p || p.targetId == null || !this._lineLive() || !this._lineIsPlayer(p.actorId)) return;
-    this._lineLatch = this._newLineLatch(p, null);
-  },
-
-  _onLineLatched(p) {
-    if (!p || p.targetId == null || !this._lineLive()) return;
-    // The player's own latch names its source (tetherGameplay); a flail side-catch does not and
-    // is not the timed latch. A source-less receipt only enriches a latch already timed.
-    const timed = this._lineLatch && this._lineLatch.targetId === p.targetId;
-    if (!timed && !this._lineIsPlayer(p.sourceId)) return;
-    if (!timed) {
-      if (p.sourceId == null) return;
-      this._lineLatch = this._newLineLatch(p, p.massRatio);
-      return;
-    }
-    if (Number.isFinite(p.massRatio)) this._lineLatch.massRatio = p.massRatio;
-  },
-
-  _onLineReel(p) {
-    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId
-      || !this._lineIsPlayer(p.actorId)) return;
-    const before = Number(p.before);
-    const after = Number(p.after);
-    if (Number.isFinite(before) && Number.isFinite(after)) this._lineLatch.netReeled += before - after;
-  },
-
-  _onLineBroken(p) {
-    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId) return;
-    if (!this._lineIsPlayer(p.actorId ?? p.ownerId)) return;
-    this._lineLatch = null;
-  },
-
-  /** Accumulate the pair's swept angle while latched (the hammer's full turn). */
-  _sampleLineSwing(st) {
-    const rec = this._lineLatch;
-    if (!rec || !st || !impactFeedbackLive(st)) return;
-    const entities = st.entities;
-    if (!entities || typeof entities.get !== 'function' || st.playerId == null) return;
-    const player = entities.get(st.playerId);
-    const target = entities.get(rec.targetId);
-    if (!player?.pos || !target?.pos) return;
-    const dx = target.pos.x - player.pos.x;
-    const dz = target.pos.z - player.pos.z;
-    if (!(Math.hypot(dx, dz) > 1e-6)) return;
-    const angle = Math.atan2(dz, dx);
-    if (rec.lastAngle != null) {
-      let swept = angle - rec.lastAngle;
-      while (swept > Math.PI) swept -= Math.PI * 2;
-      while (swept < -Math.PI) swept += Math.PI * 2;
-      rec.sweptRad += swept;
-    }
-    rec.lastAngle = angle;
-  },
-
-  _nearLineTechnique(id) {
-    if (!this._lineNearSeen) this._lineNearSeen = new Set();
-    if (this._lineNearSeen.has(id)) return;
-    this._lineNearSeen.add(id);
-    const def = SWARM_LINE_TECHNIQUES[id];
-    this._emit('swarm:lineTechniqueNear', {
-      id, name: def.name, text: `${def.name} · ${def.how}`, wave: this._lineWave(),
-    });
-  },
-
-  _stampLineTechnique(id) {
-    if (!this._lineStampsSeen) this._lineStampsSeen = new Set();
-    if (this._lineStampsSeen.has(id)) return;
-    this._lineStampsSeen.add(id);
-    const def = SWARM_LINE_TECHNIQUES[id];
-    this._emit('swarm:masteryStamp', {
-      id: `line_${id}`,
-      text: def.name,
-      wave: this._lineWave(),
-      hero: false,
-      technique: true,
-      techniqueId: id,
-    });
-    this._emit('audio:cue', { ...SWARM_MASTERY_STAMP_CUE });
-  },
-
-  /**
-   * The rated release judges four of the five. Done takes the most specific move first
-   * (hammer's full spin, then the close-in reel, then the swing through the tell, then the
-   * generic apex sling); a near-miss names the same specific gesture that fell short. One
-   * release names at most one technique. A break or target loss (deliberate === false) is
-   * rated for evidence only and names nothing — it also ends the timed latch.
-   */
-  _onLineReleaseRated(p) {
-    if (!p || p.targetId == null) return;
-    if (!this._lineLive() || !this._lineIsPlayer(p.sourceId)) return;
-    const rec = this._lineLatch && this._lineLatch.targetId === p.targetId ? this._lineLatch : null;
-    if (this._lineLatch && !rec) this._lineLatch = null; // a release for another body ends the timing
-    if (p.deliberate !== true) {
-      this._lineLatch = null;
-      return;
-    }
-    const vt = Math.abs(Number(p.tangentialSpeed) || 0);
-    const score = Number.isFinite(p.releaseScore) ? p.releaseScore : 0;
-    const swingy = p.technique === 'swing' && score >= 0.35;
-    const player = this.state.entities && typeof this.state.entities.get === 'function'
-      && this.state.playerId != null ? this.state.entities.get(this.state.playerId) : null;
-    const playerMass = Number(player?.mass) || Number(player?.physicsBody?.mass) || null;
-    const massRatio = rec && Number.isFinite(rec.massRatio) ? rec.massRatio
-      : (playerMass > 0 && Number.isFinite(p.tonnageU) ? p.tonnageU / playerMass : null);
-    const lighter = massRatio != null && massRatio < 1;
-    const swept = rec ? Math.abs(rec.sweptRad) : 0;
-    const reeledHard = !!rec && rec.netReeled >= LINE_REEL_MIN_WU;
-    const closeIn = !!rec && rec.initialRestLength > 0
-      && Number.isFinite(p.distance) && p.distance <= rec.initialRestLength * LINE_REEL_CLOSE_FRACTION;
-
-    let done = null;
-    let near = null;
-    if (lighter && swept >= LINE_HAMMER_FULL_TURN_RAD && vt >= LINE_HAMMER_MIN_TANGENTIAL) done = 'hammer';
-    else if (reeledHard && closeIn && swingy) done = 'reel_shot';
-    else if (rec && rec.telegraphLatch && !rec.tookDamage && swingy) done = 'pendulum_dodge';
-    else if (p.releasedAtApex === true) done = 'sling';
-
-    if (!done) {
-      if (lighter && swept >= LINE_HAMMER_NEAR_RAD) near = 'hammer';
-      else if (reeledHard && !swingy) near = 'reel_shot';
-      else if (rec && rec.telegraphLatch && !swingy) near = 'pendulum_dodge';
-      else if (swingy && Number(p.maxAngularSpeedSinceLatch) >= 0.45) near = 'sling';
-    }
-
-    this._lineLatch = null;
-    if (done) this._stampLineTechnique(done);
-    else if (near) this._nearLineTechnique(near);
-  },
-
-  /**
-   * Whip: the shipped whip-impact receipt, still on the line. A slung (already released) mass
-   * striking is the plain throw the impact layer already names — it is not a whip.
-   */
-  _onLineWhipImpact(p) {
-    if (!p || !this._lineLive() || p.slung === true) return;
-    if (p.rating === 'solid' || p.rating === 'crushing') this._stampLineTechnique('whip');
-    else if (p.rating === 'glance') this._nearLineTechnique('whip');
   },
 
   _onChain(payload) {
@@ -1140,11 +911,10 @@ export const swarmJuice = {
   /**
    * inf-overdrive-voice — the chain's score cap is where the reward changes kind: the bonus
    * stops climbing and the guns start cycling at the overdrive rate for as long as the chain
-   * holds. That gear change used to happen in silence on both edges. Opening it gets the
-   * announcer's word with the rate the weapons actually read, the climb's top chime (the
-   * octave no tier mark uses, so it never reads as another rung) and the chain's own dip;
-   * the break that takes it away says so, so a sudden slow gun is never a mystery. Only a
-   * window this layer saw open is closed out loud, and a run that ended closes nothing.
+   * holds. Opening it gets the
+   * announcer's word (the run plate carries the gun rate), the climb's top chime (the
+   * octave no tier mark uses, so it never reads as another rung) and the chain's own dip. The
+   * break has its own crack and the run plate drops the mark, so losing it needs no second word.
    */
   _onOverdrive(payload) {
     if (!payload) return;
@@ -1152,11 +922,10 @@ export const swarmJuice = {
     if (payload.active === true) {
       if (!run || this._overdriveLive) return;
       this._overdriveLive = true;
-      const rate = Number.isFinite(payload.rate) && payload.rate > 1 ? payload.rate : null;
       const chain = Number.isFinite(payload.chain) ? payload.chain : this._lastChain;
       this._emit('swarm:announce', {
         kind: 'overdrive',
-        text: rate ? `OVERDRIVE · GUNS ×${rate}` : 'OVERDRIVE',
+        text: 'OVERDRIVE',
         count: chain,
       });
       this._emit('audio:cue', {
@@ -1166,14 +935,7 @@ export const swarmJuice = {
       });
       return;
     }
-    if (payload.active !== false || !this._overdriveLive) return;
-    this._overdriveLive = false;
-    if (!run) return;
-    this._emit('swarm:announce', {
-      kind: 'overdrive',
-      text: 'OVERDRIVE SPENT',
-      count: Number.isFinite(payload.chain) ? payload.chain : 0,
-    });
+    if (payload.active === false) this._overdriveLive = false;
   },
 
   // --- the sound of the moments --------------------------------------------------------
@@ -1308,7 +1070,7 @@ export const swarmJuice = {
     if (alive === 0 && this._boss.size > 0 && !this._bossDownSent) {
       this._bossDownSent = true;
       const name = this._bossName || 'CHAMPION';
-      this._emit('swarm:bossDown', { name, wave });
+      this._emit('swarm:bossDown', { name, wave, bossId: this._bossId ?? swarmBossFor(wave, state.run.arenaId)?.id ?? null });
       this._emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN', count: 1 });
       // No audio:cue here: feelVerbCues owns the fall's one voice (swarm:bossDown ->
       // sfx_boss_down with its 600 ms duck), so the horn speaks exactly once.

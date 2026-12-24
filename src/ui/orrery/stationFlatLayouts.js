@@ -53,7 +53,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node, .sx-fac-reading, .orr-fac-orbit,'
-  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt-brief, .sx-mkt__specimen, .sx-trade,'
+  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt__specimen, .sx-trade,'
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';
@@ -180,11 +180,11 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
 /* keys, legends and labels read in sentence case, untracked (STATION_STANDARD §2): the tracked caps were the
    station's second voice, and in a 100px column they broke words ("CHEAPEST", "KNOWN BUYERS") */
 ${S} :is(button, .k-word, .fh-legend, ${CAPS}, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
-  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .orr-sw-node__num, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
+  .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
   text-transform:none !important; letter-spacing:0 !important; }
 /* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
    own label (the lit one goes warm with its edge), so they stand outside this rule */
-${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt) {
+${S} :is(.fh-legend, ${CAPS}, .k-62, dt, th, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt) {
   color:${MUTE} !important; }
 ${S} .sx-trade__prices dt { color:${MUTE} !important; }
 ${S} .sx-trade__prices dd { color:${INK} !important; }

@@ -83,9 +83,6 @@ export function resolveFlightSteerer(state) {
   if (dock && dock.assist && (dock.assist.ax || dock.assist.az) && dock.berthed !== true) {
     return { id: 'dock', title: 'Docking guide', detail: 'easing you into the berth', takeover: '' };
   }
-  if (frame && frame.pursuitSlot && frame.pursuitSlot.active === true) {
-    return { id: 'pursuit', title: 'Pursuit assist', detail: 'holding your firing slot', takeover: 'steer to take over' };
-  }
   return null;
 }
 

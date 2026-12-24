@@ -262,6 +262,12 @@ export function entityOverLineClass(state, entity) {
   return isOverLineClass(bodyMassT(entity), state && state.lineProgression && state.lineProgression.classIndex);
 }
 
+/** Dead weight moves for any Line. A thin one walks it out at a crawl; the class it wants, at full pace. */
+export function heavyHaulPace(state, wantsClass) {
+  const cls = Number(state && state.lineProgression && state.lineProgression.classIndex) || 1;
+  return Math.max(0.4, Math.min(1, cls / wantsClass));
+}
+
 export function defaultLineProgression() {
   return {
     schemaVersion: 1,

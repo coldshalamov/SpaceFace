@@ -166,7 +166,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const glow = heat.geometry.attributes.position;
   const under = Array.from({ length: glow.count }, (_, i) => i).filter(i => glow.getY(i) < FOUNDRY_DECK_Y + 0.78
     && Math.abs(glow.getX(i) - startBed.x) <= startBed.length / 2 + 1e-3 && Math.abs(glow.getZ(i) - startBed.z) <= startBed.depth / 2);
-  assert.equal(new Set(under.map(i => glow.getX(i))).size, 2, 'live heat runs the whole length under the start press slats');
+  const span = under.map(i => glow.getX(i));
+  assert.ok(Math.abs(Math.max(...span) - Math.min(...span) - startBed.length) < .001,
+    'live heat runs the whole length under the start press slats');
+  assert.ok(new Set(under.map(i => heat.geometry.attributes.color.getX(i))).size > startBed.gaps,
+    'each hot seam cools towards the iron');
   // The hearth burns below its bars: every fire vertex under the ribs' tops, dimmed where the two crossbeams run.
   const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
   const lane = Array.from({ length: glow.count }, (_, i) => i).filter(i => Math.abs(glow.getY(i) - FOUNDRY_DECK_Y - lift) < 1e-3
@@ -210,21 +214,24 @@ test('the Foundry admits stored room light without additive pools or practical-l
     assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
   }
   for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
-  for (const name of ['blast door leaves', 'press rams', 'bridge crane', 'escapement wheel']) {
+  for (const name of ['gatehouse roof', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
-  assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, 800]);
+  // The pools, and under them the night through the roof: one picture, one of the sixteen a chip can bind.
+  const picture = shader.uniforms.foundryPicture.value;
+  assert.deepEqual([picture.x, picture.y], [1040, 800]);
+  assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, picture.y + picture.w]);
   assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);
   const bodyShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   const bodyTint = makeFoundryBodyLightMaterial(propMaterial, { uniforms: shader.uniforms });
   t.after(() => bodyTint.dispose());
   bodyTint.onBeforeCompile(bodyShader);
   assert.match(bodyShader.vertexShader, /foundryBodyLight = clamp\(foundryLightAt\(hallSeat\), 0\.0, 1\.0\)/);
-  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.82\), vec3\(1\.0\), foundryBodyLight\)/);
+  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.74\), vec3\(1\.2\), foundryBodyLight\)/);
   assert.doesNotMatch(bodyShader.fragmentShader, /outgoingLight \+=/);
   set.center.x = 510;
   set.center.z = -200;
@@ -412,13 +419,13 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(glow.visible, false);
 });
 
-test('the stored-light ramp carries the plan colours: deep sodium house, white-orange fire', async t => {
+test('the stored-light ramp carries the plan colours: furnace-orange house, white-orange fire', async t => {
   // CX-181 §4.1: layer A is sodium `#ff7038`; layer B is `#ff9652` at the source falling to
   // `#ff5e1c`. The stop table is the one owner the shader is built from, so this pin is the
   // colour contract a later tuning change must move deliberately, not by eye.
   const hex = (channels) => `#${channels
     .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff662b');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff4d12');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ff7833');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff4d16');
 
@@ -440,7 +447,7 @@ test('the stored-light ramp carries the plan colours: deep sodium house, white-o
   const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.4, 0\.17\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.3, 0\.07\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.302, 0\.086\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.47, 0\.2\)/);
   assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());

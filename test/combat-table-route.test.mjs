@@ -55,7 +55,7 @@ test('a table-fed view ignores the packet and draws its bolts from the table fee
   assert.equal(display.projectiles.entities[0].pos.x, 2);
 });
 
-test('more live bolts than the table holds keeps the first rows updating instead of freezing the group', () => {
+test('more live bolts than the table holds holds the last good frame until the group fits again', () => {
   assert.equal(RENDER_PROJECTILE_CAPACITY, 4096);
   const total = RENDER_PROJECTILE_CAPACITY + 50;
   const bolts = [];
@@ -69,20 +69,34 @@ test('more live bolts than the table holds keeps the first rows updating instead
   const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
   const reader = createRenderTableReader(table);
   const view = createProjectileDrawView();
-  const tickState = (tick, x) => {
+  const tickState = (tick, x, count = bolts.length) => {
     for (const b of bolts) b.pos.x = x;
-    return { tick, simTime: tick / 60, entities: new Map(), playerId: 1, entityIndex: { ready: true, projectiles: bolts } };
+    return { tick, simTime: tick / 60, entities: new Map(), playerId: 1, entityIndex: { ready: true, projectiles: bolts.slice(0, count) } };
   };
-  writer.writeTick(tickState(10, 1), 10, 10 / 60, 0);
+  writer.writeTick(tickState(10, 1, RENDER_PROJECTILE_CAPACITY), 10, 10 / 60, 0);
   let slot = reader.latest({}).slot;
+  assert.equal(slot.tick, 10);
   assert.equal(slot.projectileCount, RENDER_PROJECTILE_CAPACITY);
-  assert.equal(slot.groupOverflow, 0, 'no overflow bit: the first rows publish');
-  assert.equal(writer.getStats().groupDrops, 1);
+  assert.equal(slot.groupOverflow, 0, 'no overflow bit on the good tick');
   assert.equal(view.applyTable(slot, 1), true);
+  view.presentAt(10 / 60);
+  assert.equal(view.entities.length, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(view.entities[0].pos.x, 1);
+  // Past the cap the whole tick is held (LIFE-28 resync law): the slot is never released
+  // as newest, so readers keep the last good frame instead of a short one.
   writer.writeTick(tickState(11, 5), 11, 11 / 60, 0);
+  assert.equal(writer.getStats().groupDrops, 1);
   slot = reader.latest({}).slot;
-  assert.equal(view.applyTable(slot, 1), true, 'the next tick is taken, not held');
-  view.presentAt(11 / 60);
+  assert.equal(slot.tick, 10, 'the overflow tick is held: readers still see the last good tick');
+  assert.equal(slot.projectileCount, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(view.applyTable(slot, 1), false, 'the held slot is not re-applied');
+  view.presentAt(10 / 60);
+  assert.equal(view.entities[0].pos.x, 1, 'the bolts hold on the last good frame');
+  writer.writeTick(tickState(12, 5, RENDER_PROJECTILE_CAPACITY), 12, 12 / 60, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(slot.tick, 12);
+  assert.equal(view.applyTable(slot, 1), true, 'a tick that fits again is taken');
+  view.presentAt(12 / 60);
   assert.equal(view.entities.length, RENDER_PROJECTILE_CAPACITY);
   assert.equal(view.entities[0].pos.x, 5);
 });
@@ -121,9 +135,9 @@ test('an error tick holds the bolts on screen; the next good tick moves them', (
   assert.equal(view.entities[0].pos.x, 1);
   writer.writeTick(state(11, 3), 11, 11 / 60, 0);
   slot = reader.latest({}).slot;
-  assert.equal(slot.projectileCount, 0, 'the error tick publishes no rows');
-  assert.ok(slot.groupOverflow & RENDER_GROUP_OVERFLOW.PROJECTILES, 'the error tick sets the projectile bit');
-  assert.equal(view.applyTable(slot, 1), false, 'the error tick is held, not applied');
+  assert.equal(slot.tick, 10, 'the error tick is held: readers still see the last good tick');
+  assert.equal(slot.projectileCount, 1);
+  assert.equal(view.applyTable(slot, 1), false, 'the held last-good slot is not re-applied');
   view.presentAt(11 / 60);
   assert.equal(view.entities.length, 1, 'the live bolt stays drawn');
   assert.equal(view.entities[0].pos.x, 1, 'the held frame did not move');

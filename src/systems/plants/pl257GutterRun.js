@@ -20,6 +20,7 @@
 // - Guards: exclude data.isGate/isWormhole; exclude the player from NPC predicates; gate on
 //   state.mode === 'flight'.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { isNightAt } from '../plantNight.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -60,11 +61,6 @@ export function isGutterDark(state, player, debrisNear, t = GUTTER_RUN_TUNING) {
   if (!isNightAt(now, t.night)) return false;
   if (player.data && player.data[PL_257_LAMP_STAMP]) return false;
   return debrisNear >= t.debrisCount;
-}
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
 }
 
 export const gutterRunOps = {

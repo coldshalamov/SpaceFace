@@ -1096,7 +1096,10 @@ export class ContactResponse {
 
   ccdGateDecide(rec, entity, type, flags, velocity) {
     const desired = this.ccdWanted(entity, type, flags, rec.ccdEnabled, rec.floorBody === true, velocity);
-    if (desired === rec.ccdEnabled) return;
+    if (desired !== rec.ccdEnabled) this.setCcd(rec, desired);
+  }
+
+  setCcd(rec, desired) {
     if (typeof rec.body.enableCcd === 'function') rec.body.enableCcd(desired);
     rec.ccdEnabled = desired;
     const row = this.owner._rowOf(rec);
@@ -1107,37 +1110,27 @@ export class ContactResponse {
   }
 
   ccdWanted(entity, type, flags, enabled, floorBody, velocity) {
+    const craft = type === 'ship' || type === 'drone' || type === 'payload';
+    if (craft && flags?.boosting) return true;
     const vel = velocity || entity?.vel;
-    if (type === 'ship' || type === 'drone' || type === 'payload') {
-      if (flags && flags.boosting) return true;
-      let speed = 0;
-      if (vel) {
-        // A column-backed velocity is read straight from its transform columns (no getters).
-        const columns = ColumnVec3.tableOf(vel);
-        if (columns !== null) {
-          const slot = ColumnVec3.slotOf(vel);
-          speed = Math.hypot(finite(columns.vel.x[slot]), finite(columns.vel.z[slot]));
-        } else {
-          speed = Math.hypot(finite(vel.x), finite(vel.z));
-        }
-      }
-      return enabled ? speed >= CCD_GATE_DISABLE_SPEED : speed > CCD_GATE_ENABLE_SPEED;
-    }
-    // A loose body sweeps when it can travel half its radius in one step, with hysteresis
-    // at one third. Floor bodies also fall and bounce, so their speed includes y.
-    let speed = 0;
-    if (vel) {
-      const columns = ColumnVec3.tableOf(vel);
-      if (columns !== null) {
-        const slot = ColumnVec3.slotOf(vel);
-        speed = Math.hypot(finite(columns.vel.x[slot]), floorBody ? finite(columns.vel.y[slot]) : 0, finite(columns.vel.z[slot]));
-      } else {
-        speed = Math.hypot(finite(vel.x), floorBody ? finite(vel.y) : 0, finite(vel.z));
-      }
-    }
-    const radius = Math.max(0.5, finite(entity && entity.radius, 1));
-    const travel = speed * this.owner.fixedDt;
-    return enabled ? travel >= radius / 3 : travel > radius / 2;
+    if (!vel) return false;
+    const depth = !craft && floorBody;
+    const columns = ColumnVec3.tableOf(vel);
+    const slot = columns === null ? -1 : ColumnVec3.slotOf(vel);
+    const x = finite(columns === null ? vel.x : columns.vel.x[slot]);
+    const z = finite(columns === null ? vel.z : columns.vel.z[slot]);
+    const y = depth ? finite(columns === null ? vel.y : columns.vel.y[slot]) : 0;
+
+    // A loose body sweeps at half a radius of travel, with hysteresis at a
+    // third. Bound the norm first: only the threshold band needs Math.hypot.
+    const dt = craft ? 1 : this.owner.fixedDt;
+    const threshold = craft ? (enabled ? CCD_GATE_DISABLE_SPEED : CCD_GATE_ENABLE_SPEED)
+      : Math.max(0.5, finite(entity?.radius, 1)) / (enabled ? 3 : 2);
+    const max = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) * dt;
+    if (max * 2 < threshold) return false;
+    if (max > threshold) return true;
+    const travel = (craft ? Math.hypot(x, z) : Math.hypot(x, y, z)) * dt;
+    return enabled ? travel >= threshold : travel > threshold;
   }
 
   captureContactImpacts() {

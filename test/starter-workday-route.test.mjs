@@ -27,7 +27,7 @@ test('worked-out face leads to another real Helios iron face outside authored ra
   const s = state([spent, ice, alternate]), before = JSON.stringify(s);
   const wp = nav(m, s, ice);
   assert.equal(wp.targetEntityId, 3); assert.deepEqual(wp.pos, alternate.pos);
-  assert.match(wp.reason, /unavailable/); assert.equal(JSON.stringify(s), before);
+  assert.match(wp.reason, /face is spent/); assert.equal(JSON.stringify(s), before);
 });
 test('missing or untrusted bodies produce an honest search hint, never a resource target', () => {
   for (const change of [
@@ -42,7 +42,7 @@ test('missing or untrusted bodies produce an honest search hint, never a resourc
   ]) {
     const bad = rock(9); change(bad);
     const wp = nav(mission(), state([bad]), bad);
-    assert.equal(wp.targetEntityId, undefined); assert.match(wp.reason, /No eligible iron face/);
+    assert.equal(wp.targetEntityId, undefined); assert.match(wp.reason, /No iron here/);
     assert.deepEqual(wp.pos, global({ x: 600, z: -300 })); assert.equal(wp.stationId, null);
   }
 });
@@ -59,8 +59,8 @@ test('ordinary and legacy mining keep original nearest-rock fallback', () => {
     assert.deepEqual(nav(m, state([ice]), ice).pos, ice.pos);
   }
 });
-test('all three authored Hitch sites retain their own first choice', () => {
-  for (const [step, x, z] of [[1,600,-300],[2,830,-180],[3,-900,640]]) {
+test('iron taken as any step of either order is cut at the inner claim', () => {
+  for (const [step, x, z] of [[2,600,-300],[1,600,-300],[3,600,-300],[4,600,-300]]) {
     const m=mission(); m.params.starterStep=step; const e=rock(step); e.pos=global({x,z});
     assert.equal(focus(m,state([e])).targetEntityId,step);
   }
@@ -100,7 +100,7 @@ test('ready typed asteroid index wins over stale entityList, including authorita
   assert.equal(nav(m,s,decoy).targetEntityId,2);
   s.entityIndex.asteroids=[];
   assert.equal(nav(m,s,decoy).targetEntityId,undefined);
-  assert.match(nav(m,s,decoy).reason,/No eligible iron face/);
+  assert.match(nav(m,s,decoy).reason,/No iron here/);
   s.entityIndex.ready=false;
   assert.equal(nav(m,s,decoy).targetEntityId,1);
 });
@@ -110,7 +110,7 @@ test('ordinary metallic surface and small beam-workable chunks remain eligible',
 });
 test('stale indexed occupant cannot grant a recycled target id', () => {
   const e=rock(1), s=state([e]); s.entities.set(1,rock(1,9000,'ast_icy'));
-  assert.match(focus(mission(),s).reason,/No eligible iron face/);
+  assert.match(focus(mission(),s).reason,/No iron here/);
 });
 const dormant = (id=20,x=600) => ({...rock(id,x),fieldResident:true,liveEntityId:null});
 function fieldState(records) {
@@ -126,10 +126,10 @@ test('dormant-only first iron face guides by its actual position without promoti
 });
 test('dormant depleted, respawn, promoted, foreign and unknown-schema records do not masquerade as work', () => {
   for(const edit of [e=>e.alive=false,e=>e.data.oreHP=0,e=>e.data.respawnAt=1,e=>e.liveEntityId=30,e=>e.homeSectorId='foreign']) {
-    const e=dormant();edit(e);assert.match(focus(mission(),fieldState([e])).reason,/No eligible iron face/);
+    const e=dormant();edit(e);assert.match(focus(mission(),fieldState([e])).reason,/No iron here/);
   }
   const s=fieldState([dormant()]); s.world.asteroidField.schema='unknown';
-  assert.match(focus(mission(),s).reason,/No eligible iron face/);
+  assert.match(focus(mission(),s).reason,/No iron here/);
 });
 test('promotion follows the actual moved living body, never the stale dormant location', () => {
   const rec=dormant(), live=rock(30,1600);rec.liveEntityId=30;
@@ -139,7 +139,7 @@ test('promotion follows the actual moved living body, never the stale dormant lo
 });
 test('dormant presentation id colliding with any live occupant is not exposed as work', () => {
   const rec=dormant(),s=fieldState([rec]);s.entities.set(rec.id,rock(rec.id,9000,'ast_icy'));
-  assert.match(focus(mission(),s).reason,/No eligible iron face/);
+  assert.match(focus(mission(),s).reason,/No iron here/);
 });
 
 test('foreign-sector correction reaches the existing course-request owner', () => {

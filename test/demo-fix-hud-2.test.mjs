@@ -266,6 +266,11 @@ test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
     assert.equal(halo.records.hostiles.filter((rec) => rec.show).length, 2,
       'both wasp arrows stay on the edge under the one pack tag');
     assert.equal(halo.records.visible, true, 'the halo reports its visible records');
+    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    b.data.enemyTypeId = 'reaver_pirate';
+    halo.update(player, state, offRight, null, true);
+    assert.deepEqual(tags(), ['×2']);
+    assert.equal(halo.records.hostiles.filter(r => r.show).length, 1);
     halo.destroy();
   } finally {
     if (previous === undefined) delete globalThis.document;

@@ -1,6 +1,6 @@
 // Narrow bridge for the context-isolated game renderer.
 // The renderer may subscribe to allowlisted shell state and invoke the few named request channels
-// exposed below (quit, save-clip, build-info, achievement-unlock, steam-status); there is no generic
+// exposed below (quit, save-clip, crash-note-status, crash-note, build-info, achievement-unlock, steam-status); there is no generic
 // send/invoke surface.
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -124,6 +124,8 @@ try {
       prepareQuitHandler = handler;
       return () => { if (prepareQuitHandler === handler) prepareQuitHandler = null; };
     },
+    crashNoteStatus() { return ipcRenderer.invoke('spaceface:crash-note-status'); },
+    crashNote(action) { return ipcRenderer.invoke('spaceface:crash-note', { action }); },
     saveFile({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
       return ipcRenderer.invoke(SHELL_SAVE_FILE_CHANNEL, { op, kind, campaignId, slot, bytes, expectedGeneration });
     },
