@@ -52,8 +52,7 @@ export class ProjectileStore {
     // fixture states restore from their own live list before a reader scans.
     this.adopted = false;
     // Sibling attack budgets belong to the world that owns these rows.
-    this.attackGroups = new WeakMap();
-    this.boltAttackGroups = new WeakMap();
+    this.attackGroups = [];
   }
 
   // A core can finish loading after flight starts. Move columns only on that transition or growth.
@@ -265,10 +264,23 @@ export class ProjectileStore {
     return this.visitOrdered(visit, true);
   }
 
+  // The remaining siblings keep their budget when a row is retired or rebound.
+  unbindAttack(slot) {
+    const group = this.attackGroups[slot];
+    if (!group) return;
+    this.attackGroups[slot] = undefined;
+    const slots = group.slots;
+    const index = slots.indexOf(slot);
+    slots[index] = slots[slots.length - 1];
+    slots.pop();
+    if (!slots.length) group.owner = null;
+  }
+
   free(slot) {
     const entity = this.entities[slot];
     if (!entity) return;
     const wasBound = this.columnBound[slot];
+    this.unbindAttack(slot);
     if (entity._slot === slot) entity._slot = undefined;
     this.entities[slot] = undefined;
     this.crossings[slot] = undefined;
