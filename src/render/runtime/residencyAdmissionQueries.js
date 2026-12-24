@@ -31,7 +31,7 @@ import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
-import { itineraryPositionInto, itineraryVelocityInto } from '../../world/worldCatchup.js';
+import { itinerarySegment } from '../../world/worldCatchup.js';
 import { PRESENTATION_TIER } from '../../world/activityClassification.js';
 
 export const _residencyLookDelta = { x: 0, z: 0 };
@@ -227,72 +227,38 @@ export function playerAnchoredAdmissionEnv(state, env) {
   return { glassR: env.glassR, anchorX: px, anchorZ: pz, pvx: env.pvx, pvz: env.pvz };
 }
 
-/**
- * Seconds until the entity sits inside the glass corner of the moving view
- * anchor — the approach-aware runway a fixed disc cannot express. Far ledger
- * rows are extrapolated ballistically first: their stored pos froze at shelf
- * time. Infinity when it never enters inside the horizon.
- */
-const _ledgerPredVel = { x: 0, z: 0 };
-
-// Prediction velocity for a ledger row: advanceWorldRecord zeroes vel on itinerary rows
-// (the schedule carries the motion, not the drift), so entity.vel would mark inbound
-// traffic as static and shrink every glass runway ~2x. Use the itinerary cruise speed
-// when the row has a live schedule; stored vel otherwise. Widens prediction only —
-// earlier admission is the safe direction.
-const _predVelStored = { x: 0, z: 0 };
-
-export function predictionVel(entity, state, out = _predVelStored) {
-  const vel = entity && entity.vel;
-  if (isPresentationLedgerRow(entity) && entity.intent
-      && Number.isFinite(entity.lastExactT)) {
-    const simTime = Number.isFinite(state && state.simTime)
-      ? state.simTime
-      : ((state && state.tick) | 0) / 60;
-    const along = itineraryVelocityInto(entity.intent, simTime, _ledgerPredVel);
-    if (along) {
-      out.x = along.x;
-      out.z = along.z;
-      return out;
-    }
-  }
-  out.x = Number(vel && vel.x) || 0;
-  out.z = Number(vel && vel.z) || 0;
-  return out;
+// A scheduled crossing has at most three linear legs relative to the moving
+// camera. Solve each disc entry in time order, including a crossing that begins
+// and ends between two frames. A zero-duration transfer has no swept path.
+function enterLeg(env, radius, t, until, x, z, vx = 0, vz = 0) {
+  return t + timeToEnterRadiusSeconds(
+    x - (env.anchorX + env.pvx * t), z - (env.anchorZ + env.pvz * t),
+    vx - env.pvx, vz - env.pvz, radius, until - t,
+  );
 }
 
-// An itinerary row's schedule — not its current-leg velocity — is its trajectory. Sampling
-// itineraryPositionInto over the horizon prices pre-departure waits and post-arrival stops
-// exactly the way the catch-up sweep will play them; straight-line extrapolation at the
-// current leg's cruise would over-predict both (and under-predict a leg ending inside the
-// window). Non-itinerary rows keep the closed-form quadratic.
-const _itineraryGlassScratch = { x: 0, z: 0 };
-
 export function itineraryTimeToGlassSeconds(entity, env, simTime, radius, horizonS) {
-  let prevT = 0;
-  for (let i = 1; i <= 8; i += 1) {
-    const t = (horizonS * i) / 8;
-    const pos = itineraryPositionInto(entity.intent, simTime + t, _itineraryGlassScratch);
-    if (!pos) continue;
-    const dx = pos.x - (env.anchorX + env.pvx * t);
-    const dz = pos.z - (env.anchorZ + env.pvz * t);
-    if (dx * dx + dz * dz <= radius * radius) {
-      let lo = prevT;
-      let hi = t;
-      for (let j = 0; j < 6; j += 1) {
-        const mid = (lo + hi) / 2;
-        const probe = itineraryPositionInto(entity.intent, simTime + mid, _itineraryGlassScratch);
-        if (!probe) break;
-        const mx = probe.x - (env.anchorX + env.pvx * mid);
-        const mz = probe.z - (env.anchorZ + env.pvz * mid);
-        if (mx * mx + mz * mz <= radius * radius) hi = mid;
-        else lo = mid;
-      }
-      return hi;
-    }
-    prevT = t;
+  const intent = entity.intent;
+  const leg = itinerarySegment(intent);
+  if (!leg) return Infinity;
+  const { from, to } = leg;
+  const start = Number.isFinite(intent.startT) ? intent.startT : 0;
+  const end = Number.isFinite(intent.endT) ? intent.endT : 0;
+  const leave = Math.min(start, end) - simTime;
+  const arrive = end - simTime;
+  if (leave > 0) {
+    const hit = enterLeg(env, radius, 0, Math.min(leave, horizonS), from.x, from.z);
+    if (hit < leave || horizonS < leave) return hit;
   }
-  return Infinity;
+  if (end > start && arrive > 0) {
+    const t = Math.max(0, leave);
+    const u = Math.max(0, -leave) / (end - start);
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const hit = enterLeg(env, radius, t, Math.min(arrive, horizonS),
+      from.x + dx * u, from.z + dz * u, dx / (end - start), dz / (end - start));
+    if (Number.isFinite(hit) || horizonS < arrive) return hit;
+  }
+  return enterLeg(env, radius, Math.max(0, arrive), horizonS, to.x, to.z);
 }
 
 /** Drawn-envelope radius for admission timing — the same measure the cull band grades on
@@ -326,9 +292,8 @@ export function entityTimeToGlassSeconds(entity, env, state, horizonS = TABLE_PR
     if (dx * dx + dz * dz <= radius * radius) return 0;
     return itineraryTimeToGlassSeconds(entity, env, simTime, radius, horizonS);
   }
-  const pvel = predictionVel(entity, state);
-  const relVx = pvel.x - env.pvx;
-  const relVz = pvel.z - env.pvz;
+  const relVx = (Number(entity.vel?.x) || 0) - env.pvx;
+  const relVz = (Number(entity.vel?.z) || 0) - env.pvz;
   return timeToEnterRadiusSeconds(
     ex - env.anchorX,
     ez - env.anchorZ,

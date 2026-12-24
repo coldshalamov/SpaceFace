@@ -51,21 +51,6 @@ export function normalizeIntent(raw) {
   };
 }
 
-// Durable records store an already-normalized intent object; per-tick evaluators (the
-// far-ledger sweep, render-side time tests) re-pay the {...parameters} spread every call
-// without it. WeakMap the raw object to its normalized spec — identical fields, shared
-// identity. Callers must not mutate the returned spec.
-const _normalizedIntentCache = new WeakMap();
-
-function normalizeIntentShared(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const cached = _normalizedIntentCache.get(raw);
-  if (cached !== undefined) return cached;
-  const spec = normalizeIntent(raw);
-  _normalizedIntentCache.set(raw, spec);
-  return spec;
-}
-
 export function ballisticDrift(pos, vel, rot, angVel, dt) {
   const t = Math.max(0, finite(dt));
   const px = finite(pos && pos.x);
@@ -82,63 +67,59 @@ export function ballisticDrift(pos, vel, rot, angVel, dt) {
 
 export function itineraryProgressFromSpec(spec, simTime) {
   if (!spec) return 0;
-  const span = spec.endT - spec.startT;
-  if (!(span > 0)) return simTime >= spec.endT ? 1 : 0;
-  return clamp((finite(simTime) - spec.startT) / span, 0, 1);
+  const start = finite(spec.startT), end = finite(spec.endT);
+  if (end <= start) return simTime >= end ? 1 : 0;
+  return clamp((finite(simTime) - start) / (end - start), 0, 1);
+}
+
+function validIntent(intent) {
+  return intent && typeof intent === 'object' && !Array.isArray(intent) && INTENT_KINDS.has(intent.kind);
 }
 
 export function itineraryProgress(intent, simTime) {
-  return itineraryProgressFromSpec(normalizeIntent(intent), simTime);
+  return validIntent(intent) ? itineraryProgressFromSpec(intent, simTime) : 0;
 }
 
-// Allocation-free twin of itineraryPosition for per-tick evaluators: the normalized spec is
-// memoized on the intent object (see normalizeIntentShared) and the result lands in `out`.
-export function itineraryPositionInto(intent, simTime, out) {
-  return positionFromSpec(normalizeIntentShared(intent), simTime, out);
+// Read the current endpoints and clocks directly. Normalizing a durable copy here
+// would either allocate on every probe or hide a course correction behind a cache.
+export function itinerarySegment(spec) {
+  if (!validIntent(spec)) return null;
+  const p = spec.parameters;
+  if (!p || Array.isArray(p)) return null;
+  const from = p.from, to = p.to;
+  if (!from || !to || !Number.isFinite(from.x) || !Number.isFinite(from.z)
+      || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return null;
+  return p;
 }
 
-function positionFromSpec(spec, simTime, out) {
-  if (!spec || !out) return null;
-  const from = spec.parameters.from;
-  const to = spec.parameters.to;
-  if (!from || !to
-    || !Number.isFinite(from.x) || !Number.isFinite(from.z)
-    || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return null;
-  const u = itineraryProgressFromSpec(spec, simTime);
-  out.x = finite(from.x) + (finite(to.x) - finite(from.x)) * u;
-  out.z = finite(from.z) + (finite(to.z) - finite(from.z)) * u;
+function sampleRoute(spec, simTime, out, velocity) {
+  const route = itinerarySegment(spec);
+  if (!route || !out) return null;
+  const { from, to } = route;
+  if (velocity) {
+    // Before departure, predictors still need cruise velocity. After arrival the ship stops.
+    const end = finite(spec.endT), span = end - finite(spec.startT);
+    const moving = span > 0 && finite(simTime) < end;
+    out.x = moving ? (to.x - from.x) / span : 0;
+    out.z = moving ? (to.z - from.z) / span : 0;
+  } else {
+    const u = itineraryProgressFromSpec(spec, simTime);
+    out.x = from.x + (to.x - from.x) * u;
+    out.z = from.z + (to.z - from.z) * u;
+  }
   return out;
+}
+
+export function itineraryPositionInto(intent, simTime, out) {
+  return sampleRoute(intent, simTime, out, false);
 }
 
 export function itineraryPosition(intent, simTime) {
-  return positionFromSpec(normalizeIntent(intent), simTime, { x: 0, z: 0 });
+  return itineraryPositionInto(intent, simTime, { x: 0, z: 0 });
 }
 
-// Schedule velocity for a moving itinerary row: (to − from)/span while en route (or yet to
-// depart — the row will move at cruise once startT passes), 0 once it has arrived. Null when
-// the intent carries no usable schedule so callers can fall back to a stored vel. The record's
-// own vel is zeroed by advanceWorldRecord[Into] for itinerary rows, so predictors that read
-// entity.vel directly treat inbound traffic as static.
 export function itineraryVelocityInto(intent, simTime, out) {
-  const spec = normalizeIntentShared(intent);
-  if (!spec || !out) return null;
-  const from = spec.parameters.from;
-  const to = spec.parameters.to;
-  if (!from || !to
-    || !Number.isFinite(from.x) || !Number.isFinite(from.z)
-    || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return null;
-  const span = spec.endT - spec.startT;
-  if (!(span > 0)) {
-    out.x = 0; out.z = 0;
-    return out;
-  }
-  if (finite(simTime) >= spec.endT) {
-    out.x = 0; out.z = 0;
-    return out;
-  }
-  out.x = (finite(to.x) - finite(from.x)) / span;
-  out.z = (finite(to.z) - finite(from.z)) / span;
-  return out;
+  return sampleRoute(intent, simTime, out, true);
 }
 
 export function regenerateVital(current, max, rate, dt) {
@@ -185,8 +166,7 @@ function advanceRecord(record, fromT, toT, context, copy, projectedRoute) {
     result.rot = finite(record.rot);
     result.angVel = finite(record.angVel);
   }
-  const intent = copy ? normalizeIntent(record.intent) : normalizeIntentShared(record.intent);
-  return advanceMotion(result, intent, b, dt, projectedRoute);
+  return advanceMotion(result, b, dt, projectedRoute);
 }
 
 const _itineraryScratch = { x: 0, z: 0 };
@@ -204,23 +184,23 @@ function projectDrift(x, z, vel, dt) {
 // A range probe never changes an out-of-range record. A non-travel intent
 // can still name a survey position, but its hull drifts when admitted.
 export function advanceWorldRecordInDisc(record, toT, dt, x, z, radius2) {
-  const intent = normalizeIntentShared(record.intent);
-  const along = intent && positionFromSpec(intent, toT, _itineraryScratch);
+  const along = record.intent && itineraryPositionInto(record.intent, toT, _itineraryScratch);
   const drift = along ? null : projectDrift(record.pos.x, record.pos.z, record.vel, dt);
   const dx = (along ? finite(along.x) : drift.x) - x;
   const dz = (along ? finite(along.z) : drift.z) - z;
   if (!(dx * dx + dz * dz <= radius2)) return false;
   if (record.alive !== false && record.outcome !== 'destroyed' && record.outcome !== 'defeated' && !heldByItinerary(record)) {
-    advanceMotion(record, intent, toT, dt, along, drift);
+    advanceMotion(record, toT, dt, along, drift);
   }
   return true;
 }
 
-function advanceMotion(record, intent, b, dt, projectedRoute, drift) {
-  const moving = intent && (intent.kind === INTENT_KIND.TRAVEL
+function advanceMotion(record, b, dt, projectedRoute, drift) {
+  const intent = record.intent;
+  const moving = intent && !Array.isArray(intent) && (intent.kind === INTENT_KIND.TRAVEL
     || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL);
   const along = moving && (projectedRoute === undefined
-    ? positionFromSpec(intent, b, _itineraryScratch) : projectedRoute);
+    ? itineraryPositionInto(intent, b, _itineraryScratch) : projectedRoute);
   const pos = record.pos && typeof record.pos === 'object'
     ? record.pos
     : (record.pos = { x: 0, z: 0 });
