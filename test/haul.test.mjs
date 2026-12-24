@@ -32,6 +32,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { HAUL, haulBurstAim, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
 import { haulNoHurt, haulStrengthNow, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
@@ -2081,18 +2082,21 @@ test('a throw that would go by somebody bursts for him, however close it would p
 test('a throw that would run into somebody never goes off early beside him, whichever way he faces', async t => {
   const boss = { boss: 'dreadnought_boss' }, turned = Math.PI / 2;
   // A hull is long and narrow: from the side these throws hit it, and end on they go by. The last two throws spin.
-  for (const [kind, off, hits, { rot = 0, z = 70, spin = 0, data } = {}] of [
+  for (const [kind, off, hits, { rot = 0, z = 70, spin = 0, round = false, data } = {}] of [
     ['bruiser_brawler', -44, true], ['bruiser_brawler', 44, true], ['bruiser_brawler', -44, false, { rot: turned }], ['bruiser_brawler', 44, false, { rot: turned }],
     ['reaver_pirate', -32, true], ['reaver_pirate', 32, true], ['reaver_pirate', -32, false, { rot: turned }], ['reaver_pirate', 32, false, { rot: turned }],
     ['corsair_raider', -32, true], ['corsair_raider', 32, true],
     ['dreadnought_boss', -60, true, { z: 110, data: boss }], ['dreadnought_boss', 60, true, { z: 110, data: boss }],
     ['dreadnought_boss', -60, false, { z: 110, data: boss, rot: turned }], ['dreadnought_boss', 60, false, { z: 110, data: boss, rot: turned }],
+    // The Kraken has no measured hull: it is a ball.
+    ['enemy_iron_kraken', 0, true, { round: true }], ['enemy_iron_kraken', 44, true, { round: true }], ['enemy_iron_kraken', 66, false, { round: true }],
     ['reaver_pirate', 28, false, { spin: 1.3 }], ['reaver_pirate', -32, false, { spin: -1.3 }],
   ]) {
     // The same throw twice: as it is, and with that looking ahead switched off, which is what the solver makes of it.
     const fly = async law => {
       const h = await load(t, 3, { hall: false }, ({ enemy }) => ({ foe: enemy(kind, 170 + off, z, undefined, { rot, data }) }));
       const left = () => (h.foe.alive ? h.foe.hull + (h.foe.shield || 0) + (h.foe.armorHp || 0) : 0);
+      assert.equal(resolveCollisionProxyManifest(h.foe) === null, round, kind);
       h.haul.law = law;
       drive(h, 170 + h.start.x - h.core.pos.x, 180);
       h.step();
