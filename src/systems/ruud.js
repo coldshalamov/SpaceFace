@@ -6,7 +6,7 @@ import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../d
 import { CAL_DAY_S } from '../data/worldCalendar.js';
 import { TOW_ASSIST_FEE_CR } from '../data/yardContracts.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
+import { sectorCast } from './sectorCast.js';
 
 // SP2-123 — the return is authored at ten sector-days since first meeting.
 export const RETURN_DAYS = 10;
@@ -167,6 +167,7 @@ export function ruudSteering(pos, vel, target, limit = C.returnAcceleration) {
 export function createRuud() {
   return {
     name: 'ruud',
+    ...sectorCast(C.sectorId, belongs),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;
@@ -188,40 +189,17 @@ export function createRuud() {
       on('physics:impact', p => this._impact(p));
       on('combat:damage', p => this._damage(p));
       on('entity:killed', p => this._killed(p));
-      on('sector:exit', () => { this._capture(); this._clear(); this._reset(); });
-      on('sector:enter', (p) => {
-        this._capture(); this._reset();
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._sync();
-      });
-      const providers = this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []);
-      this._cookProvider = () => this._syncSteps();
-      providers.push(this._cookProvider);
-      on('save:restoring', () => { this._clear(); this._reset(); });
-      on('save:loaded', () => { this._reset(); this._sync(); });
-      on('game:newGame', () => this.newGame());
+      this._bindSector(on);
     },
     _reset() {
-      this._id = { fin: null, suit: null, buoy: null, bladder: null };
+      this._awayVersion = -1;
+      this._forgetParts();
       this._nextSync = 0; this._scanSeq = 0; this._scanSource = null; this._held = null;
       this._lastVoice = -100; this._inside = false; this._discovered = false; this._hoursSaid = false;
       this._hatchSaid = false; this._buoySaid = false; this._memorialSaid = false; this._separated = false;
       this._nextTick = 0; this._nextHiss = 1.1;
     },
-    _get(id) { const e = this.state?.entities?.get(id); return e?.alive && belongs(e) ? e : null; },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _home() {
-      const kind = this.state?.run?.kind;
-      return (!kind || kind === 'adventure' || kind === 'campaign')
-        && this.state?.world?.currentSectorId === C.sectorId;
-    },
-    _live() {
-      const p = this._player();
-      return this._home() && this.state.mode === 'flight' && this.state.timeScale > 0
-        && p?.alive && !p.flags?.docked && finiteXZ(p.pos);
-    },
-    _clear() {
-      for (const e of this.state?.entityList || []) if (e?.alive && belongs(e)) this.helpers?.removeEntity?.(e.id);
+    _forgetParts() {
       this._id = { fin: null, suit: null, buoy: null, bladder: null };
     },
     _record(part) {
@@ -258,7 +236,6 @@ export function createRuud() {
       if (m.bladder.present) write('bladder');
       m.hours = C.hours;
     },
-    _sync() { for (const _ of this._syncSteps()) { /* inline drain */ } },
     *_syncSteps() {
       if (!this._home()) { this._capture(); this._clear(); return; }
       const m = this.state.ruud;
@@ -301,20 +278,9 @@ export function createRuud() {
       if (part === 'buoy' || part === 'bladder') e.flags.invuln = true;
       if (Number.isFinite(e.hull) && e.hull < 1) e.hull = 1;
     },
-    newGame() { this._clear(); this.state.ruud = freshRuudMemory(); this._reset(); },
+    newGame() { this._restoring = false; this._clear(); this.state.ruud = freshRuudMemory(); this._reset(); },
     serialize() { this._capture(); return normalizeRuudMemory(this.state.ruud); },
     deserialize(raw) { this._clear(); this.state.ruud = normalizeRuudMemory(raw); this._reset(); },
-    destroy() {
-      for (const off of this._unsubs || []) off();
-      this._unsubs = [];
-      const providers = this.helpers && this.helpers.sectorCookProviders;
-      if (Array.isArray(providers) && this._cookProvider) {
-        const index = providers.indexOf(this._cookProvider);
-        if (index >= 0) providers.splice(index, 1);
-      }
-      this._cookProvider = null;
-      this._clear();
-    },
     _say(key, force = false) {
       const now = this.state?.simTime || 0;
       if (!force && now - this._lastVoice < C.voiceCooldown) return;
@@ -523,7 +489,7 @@ export function createRuud() {
     _rest(part) { return ruudGlobal(C[part]); },
     update(dt, state = this.state) {
       if (!Number.isFinite(dt) || dt <= 0 || dt > 0.1 || state !== this.state || !this.state?.ruud) return;
-      if (!this._home()) { this._capture(); this._clear(); this._reset(); return; }
+      if (this._away()) return;
       if (!this._live()) { this._held = null; return; }
       const now = state.simTime || 0;
       if (now >= this._nextSync) { this._sync(); this._nextSync = now + 1; }

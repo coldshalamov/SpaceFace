@@ -3,7 +3,7 @@
 // RNG draws, global listeners, timers, alternate inventories, fake contacts or player-velocity writes.
 import { VESPER as C, VESPER_LINES, freshVesperMemory, normalizeVesperMemory } from '../data/vesper.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
+import { sectorCast } from './sectorCast.js';
 
 const finiteXZ = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -42,6 +42,7 @@ export function vesperSteering(pos, vel, target, limit = C.returnAcceleration) {
 export function createVesper() {
   return {
     name: 'vesper',
+    ...sectorCast(C.sectorId, belongs),
     init(ctx) {
       this.destroy(); this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this.state.vesper = normalizeVesperMemory(this.state.vesper, this.state.simTime || 0); this._restoring = false; this._reset();
@@ -54,31 +55,12 @@ export function createVesper() {
       on('physics:impact', p => this._impact(p));
       on('combat:damage', p => this._damage(p)); on('entity:killed', p => this._killed(p));
       on('voice:surface', p => this._welcomeSurfaced(p));
-      on('sector:exit', () => { this._depart(); this._capture(); this._clear(); this._reset(); });
-      // Live GPU + flight + hard enter: capture/reset stay inline bookkeeping;
-      // the ensemble sync defers into the cook's FIFO — the same stored provider
-      // the census registers, so (provider,epoch) dedupe + the identity-skip both
-      // hold (a fresh closure would double-run _sync on every home enter). _sync's
-      // own !_home() branch preserves the off-home capture+clear, so no gate needed.
-      on('sector:enter', (p) => {
-        this._capture(); this._reset();
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._sync();
-      });
-      // sector:enter listeners are count-sliced and registration-ordered, so this system's
-      // spawn can land after the jump census walks entityList — the four bodies then miss
-      // firstFlightIds and mount mid-flight. The renderer's live-sector cook invokes these
-      // providers inside its census instead of relying on listener order.
-      const providers = this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []);
-      this._cookProvider = () => this._syncSteps();
-      providers.push(this._cookProvider);
-      on('save:restoring', () => { this._restoring = true; this._clear(); this._reset(); });
-      on('save:loaded', () => { this._restoring = false; this._reset(); this._sync(); });
-      on('game:newGame', () => this.newGame());
+      this._bindSector(on);
     },
     _reset() {
+      this._awayVersion = -1;
       this._cancelWelcome();
-      this._hubId = null; this._bellIds = [null, null, null]; this._nextSync = 0;
+      this._forgetParts(); this._nextSync = 0;
       this._scanSeq = 0; this._scanSource = null; this._held = null; this._following = false;
       this._notes = []; this._phrase = []; this._progress = 0; this._lastPlayerNote = -100;
       this._lastVoice = -100; this._lastRing = [-100, -100, -100]; this._physicalRings = [-100, -100, -100]; this._ballistic = [0, 0, 0];
@@ -114,14 +96,7 @@ export function createVesper() {
       if (this.helpers.voice?.say) this.helpers.voice.say(message);
       // Without an arbiter there is no delivery receipt; keep the memory pending.
     },
-    _get(id) { const e = this.state?.entities?.get(id); return e?.alive && belongs(e) ? e : null; },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _home() { const kind = this.state?.run?.kind; return (!kind || kind === 'adventure' || kind === 'campaign')
-      && this.state?.world?.currentSectorId === C.sectorId; },
-    _live() { const p = this._player(); return !this._restoring && this._home() && this.state.mode === 'flight'
-      && this.state.timeScale > 0 && p?.alive && !p.flags?.docked && finiteXZ(p.pos); },
-    _clear() {
-      for (const e of this.state?.entityList || []) if (e?.alive && belongs(e)) this.helpers?.removeEntity?.(e.id);
+    _forgetParts() {
       this._hubId = null; this._bellIds = [null, null, null];
     },
     _capture() {
@@ -132,11 +107,6 @@ export function createVesper() {
         b.hull = Number.isFinite(e.hull) ? e.hull : b.hull; };
       capture(this._get(this._hubId), this.state.vesper.hub);
       for (let i = 0; i < 3; i++) capture(this._get(this._bellIds[i]), this.state.vesper.bells[i]);
-    },
-    _sync() {
-      // Sync lane (emit listener, save:loaded, economy tick): drain the chunked steps
-      // inline — the census drive holds the same generator across its slices.
-      for (const _ of this._syncSteps()) { /* inline */ }
     },
     *_syncSteps() {
       if (this._restoring) return;
@@ -170,17 +140,6 @@ export function createVesper() {
     newGame() { this._restoring = false; this._clear(); this.state.vesper = freshVesperMemory(); this._reset(); },
     serialize() { this._capture(); return normalizeVesperMemory(this.state.vesper, this.state.simTime || 0); },
     deserialize(raw) { this._clear(); this.state.vesper = normalizeVesperMemory(raw, this.state.simTime || 0); this._reset(); },
-    destroy() {
-      this._cancelWelcome();
-      for (const off of this._unsubs || []) off(); this._unsubs = [];
-      const providers = this.helpers && this.helpers.sectorCookProviders;
-      if (Array.isArray(providers) && this._cookProvider) {
-        const index = providers.indexOf(this._cookProvider);
-        if (index >= 0) providers.splice(index, 1);
-      }
-      this._cookProvider = null;
-      this._clear(); this._notes = [];
-    },
     _say(key, force = false) {
       const now = this.state.simTime || 0; if (!force && now - this._lastVoice < 7) return;
       const text = VESPER_LINES[key]; if (!text) return; this._lastVoice = now;
@@ -297,7 +256,7 @@ export function createVesper() {
     },
     update(dt, state = this.state) {
       if (!Number.isFinite(dt) || dt <= 0 || dt > 0.1 || state !== this.state) return;
-      if (!this._home()) { this._depart(); this._capture(); this._clear(); this._reset(); return; }
+      if (this._away()) return;
       if (!this._live()) { this._held = null; this._notes.length = 0; return; }
       const now = state.simTime || 0;
       if (now >= this._nextSync) { this._sync(); this._nextSync = now + 1; }
