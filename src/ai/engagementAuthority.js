@@ -367,6 +367,9 @@ export function isAuthorizedAmbientPredationRelation(state, self, target) {
 // cannot be hostile. Any side with an exception still needs the pair oracle.
 // Final weapons authorization always reads the live relation independently.
 export function unopposedTeam(entity) {
+  // Teamless debris is always neutral. Reserve null for scripted relations
+  // so a wing can bypass both rule scans for every pair with a neutral body.
+  if (entity.team == null) return undefined;
   const data = entity.data, ai = data?.ai;
   if (entity.id == null || data?.strangeLit || data?.onboardingRaidWing
       || data?.predationRole === 'raider' || ai?.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
@@ -464,7 +467,8 @@ export function isHostileForAI(state, self, other) {
 // Player relations still need the surrender and WANTED rules above. A cloak
 // callback discards the whole projection before another pair can use it.
 export function projectedHostility(state, self, other, selfTeam, otherTeam) {
-  if (selfTeam == null || otherTeam == null) return isHostileForAI(state, self, other);
+  if (selfTeam === undefined || otherTeam === undefined) return false;
+  if (selfTeam === null || otherTeam === null) return isHostileForAI(state, self, other);
   if (selfTeam === otherTeam || self.id === other.id) return false;
   if (self.id === state.playerId || other.id === state.playerId) return isHostileForAI(state, self, other);
   return nonPlayerHostility(state, selfTeam, otherTeam, self.data, other.data);

@@ -847,7 +847,8 @@ export const aiPorts = {
 
   // One projection per physical occupant, refreshed once on its first sighting
   // this tick. Each observer still gets a distinct confidence, hostility and fix.
-  _contactBaseFor(entity, attachmentIndex, kind, row = this._contactRows.get(entity)) {
+  _contactBaseFor(entity, attachmentIndex, kind) {
+    let row = this._contactRows.get(entity);
     const state = this.state;
     if (!row || row.generation !== entity.occupantGeneration || row.base.id !== entity.id) {
       row = { generation: entity.occupantGeneration, base: null };
@@ -1385,8 +1386,7 @@ function observerTracks(state, selfId, now) {
   return tracks;
 }
 
-function noteCloakTrackSeen(tracks, other, confidence, now) {
-  const targetId = other.id;
+function noteCloakTrackSeen(tracks, targetId, x, z, vel, confidence, now) {
   let track = tracks.get(targetId);
   if (!track) {
     if (tracks.size >= CLOAK_TRACK_TARGET_CAP) pruneCloakTrackMap(tracks, now);
@@ -1397,10 +1397,10 @@ function noteCloakTrackSeen(tracks, other, confidence, now) {
     };
     tracks.set(targetId, track);
   }
-  track.x = finite(other.pos && other.pos.x);
-  track.z = finite(other.pos && other.pos.z);
-  track.vx = finite(other.vel && other.vel.x);
-  track.vz = finite(other.vel && other.vel.z);
+  track.x = x;
+  track.z = z;
+  track.vx = finite(vel?.x);
+  track.vz = finite(vel?.z);
   track.conf = Number.isFinite(confidence) ? confidence : 1;
   track.seenAt = now;
   track.hideStart = -1;
@@ -1527,7 +1527,6 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // padded footprint at the tail, in track order. Keep their old slots.
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
-  const rows = cacheOwner._contactRows;
   const targetsOnly = row?.request.targetsOnly;
   const neutralTeam = wing && unopposedTeam(self);
   let seenTracks;
@@ -1538,8 +1537,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (!other || other === self || !other.alive) continue;
     const kind = sighting ? sighting.kind : contactKindFor(other);
     if (!kind) continue;
-    const dx = selfX - (sighting ? sighting.x : finite(other.pos?.x));
-    const dz = selfZ - (sighting ? sighting.z : finite(other.pos?.z));
+    const x = sighting ? sighting.x : finite(other.pos?.x);
+    const z = sighting ? sighting.z : finite(other.pos?.z);
+    const dx = selfX - x, dz = selfZ - z;
     const distanceSq = dx * dx + dz * dz;
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
@@ -1578,7 +1578,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     // Keep every observation in the cloak ledger before reducing the attack view.
     if (kind === ContactKind.SHIP && self.id != null && other.id != null) {
       seenTracks ??= observerTracks(state, self.id, cloakNow);
-      noteCloakTrackSeen(seenTracks, other, confidence, cloakNow);
+      noteCloakTrackSeen(seenTracks, other.id, x, z, other.vel, confidence, cloakNow);
     }
     const hostile = sighting
       ? projectedHostility(state, self, other, neutralTeam, sighting.neutralTeam)
@@ -1586,10 +1586,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (targetsOnly && !hostile) continue;
     let base = sighting?.base;
     if (!base) {
-      const row = rows.get(other);
-      if (row && row.tick === state.tick && row.generation === other.occupantGeneration
-          && row.base.id === other.id && row.base.kind === kind) base = row.base;
-      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null);
+      base = cacheOwner._contactBaseFor(other, attachmentIndex, kind);
       if (sighting) sighting.base = base;
     }
     writeContact(out, records, base, other, confidence, hostile);
@@ -2058,10 +2055,14 @@ function groupBounds(box) {
 function gatherGroup(state, batch, wing, center, members) {
   let reach = 0, targetsOnly = true;
   for (const r of members) {
-    if (!r.targetsOnly) targetsOnly = false;
     const distance = Math.hypot(r.x - center.x, r.z - center.z);
     reach = Math.max(reach, distance + r.r);
-    wing.reach = Math.max(wing.reach, distance + r.horizon);
+    // A target-only pilot never steers on cover. Its long sensor range
+    // must not expand the obstacle search for the rest of a split wing.
+    if (!r.targetsOnly) {
+      targetsOnly = false;
+      wing.reach = Math.max(wing.reach, distance + r.horizon);
+    }
   }
   // Most of the Foundry's fixed cover is outside every pilot's avoidance
   // horizon. Sort the admitted sightings only. A cloak fade can run listeners
