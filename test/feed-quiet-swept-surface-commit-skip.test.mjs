@@ -145,7 +145,7 @@ test('slot retired before its pending upload was consumed re-uploads on identica
     f.renderFrame();
 
     f.submit([A, B2], 2); // slot 1 changes; no render consumes it
-    f.submit([A], 3); // slot 1 retired; its pending span is clipped away
+    f.submit([A], 3); // the coordinator keeps slot 1 pending outside the active draw
     assert.deepEqual(f.renderFrame(), [], 'retired slot has nothing to upload');
     assert.equal(f.batch.mesh.count, 1);
 
@@ -153,6 +153,27 @@ test('slot retired before its pending upload was consumed re-uploads on identica
     assert.deepEqual(f.renderFrame(), [{ index: 0, start: 4, count: 4 }],
       'stale reused slot re-uploads its span');
     assert.equal(f.batch.mesh.count, 2);
+  } finally {
+    f.batch.dispose();
+    f.coordinator.dispose();
+  }
+});
+
+test('held slots between edited runs stay resident through a withheld upload and shrink', () => {
+  const f = makeFixture(48);
+  try {
+    const items = Array(48).fill(B);
+    f.submit(items);
+    f.renderFrame();
+    items[2] = items[3] = items[45] = items[46] = B2;
+    f.submit(items);
+    f.submit(items.slice(0, 3));
+    assert.deepEqual(f.renderFrame(), [{ index: 0, start: 8, count: 4 }]);
+    f.submit(items);
+    assert.deepEqual(f.renderFrame(), [
+      { index: 0, start: 12, count: 4 },
+      { index: 0, start: 180, count: 8 },
+    ]);
   } finally {
     f.batch.dispose();
     f.coordinator.dispose();
