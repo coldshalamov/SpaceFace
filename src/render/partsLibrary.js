@@ -111,7 +111,7 @@ import { adventureGateRecipeForEntity } from '../runtime/adventureGateRecipes.js
 import { foundryGeologyStockRecipe } from '../runtime/foundryVisualReservePlan.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
-import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { resolveSectorWreckLandmark } from '../data/sectorVisualProfiles.js';
 import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';

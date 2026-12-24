@@ -1,9 +1,10 @@
 // Read-only traffic identity and authored warm planning shared with presentation.
-import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST, factionTrafficHulls } from './trafficRoles.js';
-export { TRAFFIC_ROLES, CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST, FLEET_BY_FACTION } from './trafficRoles.js';
+import { TRAFFIC_ROLES, factionTrafficHulls } from './trafficRoles.js';
+export { TRAFFIC_ROLES, FLEET_BY_FACTION } from './trafficRoles.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { PRIORITY_COURIER_SERVICE, NAMED_LANE_CONTACTS } from './laneContacts.js';
-import { CERES_ACTIVITY_SERVICE_SLOTS, CERES_ACTIVITY_SECTOR_ID, activityPocketsForSector } from './sectorActivityPockets.js';
+import { CERES_SLOTS } from './openingTrafficSlots.js';
+import { CERES_ACTIVITY_POCKETS, CERES_ACTIVITY_SERVICE_SLOTS, CERES_ACTIVITY_SECTOR_ID, activityPocketsForSector } from './sectorActivityPockets.js';
 import { regionalTrafficDensityMultiplier, regionalTrafficRoleWeights } from '../systems/regionalEcology.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecordIdentity.js';
 
@@ -21,6 +22,13 @@ export function isWorkingHull(entity) {
   return data?.trafficRole != null && data.trafficRole !== 'pirate' && data.predationRole !== 'raider';
 }
 
+export const CERES_TENDER_SLOT_ID = CERES_SLOTS.refineryTender.id;
+export const CERES_ACTIVITY_CAST = Object.freeze([
+  ...CERES_ACTIVITY_POCKETS.flatMap((pocket) => pocket.actorSlots
+    .filter((slot) => slot.id !== CERES_TENDER_SLOT_ID)
+    .map((slot) => Object.freeze({ pocket, slot, service: false }))),
+  ...CERES_ACTIVITY_SERVICE_SLOTS.map((slot) => Object.freeze({ pocket: null, slot, service: true })),
+]);
 export const CERES_ACTIVITY_CAST_BY_SLOT_ID = new Map(CERES_ACTIVITY_CAST.map((entry) => [entry.slot.id, entry]));
 
 function embodimentDensityPayload(state, sectorId) {

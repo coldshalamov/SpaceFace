@@ -52,8 +52,8 @@ import {
 } from '../data/everydaySpaceKitDressing.js';
 import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../data/heistFacilities.js';
 import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
-import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficRoles.js';
-import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { TRAFFIC_ROLES } from '../data/trafficRoles.js';
+import { CERES_ACTIVITY_SECTOR_ID, CERES_SLOTS } from '../data/openingTrafficSlots.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
 import { STRANGE_KINDS, STRANGE_SPOTS } from '../data/strangeCargo.js';
@@ -567,7 +567,8 @@ registerManifestSource('adventure.strangeCargo', () => STRANGE_SPOTS.map((spot) 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {
   const level = sectorLevelId(CERES_ACTIVITY_SECTOR_ID);
-  return CERES_ACTIVITY_CAST.map(({ slot }) => {
+  // The refinery tender is a dedicated site, outside ambient traffic.
+  return Object.values(CERES_SLOTS).filter(slot => slot !== CERES_SLOTS.refineryTender).map(slot => {
     const def = TRAFFIC_ROLES[slot.presentationRole];
     return makeRow({
       family: 'traffic-role', id: `activity:${slot.id}`, tier: 'sector', level,

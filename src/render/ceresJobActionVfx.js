@@ -4,7 +4,7 @@
 // live actor/target/route coordinates while that synchronous authority still exists, and retains
 // detached scalars in a small presentation pool. It never looks an entity up during update and it
 // never writes simulation state.
-import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { CERES_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { NPC_JOB_SCHEMA } from '../systems/npcJobs.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';

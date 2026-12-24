@@ -1,5 +1,4 @@
 // The render manifest and traffic planner share the same roster of possible hulls.
-import { CERES_ACTIVITY_POCKETS, CERES_ACTIVITY_SERVICE_SLOTS } from './sectorActivityPockets.js';
 import { FACTION_KITS } from './factions.js';
 
 export const FLEET_BY_FACTION = new Map();
@@ -91,12 +90,3 @@ export const TRAFFIC_ROLES = {
   tourist:    { ship: 'ship_drifter',  team: 2, speed: 24, archetype: 'passive', weight: 4,
               label: 'Sightseer', docks: true, trades: false, loiters: true },
 };
-
-export const CERES_TENDER_SLOT_ID = 'ceres_refinery_tender';
-
-export const CERES_ACTIVITY_CAST = Object.freeze([
-  ...CERES_ACTIVITY_POCKETS.flatMap((pocket) => pocket.actorSlots
-    .filter((slot) => slot.id !== CERES_TENDER_SLOT_ID)
-    .map((slot) => Object.freeze({ pocket, slot, service: false }))),
-  ...CERES_ACTIVITY_SERVICE_SLOTS.map((slot) => Object.freeze({ pocket: null, slot, service: true })),
-]);
