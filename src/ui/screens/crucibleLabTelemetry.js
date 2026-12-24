@@ -12,7 +12,7 @@
 // data size, 62 %, no plate. The block's own presentation (air, the live tick's weight) lives in
 // the layout home src/ui/orrery/crucible-labLayouts.js. It is an instrument, not a debug dump.
 
-import { isHostileToPlayer } from '../../systems/scanner.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { el, stamp } from '../kit/index.js';
 import { injectCrucibleLabLayouts } from '../orrery/crucible-labLayouts.js';
 

@@ -21,7 +21,7 @@ import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { DEFEAT_STREAK_WINDOW_S, defeatMercyScale } from '../data/difficulty.js';
 import { newPilotSwarmScale } from '../data/swarmFeelProfile.js';
-import { isHostileToPlayer } from './scanner.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';

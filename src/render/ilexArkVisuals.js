@@ -1,5 +1,5 @@
 import { isIlexArkEntity } from '../data/ilexArkBody.js';
-import { ilexArkPresentation } from '../systems/ilexArk.js';
+import { ilexArkPresentation } from '../systems/convoyMotionRead.js';
 
 export const ILEX_VAULT_NODES=Object.freeze(Array.from({length:6},(_,i)=>`MOTION_ILEX_VAULT_${i+1}`));
 const inside=(node,parent)=>{for(let n=node;n;n=n.parent){if(n.visible===false)return false;if(n===parent)return true;}return false;};

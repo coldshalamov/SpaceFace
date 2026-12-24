@@ -29,7 +29,7 @@ import {
 import { ZONE_TETHYS_ANVIL } from '../../data/authoredPlaces.js';
 import { PQ019_FACILITIES, PQ019_HEIST_SECTOR_ID } from '../../data/heistFacilities.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
-import { makeEnemySpawnSpec } from '../../systems/combat.js';
+import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
 import { buildSlotList, makeShipEntitySpec } from '../../systems/ships.js';
 import { laneCommandSink, laneRpc, laneSpawnEntity, onLaneSpawnAck } from '../../core/simLaneCommands.js';
 import { getCombatKernel } from '../../combat/kernel.js';

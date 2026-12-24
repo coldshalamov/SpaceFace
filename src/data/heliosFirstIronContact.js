@@ -8,7 +8,7 @@ import { nearestMiningResourceFace } from '../missions/starterWorkday.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { modelTruthPlanarRadius } from './modelTruth.js';
 import { playerBearingHyphen } from '../core/playerCompass.js';
-import { sellableCargoQuantity } from '../systems/cargo.js';
+import { sellableCargoQuantity } from '../systems/cargoReservations.js';
 import { CONTACT_HAIL_RANGE } from './contactHailConstants.js';
 
 const SECTOR = 'sector_helios_prime';

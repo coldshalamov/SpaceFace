@@ -24,7 +24,7 @@ import {
 } from '../core/fields/fieldKernel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
-import { plowPlan, plowLaunchVelocity } from '../systems/plow.js';
+import { plowPlan, plowLaunchVelocity } from '../systems/plowPlan.js';
 import { queryPhysicalBodies, resolvePhysicalImpulse } from '../combat/physicalEffects.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';

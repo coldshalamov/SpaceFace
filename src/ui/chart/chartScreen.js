@@ -70,7 +70,7 @@ import { mapFactionPresenceNodes } from '../../data/factionPresence.js';
 import { sectorSignalFor, forecastTransitFor } from '../../systems/sectorSim.js';
 import { ninerBastionReadout } from '../../systems/factions.js';
 import { NINER_BASTION } from '../../data/sectorVisualProfiles.js';
-import { isHostileToPlayer } from '../../systems/scanner.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { kesslerScaleWaypoint } from '../../systems/kesslerScaleWorksite.js';
 import { conflictPairsForSector, CONTESTED_SECTOR_BY_PAIR } from '../../data/conflictZones.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel } from '../../systems/heat.js';

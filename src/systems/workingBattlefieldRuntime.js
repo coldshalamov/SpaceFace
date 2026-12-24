@@ -3,7 +3,7 @@
 import { KILL_MACHINE_BY_ID } from '../data/environmentalMachinery.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
-import { makeEnemySpawnSpec } from './combat.js';
+import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { slotFitFor } from './cargo.js';
 
 const MACHINE = KILL_MACHINE_BY_ID.excavator_jaws;

@@ -1,6 +1,6 @@
 import { ILEX_ARK as C, ILEX_VAULT_IDS, ILEX_START, ILEX_RECEIVER, ILEX_ROUTE,
   freshIlexArk, normalizeIlexArk, ilexOutcomeText, ilexActiveVoyageText, ilexReleasePose, validIlexOutcome } from '../data/ilexArk.js';
-import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, isIlexArkEntity, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
+import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
 import { makeShipEntitySpec } from './ships.js';
 import { ManeuverPlanner } from '../ai/maneuver.js';
 import { ManeuverKind } from '../ai/contracts.js';
@@ -23,9 +23,9 @@ const terminal=new Set(['delivered','destroyed','lost']);
 const dist=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel.x,vz:e.vel.z,rot:e.rot||0,spin:e.angVel||0});
 const clone=v=>structuredClone(v);
-const owners=new WeakMap();
+import { ilexArkOwners as owners, ilexArkPresentation } from './convoyMotionRead.js';
+export { ilexArkPresentation };
 const nativeVaultMotionRevisions = new WeakMap();
-const mirroredVaultMotion = new WeakMap();
 const key=id=>`${C.id}:${id}`;
 
 // Six source records; existing flight, native physics, attachment, missions and stock owners
@@ -331,28 +331,3 @@ afterContinue(){this._restoring=false;this._bindings.clear();this._lastTick=-1;t
 newGame(){this._removeBodies();this.deserialize(null);this._restoring=false;},
 destroy(){for(const off of this._subs||[])off();owners.delete(this.state);this._planner.byEntity.clear();this._bindings.clear();},
 };
-
-export function ilexArkPresentation(state,entity){const owner=owners.get(state);
-  if (!owner) return readIlexVaultMotion(state, entity);
-  if(entity!==owner._find('carrier'))return null;
-  const native=owner._native(entity);
-  return {attachedVaultIds:owner._attached(),phase:owner._row.phase,revision:owner._row.revision,
-    nativeBodyReady:!!native&&native.proxyId===entity.physicsBody.collisionProxyManifest.id&&native.revision===entity.physicsBody.revision};}
-
-function readIlexVaultMotion(state, entity) {
-  if (!isIlexArkEntity(entity) || entity.alive === false || state?.entities?.get(entity.id) !== entity) return null;
-  const restore = state.render?.continueAdmission;
-  const raw = entity.ilexArkMotionFrame ?? (restore?.admission === state.render?.admissionRunGeneration
-    ? restore?.picture?.ilexArkMotionFrame : undefined);
-  if (typeof raw !== 'string') return null;
-  let motion = mirroredVaultMotion.get(entity);
-  if (motion?.raw !== raw) {
-    const match = /^(\d+):(\d+):(\d+)$/.exec(raw);
-    if (!match || Number(match[3]) >= (1 << ILEX_VAULT_IDS.length)) return null;
-    const mask = Number(match[3]);
-    motion = { raw, id: Number(match[1]), life: Number(match[2]), frame: { nativeBodyReady: true,
-      attachedVaultIds: ILEX_VAULT_IDS.filter((_id, index) => (mask & (1 << index)) !== 0) } };
-    mirroredVaultMotion.set(entity, motion);
-  }
-  return motion.id === entity.id && motion.life === entity.occupantGeneration ? motion.frame : null;
-}

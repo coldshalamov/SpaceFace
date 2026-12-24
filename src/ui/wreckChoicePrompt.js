@@ -20,7 +20,7 @@
 // (no update; event-driven), same posture as moralTrapPrompt/customsPrompt.
 
 import { getPromptDeck } from './promptDeck.js';
-import { survivorRescueQuote } from '../systems/survivorPod.js';
+import { survivorRescueQuote } from '../systems/survivorRescueQuote.js';
 
 const DECK_PREFIX = 'wreck-choice:';
 

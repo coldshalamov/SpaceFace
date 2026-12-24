@@ -10,7 +10,7 @@ import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
-import { INSURANCE_DEFAULTS } from '../systems/economy.js';
+import { INSURANCE_DEFAULTS } from '../systems/economyReadModel.js';
 import { sellableCargoQuantity } from '../systems/cargoReservations.js';
 import { WRECK_LOSS_FRAC } from '../data/wreckMissions.js';
 import { ONE_LOAD_CARGO_TYPES } from '../data/missionsData.js';

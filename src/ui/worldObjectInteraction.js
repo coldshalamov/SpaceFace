@@ -18,7 +18,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
 import { initialMouseToolLane, isHeldPointerTarget } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
-import { isHostileToPlayer } from '../systems/scanner.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { DENIAL, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
@@ -32,7 +32,7 @@ import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
-import { LINE_EDGE_PX, buildAcquisitionSnapshot, lessonRockForPress, playerTetherSpoolOut } from '../systems/tetherGameplay.js';
+import { LINE_EDGE_PX, buildAcquisitionSnapshot, lessonRockForPress, playerTetherSpoolOut } from '../systems/tetherAcquisition.js';
 import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
 import {
   STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,

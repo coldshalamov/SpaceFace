@@ -6,10 +6,10 @@ import { ManeuverPlanner } from '../ai/maneuver.js';
 import { ManeuverKind } from '../ai/contracts.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
-import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { redKitePhysicalBody } from '../data/redKiteBody.js';
 
-const owners = new WeakMap();
+import { redKiteOwners as owners, redKitePresentation } from './convoyMotionRead.js';
+export { redKitePresentation };
 const pose = e => ({ x: e.pos.x, z: e.pos.z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ACTIVE = new Set(['countdown', 'race']);
@@ -311,43 +311,8 @@ export const redKite = {
   destroy() { for (const off of this._subs || []) off(); owners.delete(this.state); this._planner?.byEntity.clear(); },
 };
 
-export function redKitePresentation(state, entity) {
-  if (!owners.has(state)) return readRedKiteMotionFrame(state, entity);
-  const owner = owners.get(state), physics = owner?.ctx.registry?.get('physics'), native = physics?._sg02;
-  const record = native?.records.get(entity?.id), age = state.tick - native?._simTick;
-  if (!owner || owner._memory.courierDestroyed || entity !== owner._currentCourier() || state.mode !== 'flight' || state.world?.currentSectorId !== C.sectorId
-    || physics?._diag?.backend !== 'rapier-dynamic' || physics._diag.sg02Ready !== true
-    || !physicsBodyNativeReady(entity) || record?.entity !== entity || !record.body
-    || record._postStepReadTick !== native.tick || !Number.isInteger(native._simTick) || age < 0 || age > 2) return null;
-  // Native ticks restart on Continue. Their current record and the last solved simulation
-  // tick establish freshness without turning on fleet-wide diagnostic telemetry.
-  const profile = resolveFlightProfile(entity, state), force = record.appliedForce;
-  const forward = force.x * Math.cos(entity.rot) + force.z * Math.sin(entity.rot);
-  const handoff = owner._handoff;
-  return { phase: owner._phase, tick: state.tick, ownerLife: entity.occupantGeneration,
-    throttle: Math.max(0, Math.min(1, forward / (profile.mass * profile.mainAccel))),
-    angularAcceleration: record.appliedTorque.y / (record.effectiveInertiaY || record.spec.inertiaY),
-    handoffReceipt: handoff && handoff.life === entity.occupantGeneration && Number.isInteger(handoff.atTick)
-      && handoff.atTick <= state.tick && state.tick - handoff.atTick <= 42 ? { ...handoff } : null };
-}
-
 function encodeRedKiteMotionFrame(actorId, frame) {
   if (!frame) return null;
   const raw = JSON.stringify({ v: 1, actorId, ...frame });
   return raw.length <= 4096 ? raw : null;
-}
-
-function readRedKiteMotionFrame(state, entity) {
-  if (state?.mode !== 'flight' || !entity?.alive) return null;
-  const raw = entity.redKiteMotionFrame;
-  if (typeof raw !== 'string' || raw.length > 4096) return null;
-  try {
-    const { v, actorId, ...frame } = JSON.parse(raw);
-    const age = state.tick - frame.tick;
-    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
-      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
-      || !Number.isFinite(frame.throttle) || !Number.isFinite(frame.angularAcceleration)) return null;
-    frame.tick = state.tick;
-    return frame;
-  } catch { return null; }
 }

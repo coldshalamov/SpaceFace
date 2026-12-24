@@ -22,7 +22,7 @@ import { FACTION_DOCTRINES } from '../data/factionDoctrines.js';
 import { conductFor, conductLine, deriveConductStance } from '../data/factionConduct.js';
 import { COMMODITIES, COMMODITY_FLAVOR , COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
-import { stationServiceOutage } from '../systems/economy.js';
+import { stationServiceOutage } from '../systems/economyReadModel.js';
 import { SHIPS } from '../data/ships.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';

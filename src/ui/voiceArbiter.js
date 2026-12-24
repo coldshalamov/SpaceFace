@@ -30,7 +30,7 @@ export { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 
 import { MAERA_FLIGHT_LINES } from '../data/barks.js';
 import { adventureStunts } from '../combat/stuntWitnesses.js';
-import { isHostileToPlayer } from '../systems/scanner.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 
 // Default priority per channel — higher wins the floor.

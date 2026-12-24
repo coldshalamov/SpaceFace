@@ -15,16 +15,15 @@
 // mutate state. Component selection helpers return the NEXT selection value; the caller (uiRoot) owns
 // the transient `state.ui.componentSelection` write.
 
-import { isHostileToPlayer } from './scanner.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 import { isMassSeedTetherEligible } from './massSeed.js';
 import { COMBAT_PROFILES, SUBSYSTEM_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { actionForWreck } from '../data/salvageActions.js';
 import { dockDenyReason } from '../data/dockDeny.js';
-import { projectOrchardSockets, readAuthoredSiteComponentBinding } from './orchardSocketProjection.js';
+import { projectOrchardSockets, readAuthoredSiteComponentBinding, readPlayerOrchardFeed } from './orchardSocketProjection.js';
 import { worldSiteOperationReadiness } from './worldSiteKernel.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
-import { readPlayerOrchardFeed } from './planetRuntime.js';
 import {
   VERB_TYPE_MEMBERSHIP, verbAcceptsType, DENIAL,
   COMPONENT_KINDS, COMPONENT_KIND_VERB, stableEntityKey, capabilityFlagsForEntity,

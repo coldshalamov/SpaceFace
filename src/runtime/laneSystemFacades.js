@@ -1,8 +1,8 @@
 import { laneRpc, laneDomEvent } from '../core/simLaneCommands.js';
 import { firstDrainFailure } from '../core/simLaneLaunchWait.js';
-import { economyReadView } from '../systems/economy.js';
+import { economyReadView } from '../systems/economyReadModel.js';
 import { claimsReadView } from '../systems/claimsReadModel.js';
-import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drill.js';
+import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drillReadModel.js';
 import { asteroidSiteReadMethods, createAsteroidSiteMirrorReadView, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState, findAsteroidSiteFromState, getAsteroidSiteFromState, projectAsteroidSiteFromState } from '../systems/asteroidSiteReadModel.js';
 import { careerLadders, ensurePresentationLadderDefinitions, listLadderDefinitions } from '../careers/ladders/careerLadders.js';
 import { getCareerOfferViewReadOnly, getCareerProgress } from '../careers/origins/careerOrigins.js';
@@ -346,33 +346,12 @@ export function createLaneSystemFacade(ctx) {
           },
         };
       case 'economy': {
-        // quote() is a synchronous read — the stage-5 census missed that the
-        // market's trade console (selectedTradeQuote / contemplatedSaleQuote /
-        // tradeQuantityLimit / unitPrice) calls it in the buy/sell path, so a
-        // null stub left GO disabled and every trade dead on the lane. Run the
-        // real implementation on a prototype view over the mirrored economy
-        // root (claims/drill pattern). Mint paths can't run facade-side
-        // (worker rng + authoritative writes): the view signals them and this
-        // wrapper asks the worker to mint the real row — it arrives on the
-        // next mirror apply; until then the quote reads 'untraded', same as a
-        // main-lane quote on a genuinely untraded good.
-        const readView = economyReadView(st);
+        const prices = economyReadView(st);
         return {
           name: 'economy',
-          quote: (stationId, commodityId, side, qty) => {
-            readView.__mintNeeded = null;
-            let q = null;
-            try { q = readView.quote(stationId, commodityId, side, qty); } catch (_) { q = null; }
-            if (readView.__mintNeeded) {
-              laneRpc('economyMintListing', {
-                stationId,
-                commodityId,
-                side,
-                kind: readView.__mintNeeded.kind,
-              });
-              return { ok: false, reason: 'untraded', unitAvg: 0, total: 0, priceImpactPct: 0, stockAfter: 0 };
-            }
-            return q;
+          quote(stationId, commodityId, side, qty) {
+            try { return prices.quote(stationId, commodityId, side, qty); }
+            catch { return null; } // mirror still waiting for its first economy snapshot
           },
         };
       }

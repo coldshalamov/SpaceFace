@@ -461,7 +461,7 @@ test('PB-285: the live route consumes the model — draw reconciles, every commi
     'HUD/radar/map instruments share the stamped bind');
   // The bare-id readers downstream of the armed course read the stamp too — never the recycled
   // slot a bare targetEntityId would name after a death or an instance swap.
-  const tetherSrc = readFileSync(join(ROOT, 'src/systems/tetherGameplay.js'), 'utf8');
+  const tetherSrc = readFileSync(join(ROOT, 'src/systems/tetherAcquisition.js'), 'utf8');
   assert.ok(tetherSrc.includes('resolveEntitySelection(state, waypoint.stable)') &&
     tetherSrc.includes('resolveEntitySelection(state, autopilot.stable)'),
     'the tether acquisition hint resolves the armed course through its stamps');

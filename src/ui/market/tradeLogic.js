@@ -7,7 +7,7 @@
 // right intel panel, and an expanded canvas price history & prediction chart.
 import { planTradeLoad } from '../../economy/tradePlanning.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
-import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economy.js';
+import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economyReadModel.js';
 import { massLoadFactor } from '../../systems/ships.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
 import { escapeHtml } from '../comms.js';

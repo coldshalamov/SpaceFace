@@ -25,7 +25,7 @@ import { createUiInput } from './input.js';
 import { isConfirmOpen, bindConfirmBus } from './confirm.js';
 import { setPromptScheme, setPromptBindings } from './controlPrompts.js';
 import { ensureHudStylesheet } from './views/hudStylesheet.js';
-import { isHostileToPlayer, isWreckLike, SCANNER_CONTACT_RANGE } from '../systems/scanner.js';
+import { isHostileToPlayer, isWreckLike, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { targetDisplayName } from './targetPanel.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import { dedupError } from '../core/warnDedup.js';

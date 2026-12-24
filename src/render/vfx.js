@@ -63,7 +63,7 @@ import { createToolConduitGeometry, installToolConduitShader } from './toolCondu
 import { FieldForcePresentation } from './forceLanguage/fieldForcePresentation.js';
 import { GyreSnarePresentation } from './forceLanguage/gyreSnarePresentation.js';
 import { createSwitchbackView } from '../features/convoyRaid/view.js';
-import { createStormChasePresentation, readStormChaseView } from '../features/stormChase/index.js';
+import { createStormChasePresentation } from '../features/stormChase/presentation.js';
 import { createCatalystPresentationAdapter } from '../features/kineticCatalysts/presentation.js'; // PORT-PRO-FIVE KINETIC CATALYSTS
 import { getPromptDeck } from '../ui/promptDeck.js';
 import { createEmergentPrimitivePools } from './forceLanguage/emergentPrimitivePools.js';
@@ -11813,7 +11813,7 @@ export const vfx = {
     // GLASSWAKE: two folded front surfaces + two pooled line batches draw the
     // storm's instruments. Lazily built when the bounded view appears; keeps
     // updating on null so stale geometry clears through sector/game changes.
-    const stormView = readStormChaseView(state);
+    const stormView = state.stormChaseView ?? null;
     if (!this._stormChaseFx && stormView) {
       this._stormChaseFx = createStormChasePresentation({
         THREE, scene: this._scene,

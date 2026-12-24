@@ -27,7 +27,7 @@ import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { isHostileToPlayer } from './scanner.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 import { stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';

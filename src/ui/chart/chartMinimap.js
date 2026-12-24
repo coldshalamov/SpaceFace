@@ -102,7 +102,7 @@ import {
 } from '../map/tacticalMapGrammar.js';
 import { semanticColor, getFlashReduced } from '../accessibility.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
-import { isHostileToPlayer } from '../../systems/scanner.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { heatZoneInCurrentSector } from '../../systems/heat.js';
 import { resolveWaypointPresentationEntity, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
 import { objectiveIsOffSector } from '../objectiveSector.js';

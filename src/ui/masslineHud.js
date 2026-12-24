@@ -21,7 +21,7 @@
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
-import { TWIN_BRIDLE_SETUP_S } from '../systems/tetherGameplay.js';
+import { TWIN_BRIDLE_SETUP_S } from '../systems/tetherAcquisition.js';
 import { fightGlassOn } from './fightGlass.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
@@ -58,7 +58,7 @@ import {
   clamp01,
   MASSLINE_VERDICT_PILL_S,
 } from './line/model.js';
-import { isWreckLike } from '../systems/scanner.js';
+import { isWreckLike } from '../systems/scannerReadModel.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
 import { formatDistance, formatSpeed } from './units.js';

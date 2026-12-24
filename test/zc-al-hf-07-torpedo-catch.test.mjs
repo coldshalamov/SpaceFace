@@ -12,7 +12,8 @@ import { readFileSync } from 'node:fs';
 import { isAttachable, acquisitionDenialReason } from '../src/systems/tetherGameplay.js';
 
 const WEAPONS_SRC = readFileSync(new URL('../src/systems/weapons.js', import.meta.url), 'utf8');
-const TETHER_SRC = readFileSync(new URL('../src/systems/tetherGameplay.js', import.meta.url), 'utf8');
+const TETHER_SRC = ['tetherGameplay', 'tetherAcquisition']
+  .map(name => readFileSync(new URL(`../src/systems/${name}.js`, import.meta.url), 'utf8')).join('\n');
 
 function projectileEntity(data) {
   return { id: 7, type: 'projectile', alive: true, pos: { x: 10, z: 0 }, radius: 0.8, collides: true, data };

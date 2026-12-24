@@ -8,7 +8,7 @@
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { SECTORS } from '../data/sectors.js';
-import { SERVICE_PRICES, economyReadView, serviceUnitCr } from '../systems/economy.js';
+import { SERVICE_PRICES, economyReadView, serviceUnitCr } from '../systems/economyReadModel.js';
 import { predictPriceCurve } from '../systems/economyCycles.js';
 import { missionPreflight } from './missionPreflight.js';
 import { applyTradeNavigation, computeBestTrades } from './market/tradeLogic.js';
@@ -72,18 +72,6 @@ function creditsOf(state) {
 function heldQty(state, commodityId) {
   const items = state && state.player && state.player.cargo && state.player.cargo.items;
   return Math.max(0, Math.floor(Number(items && items[commodityId]) || 0));
-}
-
-// Decisions are page reads: quote the mirrored economy, never the bare export. The bare
-// quote reads economy._instance, which only economy.init (the worker) sets, so it answers
-// 'no_economy' on the page. The read view runs the real quote over the mirrored rows; a
-// mint path it cannot run is signalled and treated as "no quote" for this candidate.
-// __mintNeeded is sticky, so reset it before every quote or one unminted station would
-// drop every later candidate in the same scan.
-function quoteMirrored(view, stationId, commodityId, side, qty) {
-  view.__mintNeeded = null;
-  const q = view.quote(stationId, commodityId, side, qty);
-  return view.__mintNeeded ? { ok: false, reason: 'mint_needed' } : q;
 }
 
 function playerShip(state) {
@@ -199,7 +187,7 @@ function listForecastDecision(state, stationId) {
   for (const commodityId of Object.keys(items).sort()) {
     const qty = heldQty(state, commodityId);
     if (qty < 1) continue;
-    const live = quoteMirrored(view, stationId, commodityId, 'sell', qty);
+    const live = view.quote(stationId, commodityId, 'sell', qty);
     if (!live || !live.ok) continue;
     const curve = predictPriceCurve(state, stationId, commodityId, FORECAST_STEPS, FORECAST_STEP_S);
     if (!curve || curve.length < 2) continue;
@@ -249,9 +237,7 @@ function listForecastDecision(state, stationId) {
 
 function listHaulDecision(state, stationId) {
   const view = economyReadView(state);
-  const trades = computeBestTrades(state, stationId, {
-    quote: (s, c, side, q) => quoteMirrored(view, s, c, side, q),
-  });
+  const trades = computeBestTrades(state, stationId, view);
   let best = null;
   for (const trade of trades) {
     const buy = Number(trade.buyHere) || 0;
@@ -261,7 +247,7 @@ function listHaulDecision(state, stationId) {
     if (!(buy > 0) || units < 1 || profit < MIN_CREDIT_GAP) continue;
     if (margin / buy < MIN_PRICE_MOVE) continue;
     if (trade.intelSource === 'market') continue;
-    const live = quoteMirrored(view, stationId, trade.cmdtyId, 'buy', units);
+    const live = view.quote(stationId, trade.cmdtyId, 'buy', units);
     if (!live || !live.ok) continue;
     if (!best || profit > best.profit) best = { trade, units, profit, buy };
   }
@@ -518,7 +504,7 @@ async function applyEffect(state, effect, ctx) {
       if (effect.sourceStationId && dock !== effect.sourceStationId) return { ok: false, reason: 'station_changed' };
       const current = economy && typeof economy.quote === 'function'
         ? await economy.quote(effect.sourceStationId, effect.commodityId, 'buy', effect.qty)
-        : quoteMirrored(economyReadView(state), effect.sourceStationId, effect.commodityId, 'buy', effect.qty);
+        : economyReadView(state).quote(effect.sourceStationId, effect.commodityId, 'buy', effect.qty);
       if (!current || !current.ok || current.partial || current.qty !== effect.qty
         || (current.acceptQty != null && current.acceptQty !== effect.qty)) return { ok: false, reason: 'load_changed' };
       if (!Number.isSafeInteger(effect.expectedTotal) || current.total > effect.expectedTotal) return { ok: false, reason: 'price_changed' };

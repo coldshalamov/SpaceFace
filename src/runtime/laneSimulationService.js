@@ -2791,16 +2791,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         });
         return { ok: true, result: res || { ok: false, reason: 'no_result' } };
       }],
-      ['economyMintListing', (args) => {
-        const e = registry.get('economy');
-        if (!e || typeof e.quote !== 'function') return { ok: false, reason: 'economy-system-unavailable' };
-        const stationId = args && args.stationId;
-        const commodityId = args && args.commodityId;
-        if (!stationId || !commodityId) return { ok: false, reason: 'bad-args' };
-        const side = args && args.side === 'buy' ? 'buy' : 'sell';
-        e.quote(stationId, commodityId, side, 0);
-        return { ok: true };
-      }],
       // Every mutating claims call the main-side screens make — the facade's
       // read names stay mirrored; these run on the real system one rpc hop
       // away. 'claim' also ships the new body row so claimOrOpenBase can open
