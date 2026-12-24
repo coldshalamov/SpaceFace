@@ -847,15 +847,12 @@ export const aiPorts = {
 
   // One projection per physical occupant, refreshed once on its first sighting
   // this tick. Each observer still gets a distinct confidence, hostility and fix.
-  _contactBaseFor(entity, attachmentIndex, kind) {
-    let row = this._contactRows.get(entity);
+  _contactBaseFor(entity, attachmentIndex, kind, row) {
     const state = this.state;
-    if (!row || row.generation !== entity.occupantGeneration || row.base.id !== entity.id) {
+    if (!row) {
       row = { generation: entity.occupantGeneration, base: null };
       this._contactRows.set(entity, row);
       this._diag.contactBaseBuild++;
-    } else if (row.tick === state.tick && row.base.kind === kind) {
-      return row.base;
     } else if (entity.id === state.playerId) this._diag.contactBaseMiss++;
     else this._diag.contactBaseHit++;
     row.base = buildContactBase(state, entity, combatRuntimeFor(state, entity.id),
@@ -1448,7 +1445,7 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
   }
   const confidence = Math.max(0, track.conf * fraction);
   const hostile = isHostileForAI(state, self, other);
-  const base = cacheOwner._contactBaseFor(other, attachmentIndex, kind);
+  const base = contactBase(cacheOwner, other, attachmentIndex, kind);
   const ghost = writeContact(out, records, base, other, confidence, hostile);
   ghost.pos = freeze({ x: track.x + track.vx * age, z: track.z + track.vz * age });
   ghost.vel = freeze({ x: track.vx, z: track.vz });
@@ -1586,7 +1583,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (targetsOnly && !hostile) continue;
     let base = sighting?.base;
     if (!base) {
-      base = cacheOwner._contactBaseFor(other, attachmentIndex, kind);
+      base = contactBase(cacheOwner, other, attachmentIndex, kind);
       if (sighting) sighting.base = base;
     }
     writeContact(out, records, base, other, confidence, hostile);
@@ -1626,7 +1623,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     for (let i = 0; i < out.length; i++) if (out[i] && out[i].id === pilot.id) { existing = i; break; }
     if (fix.seen && (existing < 0 || out[existing].visible === false)) {
       const hostile = isHostileForAI(state, self, pilot);
-      const base = cacheOwner._contactBaseFor(pilot, attachmentIndex, ContactKind.SHIP);
+      const base = contactBase(cacheOwner, pilot, attachmentIndex, ContactKind.SHIP);
       writeContact(out, records, base, pilot, 1, hostile, existing < 0 ? out.length : existing);
     } else if (!fix.seen && existing < 0) {
       const reported = { ...pilot, pos: { x: fix.x, z: fix.z }, vel: { x: 0, z: 0 } };
@@ -1663,7 +1660,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   if (assigned && assigned.alive && (assignedKind === ContactKind.SHIP || fortifyObjective)
     && !out.some(c => c.id === assigned.id) && !cloakHidesPlayerFrom(state, self, assigned)) {
     const hostile = isHostileForAI(state, self, assigned);
-    const base = cacheOwner._contactBaseFor(assigned, attachmentIndex, assignedKind);
+    const base = contactBase(cacheOwner, assigned, attachmentIndex, assignedKind);
     writeContact(out, records, base, assigned, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
   }
   // Only a warm, in-range lure emits a signature.
@@ -1674,7 +1671,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     const dzl = finite(self.pos && self.pos.z) - finite(towedLure.pos && towedLure.pos.z);
     const lureDistanceSq = dxl * dxl + dzl * dzl;
     if (lureDistanceSq <= rangeSq) {
-      const base = cacheOwner._contactBaseFor(towedLure, attachmentIndex, ContactKind.OBJECTIVE);
+      const base = contactBase(cacheOwner, towedLure, attachmentIndex, ContactKind.OBJECTIVE);
       const hostile = isHostileForAI(state, self, towedLure);
       const confidence = confidenceFor(Math.sqrt(lureDistanceSq), range, confidenceScale);
       writeContact(out, records, base, towedLure, confidence, hostile);
@@ -1782,6 +1779,13 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
     if (reusable) COLD_DRESSING_CONTACT_CACHE.set(row, { radius, mass: row.mass, dataRef: row.data, x, z, contact });
     contacts.push(contact);
   }
+}
+
+function contactBase(owner, entity, attachmentIndex, kind) {
+  const row = owner._contactRows.get(entity);
+  const current = row && row.generation === entity.occupantGeneration && row.base.id === entity.id;
+  if (current && row.tick === owner.state.tick && row.base.kind === kind) return row.base;
+  return owner._contactBaseFor(entity, attachmentIndex, kind, current ? row : null);
 }
 
 function contactVector(previous, value, freeze) {
