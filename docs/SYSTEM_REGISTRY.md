@@ -127,7 +127,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | chronicler | [systems/chronicler.js](../src/systems/chronicler.js) | worker | 206 | table | 0 | 0 |
 | factionPresence | [systems/factionPresence.js](../src/systems/factionPresence.js) | worker | 15 | calendar / 30 | 25 | 19 |
 | spawnBudget | [systems/spawnBudget.js](../src/systems/spawnBudget.js) | worker | — | — | 0 | 3 |
-| world | [systems/world.js](../src/systems/world.js) | worker | 114 | table | 91 | 66 |
+| world | [systems/world.js](../src/systems/world.js) | worker | 114 | table | 79 | 65 |
 | heistFacilities | [systems/heistFacilities.js](../src/systems/heistFacilities.js) | worker | 115 | calendar / 30 | 23 | 8 |
 | regionalEcology | [systems/regionalEcology.js](../src/systems/regionalEcology.js) | worker | 116 | calendar / 30 | 0 | 0 |
 | tensionDirector | [systems/tensionDirector.js](../src/systems/tensionDirector.js) | worker | 117 | calendar / 30 | 0 | 0 |

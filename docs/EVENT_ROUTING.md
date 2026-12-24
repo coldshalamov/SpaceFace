@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2072 events · 7862 routing sites.
+> 2066 events · 7852 routing sites.
 
 ## By event (alphabetical)
 
@@ -592,7 +592,7 @@
 | `faction:aggro` | `systems/e1EncounterRuntime.js` ×2, `systems/factions.js` ×3 | `systems/heat.js` |
 | `faction:bribe` | `data/encounters/1208-the-vetting.js`, `ui/screens/footprint.js` | `systems/factions.js` |
 | `faction:repChanged` | `systems/factions.js` ×3 | `audio/audioSystem.js`, `runtime/laneSimulationService.js`, `systems/factionPresence.js`, `systems/missions.js`, `ui/station/screens/factions.js` |
-| `faction:repDelta` | `features/industrialDisasters/runtime.js`, `missions/tenderHaul.js` ×2, `systems/borrowedSun.js`, `systems/choirReliefBerth.js` ×3, `systems/claims.js`, `systems/economy.js` ×3, `systems/encounterDirector.js`, `systems/factionLedger.js`, `systems/faction_archive.js` ×4, `systems/faction_choir.js` ×11, `systems/faction_helix.js`, `systems/faction_meridian.js`, `systems/faction_pitborn.js`, `systems/faction_understory.js`, `systems/faction_vael.js`, `systems/faction_verge.js` ×9, `systems/fenceDesk.js`, `systems/gateThreeWeir.js` ×4, `systems/gravedigger.js`, `systems/lamplighter.js`, `systems/missionStoryOps.js` ×3, `systems/missions.js` ×2, `systems/moralTrap.js`, `systems/quill.js` ×2, `systems/scavengerOccupationSwitch.js` ×2, `systems/special500Confessional.js`, `systems/special500ForgeKaraoke.js`, `systems/special500Invoice.js` ×2, `systems/special500Sommelier.js`, `systems/stuntGrammar.js` ×2, `systems/survivorPod.js` ×2, `systems/tallyho.js`, `systems/uniqueWrecks.js` ×2, `systems/world.js` ×3, `systems/worldEvents/kit.js` | `systems/factions.js` |
+| `faction:repDelta` | `features/industrialDisasters/runtime.js`, `missions/tenderHaul.js` ×2, `systems/borrowedSun.js`, `systems/choirReliefBerth.js` ×3, `systems/claims.js`, `systems/economy.js` ×3, `systems/encounterDirector.js`, `systems/factionLedger.js`, `systems/faction_archive.js` ×4, `systems/faction_choir.js` ×11, `systems/faction_helix.js`, `systems/faction_meridian.js`, `systems/faction_pitborn.js`, `systems/faction_understory.js`, `systems/faction_vael.js`, `systems/faction_verge.js` ×9, `systems/fenceDesk.js`, `systems/gateThreeWeir.js` ×4, `systems/gravedigger.js`, `systems/lamplighter.js`, `systems/missionStoryOps.js` ×3, `systems/missions.js` ×2, `systems/moralTrap.js`, `systems/quill.js` ×2, `systems/scavengerOccupationSwitch.js` ×2, `systems/special500Confessional.js`, `systems/special500ForgeKaraoke.js`, `systems/special500Invoice.js` ×2, `systems/special500Sommelier.js`, `systems/stuntGrammar.js` ×2, `systems/survivorPod.js` ×2, `systems/tallyho.js`, `systems/uniqueWrecks.js` ×2, `systems/world.js`, `systems/worldCacheRecovery.js`, `systems/worldEvents/kit.js` | `systems/factions.js` |
 | `faction:repSpillover` | `systems/factions.js` | — |
 | `faction:tradePosture` | `systems/e1EncounterRuntime.js` ×3 | `systems/factions.js` |
 | `factionDesk:act` | `ui/station/screens/bar.js` | `systems/factionPresence.js` |
@@ -1160,12 +1160,9 @@
 | `orrinWitness:evidenceRecovered` | `systems/story.js` | — |
 | `orrinWitness:submitted` | `systems/story.js` | — |
 | `pallas:shift` | `systems/pallasWorkLoop.js` | — |
-| `pallasHiddenCache:cargoChanged` | `systems/world.js` | — |
 | `pallasHiddenCache:choose` | `ui/recoveryEncounterPrompt.js` | `systems/world.js` |
-| `pallasHiddenCache:clueRecovered` | `systems/world.js` | — |
-| `pallasHiddenCache:decisionReady` | `systems/world.js` | `ui/recoveryEncounterPrompt.js` |
-| `pallasHiddenCache:pickupReady` | `systems/world.js` | — |
-| `pallasHiddenCache:resolved` | `systems/world.js` | `ui/recoveryEncounterPrompt.js` |
+| `pallasHiddenCache:decisionReady` | `systems/worldCacheRecovery.js` | `ui/recoveryEncounterPrompt.js` |
+| `pallasHiddenCache:resolved` | — | `ui/recoveryEncounterPrompt.js` |
 | `palletJack:drop` | `ui/palletJackPrompt.js` | — |
 | `palletJack:lost` | `systems/palletJack.js` | — |
 | `palletJack:offer` | `systems/palletJack.js` | `ui/palletJackPrompt.js` |
@@ -1181,7 +1178,7 @@
 | `physics:contactsCompleted` | — | `systems/collisionConsequences.js`, `systems/survivalArena.js` |
 | `physics:floorLanding` | `core/physics.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/survivalArena.js` |
 | `physics:impact` | `core/physics.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `features/breakwaterSpur/runtime.js`, `features/industrialDisasters/physicalSite.js`, `features/rigWorkshop/cargoImpact.js`, `missions/racingOpponents.js`, `render/asteroidMotionPresentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/aftermathWrecks.js`, `systems/asteroidSites.js`, `systems/collisionConsequences.js`, `systems/encounterDirector.js`, `systems/environmentMaterials.js`, `systems/environmentalMachinery.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/fragileCargo.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/impulseCharges.js`, `systems/lootShards.js`, `systems/masslineImpactDamage.js`, `systems/masslineImpacts.js`, `systems/missions.js`, `systems/npcJobsRuntime.js`, `systems/plants/busDoesntMove.js`, `systems/plants/doorstop.js`, `systems/plants/ducklings.js`, `systems/plants/oneYank.js`, `systems/plants/otherSide.js`, `systems/plants/snaggedPod.js`, `systems/plants/sweepingLine.js`, `systems/reactiveMatter.js`, `systems/roadRage.js` ×2, `systems/ships.js`, `systems/survivalArena.js`, `systems/survivalResults.js`, `systems/swarmArena.js`, `systems/swarmDrops.js`, `systems/volatileExposure.js`, `systems/yardSlag.js`, `testing/motionScenarios.js` |
-| `pickup:collected` | `core/physics.js`, `systems/combat.js`, `systems/mining.js` ×2, `systems/uniqueWrecks.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/economy.js`, `systems/encounterDirector.js`, `systems/faction_meridian.js`, `systems/lawSecurity.js`, `systems/mining.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/plants/busDoesntMove.js`, `systems/plants/litter.js`, `systems/plants/snaggedPod.js`, `systems/presentationOrchestrator.js`, `systems/scramblePlant.js`, `systems/swarmDrops.js`, `systems/swarmEvents.js`, `systems/swarmFloor.js`, `systems/swarmSupply.js`, `systems/tetherGameplay.js`, `systems/traffic.js` ×6, `systems/world.js` ×5, `ui/swarmTeaching.js` |
+| `pickup:collected` | `core/physics.js`, `systems/combat.js`, `systems/mining.js` ×2, `systems/uniqueWrecks.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/economy.js`, `systems/encounterDirector.js`, `systems/faction_meridian.js`, `systems/lawSecurity.js`, `systems/mining.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/plants/busDoesntMove.js`, `systems/plants/litter.js`, `systems/plants/snaggedPod.js`, `systems/presentationOrchestrator.js`, `systems/scramblePlant.js`, `systems/swarmDrops.js`, `systems/swarmEvents.js`, `systems/swarmFloor.js`, `systems/swarmSupply.js`, `systems/tetherGameplay.js`, `systems/traffic.js` ×6, `systems/world.js` ×4, `ui/swarmTeaching.js` |
 | `pilot:comboDetonated` | `systems/fields.js` | — |
 | `pilot:levelUp` | — | `render/vfx.js` |
 | `pilot:nodeRequested` | — | `systems/runSession.js` |
@@ -1988,12 +1985,9 @@
 | `vesper:performance` | `systems/vesper.js` | — |
 | `vesper:phraseProgress` | `systems/vesper.js` | — |
 | `vesper:voice` | `systems/vesper.js` ×2 | — |
-| `vestaOreCache:cargoChanged` | `systems/world.js` | — |
 | `vestaOreCache:choose` | `ui/recoveryEncounterPrompt.js` | `systems/world.js` |
-| `vestaOreCache:clueRecovered` | `systems/world.js` | — |
-| `vestaOreCache:decisionReady` | `systems/world.js` | `ui/recoveryEncounterPrompt.js` |
-| `vestaOreCache:pickupReady` | `systems/world.js` | — |
-| `vestaOreCache:resolved` | `systems/world.js` | `ui/recoveryEncounterPrompt.js` |
+| `vestaOreCache:decisionReady` | `systems/worldCacheRecovery.js` | `ui/recoveryEncounterPrompt.js` |
+| `vestaOreCache:resolved` | — | `ui/recoveryEncounterPrompt.js` |
 | `vfx:burst` | `systems/capitalBossRuntime.js`, `systems/plants/heistNinthMouthDoor.js`, `systems/plants/jobBellLoad.js`, `systems/plants/jobPlateWithYourName.js`, `systems/plants/jobWrongAddress.js`, `systems/plants/pl17OldRacer.js`, `systems/plants/pl21Lamplighter.js`, `systems/plants/pl27RejectedPlates.js`, `systems/plants/pl47HotContainer.js`, `systems/plants/pl49WeddingConvoy.js`, `systems/plants/pl64TheHeckler.js`, `systems/plants/pl68Leftovers.js`, `systems/plants/pl73RibStreetBall.js`, `systems/plants/pl74PaintPod.js`, `systems/plants/pl76LighthouseBeam.js`, `systems/plants/pl88Crowd.js`, `systems/plants/pl96SomethingBig.js`, `systems/plants/tumblerVaultHeist.js`, `systems/stageKillers.js` ×3 | — |
 | `voice:cancel` | `ui/alerts.js` ×2, `ui/survivalHud.js` | `ui/voiceArbiter.js` |
 | `voice:centre` | `systems/survivalAnnounce.js`, `ui/calloutVoice.js` | `ui/voiceArbiter.js` |
