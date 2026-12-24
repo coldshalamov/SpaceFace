@@ -483,22 +483,31 @@ test('the kept result survives a lap that lands on its own ring slot (8k ticks n
   }
 });
 
-test('overflow is counted, never silent; the rows that fit are intact', () => {
+test('first-tick overflow withholds the partial roster and resumes at the first complete frame', () => {
   const table = createRenderTable({ capacity: 4, shared: false });
   const writer = createRenderTableWriter(table);
   const reader = createRenderTableReader(table);
   const state = makeState([1, 2, 3, 4, 5, 6].map((id) => ship(id, id, 0)), 0);
   advance(state, writer, 1, 0);
   const out = reader.latest({});
-  assert.equal(out.slot.rowCount, 4);
+  assert.equal(out.slot, null);
+  assert.equal(out.advanced, false);
   assert.equal(out.rowsOverflowed, 2);
-  assert.equal(reader.rowOf(out.slot, 4), 3);
-  assert.equal(reader.rowOf(out.slot, 5), -1, 'a body that does not fit stays on the legacy feed');
   const stats = writer.getStats();
   assert.equal(stats.overflowTicks, 1);
   assert.equal(stats.overflowRows, 2);
   advance(state, writer, 1, 0);
   assert.equal(reader.latest({}).rowsOverflowed, 4, 'cumulative');
+  assert.equal(writer.getStats().overflowHeld, 2);
+  state.entities.delete(5);
+  state.entities.delete(6);
+  advance(state, writer, 1, 0);
+  const complete = reader.latest({});
+  assert.equal(complete.advanced, true);
+  assert.equal(complete.slot.tick, state.tick);
+  assert.equal(complete.slot.rowCount, 4);
+  assert.equal(reader.rowOf(complete.slot, 4), 3);
+  assert.equal(complete.rowsOverflowed, 4);
 });
 
 test('a run reset starts a new epoch and the bracket never spans it', () => {
