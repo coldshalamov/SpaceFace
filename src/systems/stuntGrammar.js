@@ -6,7 +6,7 @@ import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { StuntFlightObserver } from '../combat/stuntFlightEvidence.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { remapStuntReferences } from '../combat/stuntSaveReferences.js';
-import { serializeProjectileEvidence, restoreProjectileEvidence, pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
+import { restoreProjectileEvidence, pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { attributeTrickKill, bankIfQuiet, createComboState, recordKill, recordTrick, recordBridge, resetRound, settleCrash, trickPay } from './stuntCombo.js';
 import { awardContractCompletion, contractCompletionsFor, heldCargoPodLot, isCivilianEntity } from '../combat/stuntContracts.js';
 import { isSalvageRightsItem, makeSalvageRightsItem } from '../data/killRewards.js';
@@ -28,7 +28,11 @@ const COMPACTION_STEPS=[
 ];
 export function boundStuntSavePayload(record,limit=STUNT_SAVE_PAYLOAD_LIMIT) {
   if(!record||typeof record!=='object')return record;
-  let bytes=payloadBytes(record);
+  // The size check already produces the exact save representation. Detach
+  // through it once, before any compaction can mutate a live history.
+  const json = JSON.stringify(record);
+  let bytes = json.length;
+  record = JSON.parse(json);
   if(bytes<=limit)return record;
   record.compacted=[];
   for(const [name,step] of COMPACTION_STEPS) {
@@ -99,8 +103,7 @@ function mergePendingProofs(record,pending,tick) {
 }
 export const stuntGrammar={
   id:'stuntGrammar',name:'stuntGrammar',
-  // serialize() wraps every branch in structuredClone before bounding; saveSystem must not
-  // clonePlain the whole payload a second time during autosave capture.
+  // The byte-budget pass also seals the snapshot.
   saveSnapshotOwned: true,
   init(ctx) {
     this.destroy();this.state=ctx.state;this.bus=ctx.bus;this._unsubs=[];
@@ -116,8 +119,13 @@ export const stuntGrammar={
   serialize() {
     const s=this.state;if(!s||(s.run?.kind==='survival'&&s.run.phase!=='inactive'))return null;
     if(!this.detector||!this.flight)return null;
-    const record=structuredClone({revision:2,mode:'adventure',state:ensure(s),evidence:serializeStuntEvidence(s,pendingProjectileBodyIds(s)),projectiles:serializeProjectileEvidence(s),detector:this.detector.serialize(),flight:this.flight.serialize()});
-    return boundStuntSavePayload(mergePendingProofs(record,this._pendingBodyRestore&&structuredClone(this._pendingBodyRestore),s.tick));
+    const record = {
+      revision: 2, mode: 'adventure', state: ensure(s),
+      evidence: serializeStuntEvidence(s, pendingProjectileBodyIds(s)),
+      projectiles: journalFor(s)?.projectiles ?? null,
+      detector: this.detector.serialize(), flight: this.flight.serialize(),
+    };
+    return boundStuntSavePayload(mergePendingProofs(record, this._pendingBodyRestore, s.tick));
   },
   deserialize(raw,remap=null,{pendingBodyRefs=[]}={}) {
     const s=this.state;

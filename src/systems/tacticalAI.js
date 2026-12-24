@@ -768,6 +768,8 @@ export function createTacticalAISystem({
 
   return {
     name: 'tacticalAI',
+    // captureTacticalRuntime already owns the complete, bounded data tree.
+    saveSnapshotOwned: true,
 
     init(ctx) {
       detachLifecycleListeners();
