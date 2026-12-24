@@ -251,7 +251,7 @@ export function wakeSweptContacts(owner, rec, dx, dz) {
   half.x = radius + Math.abs(dx) * 0.5;
   half.y = radius + Math.abs(dy) * 0.5;
   half.z = radius + Math.abs(dz) * 0.5;
-  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25)) return;
+  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25, owner.tick)) return;
   delta.x = dx; delta.y = dy; delta.z = dz;
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;
@@ -263,7 +263,10 @@ export function wakeSweptContacts(owner, rec, dx, dz) {
   } else {
     owner.world.collidersWithAabbIntersectingAabb(center, half, collider => {
       const target = owner._colliderOwners.get(collider.handle)?.rec;
-      if (target && table.resting(target._row)) candidates.push(target);
+      // One callback per collider, but each exact cast already tests every
+      // member of a compound target. Preserve its first occurrence only.
+      if (target && table.resting(target._row)
+          && (target.colliders.length === 1 || !candidates.includes(target))) candidates.push(target);
       return true;
     });
   }

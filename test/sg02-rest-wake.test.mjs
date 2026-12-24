@@ -72,6 +72,56 @@ test('a planned sweep wakes the struck ore before solving and leaves a near miss
   } finally { owner.dispose(); }
 });
 
+test('dense ore sweeps keep the exact struck bodies and exclude already awakened rows', async () => {
+  const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
+  try {
+    const bodies = Array.from({ length: 48 }, (_, i) => ore(i + 1, i * 80 - 1920));
+    // Give several launchers a target and a near miss. The last launches
+    // consult the same query index even as earlier hits leave the rest set.
+    for (let i = 0; i < 18; i += 3) {
+      bodies[i + 1].pos.x = bodies[i].pos.x + 14;
+      bodies[i + 2].pos.x = bodies[i].pos.x + 19;
+      bodies[i + 2].pos.z = 7;
+    }
+    sync(owner, bodies);
+    assert.equal(owner.step(dt, 0, summary).dynamicSleeping, bodies.length);
+    for (let i = 0; i < 18; i += 3) {
+      writePhysicsControl(bodies[i], { force: { x: bodies[i].mass * 600 / dt, z: 0 } });
+    }
+    const solve = owner.world.step;
+    owner.world.step = function (...args) {
+      const table = owner._bodyTable;
+      for (let i = 0; i < 18; i += 3) {
+        assert.equal(owner.records.get(bodies[i + 1].id).body.isSleeping(), false);
+        assert.equal(owner.records.get(bodies[i + 2].id).body.isSleeping(), true);
+        for (const z of [0, 7, -80]) {
+          const x = bodies[i + 1].pos.x;
+          assert.equal(table.restingNear(x, z, 0, 0, owner.tick), table.restingNear(x, z, 0, 0));
+        }
+      }
+      return solve.apply(this, args);
+    };
+    owner.step(dt, 1, summary);
+  } finally { owner.dispose(); }
+});
+
+test('one parked rock wakes without enumerating the active fleet', async (t) => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    const bodies = Array.from({ length: 16 }, (_, i) => ore(i + 1));
+    sync(owner, bodies);
+    owner.step(dt, 0, summary);
+    for (const body of bodies.slice(1)) queuePhysicsImpulse(body, { x: 80, z: 0 });
+    const parked = owner.records.get(bodies[0].id);
+    const walk = t.mock.method(owner.world.islands, 'forEachActiveRigidBodyHandle');
+    assert.equal(owner.step(dt, 1, summary).dynamicSleeping, 1);
+    parked.body.wakeUp();
+    assert.equal(owner.step(dt, 2, summary).dynamicSleeping, 0);
+    assert.equal(parked._postStepReadTick, owner.tick);
+    assert.equal(walk.mock.callCount(), 0);
+  } finally { owner.dispose(); }
+});
+
 test('orbit grip lifts a floor sleeper, release restores gravity and the settled load stays put', async () => {
   const owner = await createSg02DynamicBodyOwner();
   try {

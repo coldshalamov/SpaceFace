@@ -38,6 +38,7 @@
 // its view and hands them to the row it is adopted into.
 
 import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBodyIO.js';
+import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { articulatedColliderRadius } from './articulatedColliderBounds.js';
 import { watchSleepingCommands, unwatchSleepingCommands } from './physicsAuthority.js';
 
@@ -127,6 +128,9 @@ export class PhysicsBodyTable {
     this._restRows = new Int32Array(0);
     this._restAt = new Int32Array(0);
     this._restCount = 0;
+    this._sweepTick = -1;
+    this._sweepCount = 0;
+    this._sleepGrid = null;
     this._acceptActive = handle => {
       const row = this._restingHandles.get(handle);
       if (row !== undefined) this.activate(row);
@@ -372,14 +376,62 @@ export class PhysicsBodyTable {
 
   // False only when no resting body's bounding circle can reach the box, so a native contact or
   // sweep query around it could not name a sleeper. An unknown pose or shape answers true.
-  restingNear(x, z, halfX, halfZ) {
-    for (let i = 0; i < this._restCount; i++) {
-      const row = this._restRows[i];
+  restingNear(x, z, halfX, halfZ, sweepTick) {
+    // During prediction sleepers can wake, but no new body can fall asleep.
+    // Share a frozen row index among the sweeps in this solve. Occasional
+    // queries, support checks outside the solve and small sets stay linear.
+    let count = this._restCount;
+    let index = null;
+    if (count >= 32 && sweepTick !== undefined) {
+      if (sweepTick !== this._sweepTick) {
+        this._sweepTick = sweepTick;
+        this._sweepCount = 0;
+      }
+      if (++this._sweepCount === 4) this._indexSleepers();
+      if (this._sweepCount >= 4) {
+        index = this._sleepGrid;
+        if (!Number.isFinite(index.reach + halfX + halfZ + x + z)) return true;
+        const dx = halfX + index.reach, dz = halfZ + index.reach;
+        count = index.grid.queryBounds(x - dx, z - dz, x + dx, z + dz, index.hits);
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const row = index ? index.rows[index.hits[i]] : this._restRows[i];
+      if (index && !this.resting(row)) continue;
       if (!this.poseKnown(row)) return true;
       const reach = articulatedColliderRadius(this.records[row]);
       if (!(Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach)) return true;
     }
     return false;
+  }
+
+  _indexSleepers() {
+    const n = this._restCount;
+    let index = this._sleepGrid;
+    if (!index || index.rows.length < n) {
+      const cap = this.capacity;
+      this._sleepGrid = index = {
+        grid: createCsrGrid({ cellSize: 64, capacity: cap }), reach: 0,
+        rows: new Int32Array(cap), hits: new Int32Array(cap),
+        xs: new Float32Array(cap), zs: new Float32Array(cap),
+      };
+    }
+    let reach = 0;
+    for (let i = 0; i < n; i++) {
+      const row = this._restRows[i];
+      const x = this.poseX[row], z = this.poseZ[row];
+      if (!this.poseKnown(row) || !(Math.abs(x) <= CSR_COORD_LIMIT && Math.abs(z) <= CSR_COORD_LIMIT)) {
+        index.reach = Infinity;
+        return;
+      }
+      index.rows[i] = row;
+      index.xs[i] = x;
+      index.zs[i] = z;
+      reach = Math.max(reach, articulatedColliderRadius(this.records[row]));
+    }
+    // Pad the broad query only. The same per-row bound still decides admission.
+    index.reach = reach + 1e-4;
+    index.grid.build(index.xs, index.zs, n);
   }
 
   bindSleepingCommands(inbox) {
@@ -416,7 +468,18 @@ export class PhysicsBodyTable {
   // The island manager also reports contact wakes below the force-event
   // threshold and when gameplay contact capture is disabled.
   acceptSolverWakes(islands) {
-    if (this._restingHandles.size) islands.forEachActiveRigidBodyHandle(this._acceptActive);
+    if (!this._restCount) return;
+    // A sparse parked set is cheaper to poll than crossing the wasm callback
+    // boundary for every active handle. Walk backwards because activate swaps
+    // in the tail. Neither path changes the ordinal used for publication.
+    if (this._restCount * 4 < this.stepCount) {
+      for (let i = this._restCount - 1; i >= 0; i--) {
+        const row = this._restRows[i];
+        if (!this.records[row].body.isSleeping()) this.activate(row);
+      }
+    } else {
+      islands.forEachActiveRigidBodyHandle(this._acceptActive);
+    }
   }
 
   get stepCount() { return this._rosterCount - this._restingHandles.size; }
