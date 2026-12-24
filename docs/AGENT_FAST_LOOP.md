@@ -5,6 +5,8 @@ Find the first file to open before running anything. The lookup uses the current
 
 | Question | Command |
 |---|---|
+| Run my chosen tests with just my edits | `npm test -- src/core/gameState.js test/activity-quiet-walls.test.mjs` |
+| Pick a few direct tests from the live imports | `npm test -- flight` or `npm test -- src/render/compilePresentSlice.js` |
 | Who owns flight, when does it update, and in which modes? | `node scripts/sf.mjs where flight` |
 | Which modules and tests import this code? | `node scripts/sf.mjs where src/core/spatialQuery.js` |
 | Where is the event emitted or consumed? | `node scripts/sf.mjs where entity:killed` |

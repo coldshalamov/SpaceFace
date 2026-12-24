@@ -35,8 +35,8 @@ Read the nearest area's `AGENTS.md` for local facts. Pick the route you need.
 ## Protect the checkout and laptop
 
 - Search with `git grep`. Never use `grep -r` from the root or `git log --all -S`.
-- Run focused tests with `node scripts/test-kit/own-tree.mjs --own=<paths> -- node --test --test-concurrency=1 <tests>`.
-  Never run the whole suite. Heavy bursts crash this laptop. One game or browser at a time through
+- Run `npm test -- src/path.js test/example.test.mjs` with your edited files and chosen tests. `npm test -- flight`
+  samples up to three direct tests. Both isolate other tracked edits with own-tree. Never run the whole suite. Heavy bursts crash this laptop. One game or browser at a time through
   `node scripts/fleet/game-lock.mjs run -- <command>`. Close your servers, browsers and temporary files.
 - Use `git commit -m "<message>" -- <paths>`. For mixed files, run
   `bash scripts/fleet/own-commit.sh begin --as=<job> <paths>` before editing, then

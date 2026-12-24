@@ -61,3 +61,37 @@ export async function locate(query) {
   }
   return { file, systems, callers, tests, ...(unparsed.length ? { unparsed } : {}) };
 }
+
+/** Same isolated runner as --own. Explicit test paths always win over discovery. */
+export async function focusedTestArgs(args) {
+  const files = new Set(), tests = new Set(), inferred = new Set();
+  const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const inputs = args.map(arg => posix.normalize(arg.replaceAll('\\', '/')));
+  const explicit = inputs.some(arg => arg.startsWith('test/') && arg.endsWith('.test.mjs'));
+  for (const arg of inputs) {
+    if (/^(src|scripts|test)\/[^,]+$/.test(arg) && existsSync(join(root, arg))) {
+      files.add(arg);
+      if (arg.startsWith('test/') && arg.endsWith('.test.mjs')) tests.add(arg);
+      if (explicit || !arg.startsWith('src/') || !arg.endsWith('.js')) continue;
+    }
+    const result = await locate(arg);
+    if (!result.file) throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
+    files.add(result.file);
+    if (explicit) continue;
+    const stem = normalize(posix.basename(result.file, '.js')).replace(/v\d+$/, '');
+    // Prefer tests named for the owner over incidental integration imports.
+    const score = p => {
+      const name = normalize(posix.basename(p, '.test.mjs'));
+      return name === stem ? 0 : name.startsWith(stem) ? 1 : name.includes(stem) ? 2 : 3;
+    };
+    const matches = result.tests.sort((a, b) => score(a) - score(b) || a.length - b.length);
+    if (!matches.length) throw new Error('No direct test imports ' + result.file + '. Supply a test path.');
+    const sample = matches.filter(test => score(test) === score(matches[0])).slice(0, 3);
+    for (const test of sample) inferred.add(test);
+    if (matches.length > sample.length) console.log(result.file + ': sampling ' + sample.length + ' of ' + matches.length + ' direct tests. See sf where ' + arg + ' --all for the rest.');
+  }
+  const selected = explicit ? tests : inferred;
+  if (!selected.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
+  for (const test of selected) files.add(test);
+  return ['--own=' + [...files].join(','), '--', 'node', '--test', '--test-concurrency=1', ...selected];
+}
