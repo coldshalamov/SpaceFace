@@ -1,52 +1,12 @@
-// Per-instance appearance for instanced bodies: the few things that differ between two members of
-// one draw key, moved out of per-entity materials and into two vec4 attributes plus the stock
-// `instanceColor` attribute. Everything else (maps, roughness, lighting, shadows) is the shared
-// material, unchanged.
-//
-//   instanceColor  rgb   hull/team/paint tint, MULTIPLIES the base colour (three's own
-//                        USE_INSTANCING_COLOR path; white = untouched)
-//   aInstParams    x     glow    additive emissive in uInstGlow colour (damage / heat glow)
-//                  y     flash   hull hit flash LEVEL (0..1), the level hullHitFlash's book reads
-//                  z     dissolve 0 = fully present .. 1 = gone (spawn-in / despawn fade)
-//                  w     flags   reserved for the shader (cloak, etc.); stored, not yet read
-//   aInstParams2   x     alpha         multiplies the material's opacity (plume cards)
-//                  y     emissiveScale multiplies the AUTHORED emissive (nav-light dimming,
-//                                      drive-core pulses); the flash and glow are not scaled
-//                  z, w  spare (stored 0)
-//
-// aInstParams defaults to zero, so an instance nobody wrote draws exactly like the plain material
-// (that is why `dissolve`, not "opacity", is the stored quantity). aInstParams2 defaults to
-// (1, 1, 0, 0); the layer fills that at freeze and writes it for every fresh member. A material
-// patched here and also drawn by a plain (non-instanced) mesh reads neither attribute: the reads
-// sit under USE_INSTANCING and the plain draw takes the defaults.
-//
-// The hit flash is hullHitFlash's math exactly, per instance instead of per material clone:
-//   emissive_out = authored_emissive * authored_intensity + vec3(1.0, 0.82, 0.55) * 0.7 * flash
-// added BEFORE the emissive map, as the clone's emissive colour is, and only on materials
-// hullHitFlash would flash (isFlashable: lit emissive, opaque, NormalBlending, finite intensity,
-// not sfNoHitFlash / shieldShell). A part whose LEAF opts out (blink / plume) is masked by the
-// layer (part option flash:false), not here. `instanceFlashEmissive` is the same math in JS.
-//
-// Opaque materials fade with an ordered-dither discard (what shipping engines do for LOD and
-// spawn fades: no sorting, no blend state change, no second pass). Transparent materials scale
-// diffuse alpha instead. Only chunk-based materials (Standard / Physical / Phong / Lambert) are
-// patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
+// Five vec4 rows carry per-part lighting, surface wear and impact marks.
+// The material registry owns shaders. This module only packs the live values.
 import * as THREE from 'three';
 import { instanceLampPhase } from '../lampBus.js';
-export { createSurfaceMaterial, createSurfaceMaterialLease } from '../materials/registry.js';
-
-import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY } from '../forceLanguage/plowRim.js';
-export { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY };
-
 // The spot rides the three free lanes of the wear row: scene x and z, then its colour, reach (quarter
 // units) and power (1/255) in one whole number the vertex shader takes apart. 0 is no spot.
 export function packStrike(tone, reach, power) {
   const p = Math.min(255, Math.max(0, Math.round(power * 255)));
   return p ? (tone * 4096 + Math.min(4095, Math.max(1, Math.round(reach * 4)))) * 256 + p : 0;
-}
-
-export function createAppearance() {
-  return { r: 1, g: 1, b: 1, glow: 0, flash: 0, dissolve: 0, flags: 0, alpha: 1, emissiveScale: 1 };
 }
 
 /** The hull hit flash would touch this material (hullHitFlash isFlashable, material half). */
@@ -57,15 +17,6 @@ export function isInstanceFlashable(material) {
     && !(material.userData && (material.userData.sfNoHitFlash || material.userData.shieldShell
       || material.userData.sfHitFlashClone)));
 }
-
-function glslFloat(v) {
-  const s = String(v);
-  return /[.eE]/.test(s) ? s : `${s}.0`;
-}
-
-const FLASH_GLSL = `vec3(${INSTANCE_FLASH_COLOR.map(glslFloat).join(', ')}) * (${glslFloat(INSTANCE_FLASH_INTENSITY)} * vInstParams.y)`;
-
-const baseCacheKey = Object.getOwnPropertyDescriptor(THREE.Material.prototype, 'customProgramCacheKey').value;
 
 // The fitted graph has already evaluated damage, paint, lamp and nozzle drivers.
 // Carry their final linear values, including the *coloured* rank-up flash, through

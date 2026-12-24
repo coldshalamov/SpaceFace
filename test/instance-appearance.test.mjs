@@ -12,7 +12,7 @@ import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresent
 import { hullHitFlashBook, syncHullHitFlash } from '../src/render/hullHitFlash.js';
 import { vfx } from '../src/render/vfx.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
-import { createSurfaceMaterial } from '../src/render/instanceLayer/instanceAppearance.js';
+import { createSurfaceMaterial } from '../src/render/materials/registry.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { writeSurface } from '../src/render/instanceLayer/instanceAppearance.js';
 import { instanceLampPhase } from '../src/render/lampBus.js';
