@@ -30,6 +30,38 @@ test('fullscreen changes resize the final world once and retain an unchanged cap
   } finally { graph.dispose(); }
 });
 
+test('post options keep compatible storage and prepare every new attachment at unchanged display size', async () => {
+  const initialized = new Set();
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+    setRenderTarget() {}, initRenderTarget(target) { initialized.add(target); }, render() {},
+  }, { ao: true, qualityPreset: 'high', bloomLevels: 1, packedHdr: 'off' });
+  try {
+    graph.setSize(1280, 720);
+    const { sceneTarget, distortionTarget, aoTarget } = graph;
+    const first = graph.bloomTargets[0];
+    const options = { camera: new PerspectiveCamera() };
+    await graph.prepareResources(options);
+    assert.equal((await graph.prepareResources(options)).reused, true);
+    let disposed = 0;
+    aoTarget.addEventListener('dispose', () => disposed++);
+    graph.setOptions({ aoScale: 0.25 });
+    assert.equal(disposed, 1);
+    assert.equal(graph.bloomTargets[0] === first, true);
+    await graph.prepareResources(options);
+    assert.ok(initialized.has(graph.aoTarget) && initialized.has(graph.aoBlurTarget));
+    graph.setOptions({ bloomLevels: 2 });
+    await graph.prepareResources(options);
+    assert.equal(graph.bloomTargets.length, 4);
+    assert.ok(initialized.has(graph.bloomTargets[3]));
+    graph.setOptions({ compactBloom: true, ao: false });
+    assert.equal(graph.aoTarget, null);
+    assert.equal(graph.bloomTargets[0].width, 320);
+    assert.equal(graph._bloomPasses[0].target === graph.bloomTargets[0], true);
+    assert.equal(graph.sceneTarget === sceneTarget && graph.distortionTarget === distortionTarget, true);
+  } finally { graph.dispose(); }
+});
+
 test('one static triangle covers all post draws and follows the active bloom targets', () => {
   let target, source, draws = 0;
   const renderer = {

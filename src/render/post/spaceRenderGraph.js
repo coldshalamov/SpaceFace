@@ -429,6 +429,9 @@ export class SpaceRenderGraph {
     this._atmosphereCamera = null;
     this._rendererClearColorScratch = new THREE.Color();
     this._distortionNeutralClear = new THREE.Color(0, 0, 0);
+    this.bloomTargets = [];
+    this._bloomPasses = [];
+    this._bloomWeight = 0;
     this.setOptions({});
     this._allocate();
   }
@@ -444,12 +447,7 @@ export class SpaceRenderGraph {
     }
     // Resolve the new display and world scale together. A capped world can
     // keep its color, depth and bloom targets across a fullscreen transition.
-    if (options) this.setOptions(options);
-    else if (resized) this._allocate();
-    if (this.casTarget && !this._casActive()) {
-      this.casTarget.dispose();
-      this.casTarget = null;
-    }
+    if (options || resized) this.setOptions(options || {});
   }
 
   setOptions(patch = {}) {
@@ -492,6 +490,10 @@ export class SpaceRenderGraph {
       this._allocate();
     } else if (this.sceneTarget) {
       this._syncBloomTargets();
+    }
+    if (this.casTarget && !this._casActive()) {
+      this.casTarget.dispose();
+      this.casTarget = null;
     }
   }
 
@@ -678,6 +680,7 @@ export class SpaceRenderGraph {
   attachAtmosphere(pass) {
     if (pass === this.atmosphere) return;
     this.atmosphere = pass || null;
+    this._preparedReceipt = null;
     this._atmosphereCamera = null;
     if (this.atmosphere) {
       this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
@@ -829,12 +832,8 @@ export class SpaceRenderGraph {
       return { skipped: true, reason: 'initRenderTarget unavailable', targets: 0 };
     }
     assertActive();
-    // LOAD-21: reuse the verified warm receipt for unchanged bindings. The
-    // epoch is this renderer's own device stores — a context rebuild replaces
-    // info/properties, a resize changes the size key, an options change flips
-    // a pass flag — so a stale receipt can never prove a new device. Newly
-    // discovered distortion producers feed in as deltas (compile + link wait
-    // for those scenes only); everything else is already linked and allocated.
+    // An unchanged graph on the same device only needs to compile new
+    // distortion producers. A context rebuild replaces the device stores.
     const compileProducer = (scene, programs) => {
       if (!scene) return;
       const restored = [];
@@ -884,13 +883,20 @@ export class SpaceRenderGraph {
       assertActive();
       return programs;
     };
+    const targets = [
+      this.sceneTarget,
+      ...(this.options.ao ? [this.aoTarget, this.aoBlurTarget] : []),
+      ...(this._bloomActive() ? this.bloomTargets : []),
+      // Composite warms against this private destination, but never samples it during admission.
+      this.distortionTarget,
+      ...(this._casActive() ? [this._ensureCasTarget()] : []),
+    ].filter(Boolean);
+    // Resizing AO or changing the number of bloom levels can replace a
+    // target without changing the display size or any pass enable flag.
     const preparedKey = JSON.stringify([
-      this.width, this.height,
-      this.sceneTarget?.width, this.sceneTarget?.height, this.sceneTarget?.samples,
-      this.sceneTarget?.texture?.format, this.sceneTarget?.texture?.type,
-      this.sceneTarget?.texture?.colorSpace,
-      this.options.ao === true, this._bloomActive(), this._casActive(),
-      !!(options.camera && this.slowTimeMask),
+      this.width, this.height, !!(options.camera && this.slowTimeMask),
+      this.atmosphere && this.postPlan.atmosphereScaleCap,
+      ...targets.map(target => target.texture.id),
     ]);
     const preparedInfo = renderer.info ?? null;
     const preparedProperties = renderer.properties ?? null;
@@ -908,14 +914,6 @@ export class SpaceRenderGraph {
       for (const producer of freshProducers) priorReceipt.producers.add(producer.scene);
       return { skipped: false, targets: priorReceipt.targets, reused: true, producersCompiled: freshProducers.length };
     }
-    const targets = [
-      this.sceneTarget,
-      ...(this.options.ao ? [this.aoTarget, this.aoBlurTarget] : []),
-      ...(this._bloomActive() ? this.bloomTargets : []),
-      // Composite warms against this private destination, but never samples it during admission.
-      this.distortionTarget,
-      ...(this._casActive() ? [this._ensureCasTarget()] : []),
-    ].filter(Boolean);
     const previousTarget = typeof renderer.getRenderTarget === 'function'
       ? renderer.getRenderTarget()
       : null;
@@ -1143,17 +1141,17 @@ export class SpaceRenderGraph {
     return this.options.compactBloom ? 4 : this.postPlan.bloomFirstLevelDivisor;
   }
 
-  _syncBloomTargets() {
+  _syncBloomTargets(reconfigure = false) {
     const levels = !this._bloomActive() ? 0 : this.options.compactBloom ? 1
       : bloomLevelCountForSize(this.width, this.height, this.options.bloomLevels);
-    if (levels === this.bloomTargets.length) return;
+    if (!reconfigure && levels === this.bloomTargets.length) return;
     while (this.bloomTargets.length > levels) this.bloomTargets.pop().dispose();
     const divisor = this._firstBloomDivisor();
-    for (let i = this.bloomTargets.length; i < levels; i++) {
+    for (let i = 0; i < levels; i++) {
       const scale = divisor * (1 << i);
       const w = Math.max(1, Math.floor(this.sceneTarget.width / scale));
       const h = Math.max(1, Math.floor(this.sceneTarget.height / scale));
-      this.bloomTargets.push(hdrTarget(w, h, false, 0, this.packedHdrMode));
+      this.bloomTargets[i] = hdrTarget(w, h, false, 0, this.packedHdrMode, this.bloomTargets[i]);
     }
 
     // Rebuild the filter schedule only alongside the targets. Exposure,
@@ -1176,22 +1174,19 @@ export class SpaceRenderGraph {
   }
 
   _allocate() {
-    this._disposeTargets();
+    // Keep attachments whose storage contract still matches. In particular,
+    // changing a post effect must not discard the world color/depth pair.
     const rw = this._scaledWidth();
     const rh = this._scaledHeight();
-    this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode);
-    this.aoTarget = null;
-    this.aoBlurTarget = null;
-    if (this.options.ao) {
-      const aw = Math.max(1, Math.floor(rw * this.options.aoScale));
-      const ah = Math.max(1, Math.floor(rh * this.options.aoScale));
-      this.aoTarget = aoTarget(aw, ah);
-      this.aoBlurTarget = aoTarget(aw, ah);
-    }
-    this._syncBloomTargets();
+    this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode, this.sceneTarget);
+    const aw = this.options.ao ? Math.max(1, Math.floor(rw * this.options.aoScale)) : 0;
+    const ah = this.options.ao ? Math.max(1, Math.floor(rh * this.options.aoScale)) : 0;
+    this.aoTarget = aoTarget(aw, ah, this.aoTarget);
+    this.aoBlurTarget = aoTarget(aw, ah, this.aoBlurTarget);
+    this._syncBloomTargets(true);
     const dw = Math.max(1, Math.floor(rw / this.postPlan.distortionDivisor));
     const dh = Math.max(1, Math.floor(rh / this.postPlan.distortionDivisor));
-    this.distortionTarget = hdrTarget(dw, dh, false, 0);
+    this.distortionTarget = hdrTarget(dw, dh, false, 0, PACKED_HDR_MODE.OFF, this.distortionTarget);
     this.distortionTarget.texture.name = 'SpaceRenderGraph:Distortion';
     if (this.atmosphere) {
       this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
@@ -1378,11 +1373,13 @@ function solidTexture(r, g, b, a) {
   return texture;
 }
 
-function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKED_HDR_MODE.OFF) {
+function hdrTarget(width, height, depth, samples, packedMode, previous) {
+  const options = packedHdrTargetOptions(packedMode, depth);
+  if (previous?.width === width && previous.height === height && previous.samples === samples
+      && previous.texture.type === options.type && previous.texture.format === options.format) return previous;
+  previous?.dispose();
   recordPostRenderTargetAllocation('renderGraph:hdr');
-  const target = new THREE.WebGLRenderTarget(width, height, {
-    ...packedHdrTargetOptions(packedMode, depth), samples,
-  });
+  const target = new THREE.WebGLRenderTarget(width, height, { ...options, samples });
   target.texture.name = 'SpaceRenderGraph:HDR';
   if (depth) {
     target.depthTexture = new THREE.DepthTexture(width,height,THREE.UnsignedIntType);
@@ -1394,7 +1391,10 @@ function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKE
 
 // The two bilateral passes and the composite sample only .r. WebGL2 R8
 // stores the same normalized byte as RGBA8 without three redundant channels.
-function aoTarget(width,height) {
+function aoTarget(width, height, previous) {
+  if (previous?.width === width && previous.height === height) return previous;
+  previous?.dispose();
+  if (!width) return null;
   recordPostRenderTargetAllocation('renderGraph:ldr');
   return new THREE.WebGLRenderTarget(width,height,{
     type:THREE.UnsignedByteType, format:THREE.RedFormat,
