@@ -28,7 +28,8 @@ import {
   resolvePostSceneSampleCount,
   SPACE_POST_PRESENTATION_GLSL,
 } from './postPresentation.js';
-import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms } from '../cas.js';
+import { createCasMaterial, casSupportsScaling, drawCas } from '../cas.js';
+import { FULLSCREEN_VERT, FullscreenPass } from './fullscreenPass.js';
 import { planForPreset } from './postChainPlan.js';
 import { bindHallShafts, hallUniforms } from './hallShafts.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
@@ -49,14 +50,6 @@ const POST_DEFAULTS = Object.freeze({
   acesToneMapping: true,
   ...DEFAULT_POST_PRESENTATION,
 });
-
-const FULLSCREEN_VERT = /* glsl */`
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
 
 // The three authored looks. `id` order is the overlay's cycle order; camera.js's
 // PHOTO_FILTER_LOOK_DEFAULT names the first entry (keep the two in step).
@@ -361,7 +354,6 @@ export class SpaceRenderGraph {
     this.neutralAoTexture = solidTexture(255, 255, 255, 255);
     this.blackBloomTexture = solidTexture(0, 0, 0, 255);
 
-    this.quad = new FullscreenQuad();
     this.aoMaterial = shaderMaterial(AO_FRAG, {
       tDepth: null, uInvResolution: new THREE.Vector2(1,1),
       uProjectionInv: new THREE.Matrix4(), uNear: 0.1, uFar: 4000,
@@ -410,10 +402,8 @@ export class SpaceRenderGraph {
     });
     // The illustrated scene resolve already handles edge coverage. At native
     // size composite straight to the destination, including offscreen exports.
-    this.casMaterial = new THREE.ShaderMaterial({
-      uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
-      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
-    });
+    this.quad = new FullscreenPass(this.compositeMaterial);
+    this.casMaterial = createCasMaterial();
     this.casTarget = null;
     // Share the look and slow-time inputs. Each composite binds its own mask for the current frame.
     Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, {
@@ -422,7 +412,7 @@ export class SpaceRenderGraph {
     });
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
     this._photoFilters = { enabled: false, look: null };
-    this.distortionField = null;
+    this._singleDistortion = [];
     this.distortionProducers = null;
     this.distortionTarget = null;
     this._distortionLive = false;
@@ -705,7 +695,8 @@ export class SpaceRenderGraph {
   // Compatibility: one DistortionField. Prefer attachDistortionProducers when the presenter
   // owns weapon haze plus well slots.
   attachDistortionField(field) {
-    this.distortionField = field || null;
+    if (field) this._singleDistortion[0] = field;
+    else this._singleDistortion.length = 0;
   }
 
   /** Photo filters grade the finished composite before presentation. */
@@ -845,46 +836,42 @@ export class SpaceRenderGraph {
     // a pass flag — so a stale receipt can never prove a new device. Newly
     // discovered distortion producers feed in as deltas (compile + link wait
     // for those scenes only); everything else is already linked and allocated.
-    const distortionProducersNow = () => (Array.isArray(this.distortionProducers) && this.distortionProducers.length
-      ? this.distortionProducers
-      : (this.distortionField ? [this.distortionField] : null));
+    const compileProducer = (scene, programs) => {
+      if (!scene) return;
+      const restored = [];
+      const materials = [];
+      try {
+        scene.traverse((mesh) => {
+          if (!mesh?.isMesh) return;
+          if (mesh.material) materials.push(mesh.material);
+          const count = mesh.isInstancedMesh ? mesh.count : null;
+          if (!mesh.visible || (count !== null && count < 1)) {
+            restored.push([mesh, mesh.visible, count]);
+            mesh.visible = true;
+            if (count !== null && count < 1) mesh.count = 1;
+          }
+        });
+        options.onPreparationStep?.('compile-distortion-producer', scene.name);
+        renderer.compile(scene, options.camera || this.quad.camera);
+        for (const material of materials) {
+          const program = renderer.properties?.get(material)?.currentProgram;
+          if (program) programs.add(program);
+        }
+      } finally {
+        for (const [mesh, visible, count] of restored) {
+          mesh.visible = visible;
+          if (count !== null) mesh.count = count;
+        }
+      }
+    };
     const compileDistortionProducers = async (producers) => {
       const programs = new Set();
       if (!this.distortionTarget || !producers?.length || typeof renderer.compile !== 'function') return programs;
       const savedTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
-      const warmCam = options.camera || this.quad.camera;
       try {
         renderer.setRenderTarget(this.distortionTarget);
         for (const producer of producers) {
-          const pScene = producer && producer.scene;
-          if (!pScene) continue;
-          const restored = [];
-          pScene.traverse((obj) => {
-            if (!obj || !obj.isMesh) return;
-            const prevVis = obj.visible;
-            const prevCount = obj.isInstancedMesh ? obj.count : null;
-            if (!prevVis || (prevCount !== null && prevCount < 1)) {
-              restored.push([obj, prevVis, prevCount]);
-              obj.visible = true;
-              if (prevCount !== null && prevCount < 1) obj.count = 1;
-            }
-          });
-          try {
-            options.onPreparationStep?.('compile-distortion-producer', pScene.name);
-            renderer.compile(pScene, warmCam);
-            pScene.traverse((obj) => {
-              if (obj?.isMesh && obj.material && renderer.properties) {
-                const prog = renderer.properties.get(obj.material)?.currentProgram;
-                if (prog) programs.add(prog);
-              }
-            });
-          } finally {
-            for (let r = 0; r < restored.length; r++) {
-              const [obj, prevVis, prevCount] = restored[r];
-              obj.visible = prevVis;
-              if (prevCount !== null) obj.count = prevCount;
-            }
-          }
+          compileProducer(producer?.scene, programs);
           await yieldToMain();
           assertActive();
         }
@@ -913,7 +900,7 @@ export class SpaceRenderGraph {
     if (priorReceipt && priorReceipt.info === preparedInfo
         && priorReceipt.properties === preparedProperties && priorReceipt.gl === preparedGl
         && priorReceipt.key === preparedKey) {
-      const freshProducers = (distortionProducersNow() || [])
+      const freshProducers = this._distortions()
         .filter((producer) => producer?.scene && !priorReceipt.producers.has(producer.scene));
       if (!freshProducers.length) {
         return { skipped: false, targets: priorReceipt.targets, reused: true };
@@ -989,44 +976,10 @@ export class SpaceRenderGraph {
       this._renderComposite(this.distortionTarget);
       // Warm attached distortion producers directly against distortionTarget so the first power
       // or weapon distortion never compiles SF_PowerSceneRefraction mid-fight.
-      const distortionList = Array.isArray(this.distortionProducers) && this.distortionProducers.length
-        ? this.distortionProducers
-        : (this.distortionField ? [this.distortionField] : null);
-      if (this.distortionTarget && distortionList && typeof renderer.compile === 'function') {
+      const distortionList = this._distortions();
+      if (this.distortionTarget && distortionList.length && typeof renderer.compile === 'function') {
         renderer.setRenderTarget(this.distortionTarget);
-        const warmCam = options.camera || this.quad.camera;
-        for (let i = 0; i < distortionList.length; i++) {
-          const producer = distortionList[i];
-          const pScene = producer && producer.scene;
-          if (!pScene) continue;
-          const restored = [];
-          pScene.traverse((obj) => {
-            if (!obj || !obj.isMesh) return;
-            const prevVis = obj.visible;
-            const prevCount = obj.isInstancedMesh ? obj.count : null;
-            if (!prevVis || (prevCount !== null && prevCount < 1)) {
-              restored.push([obj, prevVis, prevCount]);
-              obj.visible = true;
-              if (prevCount !== null && prevCount < 1) obj.count = 1;
-            }
-          });
-          try {
-            onPreparationStep?.('compile-distortion-producer', pScene.name);
-            renderer.compile(pScene, warmCam);
-            pScene.traverse((obj) => {
-              if (obj?.isMesh && obj.material && renderer.properties) {
-                const prog = renderer.properties.get(obj.material)?.currentProgram;
-                if (prog) screenPrograms.add(prog);
-              }
-            });
-          } finally {
-            for (let r = 0; r < restored.length; r++) {
-              const [obj, prevVis, prevCount] = restored[r];
-              obj.visible = prevVis;
-              if (prevCount !== null) obj.count = prevCount;
-            }
-          }
-        }
+        for (const producer of distortionList) compileProducer(producer?.scene, screenPrograms);
       }
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') {
@@ -1053,7 +1006,7 @@ export class SpaceRenderGraph {
     await yieldToMain();
     assertActive();
     const preparedProducers = new WeakSet();
-    for (const producer of distortionProducersNow() || []) {
+    for (const producer of this._distortions()) {
       if (producer?.scene) preparedProducers.add(producer.scene);
     }
     this._preparedReceipt = {
@@ -1126,34 +1079,19 @@ export class SpaceRenderGraph {
     const exposure = this.options.exposure;
     down.uThreshold.value = this.options.bloomThreshold / exposure;
     down.uKnee.value = this.options.bloomKnee / exposure;
-    let source = this.sceneTarget.texture;
-    let sourceW = this.sceneTarget.width;
-    let sourceH = this.sceneTarget.height;
-    for (let i = 0; i < levels; i++) {
-      const target = this.bloomTargets[i];
-      down.tDiffuse.value = source;
-      const spacing = i === 0 ? this._firstBloomDivisor() / 2 : 1;
-      down.uTexel.value.set(spacing / sourceW, spacing / sourceH);
-      down.uUvScale.value.set(1, 1);
-      down.uUvOffset.value.set(0, 0);
-      down.uBright.value = i === 0 ? 1 : 0;
-      // Level 1 contributes half as much as the compact and balanced first level.
-      down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
-      if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
-      if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
-      source = target.texture;
-      sourceW = target.width;
-      sourceH = target.height;
-    }
-    const up = this.bloomUpsampleMaterial.uniforms;
-    const { scatter } = bloomChainWeights(levels);
-    for (let i = levels - 2; i >= 0; i--) {
-      const sourceTarget = this.bloomTargets[i + 1];
-      up.tDiffuse.value = sourceTarget.texture;
-      up.uTexel.value.set(1 / sourceTarget.width, 1 / sourceTarget.height);
-      up.uUvScale.value.set(1, 1);
-      up.uScatter.value = scatter[i];
-      if (!this.quad.render(renderer, this.bloomUpsampleMaterial, this.bloomTargets[i])) return false;
+    for (let i = 0; i < this._bloomPasses.length; i++) {
+      const pass = this._bloomPasses[i];
+      const u = pass.material.uniforms;
+      u.tDiffuse.value = pass.source.texture;
+      u.uTexel.value.copy(pass.texel);
+      if (i < levels) {
+        down.uBright.value = i === 0 ? 1 : 0;
+        // Level 1 contributes half as much as the compact and balanced first level.
+        down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
+      } else {
+        u.uScatter.value = pass.scatter;
+      }
+      if (!this.quad.render(renderer, pass.material, pass.target)) return false;
       if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
     }
     return true;
@@ -1176,7 +1114,7 @@ export class SpaceRenderGraph {
     const bloomActive = this._bloomActive();
     u.tBloom0.value = bloomActive ? this.bloomTargets[0].texture : this.blackBloomTexture;
     u.uBloomWeight.value = bloomActive
-      ? bloomChainWeights(this.bloomTargets.length).composite * this._effectiveBloomStrength() * BLOOM_PYRAMID_NORM : 0;
+      ? this._bloomWeight * this._effectiveBloomStrength() * BLOOM_PYRAMID_NORM : 0;
     u.tDistortion.value = !scoped && this._distortionLive && this.distortionTarget
       ? this.distortionTarget.texture
       : this.blackBloomTexture;
@@ -1207,6 +1145,7 @@ export class SpaceRenderGraph {
   _syncBloomTargets() {
     const levels = !this._bloomActive() ? 0 : this.options.compactBloom ? 1
       : bloomLevelCountForSize(this.width, this.height, this.options.bloomLevels);
+    if (levels === this.bloomTargets.length) return;
     while (this.bloomTargets.length > levels) this.bloomTargets.pop().dispose();
     const divisor = this._firstBloomDivisor();
     for (let i = this.bloomTargets.length; i < levels; i++) {
@@ -1214,6 +1153,24 @@ export class SpaceRenderGraph {
       const w = Math.max(1, Math.floor(this.sceneTarget.width / scale));
       const h = Math.max(1, Math.floor(this.sceneTarget.height / scale));
       this.bloomTargets.push(hdrTarget(w, h, false, 0, this.packedHdrMode));
+    }
+
+    // Rebuild the filter schedule only alongside the targets. Exposure,
+    // thresholds and hall lighting remain live inputs on every frame.
+    const { scatter, composite } = bloomChainWeights(levels);
+    this._bloomWeight = composite;
+    const passes = this._bloomPasses;
+    passes.length = 0;
+    const add = (material, source, target, spacing, gain) => passes.push({
+      material, source, target, scatter: gain,
+      texel: new THREE.Vector2(spacing / source.width, spacing / source.height),
+    });
+    for (let i = 0; i < levels; i++) {
+      add(this.bloomDownsampleMaterial, i ? this.bloomTargets[i - 1] : this.sceneTarget,
+        this.bloomTargets[i], i ? 1 : divisor / 2, 0);
+    }
+    for (let i = levels - 2; i >= 0; i--) {
+      add(this.bloomUpsampleMaterial, this.bloomTargets[i + 1], this.bloomTargets[i], 1, scatter[i]);
     }
   }
 
@@ -1230,7 +1187,6 @@ export class SpaceRenderGraph {
       this.aoTarget = ldrTarget(aw, ah);
       this.aoBlurTarget = ldrTarget(aw, ah);
     }
-    this.bloomTargets = [];
     this._syncBloomTargets();
     const dw = Math.max(1, Math.floor(rw / this.postPlan.distortionDivisor));
     const dh = Math.max(1, Math.floor(rh / this.postPlan.distortionDivisor));
@@ -1242,24 +1198,19 @@ export class SpaceRenderGraph {
     }
   }
 
-  _forEachDistortionProducer(fn) {
-    const collection = this.distortionProducers;
-    if (collection && collection.length) {
-      for (let i = 0; i < collection.length; i++) fn(collection[i]);
-      return;
-    }
-    if (this.distortionField) fn(this.distortionField);
+  _distortions() {
+    return this.distortionProducers?.length ? this.distortionProducers : this._singleDistortion;
   }
 
   _renderDistortion(camera, gpu, gpuOrigin) {
     this._distortionLive = false;
     this._distortionProducerLiveCount = 0;
     if (!this.distortionTarget || !camera) return;
+    const producers = this._distortions();
+    let first = 0;
+    while (first < producers.length && !(producers[first]?.hasLive && producers[first].scene)) first++;
+    if (first === producers.length) return;
     let liveCount = 0;
-    this._forEachDistortionProducer((producer) => {
-      if (producer && producer.hasLive && producer.scene) liveCount++;
-    });
-    if (liveCount === 0) return;
     const renderer = this.renderer;
     const priorClearAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this._rendererClearColorScratch);
@@ -1270,12 +1221,13 @@ export class SpaceRenderGraph {
       renderer.setClearColor(this._distortionNeutralClear, 0);
       renderer.setRenderTarget(this.distortionTarget);
       renderer.clear(true, true, false);
-      this._forEachDistortionProducer((producer) => {
-        if (producer && producer.hasLive && producer.scene) {
-          renderer.render(producer.scene, camera);
-          if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
-        }
-      });
+      for (let i = first; i < producers.length; i++) {
+        const producer = producers[i];
+        if (!producer?.hasLive || !producer.scene) continue;
+        renderer.render(producer.scene, camera);
+        liveCount++;
+        if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
+      }
     } finally {
       if (timedDistortion) gpu.end();
       renderer.autoClear = priorAutoClear;
@@ -1319,11 +1271,8 @@ export class SpaceRenderGraph {
   }
 
   _renderCas(outputTarget) {
-    const u = this.casMaterial.uniforms;
-    u.tSrc.value = this.casTarget.texture;
-    applyCasSetup(u, CAS_SHARPNESS, this.casTarget.width, this.casTarget.height, this.width, this.height);
-    const ok = this.quad.render(this.renderer, this.casMaterial, outputTarget);
-    u.tSrc.value = null;
+    const ok = drawCas(this.renderer, this.quad, this.casMaterial, this.casTarget.texture,
+      this.casTarget.width, this.casTarget.height, this.width, this.height, outputTarget);
     if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'cas');
     return ok;
   }
@@ -1334,6 +1283,8 @@ export class SpaceRenderGraph {
     }
     this.sceneTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
     this.bloomTargets = [];
+    this._bloomPasses = [];
+    this._bloomWeight = 0;
     if (this.casTarget) this.casTarget.dispose();
     this.casTarget = null;
   }
@@ -1404,44 +1355,6 @@ function renderWithoutAutoClear(renderer, draw) {
   } finally {
     renderer.autoClear = previousAutoClear;
   }
-}
-
-// W140 F-A: vendored renderQuadPass draws the fixed quad scene without the
-// scene-graph prelude; mock/alternate renderers without it take the identical
-// upstream pass through render().
-function renderQuadScene(renderer, scene, camera) {
-  const info = renderer.info;
-  const previousFrame = info?.render?.frame;
-  const previousCalls = info?.render?.calls;
-  const result = typeof renderer.renderQuadPass === 'function'
-    ? renderer.renderQuadPass(scene, camera)
-    : renderer.render(scene, camera);
-  if (result === false) return false;
-  // Three can decline the only draw in this scene without throwing or clearing the
-  // destination. A prior pass's calls cannot prove a fresh fullscreen result.
-  if (!Number.isFinite(previousFrame) || !Number.isFinite(previousCalls)) return true;
-  return info.render.frame > previousFrame
-    && info.render.calls > (info.autoReset === true ? 0 : previousCalls);
-}
-
-class FullscreenQuad {
-  constructor() {
-    this.camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-    this.scene = new THREE.Scene();
-    this.scene.userData.spacefaceFullscreenPass = true;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.MeshBasicMaterial());
-    this.mesh.frustumCulled = false;
-    this.scene.add(this.mesh);
-  }
-  render(renderer, material, target) {
-    this.mesh.material = material;
-    renderer.setRenderTarget(target || null);
-    // No clear: the 2x2 quad covers the whole target and the materials used here are
-    // all NoBlending/depthTest:false/depthWrite:false with no discard, so every texel
-    // is unconditionally overwritten — a prior clear can never be observed.
-    return renderWithoutAutoClear(renderer, () => renderQuadScene(renderer, this.scene, this.camera));
-  }
-  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
 function shaderMaterial(fragmentShader, values) {

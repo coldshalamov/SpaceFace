@@ -5,6 +5,8 @@
 // function — see applyEs3Compat in scripts/build-cas-shader.mjs). CasSetup runs on CPU size/scale
 // transitions — its constants ride up as uvec4 uniforms, matching the header's
 // bit-cast contract.
+import { ShaderMaterial, GLSL3 } from 'three';
+import { FULLSCREEN_VERT } from './post/fullscreenPass.js';
 import { FFX_A_H, FFX_CAS_H } from './casHeaders.generated.js';
 
 // AMD's documented default. 0 = recommended sharpness (lower ringing), 1 = maximum.
@@ -57,6 +59,30 @@ function floatToHalfBits(value) {
     return sign | ((m >> shift) + ((m >> (shift - 1)) & 1));
   }
   return sign | (e << 10) | ((mantissa + 0x1000) >> 13);
+}
+
+export function createCasMaterial() {
+  return new ShaderMaterial({
+    uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
+    glslVersion: GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+}
+
+// World and menus use the same reconstruction. Only resize changes CasSetup.
+export function drawCas(renderer, pass, material, source, inW, inH, outW, outH, target) {
+  const u = material.uniforms;
+  const size = u.uInputSize;
+  if (size.value[0] !== inW || size.value[1] !== inH || size.outW !== outW || size.outH !== outH) {
+    applyCasSetup(u, CAS_SHARPNESS, inW, inH, outW, outH);
+    size.outW = outW;
+    size.outH = outH;
+  }
+  u.tSrc.value = source;
+  try {
+    return pass.render(renderer, material, target);
+  } finally {
+    u.tSrc.value = null;
+  }
 }
 
 export function createCasUniforms() {

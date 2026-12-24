@@ -30,6 +30,45 @@ test('fullscreen changes resize the final world once and retain an unchanged cap
   } finally { graph.dispose(); }
 });
 
+test('one static triangle covers all post draws and follows the active bloom targets', () => {
+  let target, source, draws = 0;
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true }, autoClear: true,
+    setRenderTarget(next) { target = next; },
+    renderQuadPass(scene, camera) {
+      assert.equal(scene.matrixWorldAutoUpdate || camera.matrixWorldAutoUpdate || renderer.autoClear, false);
+      const { material, geometry } = scene.children[0];
+      assert.equal(geometry.index, null);
+      assert.deepEqual([...geometry.attributes.position.array], [-1,-1,0, 3,-1,0, -1,3,0]);
+      assert.deepEqual([...geometry.attributes.uv.array], [0,0, 2,0, 0,2]);
+      const u = material.uniforms;
+      assert.equal(u.tDiffuse.value === source.texture, true);
+      const spacing = source === graph.sceneTarget ? graph._firstBloomDivisor() / 2 : 1;
+      assert.deepEqual(u.uTexel.value.toArray(), [spacing / source.width, spacing / source.height]);
+      source = target;
+      draws++;
+    },
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: true, bloomStrength: 1 });
+  try {
+    for (const [w, h, bloomLevels] of [[1365, 767, 4], [1365, 767, 1], [1920, 1080, 3]]) {
+      graph.setSize(w, h, { bloomLevels });
+      draws = 0;
+      source = graph.sceneTarget;
+      assert.ok(graph._renderBloom());
+      assert.equal(draws, graph.bloomTargets.length * 2 - 1);
+      assert.equal(target === graph.bloomTargets[0], true);
+      assert.equal(renderer.autoClear, true);
+    }
+    let disposed = 0;
+    graph.quad.mesh.material.addEventListener('dispose', () => disposed++);
+    graph.dispose();
+    assert.equal(disposed, 1);
+  } finally {
+    if (graph.sceneTarget) graph.dispose();
+  }
+});
+
 function fixture({ ao, shadows, fail = false } = {}) {
   const events = [];
   const camera = {};

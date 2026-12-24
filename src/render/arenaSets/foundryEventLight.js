@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawFullscreen, fullscreenTriangle } from '../post/fullscreenPass.js';
 
 export const FOUNDRY_EVENT_WIDTH = 96;
 export const FOUNDRY_EVENT_HEIGHT = 78;
@@ -123,7 +124,7 @@ export function createFoundryEventLight(renderer) {
     splats: { value: spans[0] }, count: { value: 0 }, rect: { value: rect },
     solids: { value: null }, grid: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  const quad = new THREE.Mesh(fullscreenTriangle(false), new THREE.ShaderMaterial({
     name: 'Foundry event light', uniforms, depthTest: false, depthWrite: false,
     blending: THREE.NoBlending, toneMapped: false,
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -131,6 +132,7 @@ export function createFoundryEventLight(renderer) {
   }));
   quad.frustumCulled = false;
   const passCamera = new THREE.Camera();
+  quad.matrixWorldAutoUpdate = passCamera.matrixWorldAutoUpdate = false;
 
   function draw(n) {
     uniforms.count.value = n;
@@ -139,15 +141,11 @@ export function createFoundryEventLight(renderer) {
     const previous = renderer.getRenderTarget();
     const face = renderer.getActiveCubeFace?.() ?? 0;
     const level = renderer.getActiveMipmapLevel?.() ?? 0;
-    const clear = renderer.autoClear;
     try {
-      renderer.autoClear = false;
       renderer.setRenderTarget(target);
-      if (renderer.renderQuadPass) renderer.renderQuadPass(quad, passCamera);
-      else renderer.render(quad, passCamera);
+      drawFullscreen(renderer, quad, passCamera);
     } finally {
       renderer.setRenderTarget(previous, face, level);
-      renderer.autoClear = clear;
     }
   }
   const seen = new WeakMap();

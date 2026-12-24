@@ -3,6 +3,7 @@
 // extinction and point/spot irradiance, and reprojects its low-resolution history. Empty space
 // has exactly zero optical depth. All GPU/storage budgets are fixed at construction/preset time.
 import * as THREE from 'three';
+import { FullscreenPass } from '../post/fullscreenPass.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -347,15 +348,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms,
     depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
   });
-  const geometry = new THREE.PlaneGeometry(2, 2);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.matrixAutoUpdate = false;
-  const scene = new THREE.Scene();
-  scene.matrixWorldAutoUpdate = false;
-  scene.add(mesh);
-  const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  quadCamera.matrixWorldAutoUpdate = false;
+  const pass = new FullscreenPass(material, false);
   const viewProjection = new THREE.Matrix4();
   const priorProjection = new THREE.Matrix4();
   const priorCameraPosition = new THREE.Vector3();
@@ -548,14 +541,14 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     uniforms.tHistory.value = historyValid ? read.texture : emptyTexture;
     uniforms.tHistoryDepth.value = historyValid ? read.textures[1] : emptyTexture;
     const previousTarget = renderer.getRenderTarget();
-    const previousAutoClear = renderer.autoClear;
     try {
-      renderer.autoClear = false;
       // The target already owns a full-size physical viewport and scissor. A
       // canvas setViewport here applies devicePixelRatio a second time and
       // restoring the canvas rectangle over the parent target clips its pass.
-      renderer.setRenderTarget(write);
-      renderer.render(scene, quadCamera);
+      if (!pass.render(renderer, material, write)) {
+        invalidateHistory('draw-declined');
+        return null;
+      }
       output = write.texture; outputDepth = write.textures[1];
       active = true;
       renderedFrames++;
@@ -568,7 +561,6 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       writeIndex = 1 - writeIndex;
       return output;
     } finally {
-      renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
       uniforms.tDepth.value = emptyTexture;
       uniforms.tHistory.value = emptyTexture;
@@ -626,10 +618,10 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       for (const target of targets) { await yieldToMain(); renderer.initRenderTarget(target); }
       await yieldToMain();
       renderer.setRenderTarget(targets[0]);
-      renderer.compile(scene, quadCamera);
+      renderer.compile(pass.scene, pass.camera);
       // Admit the private fullscreen geometry while loading. With zero media this is a neutral
       // disposable offscreen draw; first entry into a dusty location must not upload new buffers.
-      renderer.render(scene, quadCamera);
+      pass.render(renderer, material, targets[0]);
     } finally { renderer.setRenderTarget(previousTarget); }
   }
 
@@ -666,7 +658,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     disposed = true; active = false; historyValid = false;
     if (disposeGpu) for (const target of targets) target.dispose();
     targets.length = 0;
-    if (disposeGpu) { material.dispose(); geometry.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); }
+    if (disposeGpu) { material.dispose(); pass.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); }
     media = null; lights = null; previousDepthTexture = null;
     output = emptyTexture; outputDepth = emptyTexture;
     uniforms.tDepth.value = null; uniforms.tHistory.value = null; uniforms.tHistoryDepth.value = null;
@@ -681,7 +673,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     setLights(value) { lights = Array.isArray(value) ? value : null; },
     setEnabled(value) { const next = value !== false; if (next !== enabled) { enabled = next; active = false; invalidateHistory('enabled-change'); } },
     openingProgramMaterials() { return supported && !disposed ? [material] : []; },
-    contextLossResources() { return [...targets, geometry, material, emptyTexture, emptyShadowTexture]; },
+    contextLossResources() { return [...targets, pass.mesh.geometry, material, emptyTexture, emptyShadowTexture]; },
     get texture() { return output; },
     get depthTexture() { return outputDepth; },
     get active() { return active; },

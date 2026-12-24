@@ -1,5 +1,6 @@
 import { updateTravelSky } from './sectorVisualTransition.js';
 import * as THREE from 'three';
+import { fullscreenTriangle } from './post/fullscreenPass.js';
 import { rebuildDeepFieldStars, scheduleDeepFieldStarsRefill, STELLAR_FORMATIONS } from './deepFieldStars.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import {
@@ -175,10 +176,7 @@ export function installDeepFieldPresentation(Background) {
     const material = this.layerMaterial;
     const mesh = this.layerMesh;
     if (!material || !mesh || !this.camera) throw new Error('Deep field layer contract unavailable');
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-      -1, -1, 0, 3, -1, 0, -1, 3, 0,
-    ], 3));
+    const geometry = fullscreenTriangle(false);
     geometry.userData.deepFieldFullscreen = true;
     this.layerGeometry.dispose();
     this.layerGeometry = geometry;
