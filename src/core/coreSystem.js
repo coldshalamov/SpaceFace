@@ -10,7 +10,7 @@ import {
 } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
-import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
+import { beginDirtyTick, markSnapshotPose, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { measuredSkinAllowedFor } from '../data/collisionProxyManifests.js';
@@ -30,18 +30,19 @@ import {
 export { registerEntityTag, syncEntityTags } from './entityQuery.js';
 
 
+function emptyLane(lane) { return !lane || lane.length === 0; }
+
 function shortLivedClockLanesEmpty(index) {
   if (!index || index.__spacefaceEntityIndexV1 !== true || index.ready !== true) return false;
-  const empty = (lane) => !lane || lane.length === 0;
-  return empty(index.projectiles)
-    && empty(index.fx)
-    && empty(index.bombs)
-    && empty(index.charges)
-    && empty(index.pickups)
-    && empty(index.payloads)
-    && empty(index.mines)
-    && empty(index.vectorMines)
-    && empty(index.snares);
+  return emptyLane(index.projectiles)
+    && emptyLane(index.fx)
+    && emptyLane(index.bombs)
+    && emptyLane(index.charges)
+    && emptyLane(index.pickups)
+    && emptyLane(index.payloads)
+    && emptyLane(index.mines)
+    && emptyLane(index.vectorMines)
+    && emptyLane(index.snares);
 }
 
 // Snapshot before publishing removals. Event handlers can kill another body
@@ -103,67 +104,39 @@ function clearPlayerLockOnRecycle(state, deadId) {
 }
 
 export function clearRecycledEntityPointers(state, id) {
-  if (!state || id == null) return;
-  const player = state.player;
-  if (player) {
-    if (player.targetId === id) clearPlayerLockOnRecycle(state, id);
-    if (player.miningTargetId === id) player.miningTargetId = null;
-    if (player.flybyFocus && player.flybyFocus.targetId === id) player.flybyFocus.targetId = null;
-  }
-  const nav = state.nav;
-  if (nav) {
-    if (nav.waypoint && nav.waypoint.targetEntityId === id) nav.waypoint.targetEntityId = null;
-    if (nav.autopilot && nav.autopilot.targetEntityId === id) nav.autopilot.targetEntityId = null;
-  }
-  const bridle = state.masslineBridle;
-  if (bridle && typeof bridle === 'object') {
-    if (bridle.sourceId === id) bridle.sourceId = null;
-    if (bridle.targetId === id) bridle.targetId = null;
-  }
-  const list = state.entityList;
-  if (!Array.isArray(list)) return;
-  for (let n = 0; n < list.length; n++) {
-    const other = list[n];
-    if (!other || other.id === id) continue;
-    if (other.ownerId === id) other.ownerId = null;
-    const combat = other.data && other.data.combat;
-    if (!combat) continue;
-    if (combat.targetId === id) combat.targetId = null;
-    if (combat.lockTarget === id) combat.lockTarget = null;
-  }
+  if (state && id != null) clearRecycledPointers(state, id, null);
 }
 
-function clearRecycledEntityPointersBatch(state, recycledIds) {
-  if (!state || !recycledIds || recycledIds.size === 0) return;
-  if (recycledIds.size === 1) {
-    for (const id of recycledIds) { clearRecycledEntityPointers(state, id); return; }
-  }
+function recycled(value, id, ids) {
+  return ids ? value != null && ids.has(value) : value === id;
+}
+
+function clearRecycledPointers(state, id, ids) {
   const player = state.player;
   if (player) {
-    if (player.targetId != null && recycledIds.has(player.targetId)) clearPlayerLockOnRecycle(state, player.targetId);
-    if (recycledIds.has(player.miningTargetId)) player.miningTargetId = null;
-    if (player.flybyFocus && recycledIds.has(player.flybyFocus.targetId)) player.flybyFocus.targetId = null;
+    if (recycled(player.targetId, id, ids)) clearPlayerLockOnRecycle(state, player.targetId);
+    if (recycled(player.miningTargetId, id, ids)) player.miningTargetId = null;
+    if (recycled(player.flybyFocus?.targetId, id, ids)) player.flybyFocus.targetId = null;
   }
   const nav = state.nav;
-  if (nav) {
-    if (nav.waypoint && recycledIds.has(nav.waypoint.targetEntityId)) nav.waypoint.targetEntityId = null;
-    if (nav.autopilot && recycledIds.has(nav.autopilot.targetEntityId)) nav.autopilot.targetEntityId = null;
-  }
+  if (recycled(nav?.waypoint?.targetEntityId, id, ids)) nav.waypoint.targetEntityId = null;
+  if (recycled(nav?.autopilot?.targetEntityId, id, ids)) nav.autopilot.targetEntityId = null;
   const bridle = state.masslineBridle;
   if (bridle && typeof bridle === 'object') {
-    if (recycledIds.has(bridle.sourceId)) bridle.sourceId = null;
-    if (recycledIds.has(bridle.targetId)) bridle.targetId = null;
+    if (recycled(bridle.sourceId, id, ids)) bridle.sourceId = null;
+    if (recycled(bridle.targetId, id, ids)) bridle.targetId = null;
   }
   const list = state.entityList;
   if (!Array.isArray(list)) return;
+  // Singles still occupy the list. Batches have already swap-popped every corpse.
   for (let n = 0; n < list.length; n++) {
     const other = list[n];
-    if (!other) continue;
-    if (other.ownerId != null && other.ownerId !== other.id && recycledIds.has(other.ownerId)) other.ownerId = null;
-    const combat = other.data && other.data.combat;
+    if (!other || (!ids && other.id === id)) continue;
+    if (recycled(other.ownerId, id, ids) && other.ownerId !== other.id) other.ownerId = null;
+    const combat = other.data?.combat;
     if (!combat) continue;
-    if (combat.targetId != null && combat.targetId !== other.id && recycledIds.has(combat.targetId)) combat.targetId = null;
-    if (combat.lockTarget != null && combat.lockTarget !== other.id && recycledIds.has(combat.lockTarget)) combat.lockTarget = null;
+    if (recycled(combat.targetId, id, ids) && combat.targetId !== other.id) combat.targetId = null;
+    if (recycled(combat.lockTarget, id, ids) && combat.lockTarget !== other.id) combat.lockTarget = null;
   }
 }
 
@@ -269,6 +242,8 @@ function stagedEntriesCurrent({ source, kind, values }) {
 
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
+  const dirtyId = stagedOwnValue(entity, 'id'), dirtyTail = stagedOwnValue(journal, 'count');
+  if (!Number.isSafeInteger(dirtyTail) || dirtyTail < 0) throw STAGED_STORAGE_UNSUPPORTED;
   const ownKeys=Reflect.ownKeys,desc=Object.getOwnPropertyDescriptor;
   const sameDescriptor=(a,b)=>!!a && !!b && 'value' in a && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
@@ -280,8 +255,10 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
       // Integer-indexed properties have fixed attributes. Never allocate a
       // property descriptor for every unused slot of a long-lived save.
       if(proto!==Uint32Array.prototype || ownKeys(source).length!==source.length)throw STAGED_STORAGE_UNSUPPORTED;
-      values=new Uint32Array(source);
-      copy=new Uint32Array(values);
+      // One mark can change its three id cells and the next packed ID.
+      // Keep those originals so the working copy can double as the baseline.
+      copy = new Uint32Array(source);
+      values = [dirtyId, copy[dirtyId], dirtyTail, copy[dirtyTail]];
     }else if(kind==='map' || kind==='set'){
       const roster = source === entities && proto === EntityRoster.prototype;
       if (ownKeys(source).length || (!roster && proto !== (kind === 'map' ? Map.prototype : Set.prototype))) throw STAGED_STORAGE_UNSUPPORTED;
@@ -349,8 +326,8 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     if(Object.getPrototypeOf(n.source)!==n.proto)return false;
     const keys=ownKeys(n.source);
     if(n.kind==='typed'){
-      if(n.source.length!==n.values.length || keys.length!==n.values.length)return false;
-      for(let i=0;i<n.values.length;i++)if(n.source[i]!==n.values[i])return false;
+      if (n.source.length !== n.copy.length || keys.length !== n.copy.length) return false;
+      for (let i = 0; i < n.copy.length; i++) if (n.source[i] !== n.copy[i]) return false;
       return true;
     }
     if(n.kind==='map' || n.kind==='set')return keys.length===0 && stagedEntriesCurrent(n);
@@ -375,7 +352,14 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     }else if(n.kind==='set'){
       Set.prototype.forEach.call(n.copy,value=>{if(!Set.prototype.has.call(n.source,value))actions.push(()=>Set.prototype.add.call(n.source,value));});
     }else if(n.kind==='typed'){
-      for(let i=0;i<n.copy.length;i++)if(n.copy[i]!==n.values[i]){const value=n.copy[i];actions.push(()=>{n.source[i]=value;});}
+      // Grown columns publish by reference through the parent journal above.
+      // Undo the in-place edits here before current() checks every original cell.
+      for (let k = 0; k < n.values.length; k += 2) {
+        const i = n.values[k], before = n.values[k + 1], value = n.copy[i];
+        if (value === before) continue;
+        n.copy[i] = before;
+        actions.push(() => { n.source[i] = value; });
+      }
     }else for(const key of ownKeys(n.copy)){
       const value=original(desc(n.copy,key).value),before=desc(n.source,key);
       if(!before || !Object.is(before.value,value))actions.push(()=>Object.defineProperty(n.source,key,{value,writable:true,enumerable:true,configurable:true}));
@@ -433,14 +417,8 @@ function snapshotMover(state, e, admitPose) {
   const pos = e.pos;
   const x = pos.x, z = pos.z;
   if (admitPose) admitPose(e, x, z);
-  const vel = e.vel;
-  const vx = vel ? (+vel.x || 0) : 0;
-  const vz = vel ? (+vel.z || 0) : 0;
-  const prev = e.prevPos;
-  // Motion alone requires a pose mark. Compare the old pose only for a
-  // stationary body, which can still have been repositioned or turned.
-  const changed = vx * vx + vz * vz > 1e-8
-    || !prev || prev.x !== x || prev.z !== z || e.prevRot !== e.rot;
+  const vel = e.vel, prev = e.prevPos;
+  const changed = ColumnVec3.planarMotion(vel, prev, x, z) || e.prevRot !== e.rot;
   if (!changed && e.physicsSleeping === true && !e.flags?.noInterp) {
     const swy = +e.angVel || 0;
     if (swy * swy <= 1e-8) return;
@@ -450,25 +428,26 @@ function snapshotMover(state, e, admitPose) {
   e.prevRot = e.rot;
   e.prevBank = e.bank;
   e.prevPitch = e.pitch;
-  if (changed) markDirty(state, e.id, DIRTY.POSE);
+  if (changed) markSnapshotPose(state, e.id);
 }
 
 // Both the ordered projectile iterator and the mover loop admit only live bodies.
 // Only a clock reaching its deadline can turn this visit into a removal.
 function advanceLifetime(state, e, store, slot, dt, life) {
-  let expired = false;
   if (life !== Infinity) {
     const remaining = life - dt;
     if (slot >= 0) store.life[slot] = remaining;
     else e.ttl = remaining;
-    expired = remaining <= 0;
+    if (remaining <= 0) return expireBody(state, e, store);
   }
-  if (!expired) {
-    const data = e.data, due = data?.despawnAt;
-    if (due == null || !(state.simTime >= due)) return false;
-    const release = data.despawnAtReason;
-    if (release?.at === due && typeof release.reason === 'string') deferredRemovalReasons.set(e, release.reason);
-  }
+  const data = e.data, due = data?.despawnAt;
+  if (due == null || !(state.simTime >= due)) return false;
+  const release = data.despawnAtReason;
+  if (release?.at === due && typeof release.reason === 'string') deferredRemovalReasons.set(e, release.reason);
+  return expireBody(state, e, store);
+}
+
+function expireBody(state, e, store) {
   e.alive = false;
   if (e.type === 'projectile') store.retire(e);
   noteActivityEntityDied(state, e);
@@ -935,42 +914,15 @@ export const core = {
   },
 
   _removeEntityAtIndex(i, state, opts) {
-    const list = state.entityList;
-    const e = list[i];
+    const list = state.entityList, e = list[i];
     if (!e) return false;
     const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
-    e.alive = false;
-    noteActivityEntityRetired(state, e);
-    clearEntityRuntime(e);
-    this._publishPresentation?.('recordDestroy', e);
-    markDirty(state, e.id, DIRTY.MEMBERSHIP);
-    removeEntityIndex(state.entityIndex, e);
-    // The entity ref rides the receipt because ids recycle — a queued receipt can flush
-    // after a different occupant took the id, and identity subscribers (spawnBudget's slot
-    // release) compare this ref, not the id alone.
-    const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
-    noteRemovalReason(destroyed, e, opts);
-    this.bus.queue('entity:destroyed', destroyed);
-    noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
-    freeProjectileSlot(e, projectileStoreFor(state));
-    releaseEntityTransform(state.transforms, e);
-    // Far shelving writes its row before removing the body, and dressing/field rows can hold an
-    // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
-    // one mesh and presentation slot. The id comes back once that row promotes and the body dies.
-      if (!worldLedgerHoldsId(state.world, e.id)) {
-      clearRecycledEntityPointers(state, e.id);
-      state.freeIds.push(e.id);
-    }
-    const last = list.pop();
-    if (i < list.length) list[i] = last;
-    noteEntityListSwapPop(list, e, i);
+    retireEntity(this, state, list, i, e, opts, null);
     settleEntityIndexSource(state.entityIndex, list, wasSynced);
     return true;
   },
 
-  // Batch twin of _removeEntityAtIndex for multi-corpse ticks: same per-corpse bookkeeping and
-  // the same swap-pop applied highest-index-first, but the index strip runs once via
-  // removeEntitiesFromIndex instead of re-scanning every bucket per corpse.
+  // Defer index and pointer cleanup so a burst of deaths costs one scan per lane.
   _removeEntitiesAtIndices(indices, state, opts) {
     const list = state.entityList;
     if (!Array.isArray(list) || !indices || indices.length === 0) return 0;
@@ -990,38 +942,21 @@ export const core = {
       const i = indices[k];
       const e = list[i];
       if (!e) continue;
-      e.alive = false;
-      noteActivityEntityRetired(state, e);
-      clearEntityRuntime(e);
-      this._publishPresentation?.('recordDestroy', e);
-      markDirty(state, e.id, DIRTY.MEMBERSHIP);
-      // Same literal receipt (and same generation ref) as the single path: ids recycle, and a
-      // queued receipt that flushes after a new occupant took the id must not release that
-      // occupant's binding.
-      const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
-      noteRemovalReason(destroyed, e, opts);
-      this.bus.queue('entity:destroyed', destroyed);
-      noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
-      freeProjectileSlot(e, projectileStoreFor(state));
-      releaseEntityTransform(state.transforms, e);
-      // Same recycle guard as the single path: ledger-held ids come back when the row dies.
-      if (!worldLedgerHoldsId(state.world, e.id)) {
-        recycledIds.add(e.id);
-        state.freeIds.push(e.id);
-      }
-      const last = list.pop();
-      if (i < list.length) list[i] = last;
-      noteEntityListSwapPop(list, e, i);
+      retireEntity(this, state, list, i, e, opts, recycledIds);
       corpses.push(e);
     }
     if (recycledIds.size > 0) {
-      clearRecycledEntityPointersBatch(state, recycledIds);
+      if (recycledIds.size === 1) {
+        for (const id of recycledIds) clearRecycledEntityPointers(state, id);
+      } else clearRecycledPointers(state, null, recycledIds);
       recycledIds.clear();
     }
-    if (corpses.length === 0) return 0;
+    const count = corpses.length;
+    if (count === 0) return 0;
     removeEntitiesFromIndex(state.entityIndex, corpses);
+    corpses.length = 0;
     settleEntityIndexSource(state.entityIndex, list, wasSynced);
-    return corpses.length;
+    return count;
   },
 
   // Drain enqueued corpse-decoration spawn jobs against the spawn ledger: each job pays its
@@ -1171,6 +1106,31 @@ export const core = {
     this.bus.flush();
   },
 };
+
+function retireEntity(owner, state, list, i, e, opts, recycledIds) {
+  e.alive = false;
+  noteActivityEntityRetired(state, e);
+  clearEntityRuntime(e);
+  owner._publishPresentation?.('recordDestroy', e);
+  markDirty(state, e.id, DIRTY.MEMBERSHIP);
+  if (!recycledIds) removeEntityIndex(state.entityIndex, e);
+  // A queued receipt can outlive the numeric id. Subscribers need this exact occupant.
+  const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
+  noteRemovalReason(destroyed, e, opts);
+  owner.bus.queue('entity:destroyed', destroyed);
+  noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
+  freeProjectileSlot(e, projectileStoreFor(state));
+  releaseEntityTransform(state.transforms, e);
+  // Shelved, field and dressing rows retain their ids until those rows die.
+  if (!worldLedgerHoldsId(state.world, e.id)) {
+    if (recycledIds) recycledIds.add(e.id);
+    else clearRecycledEntityPointers(state, e.id);
+    state.freeIds.push(e.id);
+  }
+  const last = list.pop();
+  if (i < list.length) list[i] = last;
+  noteEntityListSwapPop(list, e, i);
+}
 
 function ensureEntityIndex(state) {
   const existing = state.entityIndex;

@@ -84,6 +84,8 @@ export function ensureDirtyJournal(state) {
 export function beginDirtyTick(state, tick) {
   const journal = ensureDirtyJournal(state);
   if (!journal) return null;
+  // Validate restored columns once before the mover snapshot's batch of pose marks.
+  growColumns(journal, -1);
   const t = tick | 0;
   if (journal.tick !== t) {
     journal.tick = t;
@@ -107,6 +109,23 @@ function occupantOf(state, nid) {
   return Number.isSafeInteger(occ) && occ > 0 ? occ : 0;
 }
 
+function firstMark(state, journal, id, bits) {
+  journal.entityGen[id] = journal.generation;
+  journal.entityOcc[id] = occupantOf(state, id);
+  journal.entityBits[id] = bits;
+  growPacked(journal, journal.count + 1);
+  journal.ids[journal.count++] = id;
+}
+
+// Only during the mover snapshot immediately after beginDirtyTick. Repeated ids
+// still use the full occupant replacement rules, even on the same tick.
+export function markSnapshotPose(state, id) {
+  const journal = state.dirtyJournal;
+  if (Number.isInteger(id) && id >= 0 && id < journal.capacity && journal.entityGen[id] !== journal.generation) {
+    firstMark(state, journal, id, DIRTY.POSE);
+  } else markDirty(state, id, DIRTY.POSE);
+}
+
 export function markDirty(state, id, mask) {
   const nid = numericId(id);
   if (nid < 0) return;
@@ -115,15 +134,7 @@ export function markDirty(state, id, mask) {
   const bits = mask | 0;
   if (!bits) return;
   growColumns(journal, nid);
-  const generation = journal.generation;
-  if (journal.entityGen[nid] !== generation) {
-    journal.entityGen[nid] = generation;
-    journal.entityOcc[nid] = occupantOf(state, nid);
-    journal.entityBits[nid] = bits;
-    growPacked(journal, journal.count + 1);
-    journal.ids[journal.count++] = nid;
-    return;
-  }
+  if (journal.entityGen[nid] !== journal.generation) return firstMark(state, journal, nid, bits);
   const occ = occupantOf(state, nid);
   const storedOcc = journal.entityOcc[nid];
   if (storedOcc !== 0 && occ !== 0 && occ !== storedOcc) {

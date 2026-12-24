@@ -303,6 +303,17 @@ export class ColumnVec3 {
     return pos.#P === table && prevPos.#P === table && prevPos.#s === s && table.poseStamp[s] !== table.poseEpoch;
   }
 
+  // Compare through each view's own columns. A replaced or retired vector may
+  // have a completely different slot from its neighbours, even on one entity.
+  static planarMotion(vel, prev, x, z) {
+    if (vel instanceof ColumnVec3 && prev instanceof ColumnVec3) {
+      const s = vel.#s, vx = vel.#X[s] || 0, vz = vel.#Z[s] || 0;
+      return vx * vx + vz * vz > 1e-8 || prev.#X[prev.#s] !== x || prev.#Z[prev.#s] !== z;
+    }
+    const vx = vel ? (+vel.x || 0) : 0, vz = vel ? (+vel.z || 0) : 0;
+    return vx * vx + vz * vz > 1e-8 || !prev || prev.x !== x || prev.z !== z;
+  }
+
   /** The table this view belongs to, or null for anything that is not a ColumnVec3. */
   static tableOf(v) { return v instanceof ColumnVec3 ? v.#T : null; }
   static slotOf(v) { return v instanceof ColumnVec3 ? (v.#T ? v.#s : 0) : -1; }
