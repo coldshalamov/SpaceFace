@@ -53,7 +53,7 @@ import { buildRubricVisual } from './characters/rubricModel.js';
 import { buildRuckusVisual } from './characters/ruckusModel.js';
 import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
@@ -64,12 +64,6 @@ import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surv
 import {
   COMMON_ROCK_MATERIAL_ROLES,
   COMMON_ROCK_MINERAL_SHEEN,
-  COMMON_ROCK_UV_TRANSFORMS,
-  COMMON_ROCK_VARIANTS,
-  displacementScalar as geologyDisplacement,
-  familySilhouette as geologyFamilySilhouette,
-  silhouetteRadius as geologySilhouetteRadius,
-  surfaceResponse as geologySurfaceResponse,
 } from './objectSpaceGeology.js';
 import { configurePlanarAdditiveMaterial } from './planarAdditivePolicy.js';
 import { holdStaticBatchGeometry, releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
@@ -2497,181 +2491,10 @@ function canonicalAstTypeId(typeId) {
   return AST_TYPE_ALIASES[id] || id;
 }
 
-function applyBoxAsteroidUvs(geometry, scaleU = 0.5, scaleV = 0.5) {
-  const pos = geometry.getAttribute('position');
-  const uv = geometry.getAttribute('uv');
-  if (!pos || !uv) return;
-  const ax = new THREE.Vector3(), bx = new THREE.Vector3(), cx = new THREE.Vector3();
-  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
-  const verts = [ax, bx, cx];
-  for (let i = 0; i + 2 < pos.count; i += 3) {
-    ax.fromBufferAttribute(pos, i);
-    bx.fromBufferAttribute(pos, i + 1);
-    cx.fromBufferAttribute(pos, i + 2);
-    e1.subVectors(bx, ax);
-    e2.subVectors(cx, ax);
-    fn.crossVectors(e1, e2);
-    const nx = Math.abs(fn.x), ny = Math.abs(fn.y), nz = Math.abs(fn.z);
-    for (let k = 0; k < 3; k++) {
-      const p = verts[k];
-      let uRaw, vRaw;
-      if (ny >= nx && ny >= nz) {
-        uRaw = p.x;
-        vRaw = fn.y >= 0 ? -p.z : p.z;
-      } else if (nx >= nz) {
-        uRaw = fn.x >= 0 ? -p.z : p.z;
-        vRaw = p.y;
-      } else {
-        uRaw = fn.z >= 0 ? p.x : -p.x;
-        vRaw = p.y;
-      }
-      uv.setXY(i + k, uRaw * scaleU + 0.5, vRaw * scaleV + 0.5);
-    }
-  }
-  uv.needsUpdate = true;
-}
-
-function transformCommonRockUvs(geometry, variantIdx) {
-  const uv = geometry.getAttribute('uv');
-  const transform = COMMON_ROCK_UV_TRANSFORMS[variantIdx];
-  if (!uv || !transform) return null;
-  const cosine = Math.cos(transform.rotation);
-  const sine = Math.sin(transform.rotation);
-  for (let index = 0; index < uv.count; index++) {
-    const centeredU = uv.getX(index) - 0.5;
-    const centeredV = uv.getY(index) - 0.5;
-    const rotatedU = centeredU * cosine - centeredV * sine;
-    const rotatedV = centeredU * sine + centeredV * cosine;
-    uv.setXY(
-      index,
-      rotatedU * transform.scale[0] + 0.5 + transform.offset[0],
-      rotatedV * transform.scale[1] + 0.5 + transform.offset[1],
-    );
-  }
-  uv.needsUpdate = true;
-  return transform;
-}
-
 function astDisplacedGeometry(typeId, def, variantIdx) {
   const key = `ast:geology-v7:${typeId}:${variantIdx}`;
-  return getGeometry(key, () => {
-    const geo = new THREE.IcosahedronGeometry(1, def.detail + 1);
-    const pos = geo.attributes.position;
-    const normal = geo.attributes.normal;
-    const isCommonRock = typeId === 'ast_common_rock';
-    const isIce = typeId === 'ast_icy';
-    const colors = isCommonRock ? new Float32Array(pos.count * 3) : null;
-    const geologyPbr = isCommonRock ? new Float32Array(pos.count * 4) : null;
-    const dominantRoleCounts = { matrix: 0, fracture: 0, regolith: 0, ferrite: 0 };
-    const responseRanges = {
-      ao: [Infinity, -Infinity],
-      roughness: [Infinity, -Infinity],
-      metalness: [Infinity, -Infinity],
-      normalStrength: [Infinity, -Infinity],
-      silhouetteRadius: [Infinity, -Infinity],
-    };
-    const v = new THREE.Vector3();
-    const surfaceNormal = new THREE.Vector3();
-    const rnd = mulberryLite(hashId(typeId) + variantIdx * 911);
-    // per-geometry random lattice offsets so each variant displaces differently but deterministically
-    const ox = rnd() * 100, oy = rnd() * 100, oz = rnd() * 100;
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      // Micro-breakup stays subordinate to the object-space fracture planes and strata fields.
-      surfaceNormal.copy(v).normalize();
-      let d = 0, amp = 1, f = 1.7;
-      for (let o = 0; o < 3; o++) {
-        d += amp * Math.sin(surfaceNormal.x * f * 3.1 + ox)
-          * Math.cos(surfaceNormal.y * f * 2.7 + oy)
-          * Math.sin(surfaceNormal.z * f * 3.3 + oz);
-        amp *= 0.5; f *= 2.0;
-      }
-      const silhouetteRadius = isCommonRock
-        ? geologySilhouetteRadius(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx)
-        : geologyFamilySilhouette(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, def.variant, variantIdx);
-      const scale = isCommonRock
-        ? silhouetteRadius
-          + geologyDisplacement(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx) * 1.9
-          + def.displace * d * 0.16
-        : silhouetteRadius + def.displace * d * 0.14;
-      v.multiplyScalar(Math.max(0.5, scale));
-      pos.setXYZ(i, v.x, v.y, v.z);
-      // Keep an intermediate radial normal for deterministic geology tone sampling. Final normals
-      // below are rebuilt directly from displaced triangle geometry across shared positions.
-      surfaceNormal.copy(v).normalize();
-      normal.setXYZ(i, surfaceNormal.x, surfaceNormal.y, surfaceNormal.z);
-      if (isCommonRock) {
-        const response = geologySurfaceResponse(
-          surfaceNormal.x,
-          surfaceNormal.y,
-          surfaceNormal.z,
-          variantIdx,
-        );
-        colors[i * 3] = response.baseColor[0];
-        colors[i * 3 + 1] = response.baseColor[1];
-        colors[i * 3 + 2] = response.baseColor[2];
-        geologyPbr[i * 4] = response.ao;
-        geologyPbr[i * 4 + 1] = response.roughness;
-        geologyPbr[i * 4 + 2] = response.metalness;
-        geologyPbr[i * 4 + 3] = response.normalStrength;
-        const dominantRole = Object.entries(response.roleWeights)
-          .reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
-        dominantRoleCounts[dominantRole]++;
-        for (const [field, value] of Object.entries({
-          ao: response.ao,
-          roughness: response.roughness,
-          metalness: response.metalness,
-          normalStrength: response.normalStrength,
-          silhouetteRadius,
-        })) {
-          responseRanges[field][0] = Math.min(responseRanges[field][0], value);
-          responseRanges[field][1] = Math.max(responseRanges[field][1], value);
-        }
-      }
-    }
-    normal.needsUpdate = true;
-    if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    if (geologyPbr) geo.setAttribute('sfGeologyPbr', new THREE.BufferAttribute(geologyPbr, 4));
-    // Box-projected UVs eliminate the spherical +/-Y polar pinch and meridian wrap seam on
-    // displaced icospheres while compensating for ROCK_FAMILY_REPEAT [4, 2] on family ores.
-    const isFamilyRock = def.variant === 'metal' || def.variant === 'crystal' || def.variant === 'exotic';
-    if (isCommonRock) applyBoxAsteroidUvs(geo, 0.52, 0.52);
-    else if (isFamilyRock) applyBoxAsteroidUvs(geo, 0.25, 0.5);
-    else applyBoxAsteroidUvs(geo, 0.5, 0.5);
-    const uvTransform = isCommonRock ? transformCommonRockUvs(geo, variantIdx) : null;
-    if (isCommonRock) {
-      // toCreasedNormals merges exclusively on quantized position, preserving smooth intra-plane
-      // normals across UV projection boundaries as well as crisp 34-degree geological fracture breaks.
-      const denseSmooth = toCreasedNormals(geo, THREE.MathUtils.degToRad(34));
-      denseSmooth.computeBoundingSphere();
-      denseSmooth.userData.spacefaceGeology = {
-        schema: 'spaceface.commonRockGeology.v4',
-        surfaceRevision: 'pooled-fracture-mineral-v5',
-        variantIndex: variantIdx,
-        variantName: COMMON_ROCK_VARIANTS[variantIdx].name,
-        materialRoles: Object.keys(COMMON_ROCK_MATERIAL_ROLES),
-        dominantRoleCounts,
-        responseRanges,
-        uvTransform,
-        deterministic: true,
-        pbrAttribute: 'sfGeologyPbr',
-        pbrAttributeChannels: ['ao', 'roughness', 'metalness', 'normalStrength'],
-        normalPolicy: '34-degree selective crease with smooth intra-plane normals',
-      };
-      return denseSmooth;
-    }
-    const creaseDegrees = isIce ? 30 : (def.variant === 'metal' || def.variant === 'exotic' ? 32 : def.variant === 'crystal' ? 34 : 38);
-    const surfaced = toCreasedNormals(geo, THREE.MathUtils.degToRad(creaseDegrees));
-    surfaced.computeBoundingSphere();
-    surfaced.userData.spacefaceGeology = {
-      schema: 'spaceface.asteroidSurfaceNormals.v1',
-      typeId,
-      variantIndex: variantIdx,
-      normalPolicy: `${creaseDegrees}-degree displaced-surface crease`,
-      deterministic: true,
-    };
-    return surfaced;
-  });
+  return getGeometry(key, () => buildAsteroidGeometry(
+    typeId, def, variantIdx, mulberryLite(hashId(typeId) + variantIdx * 911)));
 }
 
 const COMMON_ROCK_PBR_SHADER_KEY = 'spaceface-common-rock-geology-pbr-v5';
@@ -2955,46 +2778,6 @@ export function upgradeFamilylessRockMaterials(root) {
   return count;
 }
 
-const _astVA = new THREE.Vector3();
-const _astVB = new THREE.Vector3();
-const _astVC = new THREE.Vector3();
-const _astCenter = new THREE.Vector3();
-const _astNormal = new THREE.Vector3();
-const _astTangent = new THREE.Vector3();
-const _astBitangent = new THREE.Vector3();
-const _astEdgeA = new THREE.Vector3();
-const _astEdgeB = new THREE.Vector3();
-const _astEdgeC = new THREE.Vector3();
-const _astEdgeTmp = new THREE.Vector3();
-const _astUp = new THREE.Vector3(0, 1, 0);
-
-function sampleAsteroidSurfaceFace(geo, faceIndex) {
-  const pos = geo.getAttribute('position');
-  const idx = geo.getIndex();
-  const base = faceIndex * 3;
-  const i0 = idx ? idx.getX(base) : base;
-  const i1 = idx ? idx.getX(base + 1) : base + 1;
-  const i2 = idx ? idx.getX(base + 2) : base + 2;
-  _astVA.fromBufferAttribute(pos, i0);
-  _astVB.fromBufferAttribute(pos, i1);
-  _astVC.fromBufferAttribute(pos, i2);
-  _astCenter.copy(_astVA).add(_astVB).add(_astVC).multiplyScalar(1 / 3);
-  _astEdgeA.subVectors(_astVB, _astVA);
-  _astEdgeB.subVectors(_astVC, _astVB);
-  _astEdgeC.subVectors(_astVA, _astVC);
-  _astNormal.crossVectors(_astEdgeA, _astEdgeTmp.subVectors(_astVC, _astVA)).normalize();
-  if (_astNormal.dot(_astCenter) < 0) _astNormal.negate();
-  const lenA = _astEdgeA.length(), lenB = _astEdgeB.length(), lenC = _astEdgeC.length();
-  let longest = _astEdgeA, maxLen = lenA;
-  if (lenB > maxLen) { longest = _astEdgeB; maxLen = lenB; }
-  if (lenC > maxLen) { longest = _astEdgeC; maxLen = lenC; }
-  _astTangent.copy(longest).normalize();
-  _astBitangent.crossVectors(_astTangent, _astNormal).normalize();
-  // Re-orthogonalize tangent against normal in case of tiny numerical drift.
-  _astTangent.crossVectors(_astNormal, _astBitangent).normalize();
-  return maxLen;
-}
-
 function buildCrystalShardMaterial(key, colorHex, emissiveHex, emissiveIntensity, metalness = 0.12) {
   return getMaterial(key, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(colorHex),
@@ -3007,32 +2790,16 @@ function buildCrystalShardMaterial(key, colorHex, emissiveHex, emissiveIntensity
   }), SHARED_MATERIAL_ROLE.ROCK));
 }
 
-function pickCrystalClusterFaces(geo, count, rnd) {
-  const pos = geo.getAttribute('position');
-  const idx = geo.getIndex();
-  const faceCount = Math.floor((idx ? idx.count : (pos ? pos.count : 0)) / 3);
-  if (faceCount <= 0) return [];
-  // Prefer distinct azimuth sectors with upward/equatorial facing so crystal clusters always read
-  // cleanly from the top-down gameplay camera as well as when tumbling.
-  const chosen = [];
-  const used = new Set();
-  const baseYaw = rnd() * Math.PI * 2;
-  for (let slot = 0; slot < count; slot++) {
-    const targetYaw = baseYaw + (slot * (Math.PI * 2)) / count;
-    const tx = Math.cos(targetYaw), tz = Math.sin(targetYaw);
-    let bestFace = -1, bestScore = -Infinity;
-    for (let k = 0; k < 28; k++) {
-      const f = Math.floor(rnd() * faceCount);
-      if (used.has(f)) continue;
-      sampleAsteroidSurfaceFace(geo, f);
-      const horiz = _astNormal.x * tx + _astNormal.z * tz;
-      const upBias = slot < 2 ? _astNormal.y * 1.1 : _astNormal.y * 0.45;
-      const score = horiz + upBias;
-      if (score > bestScore) { bestScore = score; bestFace = f; }
-    }
-    if (bestFace >= 0) { used.add(bestFace); chosen.push(bestFace); }
-  }
-  return chosen;
+function shardResources(isExotic) {
+  return {
+    key: isExotic ? 'd:exotic_shard' : 'd:shard',
+    geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
+    material: isExotic
+      ? buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25)
+      : buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12),
+    castShadow: false,
+    receiveShadow: false,
+  };
 }
 
 function buildAsteroid(e, ownedRockSurface) {
@@ -3042,7 +2809,8 @@ function buildAsteroid(e, ownedRockSurface) {
   const tint = e.data && e.data.tint; // optional sector tint override
   const substance = e.data && e.data.substance;
   const envMaterial = e.data && e.data.material;
-  const variantIdx = hashId(e.id) % 5; // 5 displacement variants per type, intact and chunk alike
+  const seed = hashId(e.id);
+  const variantIdx = seed % 5; // 5 displacement variants per type, intact and chunk alike
   // SHIFT-33: chunk/broken rocks carry data.isChunk (stamped by the mining split in
   // systems/mining.js and rupture fragments in systems/environmentMaterials.js). They keep
   // the hash-picked geometry variant above but wear the fresh-broken surface spec.
@@ -3078,54 +2846,9 @@ function buildAsteroid(e, ownedRockSurface) {
   }
   // Glossy faceted crystal clusters & exotic mineral blades erupting from rough dark host stone.
   if (!opticKind && (def.variant === 'crystal' || def.variant === 'exotic')) {
-    const rnd = mulberryLite(hashId(e.id));
-    const isExotic = def.variant === 'exotic';
-    const shardMat = isExotic
-      ? buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25)
-      : buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12);
-    const clusterCount = 3;
-    const perCluster = isExotic ? 3 : 4;
-    const anchorFaces = pickCrystalClusterFaces(geo, clusterCount, rnd);
-    const shardGeo = getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0));
-    const _clusterOffset = new THREE.Vector3();
-    for (let c = 0; c < anchorFaces.length; c++) {
-      sampleAsteroidSurfaceFace(geo, anchorFaces[c]);
-      const cx = _astCenter.x, cy = _astCenter.y, cz = _astCenter.z;
-      const nx = _astNormal.x, ny = _astNormal.y, nz = _astNormal.z;
-      const tx = _astTangent.x, ty = _astTangent.y, tz = _astTangent.z;
-      const bx = _astBitangent.x, by = _astBitangent.y, bz = _astBitangent.z;
-      for (let j = 0; j < perCluster; j++) {
-        const shard = new THREE.Mesh(shardGeo, shardMat);
-        const lead = j === 0;
-        const baseScale = lead
-          ? ((isExotic ? 0.92 : 1.02) + rnd() * 0.32)
-          : ((isExotic ? 0.55 : 0.62) + rnd() * 0.36);
-        const spread = lead ? 0 : (0.07 + rnd() * 0.08);
-        const ang = (j * 2.15) + rnd() * 0.8;
-        _clusterOffset.set(
-          tx * Math.cos(ang) * spread + bx * Math.sin(ang) * spread,
-          ty * Math.cos(ang) * spread + by * Math.sin(ang) * spread,
-          tz * Math.cos(ang) * spread + bz * Math.sin(ang) * spread,
-        );
-        // Seat each faceted crystal prism deep into the host fracture crevice so clusters erupt organically.
-        shard.position.set(cx, cy, cz)
-          .add(_clusterOffset)
-          .addScaledVector(_astNormal.set(nx, ny, nz), -0.04 * baseScale)
-          .multiplyScalar(R);
-        shard.quaternion.setFromUnitVectors(_astUp, _astNormal);
-        const splay = lead ? 0.22 : 0.58;
-        shard.rotateX((rnd() - 0.5) * splay);
-        shard.rotateZ((rnd() - 0.5) * splay);
-        shard.scale.set(
-          R * baseScale * (isExotic ? 0.68 : 0.86),
-          R * baseScale * (isExotic ? 2.05 : 1.78),
-          R * baseScale * (isExotic ? 0.68 : 0.86),
-        );
-        shard.userData.spacefaceTags = { greeble: true };
-        shard.userData.asteroidInstanceDetail = true;
-        g.add(shard);
-      }
-    }
+    const exotic = def.variant === 'exotic';
+    const shards = shardResources(exotic);
+    addCrystalClusters(g, geo, R, mulberryLite(seed), shards.geometry, shards.material, exotic);
   }
 
   if (opticKind) dressOpticCell(g, mesh, e, opticKind, variantIdx);
@@ -4844,22 +4567,8 @@ export function asteroidPoolWarmResources() {
         receiveShadow: true,
       });
     }
-    if (def.variant === 'crystal') {
-      resources.push({
-        key: 'd:shard',
-        geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
-        material: buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12),
-        castShadow: false,
-        receiveShadow: false,
-      });
-    } else if (def.variant === 'exotic') {
-      resources.push({
-        key: 'd:exotic_shard',
-        geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
-        material: buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25),
-        castShadow: false,
-        receiveShadow: false,
-      });
+    if (def.variant === 'crystal' || def.variant === 'exotic') {
+      resources.push(shardResources(def.variant === 'exotic'));
     }
   }
   for (const res of opticCellPoolResources((variant) => {
