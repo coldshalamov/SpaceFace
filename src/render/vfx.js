@@ -7,7 +7,7 @@ import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldF
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 // Presentation receives receipts. GPU records own shards, sparks, exhaust streaks, smoke
 // and breakup fragments. The host advances one clock and commits only changed ranges.
-// See _initPools, _subscribe, update, _commitLeanEffects and _clearWorldTransientMatter.
+// See _initPools, _subscribe, update, vfx/transientSprites.js and _clearWorldTransientMatter.
 import * as THREE from 'three';
 import { createIronKrakenDebris, ironKrakenDeathProfile } from './ironKrakenDebris.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -118,7 +118,7 @@ import {
   tableNpcTrailTier,
   tableVfxDrawWuFromState,
 } from './tabletopPolicy.js';
-import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, createFlashBudget, motionReducedFromSettings } from './vfxAccessibility.js';
+import { resolveVfxAccessibilityProfile, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
 import { createSceneLight, nocturneForScene, requestSceneLight, sceneLightPool, advanceSceneLights, eventPriorityClass } from './nocturne/bridge.js';
@@ -299,13 +299,8 @@ import {
 import { markKindForMaterial } from './weapons/contactMarks.js';
 import { ArcadeStructuralFx } from './combat/arcadeStructuralFx.js';
 import { createGasSystem } from './combat/gas/gasVolumeField.js';
-import { isVfxBudgetActive, VFX_BUDGET } from './vfx/vfxBudget.js';
-import {
-  createGpuParticlePool,
-  hullSmokeOpacity,
-  PuffOrder,
-  spritePuffGrowth,
-} from './vfx/gpuParticlePool.js';
+import { createTransientSpriteMethods, SPRITE_CAP } from './vfx/transientSprites.js';
+import { createGpuParticlePool } from './vfx/gpuParticlePool.js';
 import {
   VFX_WAKE_PHASE_AFTER,
   broodProbe,
@@ -332,7 +327,6 @@ import {
   flipbookSheetTexture,
   resetInstancedSpriteBuckets,
   writeInstancedSprite,
-  writeInstancedSpriteFields,
 } from './combat/instancedSpritePool.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -806,20 +800,9 @@ const FREIGHT_LANE_DASHES = 11;
 const FREIGHT_LANE_QUADS = 16;
 const INSTANCED_MATRIX_BUFFER = 0;
 const INSTANCED_COLOR_BUFFER = 1;
-const SPRITE_CAP = 256;
 // Status residue on hulls beyond the table draw range is re-checked this often (world seconds)
 // instead of every frame; a victim closing from the edge of that range is still off screen.
 const STATUS_ATTACHED_FAR_RECHECK_S = 0.25;
-/** A hull a smoke body may never bury: the player, and any hull the wave stamped as its champion. */
-function smokeProtectedHull(state, id) {
-  if (id == null || !state || !state.entities) return null;
-  const body = typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-  if (!body || body.alive === false || !body.pos) return null;
-  if (id === state.playerId) return body;
-  const data = body.data;
-  if (data && data.boss != null) return body;
-  return null;
-}
 const CONTACT_SPARK_COOLDOWN_TICKS = 6;
 const COLLISION_PRESENTATION_CACHE_CAP = 128;
 
@@ -2735,7 +2718,6 @@ export const vfx = {
     this._trailStreakColor = new THREE.Color();
 
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
-    this._spr = []; // parallel CPU state
     this._spriteBatches = createInstancedSpriteBuckets(
       scene, SPRITE_CAP, undefined, undefined, undefined, undefined, this._vfxTextures?.flipbookTextures,
     );
@@ -2750,28 +2732,7 @@ export const vfx = {
       localize: (x, z, out) => this._toLocalXZ(x, z, out),
     });
     this._gasAblationAt = new Map();
-    for (let i = 0; i < SPRITE_CAP; i++) {
-      this._spr.push({
-        alive: false, kind: SPR_FLASH, age: 0, life: 1, size0: 1, size1: 1,
-        op0: 1, op1: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, roll: 0, aspect: 1, seed: 0, axis: 0,
-        admissionPriority: DEFAULT_VFX_ADMISSION_PRIORITY, admissionSerial: -1,
-        ceresJobActionOwner: false,
-        r: 1, g: 1, b: 1,
-      });
-    }
-    this._sHead = 0;
-    this._activeSprites = new Int32Array(SPRITE_CAP);
-    // Normal-blended smoke must be written far-to-near. Keep its ordering workspace bounded and
-    // resident so dense explosions do not allocate or sort unrelated additive sprite families.
-    this._activeSpritePos = new Int32Array(SPRITE_CAP);
-    this._activeSpritePos.fill(-1);
-    this._freeSprites = new Int32Array(SPRITE_CAP);
-    for (let i = 0; i < SPRITE_CAP; i++) this._freeSprites[i] = SPRITE_CAP - 1 - i;
-    this._freeSpriteCount = SPRITE_CAP;
-    this._liveSpriteCount = 0;
-    // After the first quiet reset+commit(0) across 4 sprite buckets, skip
-    // re-assert/re-commit while liveSpriteCount===0. Soft-GPU fps not claimed.
-    this._spritesPublishedIdle = false;
+    this._initSpriteSlots();
     this._initLeanEffects(scene);
     this._syncParticleQuality();
 
@@ -3347,352 +3308,10 @@ export const vfx = {
     if (this._frameMembrane) this._frameMembrane.reset(this.state);
   },
 
-  // -------------------------------------------------------------------------
-  // Particle / sprite allocation
-  // -------------------------------------------------------------------------
-  // A smoke pass shares one census of the player and living champions. Only proximity to
-  // those hulls attenuates smoke, so open-space billows retain their authored opacity.
-  _smokeProtectedHulls() {
-    if (this._smokeProtectedFrame === true) return this._smokeProtectedList;
-    const state = this.state;
-    const list = this._smokeProtectedList || (this._smokeProtectedList = []);
-    list.length = 0;
-    const player = smokeProtectedHull(state, state && state.playerId);
-    if (player) list.push(player);
-    // A hull is stamped a boss once, at spawn (capitalBossRecord.stampBoss), so the boss ids can
-    // only change with the non-projectile membership. Walk the whole entity list on a membership
-    // change only; every other frame resolves the few cached ids (alive is re-read each frame, so
-    // a boss that dies mid-fight drops out on the very next frame). Unknown membership walks.
-    const epoch = indexMembershipEpoch(state);
-    const bossIds = this._smokeBossIds || (this._smokeBossIds = []);
-    const index = state && state.entityIndex;
-    if (epoch === null || epoch !== this._smokeBossEpoch || index !== this._smokeBossIndex) {
-      bossIds.length = 0;
-      const entities = state && state.entityList;
-      if (Array.isArray(entities)) {
-        for (let i = 0; i < entities.length; i++) {
-          const e = entities[i];
-          if (!e || e.id === state.playerId) continue;
-          const data = e.data;
-          if (!data || data.boss == null) continue;
-          bossIds.push(e.id);
-        }
-      }
-      this._smokeBossEpoch = epoch;
-      this._smokeBossIndex = index;
-    }
-    const entities = state && state.entities;
-    if (bossIds.length > 0 && entities && typeof entities.get === 'function') {
-      for (let i = 0; i < bossIds.length; i++) {
-        const e = entities.get(bossIds[i]);
-        if (!e || e.alive === false || e.data == null || e.data.boss == null) continue;
-        list.push(e);
-      }
-    }
-    this._smokeProtectedFrame = true;
-    return list;
-  },
-
-  _smokeOpacityCapNear(x, z, scale) {
-    const hulls = this._smokeProtectedHulls();
-    if (!hulls.length) return 1;
-    const radius = Math.max(0.5, Number(scale) || 0);
-    let cap = 1;
-    for (let i = 0; i < hulls.length; i++) {
-      const hull = hulls[i];
-      cap = Math.min(cap, hullSmokeOpacity(
-        (hull.pos.x || 0) - x, (hull.pos.z || 0) - z, radius, Number(hull.radius),
-      ));
-    }
-    return cap;
-  },
-
-  _lowestPrioritySpriteSlot() {
-    if (!(this._liveSpriteCount > 0)) return -1;
-    const active = this._activeSprites;
-    let lowest = active[0];
-    for (let cursor = 1; cursor < this._liveSpriteCount; cursor++) {
-      const candidate = active[cursor];
-      const a = this._spr[candidate];
-      const b = this._spr[lowest];
-      if (a.admissionPriority < b.admissionPriority
-        || (a.admissionPriority === b.admissionPriority
-          && a.admissionSerial < b.admissionSerial)) lowest = candidate;
-    }
-    return lowest;
-  },
-
-  _spawnParticle(
-    x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
-    admissionPriority,
-  ) {
-    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!this._scene || !this._leanEffects) return null;
-    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    const serial = this._admissionSerial++;
-    let seed = (serial * 0.618033988749895) % 1;
-    if (seed < 0) seed += 1;
-    const spawnSpeed = Math.hypot(vx, vz);
-    const axis = Number.isFinite(trailAxis) ? trailAxis
-      : (spawnSpeed > 1e-4 ? Math.atan2(vz, vx) : 0);
-    const stretch = Number.isFinite(trailStretch) ? trailStretch
-      : (size0 || 1) * (1.6 + Math.min(spawnSpeed * 0.045, 3.2));
-    const slot = this._leanEffects.spawnShard(
-      local.x, y || 0, local.z, vx, vy || 0, vz, life, size0, size1,
-      c0.r, c0.g, c0.b, c1.r, c1.g, c1.b, drag, axis, stretch, seed, priority,
-    );
-    if (slot < 0) return null;
-    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
-    return slot;
-  },
-  _initLeanEffects(scene) {
-    this._leanEffects?.dispose();
-    this._leanEffects = null;
-    if (!scene) return null;
-    // A missing authored smoke sheet keeps the volume fallback until its payload is available.
-    const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
-    this._leanEffects = createGpuParticlePool(scene, {
-      fragments: true,
-      puffCapacity: smokeSheet ? SPRITE_CAP : 0,
-      smokeSheet, smokeFlow: this._spriteBatches.flip?.smoke.mesh.material.uniforms.uFlow.value,
-      coverBudget: poolCoverBudgetForPreset(this.state?.settings?.video?.qualityPreset),
-    });
-    if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
-    return this._leanEffects;
-  },
-
-  _leanSpawnReceipt(slot, life, size0, size1, op0) {
-    const receipt = this._leanReceipt
-      || (this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 });
-    receipt.slot = slot;
-    receipt.life = life;
-    receipt.size0 = size0;
-    receipt.size1 = size1;
-    receipt.op0 = op0;
-    return receipt;
-  },
-
-  _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
-    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    const serial = this._admissionSerial++;
-    const seed = (serial * 0.618033988749895) % 1;
-    const spin = Number.isFinite(roll) ? roll : Math.random() * Math.PI * 2;
-    this._ctmp.set(color);
-    const slot = this._leanEffects.spawnPuff(
-      local.x, y || 0, local.z, vx || 0, vz || 0, life, size0, size1, op0, op1,
-      this._ctmp.r, this._ctmp.g, this._ctmp.b, spin, seed,
-      Math.max(0.35, Math.min(3.5, Number(aspect) || 1)), priority,
-    );
-    if (slot < 0) return null;
-    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
-    return this._leanSpawnReceipt(slot, life, size0, size1, op0);
-  },
-
-  _spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz, axisX, axisZ, admissionPriority) {
-    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
-    const w = Math.max(0.04, width);
-    const len = Math.max(0.5, length);
-    const baseSize = w / 0.42;
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    const svx = vx || 0;
-    const svz = vz || 0;
-    let ax = Number.isFinite(axisX) ? axisX : svx;
-    let az = Number.isFinite(axisZ) ? axisZ : svz;
-    if (Math.hypot(ax, az) < 1e-6) { ax = 1; az = 0; }
-    this._trailStreakColor.set(color);
-    // The legacy instance writer placed an unset height at 0.4 (updateTrailStreakInstance).
-    const slot = this._leanEffects.spawnStreak(
-      local.x, (y || 0) || 0.4, local.z, svx, svz, life, baseSize, len / baseSize, Math.atan2(az, ax),
-      this._trailStreakColor.r, this._trailStreakColor.g, this._trailStreakColor.b, op0, priority,
-    );
-    if (slot < 0) return null;
-    // Streaks publish once per frame in _commitLeanEffects, which runs before the draw, so a
-    // spawn still draws on its first frame. A spawn after that commit (the update tails)
-    // publishes on the next frame instead of committing mid-frame once per spawn.
-    return this._leanSpawnReceipt(slot, life, baseSize, baseSize, op0);
-  },
-
-  _commitLeanEffects(budgetActive, spriteChargeFresh = false) {
-    const pool = this._leanEffects;
-    if (!pool) return;
-    pool.setTrailUniforms(this._t || 0, ((this._t || 0) * 0.35) % 1);
-    // Cover ledger camera scale, read once per frame (the pool's spawn gate uses the
-    // previous frame's value for this frame's spawns, which is the same lag every
-    // per-frame projection consumer here already runs on).
-    const coverCam = this.state?.render?.camera;
-    const coverView = this.state?.render?.viewport;
-    if (coverCam?.position && Number.isFinite(coverCam.fov) && coverView?.width > 0 && coverView?.height > 0) {
-      const coverPlayer = this.helpers?.player?.();
-      const coverSource = coverPlayer?.pos
-        ? this._toLocalXZ(coverPlayer.pos.x, coverPlayer.pos.z, this._spawnLocalXZ) : null;
-      const coverDist = beamViewDistance(coverCam, coverSource, this.state.camera?.liveZoom || 144);
-      const coverPpwu = coverView.height / (2 * coverDist * Math.tan((coverCam.fov * Math.PI) / 360));
-      pool.setCoverFrame(coverPpwu, coverView.width * coverView.height);
-    }
-    if (pool.hasPuffFamily()) {
-      const puffsLive = pool.families.puff.highWater > 0;
-      if (puffsLive) {
-        // VFX-02 protected-hull census, fresh for this frame (the sprite pass rebuilds its own).
-        this._smokeProtectedFrame = false;
-        pool.setSmokeProtection(this._smokeProtectedHulls(),
-          budgetActive ? VFX_BUDGET.spriteMaxSmokeScale : Infinity);
-        this._smokeProtectedFrame = false;
-      }
-      if (budgetActive && puffsLive) {
-        // Integrated-GPU budget: the sprite bucket cap and the shared overdraw area limit which
-        // puffs DRAW this frame (smoke is charged last, after flashes, rings and combustion, as
-        // the legacy smoke pass was); every puff stays alive for its full life.
-        const batches = this._spriteBatches;
-        const budget = this._leanPuffBudget || (this._leanPuffBudget = {
-          cam: { x: 0, y: 0, z: 0, k: 0 }, cap: 0, maxArea: 0, maxSmokeScale: 0, index: 0, area: 0,
-        });
-        const cam0 = this.state && this.state.render && this.state.render.camera;
-        if (cam0 && cam0.position && Number.isFinite(cam0.fov)) {
-          budget.cam.x = cam0.position.x;
-          budget.cam.y = cam0.position.y;
-          budget.cam.z = cam0.position.z;
-          budget.cam.k = 1 / (2 * Math.tan(cam0.fov * Math.PI / 360));
-        } else {
-          budget.cam.x = 0; budget.cam.y = 0; budget.cam.z = 0; budget.cam.k = 0;
-        }
-        budget.cap = VFX_BUDGET.spriteBucketCaps.flipSmoke;
-        budget.maxArea = VFX_BUDGET.spriteMaxOverdrawArea;
-        budget.maxSmokeScale = VFX_BUDGET.spriteMaxSmokeScale;
-        const fresh = spriteChargeFresh && batches;
-        budget.area = fresh ? batches.overdrawArea || 0 : 0;
-        budget.index = fresh && batches.flip && batches.flip.smoke ? batches.flip.smoke.writeCount || 0 : 0;
-        const charged = pool.applyPuffDrawBudget(budget);
-        if (batches) {
-          batches.overdrawArea = charged.area;
-          batches.budgetDropped = (fresh ? batches.budgetDropped || 0 : 0) + charged.hidden;
-        }
-      } else {
-        pool.applyPuffDrawBudget(null);
-      }
-    }
-    pool.commit();
-  },
-
-  _spawnSprite(
-    kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect = 1, roll = null,
-    admissionPriority,
-  ) {
-    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!this._scene) return null;
-    // Status-attached marks arrive pre-scaled by their own accessibility plan and life-clipped to
-    // the owning status; a second pass here would double-dim them and clamp short-lived marks'
-    // life UP past the status owner (flashMinLife), so they spawn with the bypass raised.
-    if ((kind === SPR_FLASH || kind === SPR_COMBUSTION) && !this._spawnFlashAccessibilityBypass) {
-      // A reduced harness may construct this owner without init(); keep the first flash
-      // from dereferencing a missing pooled scratch.
-      const authored = this._flashAccessibilityScratch
-        || (this._flashAccessibilityScratch = { life: 0, size0: 0, size1: 0, opacity0: 0, opacity1: 0 });
-      authored.life = life;
-      authored.size0 = size0;
-      authored.size1 = size1;
-      authored.opacity0 = op0;
-      authored.opacity1 = op1;
-      applyFlashAccessibility(
-        authored,
-        resolveVfxAccessibilityProfile(this.state && this.state.settings),
-        authored,
-      );
-      life = authored.life;
-      size0 = authored.size0;
-      size1 = authored.size1;
-      op0 = authored.opacity0;
-      op1 = authored.opacity1;
-    }
-    if (kind === SPR_FLASH && !this._spawnFlashAccessibilityBypass) {
-      // Global law: a flash never covers more than FLASH_SCREEN_FRACTION_CAP of the screen and
-      // never outlives FLASH_LIFE_CAP_S — the AUDIT full-screen bomb beat cannot return.
-      const zoom = this.state && this.state.camera && this.state.camera.liveZoom;
-      const authored = this._flashAccessibilityScratch
-        || (this._flashAccessibilityScratch = { life: 0, size0: 0, size1: 0, opacity0: 0, opacity1: 0 });
-      authored.life = life;
-      authored.size0 = size0;
-      authored.size1 = size1;
-      clampFlashToScreenCap(authored, zoom);
-      life = authored.life;
-      const largest = Math.max(authored.size0, authored.size1);
-      const allowed = largest > 0 ? this._flashSize(largest) / largest : 1;
-      size0 = authored.size0 * allowed;
-      size1 = authored.size1 * allowed;
-    }
-    if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
-      return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
-        admissionPriority);
-    }
-    const priority = normalizeVfxAdmissionPriority(
-      admissionPriority,
-      this._spawnAdmissionPriority,
-    );
-    const n = SPRITE_CAP;
-    let i;
-    if (this._freeSpriteCount > 0) i = this._freeSprites[--this._freeSpriteCount];
-    else {
-      i = this._lowestPrioritySpriteSlot();
-      if (i < 0 || priority < this._spr[i].admissionPriority) return null;
-      this._retireSprite(i);
-      i = this._freeSprites[--this._freeSpriteCount];
-    }
-    this._sHead = (i + 1) % n;
-
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    const st = this._spr[i];
-    const wasAlive = st.alive;
-    st.alive = true; st.kind = kind; st.age = 0; st.life = life;
-    st.ceresJobActionOwner = false;
-    st.admissionPriority = priority;
-    st.admissionSerial = this._admissionSerial++;
-    st.size0 = size0; st.size1 = size1; st.op0 = op0; st.op1 = op1;
-    st.x = local.x; st.y = y || 0; st.z = local.z; st.vx = vx || 0; st.vz = vz || 0;
-    st.roll = Number.isFinite(roll) ? roll : Math.random() * Math.PI * 2;
-    // Preserve an explicit force direction. Isotropic calls retain a stable per-event heading;
-    // neither camera motion nor changing alpha rotates an existing event.
-    st.axis = Number.isFinite(roll) ? roll
-      : (Math.hypot(st.vx, st.vz) > 1e-6 ? Math.atan2(st.vz, st.vx) : st.roll);
-    st.seed = (st.admissionSerial * 0.618033988749895) % 1;
-    st.aspect = Math.max(0.35, Math.min(3.5, Number(aspect) || 1));
-
-    if (!wasAlive) this._activateSprite(i);
-    this._ctmp.set(color);
-    st.r = this._ctmp.r;
-    st.g = this._ctmp.g;
-    st.b = this._ctmp.b;
-    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
-    return st;
-  },
-
-  // The picture's one flash budget: what size may this flash have now?
-  _flashSize(size) {
-    const settings = this.state?.settings;
-    return (this._flashBudget ||= createFlashBudget()).take(size, this.state?.camera?.liveZoom, this._t || 0,
-      resolveVfxAccessibilityProfile(settings).flashOpacityScale < 0.5);
-  },
-
-  _spawnTrailStreak(x, y, z, life, size0, size1, op0, color, vx, vz, admissionPriority) {
-    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!richEngineTrailsEnabled(this.state && this.state.settings && this.state.settings.video)) return null;
-    if (!this._scene || !this._leanEffects) return null;
-    const receipt = this._spawnLeanStreak(x, y, z, life, size0, size1, op0, color, vx, vz,
-      null, null, admissionPriority);
-    if (receipt && this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'trail-streak');
-    return receipt;
-  },
-
-  // Projectile rail wisps — thin constant-width streak; not gated on engineTrails setting.
-  _spawnProjectileTrailStreak(
-    x, y, z, life, width, length, op0, color, vx, vz, axisX = null, axisZ = null,
-    admissionPriority,
-  ) {
-    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!this._scene || !this._leanEffects) return null;
-    return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
-      axisX, axisZ, admissionPriority);
-  },
+  ...createTransientSpriteMethods({
+    SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, richEngineTrailsEnabled,
+    random: () => Math.random(),
+  }),
 
   // Live streak count for diagnostics and capture scripts: the lean GPU
   // streak family is the only trail pool, so it owns this number now.
@@ -3715,7 +3334,6 @@ export const vfx = {
       while (this._liveSpriteCount > 0) {
         this._retireSprite(this._activeSprites[this._liveSpriteCount - 1]);
       }
-      this._sHead = 0;
       this._spritesPublishedIdle = false;
       this._integrateSprites(0);
     }
@@ -3724,32 +3342,6 @@ export const vfx = {
     this._gasAblationAt?.clear();
     this._gasQuietEmpty = true;
     this._weaponPresenter?.resetTransientMatter?.();
-  },
-
-  _activateSprite(i) {
-    this._activeSpritePos[i] = this._liveSpriteCount;
-    this._activeSprites[this._liveSpriteCount++] = i;
-    this._spritesPublishedIdle = false;
-  },
-
-  _retireSprite(i) {
-    const st = this._spr[i];
-    if (!st || !st.alive) return;
-    st.alive = false;
-    st.ceresJobActionOwner = false;
-    const pos = this._activeSpritePos[i];
-    if (pos >= 0) {
-      const lastPos = --this._liveSpriteCount;
-      const moved = this._activeSprites[lastPos];
-      if (pos !== lastPos) {
-        this._activeSprites[pos] = moved;
-        this._activeSpritePos[moved] = pos;
-      }
-      this._activeSpritePos[i] = -1;
-    }
-    st.admissionPriority = DEFAULT_VFX_ADMISSION_PRIORITY;
-    st.admissionSerial = -1;
-    this._freeSprites[this._freeSpriteCount++] = i;
   },
 
   // -------------------------------------------------------------------------
@@ -11770,6 +11362,7 @@ export const vfx = {
     this._tetherWebFx?.update(this.state);
     this._npcCableFx?.update(this.state);
     this._rockCue?.update(this.state);
+    const effectProfile = resolveVfxAccessibilityProfile(this.state?.settings);
     if (this._combatBeams) {
       this._combatBeams.applyCombatFrame(this.state.render?.combatBeams, this._t, this._packetBeamProfile);
       // Quiet open-flight residual after #91: call site still paid camDist +
@@ -11787,7 +11380,7 @@ export const vfx = {
         sub.combatBeams = this._combatBeams.update(
           this._t,
           this._combatBeamLocalizer,
-          resolveVfxAccessibilityProfile(this.state && this.state.settings),
+          effectProfile,
           worldSizeForPixels(camDist, 8, cam && cam.fov, viewportH),
           this._beamOriginResolver,
         ) > 0 ? 1 : 0;
@@ -11795,51 +11388,7 @@ export const vfx = {
     } else {
       sub.combatBeams = 0;
     }
-    const vfxBudgetOn = isVfxBudgetActive(this.state);
-    if (this._spriteBatches) this._spriteBatches.budgetActive = vfxBudgetOn;
-    if (this._gas) {
-      this._gas.setBudgetActive(vfxBudgetOn);
-      // Quiet settled flight: empty gas still paid a11y resolve + setAccessibility +
-      // empty update every tick. Latch after first empty observe; wake on liveCount
-      // (emit). Soft-GPU fps not claimed. Different angle from held profile-id retain.
-      if (this._gasQuietEmpty && !(this._gas.liveCount > 0)) {
-        /* latched */
-      } else {
-        this._gasQuietEmpty = false;
-        // Phase runs on the SIM clock, never the display clock: a paused sim holds the gas still
-        // while frames keep being produced. An empty pool costs one branch and uploads nothing.
-        const gasSimTime = this.state && Number.isFinite(worldNowFor(this.state))
-          ? worldNowFor(this.state)
-          : this._t;
-        this._gas.setAccessibility(resolveVfxAccessibilityProfile(this.state && this.state.settings));
-        this._gas.update(gasSimTime, cam);
-        if (!(this._gas.liveCount > 0)) this._gasQuietEmpty = true;
-      }
-    }
-    sub.particles = this._leanEffects?.families.shard.highWater > 0 ? 1 : 0;
-    if (this._leanEffects) {
-      const fragments = this._leanEffects.fragments;
-      if (fragments) {
-        fragments.budget = vfxBudgetOn;
-        fragments.reduced = resolveVfxAccessibilityProfile(this.state?.settings).id !== 'full';
-      }
-      this._leanEffects.advance(dt);
-    }
-    // The full sprite pass resets and recharges the overdraw budget; an idle one leaves it stale.
-    const spriteChargeFresh = this._liveSpriteCount > 0;
-    if (spriteChargeFresh) {
-      this._integrateSprites(dt);
-      sub.sprites = 1;
-    } else {
-      sub.sprites = 0;
-    }
-    if (this._leanEffects) {
-      // After the sprite pass: lean smoke is charged last against the overdraw budget, as the
-      // legacy smoke pass was.
-      this._commitLeanEffects(vfxBudgetOn, spriteChargeFresh);
-      if (this._leanEffects.families.shard.highWater > 0) sub.particles = 1;
-    }
-    if (this._leanEffects && this._leanEffects.liveCount('streak') > 0) sub.trails = 1;
+    this._updateTransientMatter(dt, sub, cam, effectProfile);
     // Emit after shared streak integration. Momentum residue is intentionally <= one 12 Hz period;
     // placing it earlier would let a clamped 100 ms frame create and retire the same cue before its
     // first draw. Status clear is still pull-validated and drains by the following cadence.
@@ -15883,120 +15432,6 @@ export const vfx = {
       }
     }
   },
-
-  _integrateSprites(dt) {
-    if (this._liveSpriteCount <= 0) {
-      // Quiet settled flight: vfx.update still calls integrate when live===0.
-      // After one reset+commit(0) across 4 buckets, mesh.count is already 0 —
-      // re-assert + bindings sweep is pure CPU. Soft-GPU fps not claimed.
-      if (this._spritesPublishedIdle) return;
-      resetInstancedSpriteBuckets(this._spriteBatches);
-      commitInstancedSpriteBuckets(this._spriteBatches);
-      this._spritesPublishedIdle = true;
-      return;
-    }
-    this._spritesPublishedIdle = false;
-    resetInstancedSpriteBuckets(this._spriteBatches);
-    const batches = this._spriteBatches;
-    const camera = this.state?.render?.camera;
-    const eye = camera?.position;
-    const camX = eye?.x ?? 0, camY = eye?.y ?? 0, camZ = eye?.z ?? 0;
-    if (eye && Number.isFinite(camera.fov) && batches.lodCam) {
-      const lc = batches.lodCam;
-      lc.x = camX; lc.y = camY; lc.z = camZ;
-      lc.k = 1 / (2 * Math.tan(camera.fov * Math.PI / 360));
-    }
-    const st = this._spr, active = this._activeSprites;
-    const smoke = this._smokeOrder ??= new PuffOrder(SPRITE_CAP);
-    let smokeCount = 0;
-    let cursor = 0;
-    while (cursor < this._liveSpriteCount) {
-      const i = active[cursor];
-      const s = st[i];
-      s.age += dt;
-      const t = s.age / s.life;
-      if (t >= 1) { this._retireSprite(i); continue; }
-      let scale, op;
-      if (s.kind === SPR_RING) {
-        // A shock front arrives early, then cools in place: it reaches its radius while
-        // radiance is still falling, instead of expanding at full brightness to a uniform
-        // fade that dies exactly at maximum extent. Per-seed timing desynchronizes
-        // simultaneous rings so they never share one terminal beat.
-        const e = easeOutCubic(Math.min(1, t * (1.25 + 0.5 * s.seed)));
-        scale = s.size0 + (s.size1 - s.size0) * e;
-        op = s.op0 * Math.pow(1 - t, 1.15 + 0.5 * s.seed);
-      } else if (s.kind === SPR_FRESNEL) {
-        // shield ripple: snap out to full radius fast (rim feel), then a short bright pulse fade
-        const e = easeOutCubic(Math.min(1, t * 2.2));
-        scale = s.size0 + (s.size1 - s.size0) * e;
-        // pulse: bright spike near impact then quadratic fade-out
-        op = s.op0 * (1 - t) * (0.6 + 0.4 * Math.cos(t * Math.PI * 3));
-        if (op < 0) op = 0;
-      } else if (s.kind === SPR_PUFF) {
-        // Normal blending requires back-to-front writes. Defer growth and opacity until then.
-        s.x += s.vx * dt; s.z += s.vz * dt;
-        smoke.add(smokeCount++, i, s.x - camX, s.y - camY, s.z - camZ);
-        cursor++;
-        continue;
-      } else if (s.kind === SPR_COMBUSTION) {
-        // The expanding support contains an advected 3D density/temperature film. Age selects
-        // the simulation frame; optical energy remains independently accessibility-adjusted.
-        const develop = easeOutCubic(Math.min(1, t * 2.4));
-        scale = s.size0 + (s.size1 - s.size0) * develop;
-        op = s.op0 * Math.max(0, 1 - t * (0.75 + t * 0.25));
-        s.x += s.vx * dt; s.z += s.vz * dt;
-      } else { // SPR_FLASH — quick punch
-        const e = easeOutCubic(Math.min(1, t * 1.2));
-        scale = s.size0 + (s.size1 - s.size0) * e;
-        op = s.op0 * (1 - t * t);
-        s.x += s.vx * dt; s.z += s.vz * dt;
-      }
-      const fire = s.kind === SPR_COMBUSTION;
-      const ring = s.kind === SPR_RING || s.kind === SPR_FRESNEL;
-      let bucket = fire ? 'combustion' : ring;
-      let width, height;
-      if (batches.flip && (fire || ring)) {
-        // Restore the authored jet aspect while preserving its projected area.
-        bucket = fire ? 'flipFire' : 'flipRing';
-        scale *= fire ? 1.35 : 1.2;
-        const aspect = fire ? Math.sqrt(s.aspect) : 1;
-        width = scale * aspect;
-        height = scale / aspect;
-      } else if (batches.flip && s.kind === SPR_FLASH && scale >= 6) {
-        bucket = 'flipSpark';
-        scale *= 1.15;
-        width = height = scale;
-      } else {
-        width = scale * s.aspect;
-        height = scale / Math.sqrt(s.aspect);
-      }
-      writeInstancedSpriteFields(
-        batches, bucket, s.x, s.y, s.z, scale, width, height,
-        s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
-      );
-      cursor++;
-    }
-
-    this._smokeProtectedFrame = false;
-    const smokeOrder = smokeCount ? smoke.sorted(smokeCount) : null;
-    for (let orderIndex = 0; orderIndex < smokeCount; orderIndex++) {
-      const s = st[smokeOrder[orderIndex]];
-      const t = s.age / s.life;
-      const scale = s.size0 + (s.size1 - s.size0) * spritePuffGrowth(t, s.seed);
-      // VFX-02: a smoke body may not bury a boss or the player. The cap is measured where the
-      // sprite is actually written, so every emitter (residue billows, pressure shears, dust
-      // vents) obeys the same rule instead of each one re-deriving it.
-      const cap = this._smokeOpacityCapNear(s.x, s.z, scale);
-      const smokeOpacity = (s.op0 + (s.op1 - s.op0) * t) * cap;
-      const span = batches.flip ? scale * 1.3 : scale;
-      writeInstancedSpriteFields(
-        batches, batches.flip ? 'flipSmoke' : 'smoke', s.x, s.y, s.z, span,
-        batches.flip ? span : span * s.aspect, batches.flip ? span : span / Math.sqrt(s.aspect),
-        s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis, s.admissionPriority,
-      );
-    }
-    commitInstancedSpriteBuckets(this._spriteBatches);
-  },
 };
 
 // The warm-up salvo is an ordered list of labelled sections so the incremental warm can yield to the main
@@ -16616,8 +16051,6 @@ function disposeVfxRoot(root, state) {
   }
   return true;
 }
-
-function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 
 function budgetInt(value) {
   const n = Number(value);
