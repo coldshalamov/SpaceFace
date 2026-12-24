@@ -358,7 +358,7 @@ import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js'
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
 import { isAnimatedDamageState } from './ships/shipDamage.js';
 import { setShieldShellClock, shieldShellUniforms, SHIELD_FLEX_GLSL } from './weapons/shieldShell.js';
-import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius } from './lod.js';
+import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius, shipLodMatrixSnapshot } from './lod.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
@@ -1048,7 +1048,19 @@ const _submitVisibilityOptions = {
   hidden: false, snapshotMissing: false, alreadyDrawn: false,
   onLiveGlass: false, contactHorizon: false,
 };
-function submitPresentedBody(state, mesh, entity, id, posed, isPlayer, forceRender, neverCull, onGlass) {
+// Both sweeps combine the packed life with current flags before posing.
+// A later protection can be added but never dropped during this binding.
+function presentedBodyFlags(mesh, packed, entity, id, playerId) {
+  if (id === playerId || (entity && entity.id === playerId)) packed |= PRESENTATION_FLAGS.PLAYER;
+  if (entity?.flags?.forceRender) packed |= PRESENTATION_FLAGS.FORCE_RENDER;
+  if (entity?.flags?.neverCull) packed |= PRESENTATION_FLAGS.NEVER_CULL;
+  if ((packed & (PRESENTATION_FLAGS.PLAYER | PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL))
+      && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+  return packed;
+}
+
+function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass) {
+  const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
   const concealed = !isPlayer && entityRidesConcealed(entity, state);
   if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
     mesh.userData.presentationConcealed = concealed;
@@ -1057,13 +1069,13 @@ function submitPresentedBody(state, mesh, entity, id, posed, isPlayer, forceRend
   const options = _submitVisibilityOptions;
   const life = entity?.occupantGeneration;
   options.isPlayer = isPlayer;
-  options.forceRender = forceRender;
-  options.neverCull = neverCull;
+  options.forceRender = !!(flags & PRESENTATION_FLAGS.FORCE_RENDER);
+  options.neverCull = !!(flags & PRESENTATION_FLAGS.NEVER_CULL);
   options.hidden = concealed;
   options.snapshotMissing = !posed;
   options.alreadyDrawn = !posed && bodyDrawn(id, life);
   options.onLiveGlass = onGlass;
-  options.contactHorizon = !onGlass && entityInsideContactHorizon(entity, state, mesh);
+  options.contactHorizon = !onGlass && entityInsideNearSolidDeadlineBand(entity, state, mesh);
   const wantsVisible = shouldSubmitEntityMesh(options);
   // The only denials here are deliberate hides and unpresented lives.
   const changed = applyEntityMeshVisibility(mesh, wantsVisible);
@@ -4624,13 +4636,6 @@ function entityRidesConcealed(entity, state = null) {
   return !!(live && live !== entity && live.data && live.data.ridingContainerId != null);
 }
 
-function entityInsideContactHorizon(entity, state, root) {
-  // One band, two callers: the submit pass and the build/ordering deadline lane. A body
-  // closing fast is already owed its mesh before it crosses the static 600 wu disc, and
-  // the submit pass used to be the stricter of the two. Keep them identical.
-  return entityInsideNearSolidDeadlineBand(entity, state, root);
-}
-
 function entityIsOnDeadlineGlass(entity, state) {
   if (!entity || entity.alive === false || !state) return false;
   if (entityIsExplicitRenderFocus(entity, state)) return true;
@@ -4663,13 +4668,16 @@ function entityIsOnDeadlineGlass(entity, state) {
  * existing approach-aware time-to-glass query (relative velocity, ledger rows, camera lead) so
  * there is one predictor, not two.
  */
-export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
+export function entityInsideNearSolidDeadlineBand(entity, state, root = null, knownPlayer = null) {
   if (!entity || entity.alive === false || entity.collides === false || !state
       || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
-  const player = playerEntityForRenderState(state);
-  if (!player || !player.pos || !entity.pos) return false;
+  const player = knownPlayer || playerEntityForRenderState(state);
+  if (!player?.pos || !entity.pos) return false;
   const dx = (Number(entity.pos.x) || 0) - (Number(player.pos.x) || 0);
   const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
+  // Solids inside the contact disc need neither a normalized closing speed
+  // nor a measured envelope. Keep the exact boundary check below.
+  if (dx * dx + dz * dz < STREAM_CENSUS_CONTACT_WU * STREAM_CENSUS_CONTACT_WU) return true;
   const distance = Math.hypot(dx, dz);
   if (!Number.isFinite(distance)) return false;
   // Every ship in a Swarm hall is inside this disc: answer before measuring its drawn envelope.
@@ -4736,7 +4744,7 @@ function collectContactHorizonIds(owner, world) {
   for (let i = 0; i < candidates.length; i++) {
     const slot = candidates[i], entity = world.entityRefs[slot];
     if (!entity || entity.id === state.playerId) continue;
-    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot])) target.add(entity.id);
+    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player)) target.add(entity.id);
   }
   return target;
 }
@@ -11380,7 +11388,7 @@ export const render = {
       }
       // A solid the player can already hit cannot wait behind ambient roots for its
       // GPU buffers: it is deadline work even while the camera has not reached it.
-      if (entityInsideContactHorizon(entity, state, root)) {
+      if (entityInsideNearSolidDeadlineBand(entity, state, root)) {
         return { urgent: true, reason: 'contact-horizon' };
       }
       if (inFlightLead(entity, state, null)) return { urgent: true, reason: 'approach' };
@@ -11471,7 +11479,7 @@ export const render = {
         if (entityIsExplicitRenderFocus(entity, state)) return 0;
         // Contact horizon (STREAM-BUILD-1): a solid inside collision reach must not
         // drain behind runway props that merely approach the glass earlier.
-        if (entityInsideContactHorizon(entity, state, root)) return 0.5;
+        if (entityInsideNearSolidDeadlineBand(entity, state, root)) return 0.5;
         const seconds = entityTimeToGlassSeconds(entity, env, state, TABLE_COLLECT_HORIZON_SECONDS);
         return 1 + Math.min(
           Number.isFinite(seconds) ? seconds : TABLE_COLLECT_HORIZON_SECONDS,
@@ -21128,7 +21136,7 @@ export const render = {
               debugBy: 'mesh-build-compile',
               urgent: entityPredictedOnDeadlineGlass(e, capturedState)
                 || (e.type === 'asteroid' && linkOnGlass)
-                || entityInsideContactHorizon(e, capturedState, subject), isActive,
+                || entityInsideNearSolidDeadlineBand(e, capturedState, subject), isActive,
             });
           }).finally(() => {
             if (familyKey != null && current()) {
@@ -22323,15 +22331,9 @@ export const render = {
         const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot, 1, actor);
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
-        const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER) || entityId === this.state.playerId;
-        const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
-          || !!(entity && entity.flags && entity.flags.forceRender);
-        const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
-          || !!(entity && entity.flags && entity.flags.neverCull);
-        const protectedRoot = isPlayer || forceRender || neverCull;
-        if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+        const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
-        submitPresentedBody(this.state, mesh, entity, entityId, posed, isPlayer, forceRender, neverCull, onFrustum);
+        submitPresentedBody(this.state, mesh, entity, entityId, posed, flags, onFrustum);
         const wantsVisible = mesh.visible !== false;
         if (entity) {
           classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !_submitVisibilityOptions.contactHorizon);
@@ -22366,11 +22368,13 @@ export const render = {
     const firstPainted = () => this.state.mode === 'flight'
       && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
     let liveScreen = firstPainted();
+    let lodCamera;
     for (let index = 0; index < query.visibleCount; index++) {
       if (paced && ((index & 127) === 127 || viewSweepNow() - viewSweepStrideAt >= 2)) {
         yield;
         viewSweepStrideAt = viewSweepNow();
         liveScreen = firstPainted();
+        lodCamera = undefined;
       }
       const slot = query.visibleSlots[index];
       const generation = query.visibleGenerations[index];
@@ -22419,25 +22423,15 @@ export const render = {
         const viewRadius = entity ? entityVisualCullRadius(entity, mesh) : 0;
         const actor = entity ? refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView) : null;
         const dirty = world.dirtyMasks[slot];
-        // An additive motion callback needs the hull's base bank again
-        // even when the ship is parked. Other roots use the pose delta.
-        const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER)
-          || entityId === this.state.playerId
-          || !!(entity && entity.id === this.state.playerId);
-        const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
-          || !!(entity && entity.flags && entity.flags.forceRender);
-        const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
-          || !!(entity && entity.flags && entity.flags.neverCull);
-        const protectedRoot = isPlayer || forceRender || neverCull;
+        const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
+        const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
         // Instanced rocks are posed in the pool. Admission, detail and
         // culling must see that same pose even while the root is frozen.
         const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
         const drawPosition = rockPosition || mesh.position;
         let posed;
         let poseApplied = false;
-        // Packed flags can name a protected root the bind-time entity flags did not; latch it
-        // here so the draw guard/manager can never hide it for the rest of this binding.
-        if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+        // An additive motion callback needs the hull's base bank even at rest.
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
             || (userData.hull && userData.updateAuthoredMotion)) {
@@ -22466,7 +22460,7 @@ export const render = {
         _viewBandOptions.innerHalfX = innerView.halfX;
         _viewBandOptions.innerHalfZ = innerView.halfZ;
         _viewBandOptions.radius = viewRadius;
-        _viewBandOptions.forceInner = forceRender || neverCull;
+        _viewBandOptions.forceInner = !!(flags & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL));
         _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
         _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
         _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
@@ -22513,14 +22507,13 @@ export const render = {
           sample.viewport = this.viewport;
           sample.width = this.viewport?.width;
           sample.height = this.viewport?.height;
-          const view = sample.camera?.matrixWorldInverse?.elements;
-          const projection = sample.camera?.projectionMatrix?.elements;
-          if (view && projection) {
-            if (!sample.view) sample.view = new Float64Array(16);
-            if (!sample.projection) sample.projection = new Float64Array(16);
-            sample.view.set(view);
-            sample.projection.set(projection);
+          if (sample.camera !== lodCamera) {
+            lodCamera = sample.camera;
+            this._shipLodView = shipLodMatrixSnapshot(lodCamera?.matrixWorldInverse, this._shipLodView);
+            this._shipLodProjection = shipLodMatrixSnapshot(lodCamera?.projectionMatrix, this._shipLodProjection);
           }
+          sample.view = this._shipLodView;
+          sample.projection = this._shipLodProjection;
         } else if (typeName === 'ship' && userData.initialShipLodSample) {
           userData.initialShipLodSample = null;
         }
@@ -22577,20 +22570,19 @@ export const render = {
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
         const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
-        let planarSpeed = 0;
-        if (entity) {
-          if (Number.isFinite(entity.speed)) planarSpeed = entity.speed;
-          else if (entity.vel) planarSpeed = Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0);
-        }
         _livingMachineOptions.isPlayer = isPlayer;
         _livingMachineOptions.onGlass = onLiveGlass;
-        _livingMachineOptions.distanceWu = Math.hypot(
-          (drawPosition ? drawPosition.x : 0) - (bounds.x || 0),
-          (drawPosition ? drawPosition.z : 0) - (bounds.z || 0),
-        );
-        _livingMachineOptions.speedWu = planarSpeed;
-        _livingMachineOptions.role = typeName;
-        _livingMachineOptions.glassRadiusWu = glassSpan;
+        // Players and off-camera bodies have a fixed score. Only a visible
+        // background actor needs either Euclidean distance.
+        if (onLiveGlass && !isPlayer) {
+          _livingMachineOptions.distanceWu = Math.hypot(
+            drawPosition.x - (bounds.x || 0), drawPosition.z - (bounds.z || 0),
+          );
+          _livingMachineOptions.speedWu = Number.isFinite(entity?.speed) ? entity.speed
+            : entity?.vel ? Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0) : 0;
+          _livingMachineOptions.role = typeName;
+          _livingMachineOptions.glassRadiusWu = glassSpan;
+        }
         const machineScore = livingMachineScore(_livingMachineOptions);
         userData.livingMachineScore = machineScore;
         userData.livingMachineAwake = livingMachineStaysInMotion(machineScore);
@@ -22623,7 +22615,7 @@ export const render = {
           userData.onGlassPendingSince = null;
         }
         const visibilityChanged = submitPresentedBody(this.state, mesh, entity, entityId, posed,
-          isPlayer, forceRender, neverCull, onLiveGlass);
+          flags, onLiveGlass);
         const wantsVisible = mesh.visible !== false;
         const contactHorizon = _submitVisibilityOptions.contactHorizon;
         // Live-geometry admission, submitted roots only: this arm runs after the

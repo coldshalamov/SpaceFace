@@ -2035,13 +2035,7 @@ function initialShipProjectionCurrent(sample, state) {
         || state.render.viewport.height !== sample.height))) return false;
   const view = camera.matrixWorldInverse?.elements, projection = camera.projectionMatrix?.elements;
   if (!view || !projection || sample.view?.length !== 16 || sample.projection?.length !== 16) return false;
-  // The sample is retaken every presented frame and must be under 250 ms old (the callers check).
-  // It used to be refused unless the camera's matrices still equalled the sampled ones to the last
-  // bit. A fight's camera moves every frame, so in a fight that never held: every enemy was
-  // admitted at full detail and then asked to load, compose and compile a cheaper sibling of
-  // itself in live play (measured in the Foundry: six wasps 50 px long on screen, each on its
-  // 24-draw, 24,900-triangle body). The projection must still be the same lens; where the camera
-  // stands may have moved by one frame, and the publish-time recheck reads the newest sample.
+  // Require the same lens. The camera may travel while a sibling is loading.
   for (let i = 0; i < 16; i++) {
     if (projection[i] !== sample.projection[i]) return false;
   }
@@ -2069,13 +2063,18 @@ function boundaryWholeShipTierContract(boundary, options = {}) {
   return hasCompleteShipTierContract(contract) ? contract : null;
 }
 
+function freshShipLodSample(entity, boundary, now) {
+  const sample = boundary?.userData?.initialShipLodSample;
+  if (!sample || sample.entity !== entity || sample.protectedBody
+      || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250) return null;
+  return sample;
+}
+
 /** Only a recent projection of this exact boundary and actor can select a cheap first body. */
 export function initialWholeShipLodForBoundary(entity, boundary, now = monotonicNow()) {
-  const sample = boundary?.userData?.initialShipLodSample;
   const state = authoredRuntimeState(boundary);
-  if (!shipMayStepDown(entity) || !sample || sample.entity !== entity
-      || sample.protectedBody || entityIsMissionCritical(entity, state)
-      || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
+  const sample = freshShipLodSample(entity, boundary, now);
+  if (!sample || !shipMayStepDown(entity) || entityIsMissionCritical(entity, state)
       || !initialShipProjectionCurrent(sample, state)) return 'lod0';
   const visual = wholeShipVisualForEntity(entity, { requiredWholeShip: true });
   const family = visual?.lodFamily;
@@ -2084,40 +2083,27 @@ export function initialWholeShipLodForBoundary(entity, boundary, now = monotonic
   return initialShipLodFromProjection(sample.px);
 }
 
-export function initialWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
-  if (level === 'lod0') return true;
-  const sample = boundary?.userData?.initialShipLodSample;
-  const state = authoredRuntimeState(boundary);
-  if (!shipMayStepDown(entity) || !sample || sample.entity !== entity
-      || sample.protectedBody || entityIsMissionCritical(entity, state)
-      || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250
-      || !initialShipProjectionCurrent(sample, state)) return false;
-  const visual = wholeShipVisualForEntity(entity, { requiredWholeShip: true });
-  return !!visual?.lodFamily && visual.lodFamily.lod0 === visual.file
-    && packagedLiveWholeShipFile(visual.lodFamily[level]) === file
-    && initialShipLodStillSafe(level, sample.px);
-}
-
-/**
- * Publish-time recheck for a live family swap. A runtime demotion commits frames after its
- * request, so the admission pick's same-camera-matrix identity cannot apply â€” the camera has
- * legitimately moved while the sibling decoded and compiled. Freshness for a live swap is the
- * selector itself: it re-resolves every frame and republishes wholeShipLodDesiredLevel, which the
- * caller already compares against the pending request. What remains to vet here is the
- * entity/family contract and, when the newest projection sample still belongs to this entity and
- * is fresh, that the ship has not grown back past the promote boundary during the load.
- */
-export function liveWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
+function shipLodPublicationSafe(entity, boundary, level, file, now, initial) {
   if (level === 'lod0') return true;
   const state = authoredRuntimeState(boundary);
   if (!shipMayStepDown(entity) || entityIsMissionCritical(entity, state)) return false;
+  // First admission needs a current projection. For a live swap the selector
+  // already matched the requested tier. A fresh sample can still veto it if
+  // the ship has grown back past the promote boundary during the load.
+  const sample = freshShipLodSample(entity, boundary, now);
+  if (initial && (!sample || !initialShipProjectionCurrent(sample, state))) return false;
   const visual = wholeShipVisualForEntity(entity, { requiredWholeShip: true });
-  if (!visual?.lodFamily || visual.lodFamily.lod0 !== visual.file
-      || packagedLiveWholeShipFile(visual.lodFamily[level]) !== file) return false;
-  const sample = boundary?.userData?.initialShipLodSample;
-  if (!sample || sample.entity !== entity || sample.protectedBody
-      || !Number.isFinite(sample.at) || now < sample.at || now - sample.at > 250) return true;
-  return initialShipLodStillSafe(level, sample.px);
+  return !!visual?.lodFamily && visual.lodFamily.lod0 === visual.file
+    && packagedLiveWholeShipFile(visual.lodFamily[level]) === file
+    && (!sample || initialShipLodStillSafe(level, sample.px));
+}
+
+export function initialWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
+  return shipLodPublicationSafe(entity, boundary, level, file, now, true);
+}
+
+export function liveWholeShipLodPublicationSafe(entity, boundary, level, file, now = monotonicNow()) {
+  return shipLodPublicationSafe(entity, boundary, level, file, now, false);
 }
 
 export function authoredPreloadPlanForEntityAtLod(entity, level, options = {}) {
