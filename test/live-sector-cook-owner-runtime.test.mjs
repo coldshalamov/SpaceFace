@@ -1,4 +1,5 @@
 import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
+import { createSectorStepRunner } from '../src/render/rendererShared.js';
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { departureReach } from '../src/render/runtime/residencyAdmissionQueries.js';
 import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
@@ -871,7 +872,7 @@ function fixture(providers = [], overrides = {}) {
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
     _buildRunFlightReserve: async () => null };
   const noop = () => {};
-  const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate, departureReach,
+  const values = { ...lifecycleHelpers, createSectorStepRunner, renderClockMs: () => values.performance.now(), openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate, departureReach,
     heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
@@ -889,6 +890,8 @@ function fixture(providers = [], overrides = {}) {
     beginOpeningCookLedger: () => ({}), bindEnvironmentToStandardMaterials: noop,
     bindEnvironmentToStandardMaterialsSteps: function* () {},
     collectFirstFlightCookEntities: () => [], enqueueMissingMeshBuilds: noop,
+    collectFirstFlightCookEntitiesSteps: function* () { return values.collectFirstFlightCookEntities(state); },
+    warmNearbyLedgerRowsSteps: function* () { values.warmNearbyLedgerRows(state); },
     enqueueMissingMeshBuildsSteps: function* () {},
     collectNeverLinkedSceneRootsSteps: function* () {},
     createSlicedYield: (fn) => fn,

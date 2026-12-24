@@ -682,7 +682,7 @@ import {
   STAGE_SELF_DIRTY_KEY,
   STAGE_COLLECT_EPOCH_KEY,
   SHADOW_DEPTH_PASS_NODE_CAP,
-  driveShadowPolicySteps,
+  driveShadowPolicySteps, createSectorStepRunner,
 } from './rendererShared.js';
 
 // M2 floating-origin scratch for mesh pose projection (no per-entity allocation).
@@ -11026,39 +11026,20 @@ export const render = {
           }
         }
       }
-      // The enqueue is a generator slice on the same clock as the drains around
-      // it — the two list-wide classify passes used to run atomic between census
-      // and the shell drain.
-      const openingEnqueueYield = createSlicedYield(yieldCookWork, {
-        shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-        debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-      });
-      const openingEnqueueIter = enqueueMissingMeshBuildsSteps(
-        openingEntities,
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-      for (;;) {
-        let enqueueStep;
-        try {
-          enqueueStep = openingEnqueueIter.next();
-        } catch (driveError) {
-          closeCookStepsIter(openingEnqueueIter);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue', '[render] mesh-build enqueue drive failed; running the sync twin', driveError);
-          runCookSyncTwin('mesh-build enqueue', () => enqueueMissingMeshBuilds(
-            openingEntities,
-            this._meshes,
-            this._meshBuildQueuedIds,
-            this._meshBuildQueue,
-          ));
-          break;
-        }
-        if (enqueueStep.done) break;
-        if (cookStale()) return cookSuperseded;
-        await openingEnqueueYield(false);
-      }
+      // Share one deadline per operation, without a microtask per yielded row.
+      const runOpeningSteps = (lane, steps, sync, partial) => {
+        const pause = createSlicedYield(yieldCookWork, {
+          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
+        });
+        return createSectorStepRunner(state, cookStale, pause)(lane, steps, sync, partial);
+      };
+      const enqueueOpening = (entities) => {
+        const args = [entities, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue];
+        return runOpeningSteps('meshBuildEnqueue', enqueueMissingMeshBuildsSteps(...args),
+          () => enqueueMissingMeshBuilds(...args));
+      };
+      await enqueueOpening(openingEntities);
       if (cookStale()) return cookSuperseded;
       await drainMeshBuildsBehindShell();
       if (cookStale()) return cookSuperseded;
@@ -11271,42 +11252,9 @@ export const render = {
       // The last provider's elapsed-yield resumes without a recheck — guard
       // before the collects below re-derive the new world under dead authority.
       if (cookStale()) return cookSuperseded;
-      let firstFlightEntities = openingEntities;
-      const censusIter = typeof collectFirstFlightCookEntitiesSteps === 'function'
-        ? collectFirstFlightCookEntitiesSteps(state) : null;
-      if (censusIter) {
-        let censusSliceStart = openingProviderNow();
-        let censusSliceArmed = state.mode === 'flight';
-        for (;;) {
-          if (cookStale()) {
-            if (typeof censusIter.return === 'function') { try { censusIter.return(); } catch { /* cleanup-only */ } }
-            return cookSuperseded;
-          }
-          let censusStep;
-          try {
-            censusStep = censusIter.next();
-          } catch (driveError) {
-            closeCookStepsIter(censusIter);
-            noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'firstFlightCensus');
-            laneWarn(typeof state !== 'undefined' ? state : this?.state, 'firstFlightCensus', '[render] first-flight census drive failed; running the sync twin', driveError);
-            firstFlightEntities = runCookSyncTwin('first-flight census',
-              () => collectFirstFlightCookEntities(state), firstFlightEntities);
-            break;
-          }
-          if (censusStep.done) { firstFlightEntities = censusStep.value; break; }
-          if (openingProviderNow() - censusSliceStart >= 8
-              || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-            if (censusSliceArmed) {
-              notePacedFrameSpend(openingProviderNow() - censusSliceStart);
-            }
-            await yieldCookWork();
-            censusSliceStart = openingProviderNow();
-            censusSliceArmed = state.mode === 'flight';
-          }
-        }
-      } else {
-        firstFlightEntities = collectFirstFlightCookEntities(state);
-      }
+      const firstFlightEntities = await runOpeningSteps('firstFlightCensus',
+        collectFirstFlightCookEntitiesSteps(state), () => collectFirstFlightCookEntities(state), openingEntities);
+      if (cookStale()) return cookSuperseded;
       // PQ-210.00 — a live survival run cannot pay the deferred-streaming burst that lands when
       // the first-flight residency hold releases ~20 s in: every prop, wreck and beacon inside
       // the arena would build and link inside the fight. isEntityRenderRelevant already answers
@@ -11424,36 +11372,8 @@ export const render = {
       } finally {
         this._meshReleaseBatchEnd?.();
       }
-      const leftoverEnqueueYield = createSlicedYield(yieldCookWork, {
-        shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-        debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-      });
-      const leftoverEnqueueIter = enqueueMissingMeshBuildsSteps(
-        firstFlightEntities,
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-      for (;;) {
-        let enqueueStep;
-        try {
-          enqueueStep = leftoverEnqueueIter.next();
-        } catch (driveError) {
-          closeCookStepsIter(leftoverEnqueueIter);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue', '[render] mesh-build enqueue drive failed; running the sync twin', driveError);
-          runCookSyncTwin('mesh-build enqueue', () => enqueueMissingMeshBuilds(
-            firstFlightEntities,
-            this._meshes,
-            this._meshBuildQueuedIds,
-            this._meshBuildQueue,
-          ));
-          break;
-        }
-        if (enqueueStep.done) break;
-        if (cookStale()) return cookSuperseded;
-        await leftoverEnqueueYield(false);
-      }
+      await enqueueOpening(firstFlightEntities);
+      if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.rocksAndLeftoverMeshes', liveStepStarted, 'resolved', {
         firstFlightEntities: firstFlightEntities.length,
       });
@@ -12178,7 +12098,6 @@ export const render = {
       renderer,
       rendererGenerationIsActive,
       resolveWorldPresentationEntity,
-      runCookSyncTwin,
       scene,
       state,
     });

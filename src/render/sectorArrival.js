@@ -13,7 +13,7 @@ import {
   prepareStartupGpuResidency,
 } from './residencyManager.js';
 import { clearEntityMeshReference } from './entityMeshReference.js';
-import { closeCookStepsIter, laneWarn, stormWarn } from './rendererShared.js';
+import { closeCookStepsIter, createSectorStepRunner, stormWarn } from './rendererShared.js';
 import {
   collectMeshPresentationEntities, collectMeshPresentationEntitiesChunked, warmNearbyLedgerRows,
   warmNearbyLedgerRowsSteps,
@@ -22,7 +22,6 @@ import { drainDeferredEnterMaterializers } from '../core/sectorEnterDefer.js';
 import { entityWithinPlayerRadiusScan, makeHoldExemptScanContext } from './runtime/residencyAdmissionQueries.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
-import { noteLaneFault } from '../core/warnDedup.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { promoteAsteroidFieldRock, queryAsteroidFieldNearestSteps } from '../world/asteroidField.js';
 import { releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
@@ -34,7 +33,7 @@ export function createSectorEnterMaterializer({
   disposeObjectSteps, enqueueMissingMeshBuilds, enqueueMissingMeshBuildsSteps,
   freezeOpeningGraphPublication, isEntityRenderRelevant, noteShadowMeshRemoved,
   recordAuthoredAdmissionBlockingSlice, renderer, rendererGenerationIsActive,
-  resolveWorldPresentationEntity, runCookSyncTwin, scene, state,
+  resolveWorldPresentationEntity, scene, state,
 }) {
   return async (sector, enterEpoch, cookOwner) => {
       if (!rendererGenerationIsActive() || this.state !== state) {
@@ -124,23 +123,10 @@ export function createSectorEnterMaterializer({
             shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
             debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
           });
-          const jumpEnvBindIter = bindEnvironmentToStandardMaterialsSteps(scene, scene.environment);
-          for (;;) {
-            let envStep;
-            try {
-              envStep = jumpEnvBindIter.next();
-            } catch (driveError) {
-              closeCookStepsIter(jumpEnvBindIter);
-              noteLaneFault(state, 'envBindSteps');
-              laneWarn(state, 'envBindSteps', '[render] env-bind steps drive failed; running the sync twin', driveError);
-              runCookSyncTwin('env-bind', () =>
-                bindEnvironmentToStandardMaterials(scene, scene.environment));
-              break;
-            }
-            if (envStep.done) break;
-            if (cookStale()) return cookSuperseded;
-            await jumpEnvBindYield(false);
-          }
+          const bind = createSectorStepRunner(state, cookStale, jumpEnvBindYield);
+          await bind('envBindSteps', bindEnvironmentToStandardMaterialsSteps(scene, scene.environment),
+            () => bindEnvironmentToStandardMaterials(scene, scene.environment));
+          if (cookStale()) return cookSuperseded;
         }
         const player = state.entities && typeof state.entities.get === 'function'
           ? state.entities.get(state.playerId)
@@ -345,35 +331,10 @@ export function createSectorEnterMaterializer({
           const superseded = await providerYield();
           if (superseded) return superseded;
         }
-        const firstFlightEntitiesIter = typeof collectFirstFlightCookEntitiesSteps === 'function'
-          ? collectFirstFlightCookEntitiesSteps(state) : null;
-        let firstFlightEntities = null;
-        if (firstFlightEntitiesIter) {
-          for (;;) {
-            if (cookStale()) {
-              if (typeof firstFlightEntitiesIter.return === 'function') { try { firstFlightEntitiesIter.return(); } catch { /* cleanup-only */ } }
-              return cookSuperseded;
-            }
-            let censusStep;
-            try {
-              censusStep = firstFlightEntitiesIter.next();
-            } catch (driveError) {
-              closeCookStepsIter(firstFlightEntitiesIter);
-              noteLaneFault(state, 'firstFlightCensus');
-              laneWarn(state, 'firstFlightCensus', '[render] first-flight census drive failed; running the sync twin', driveError);
-              firstFlightEntities = runCookSyncTwin('first-flight census',
-                () => collectFirstFlightCookEntities(state), []);
-              break;
-            }
-            if (censusStep.done) { firstFlightEntities = censusStep.value; break; }
-            if (providerSliceDue()) {
-              const superseded = await providerYield();
-              if (superseded) return superseded;
-            }
-          }
-        } else {
-          firstFlightEntities = collectFirstFlightCookEntities(state);
-        }
+        const run = createSectorStepRunner(state, cookStale, providerYield, providerSliceDue);
+        const firstFlightEntities = await run('firstFlightCensus', collectFirstFlightCookEntitiesSteps(state),
+          () => collectFirstFlightCookEntities(state), []);
+        if (cookStale()) return cookSuperseded;
         // Same widening the opening census applies (PQ-210.02): the ledger mount paths —
         // dressing-resident rows and far-resident actors — produce visible bodies on arrival
         // that have no member in the entityList collect. Under the shell latch they aren't
@@ -393,75 +354,12 @@ export function createSectorEnterMaterializer({
           // suspended walk's out buffer spans beats, so sharing it with another
           // walk's collect would silently drop rows either side writes.
           const presentation = [];
-          // The refill's corridor walk segments on the provider slice clock;
-          // each memo key still commits only when its walk completes.
-          if (typeof warmNearbyLedgerRowsSteps === 'function') {
-            const warmIterator = warmNearbyLedgerRowsSteps(state);
-            for (;;) {
-              if (cookStale()) {
-                if (typeof warmIterator.return === 'function') { try { warmIterator.return(); } catch { /* cleanup-only */ } }
-                return cookSuperseded;
-              }
-              let warmStep;
-              try {
-                warmStep = warmIterator.next();
-              } catch (driveError) {
-                closeCookStepsIter(warmIterator);
-                noteLaneFault(state, 'warmLedgerRefill');
-                laneWarn(state, 'warmLedgerRefill', '[render] warm ledger refill drive failed; running the sync twin', driveError);
-                runCookSyncTwin('warm ledger refill', () => warmNearbyLedgerRows(state));
-                break;
-              }
-              if (warmStep.done) break;
-              if (providerSliceDue()) {
-                const superseded = await providerYield();
-                if (superseded) {
-                  if (typeof warmIterator.return === 'function') { try { warmIterator.return(); } catch { /* cleanup-only */ } }
-                  return superseded;
-                }
-              }
-            }
-          } else {
-            warmNearbyLedgerRows(state);
-          }
+          await run('warmLedgerRefill', warmNearbyLedgerRowsSteps(state), () => warmNearbyLedgerRows(state));
+          if (cookStale()) return cookSuperseded;
           const jumpWidenScan = makeHoldExemptScanContext(state);
-          {
-            const collectIterator = collectMeshPresentationEntitiesChunked(state, presentation);
-            let collectDone = false;
-            try {
-            for (;;) {
-              if (cookStale()) {
-
-                if (typeof collectIterator.return === 'function') { try { collectIterator.return(); } catch { /* cleanup-only */ } }
-                return cookSuperseded;
-              }
-              let step;
-              try {
-                step = collectIterator.next();
-              } catch (driveError) {
-                collectDone = true;
-                noteLaneFault(state, 'presentationCollect');
-                laneWarn(state, 'presentationCollect', '[render] presentation collect drive failed; running the sync twin', driveError);
-                runCookSyncTwin('presentation collect',
-                  () => collectMeshPresentationEntities(state, presentation));
-                break;
-              }
-              if (step.done) { collectDone = true; break; }
-              if (providerSliceDue()) {
-                const superseded = await providerYield();
-                if (superseded) {
-
-                  if (typeof collectIterator.return === 'function') { try { collectIterator.return(); } catch { /* cleanup-only */ } }
-                  return superseded;
-                }
-              }
-            }
-            } finally {
-              if (!collectDone && typeof collectIterator.return === 'function') {
-                try { collectIterator.return(); } catch { /* preserve the original failure */ }
-              }
-            }
-          }
+          await run('presentationCollect', collectMeshPresentationEntitiesChunked(state, presentation),
+            () => collectMeshPresentationEntities(state, presentation));
+          if (cookStale()) return cookSuperseded;
           for (const entity of presentation) {
             if (!entity || entity.id == null || cookSeen.has(entity.id)) continue;
             // Field-rock records keep their own deliberate coverage (variant-key cook cap
@@ -530,34 +428,10 @@ export function createSectorEnterMaterializer({
         } finally {
           this._meshReleaseBatchEnd?.();
         }
-        const providerEnqueueIter = enqueueMissingMeshBuildsSteps(
-          firstFlightEntities,
-          this._meshes,
-          this._meshBuildQueuedIds,
-          this._meshBuildQueue,
-        );
-        for (;;) {
-          let enqueueStep;
-          try {
-            enqueueStep = providerEnqueueIter.next();
-          } catch (driveError) {
-            closeCookStepsIter(providerEnqueueIter);
-            noteLaneFault(state, 'meshBuildEnqueue');
-            laneWarn(state, 'meshBuildEnqueue', '[render] mesh-build enqueue drive failed; running the sync twin', driveError);
-            runCookSyncTwin('mesh-build enqueue', () => enqueueMissingMeshBuilds(
-              firstFlightEntities,
-              this._meshes,
-              this._meshBuildQueuedIds,
-              this._meshBuildQueue,
-            ));
-            break;
-          }
-          if (enqueueStep.done) break;
-          if (providerSliceDue()) {
-            const superseded = await providerYield();
-            if (superseded) return superseded;
-          }
-        }
+        const args = [firstFlightEntities, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue];
+        await run('meshBuildEnqueue', enqueueMissingMeshBuildsSteps(...args),
+          () => enqueueMissingMeshBuilds(...args));
+        if (cookStale()) return cookSuperseded;
         const jumpBuildsStarted = typeof performance !== 'undefined' && typeof performance.now === 'function'
           ? performance.now() : Date.now();
         // The whole destination cohort's procedural builds used to drain unbounded inside this

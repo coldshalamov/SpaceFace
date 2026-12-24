@@ -1786,9 +1786,10 @@ export function createSlicedYield(yieldFn, options = {}) {
   const debitGate = typeof options.debitGate === 'function' ? options.debitGate : null;
   let debitArmed = debitGate ? !!debitGate() : true;
   let sliceStarted = now();
+  const due = (tick = now()) => tick - sliceStarted >= sliceMs || !!shouldYield?.(tick - sliceStarted);
   const sliced = async (force = false) => {
     const tick = now();
-    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield(tick - sliceStarted))) return false;
+    if (force !== true && !due(tick)) return false;
     sliced.yields += 1;
     if (debit && debitArmed) debit(tick - sliceStarted);
     await yieldFn();
@@ -1796,6 +1797,7 @@ export function createSlicedYield(yieldFn, options = {}) {
     if (debitGate) debitArmed = !!debitGate();
     return true;
   };
+  sliced.due = due;
   sliced.yields = 0;
   // A caller that just yielded through another path (a serial-route queue pace) restarts the
   // slice so the next call does not spend a second frame on a slice that already ended.
