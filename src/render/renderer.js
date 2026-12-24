@@ -13,7 +13,6 @@ import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
 import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
 import { createFloorMarksSystem } from './floorMarks.js';
-import { createPaintSystem } from './paint.js';
 import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
@@ -7907,12 +7906,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     }
     owner._floorMarks = null;
   }
-  if (owner._paint) {
-    try { owner._paint.dispose(); } catch (error) {
-      stormWarn('render:paint-dispose', '[render] paint dispose failed', error);
-    }
-    owner._paint = null;
-  }
   disposeShipAuxPool(owner._shipAuxPool, scene, disposeGpu);
   if (disposeGpu) {
     try { disposeAsteroidInstancePool(owner._asteroidInstancePool); } catch (error) {
@@ -9659,9 +9652,6 @@ export const render = {
       },
     });
     this._floorMarks.bindBus(this.bus, state);
-    this._paint = createPaintSystem(scene, { renderer });
-    this._paint?.bindBus(this.bus, state);
-    state.render.paint = this._paint;
     this._floorMarksCtx = {
       active: false,
       floorY: 0,
@@ -23597,7 +23587,6 @@ export const render = {
       ctx.asteroidPool = apron ? null : this._asteroidInstancePool;
     }
     fm.update(dt, ctx);
-    this._paint?.update(dt, ctx);
   },
 
   _applySectorLook(sector) {
@@ -23976,7 +23965,6 @@ export const render = {
     return [
       this._contactShadowPool && this._contactShadowPool.mesh,
       ...(this._floorMarks ? this._floorMarks.getCompileSubjects() : []),
-      ...(this._paint ? this._paint.getCompileSubjects() : []),
       this._shipAuxPool && this._shipAuxPool.shield && this._shipAuxPool.shield.mesh,
       this._shipAuxPool && this._shipAuxPool.nav && this._shipAuxPool.nav.mesh,
       ...collectAuthoredInstancePoolRoots(this.scene),

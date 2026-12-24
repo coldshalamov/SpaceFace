@@ -6083,7 +6083,6 @@ export const vfx = {
       this._explode(kill, true);
       return;
     }
-    this.state?.render?.paint?.kill(kill);
     const input = kill.destructionInput;
     // Fuel goes on to burn, so its flash is only the spark. A cold hull has no fire: its flash is the whole
     // hull letting go, for a tenth of a second.
