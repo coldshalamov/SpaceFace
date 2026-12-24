@@ -749,17 +749,10 @@ export class Sg02DynamicBodyOwner {
       || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
-    let proxyId = table.cachedProxyId(row, entity, body, spec);
-    if (proxyId === undefined) {
-      if (excludesImplicitRosterProxy(entity, body, type)) {
-        proxyId = null;
-      } else {
-        proxyId = proxyIdForEntity(entity, spec);
-        const slot = Object.isExtensible(entity) ? entity._collisionProxyResolve : null;
-        table.captureProxy(row, entity, body, spec, slot ? slot.fastDynamicKind : 0, proxyId);
-      }
-    }
-    if (proxyId !== table.rosterProxyId[row]) return false;
+    const proxyId = table.cachedProxyId(row, entity, body, spec, type);
+    const resolvedId = proxyId !== undefined ? proxyId
+      : excludesImplicitRosterProxy(entity, body, type) ? null : proxyIdForEntity(entity, spec);
+    if (resolvedId !== table.rosterProxyId[row]) return false;
     const rowFlags = table.rosterFlags[row];
     if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
       && this._bodyPlugins.needsSync(table, row, entity, body, rec)) this._syncBodyPlugins(rec);
@@ -1203,13 +1196,12 @@ export class Sg02DynamicBodyOwner {
         const entity = rec.entity;
         const carry = entity?.carry;
         const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
-        const held = refreshBodySleepPolicy(this, rec, activeCarry);
-        const player = entity?.isPlayer;
+        const type = entity.type, player = entity.isPlayer, data = entity.data;
+        const held = refreshBodySleepPolicy(this, rec, activeCarry, type, player, data);
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
-        const type = entity.type;
         const helm = HELM_LOCKED_TYPES.has(type);
-        const chip = entity.data?.collisionTearOff === true || (!player && !helm
+        const chip = data?.collisionTearOff === true || (!player && !helm
           && type !== 'station' && type !== 'rock' && type !== 'asteroid' && type !== 'wreck');
         if (chip) {
           if (candidates[chipCount] !== rec) {

@@ -501,12 +501,25 @@ function proxyFingerprintMatchesStatic(entity, fp) {
     && fp[PROXY_FP_DATA_ROOM_KIND] === data.roomKind;
 }
 
-function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind) {
-  const rawBody = entity.physicsBody;
+// A bound dynamic body's selector and all later queries share this fingerprint.
+// Recheck mutable fields even inside a worker epoch. A miss must invalidate
+// that epoch so the full resolve cannot reuse a stale same-step manifest.
+export function cachedDynamicProxyId(entity, body, type) {
+  const slot = entity._collisionProxyResolve;
+  if (!slot?.fastDynamicKind) return undefined;
+  if (!proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind, body, type)) {
+    slot.epoch = -1;
+    return undefined;
+  }
+  slot.epoch = proxyResolveEpoch;
+  return slot.manifest?.id ?? null;
+}
+
+function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind, rawBody, type) {
   if (fp[PROXY_FP_BODY] !== rawBody) return false;
   const rawData = entity.data;
   if (fp[PROXY_FP_DATA] !== rawData
-    || fp[PROXY_FP_TYPE] !== entity.type
+    || fp[PROXY_FP_TYPE] !== type
     || fp[PROXY_FP_COLLIDES] !== entity.collides) return false;
   const body = rawBody;
   if (fp[PROXY_FP_BODY_REVISION] !== body.revision
@@ -522,9 +535,10 @@ function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind) {
   if (fastDynamicKind === 1) return true;
   if (fp[PROXY_FP_DATA_PLACE_ID] !== data.placeId) return false;
   if (fastDynamicKind === 2) return true;
+  if (fp[PROXY_FP_DATA_ARCHETYPE_GLB] !== data.archetypeGlb
+    || fp[PROXY_FP_DATA_TYPE_ID] !== data.typeId) return false;
+  if (fastDynamicKind === 4) return true;
   return fp[PROXY_FP_ID] === entity.id
-    && fp[PROXY_FP_DATA_ARCHETYPE_GLB] === data.archetypeGlb
-    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
     && fp[PROXY_FP_DATA_LOOT_TABLE_ID] === data.lootTableId
     && fp[PROXY_FP_DATA_TRAFFIC_ROLE] === data.trafficRole
     && fp[PROXY_FP_DATA_IS_GATE] === data.isGate
@@ -540,6 +554,8 @@ function classifyFastDynamicKind(entity, fp) {
   if (data && typeof data === 'object') {
     if (fp[PROXY_FP_DATA_DEF_ID] && modelTruthRow(fp[PROXY_FP_DATA_DEF_ID])) return 1;
     if (fp[PROXY_FP_DATA_PLACE_ID] && modelTruthRow(fp[PROXY_FP_DATA_PLACE_ID])) return 2;
+    // Asteroid census rows win before loot, id, traffic and gate fallbacks.
+    if (type === 'asteroid' && fp[PROXY_FP_DATA_TYPE_ID] && modelTruthRow(fp[PROXY_FP_DATA_TYPE_ID])) return 4;
   }
   return 3;
 }
@@ -549,6 +565,12 @@ function classifyFastDynamicKind(entity, fp) {
  * an eligible entity that declares nothing still takes its measured skin on older saves. */
 export function resolveCollisionProxyManifest(entity) {
   if (entity && typeof entity === 'object') {
+    // These bodies cannot adopt a measured skin. A declared or authored proxy
+    // still wins, so test those two mutable inputs on every call.
+    const type = entity.type;
+    if ((type === 'pickup' || type === 'sensor' || type === 'projectile' || type === 'fx'
+      || entity.physicsBody === false || entity.collides === false)
+      && !entity.data?.collisionProxy && !entity.physicsBody?.collisionProxyManifest) return null;
     const slot = entity._collisionProxyResolve;
     if (slot) {
       // Validated once per sim step: a body asked many times in one step (line checks, witness
@@ -575,7 +597,7 @@ export function resolveCollisionProxyManifest(entity) {
           return slot.manifest;
         }
       } else if (slot.fastDynamicKind > 0
-        ? proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind)
+        ? proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind, entity.physicsBody, entity.type)
         : slot.fastStatic
           ? proxyFingerprintMatchesStatic(entity, slot.fp)
           : proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {

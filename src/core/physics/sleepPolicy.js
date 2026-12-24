@@ -18,12 +18,15 @@ function isLooseRestingBody(type) {
 
 export function mayRapierIslandSleep(entity, spec) {
   if (!entity || !spec || spec.dynamic !== true) return false;
-  if (spec.material === 'projectile' || entity.type === 'projectile' || entity.isPlayer === true) return false;
-  if (!isLooseRestingBody(entity.type)) {
+  return permitsSleep(entity, spec, entity.type, entity.isPlayer, entity.data);
+}
+
+function permitsSleep(entity, spec, type, player, data) {
+  if (spec.material === 'projectile' || type === 'projectile' || player === true) return false;
+  if (!isLooseRestingBody(type)) {
     const tier = entity.activity?.simTier;
     if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
   }
-  const data = entity.data;
   // noInterp is a one-frame wake condition (including Continue). It must
   // never disable the native descriptor's ability to sleep for this life.
   if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
@@ -71,37 +74,36 @@ export function checkRestingInputs(table, row, entity) {
   }
 }
 
-export function refreshBodySleepPolicy(owner, rec, activeCarry) {
+export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, data) {
   const held = owner._sleepHeld.size !== 0 && owner._sleepHeld.has(rec);
-  // Rapier is allowed to sleep a gently spinning free body long before it looks
-  // stationary. Use the last native row (chip publication can be sliced), including
-  // the speed at the rim. Keep native dwell, hold, contact and command wake rules.
-  const movingFragment = !rec.floorBody && rec.entity.data?.physicalBreakup === true
-    && owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius);
-  if (rec.floorBody === true) {
+  const floor = rec.floorBody === true;
+  if (floor) {
     // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
     // load); gravity takes it back the moment the line lets go.
     // A suspended billet is still the same tetherable floor body. A clamp
     // holds it against rope force until the room trips the latch. Keep the
     // ordinary rope carry spring off while the clamp owns the height. When a
     // line opens the jaws, the load drops off the clearance onto the line.
-    const clamped = rec.entity.data?.craneHeld === true;
+    const clamped = data?.craneHeld === true;
     if ((rec._craneHeld === true) !== clamped) {
       rec.body.lockTranslations(clamped, true);
       rec.body.lockRotations(clamped, true);
       if (!clamped && held && owner._floorLaw) owner.floorPhysics.dropOntoLine(rec);
       rec._craneHeld = clamped;
     }
-    const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;
+    const carried = (held || data?.orbitHeld === true) && !clamped;
     if (carried) rec._floorThrow = null;
     if ((rec._floorCarried === true) !== carried) {
       rec._floorCarried = carried;
       if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
     }
   }
-  const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
-    && !held && !activeCarry && !rec.entity.data?.orbitHeld && !rec._craneHeld && !rec._floorThrow && !movingFragment
-    && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
+  // A dynamic row has already passed the dynamic-spec gate. Active craft
+  // cannot sleep, so only check rest inputs and rim speed on eligible rows.
+  const allow = (floor || permitsSleep(rec.entity, rec.spec, type, player, data))
+    && !held && !activeCarry && !data?.orbitHeld && !rec._craneHeld && !rec._floorThrow
+    && !rec.entity.flags?.noInterp
+    && (floor || data?.physicalBreakup !== true || !owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius));
   if (rec._sleepAllowed !== allow) {
     rec._sleepAllowed = allow;
     if (rec.body && typeof rec.body.setCanSleep === 'function') rec.body.setCanSleep(allow);

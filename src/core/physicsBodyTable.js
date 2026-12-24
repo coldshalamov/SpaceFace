@@ -18,11 +18,8 @@
 // column stores it exactly. POSE_KNOWN says whether the mirror is valid; a row without it (or a
 // record without a row) reads the body live, which returns the same f32 the mirror would hold.
 //
-// PROXY SELECTOR CACHE: the proxy id a bound dynamic body resolved to, keyed by the same field
-// set the collision-proxy resolver itself compares for that body's fast-dynamic kind
-// (proxyFingerprintMatchesFastDynamic). The owner only reaches this cache after its binding
-// check has proven the entity, body object, body revision and type unchanged, so those are not
-// keyed again. Kind 0 bodies (outside the resolver's fast-dynamic classes) are never cached.
+// Collision shapes share the resolver's per-entity fingerprint. The roster holds
+// only the id installed in Rapier so a changed selector can rebuild that body.
 //
 // POST-SOLVE COLUMNS (step A2): `post` holds each row's last Rapier readback in the planar layout
 // rapierBodyIO.js reads and writes (PLANAR_STRIDE f32 per row: translation xyz, rotation xyzw,
@@ -39,11 +36,11 @@
 
 import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBodyIO.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
+import { cachedDynamicProxyId } from '../data/collisionProxyManifests.js';
 import { articulatedColliderRadius } from './articulatedColliderBounds.js';
 import { watchSleepingCommands, unwatchSleepingCommands } from './physicsAuthority.js';
 
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
-export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a selector answer
 export const ROW_FLAG_WORKFLEET = 4;        // last Ceres workfleet role evaluation found a role
 export const ROW_FLAG_WORKFLEET_CACHED = 8; // workfleet inputs hold the last evaluation's inputs
 export const ROW_FLAG_KIN_KNOWN = 16;       // kin* columns hold the record's published kinematics
@@ -60,27 +57,6 @@ export const POST_V_DIRTY = 4;   // linvel written since the readback
 export const POST_W_DIRTY = 8;   // angvel written since the readback
 export const POST_Q_DIRTY = 16;  // rotation written since the readback
 export const POST_Q_READ = 32;   // the readback included the rotation
-
-// Proxy key: one flat slot block per row, in the resolver's compare order.
-const PK_SPEC = 0;
-const PK_DATA = 1;
-const PK_COLLIDES = 2;
-const PK_MANIFEST = 3;
-const PK_MATERIAL = 4;
-const PK_MEASURED_SKIN = 5;
-const PK_SHAPE = 6;
-const PK_DYNAMIC = 7;
-const PK_DATA_PROXY = 8;
-const PK_DATA_DEF_ID = 9;
-const PK_DATA_PLACE_ID = 10;            // kind 2 and 3
-const PK_ID = 11;                       // kind 3 (and kind 3 without a data shell)
-const PK_DATA_ARCHETYPE_GLB = 12;       // kind 3 ...
-const PK_DATA_TYPE_ID = 13;
-const PK_DATA_LOOT_TABLE_ID = 14;
-const PK_DATA_TRAFFIC_ROLE = 15;
-const PK_DATA_IS_GATE = 16;
-const PK_DATA_IS_WORMHOLE = 17;
-export const PROXY_KEY_SLOTS = 18;
 
 // Ceres workfleet role inputs (ceresWorkfleetSlideRole reads the role, the world record id and
 // the body's manifest), captured together with the verdict every time the owner evaluates it.
@@ -105,8 +81,6 @@ export class PhysicsBodyTable {
     this.records = [];
     this.entities = [];
     this.ids = [];
-    this.proxyId = [];
-    this.proxyKey = [];
     this.workfleetInputs = [];
     this.handle = new Float64Array(0);
     this.slot = new Int32Array(0);
@@ -152,7 +126,6 @@ export class PhysicsBodyTable {
     this.poseZ = new Float32Array(0);
     this.flags = new Uint8Array(0);
     this.posePending = new Uint8Array(0);
-    this.proxyKind = new Uint8Array(0);
     this.stamp = new Int32Array(0);
     this.post = new Float32Array(0);
     this.staged = new Float64Array(0);
@@ -186,7 +159,6 @@ export class PhysicsBodyTable {
     this.reach = copy(Float64Array, this.reach);
     this.flags = copy(Uint8Array, this.flags);
     this.posePending = copy(Uint8Array, this.posePending);
-    this.proxyKind = copy(Uint8Array, this.proxyKind);
     this.stamp = copy(Int32Array, this.stamp, -1);
     this.handle = copy(Float64Array, this.handle, NaN);
     this.slot = copy(Int32Array, this.slot, -1);
@@ -219,7 +191,6 @@ export class PhysicsBodyTable {
     pushFill(this.records, added, null);
     pushFill(this.entities, added, null);
     pushFill(this.ids, added, null);
-    pushFill(this.proxyId, added, null);
     pushFill(this.rosterBody, added, null);
     pushFill(this.rosterSpec, added, null);
     pushFill(this.rosterType, added, undefined);
@@ -227,7 +198,6 @@ export class PhysicsBodyTable {
     pushFill(this.rosterProxyId, added, null);
     pushFill(this.rosterPos, added, null);
     pushFill(this.reachSpines, added, null);
-    pushFill(this.proxyKey, added * PROXY_KEY_SLOTS, undefined);
     pushFill(this.workfleetInputs, added * WORKFLEET_INPUT_SLOTS, undefined);
     this.capacity = next;
   }
@@ -246,15 +216,11 @@ export class PhysicsBodyTable {
     this.ids[row] = entity ? entity.id : null;
     this.handle[row] = rec?.body?.handle ?? NaN;
     this._rosterDirty = true;
-    this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.reach[row] = 0;
     this.posePending[row] = 0;
-    this.proxyKind[row] = 0;
     this.stamp[row] = -1;
     this.postFlags[row] = 0;
-    const p = row * PROXY_KEY_SLOTS;
-    for (let i = 0; i < PROXY_KEY_SLOTS; i++) this.proxyKey[p + i] = undefined;
     const w = row * WORKFLEET_INPUT_SLOTS;
     for (let i = 0; i < WORKFLEET_INPUT_SLOTS; i++) this.workfleetInputs[w + i] = undefined;
     return row;
@@ -315,15 +281,11 @@ export class PhysicsBodyTable {
     this.rosterProxyId[row] = null;
     this.rosterPos[row] = null;
     this._rosterDirty = true;
-    this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
     this.posePending[row] = 0;
-    this.proxyKind[row] = 0;
     this.stamp[row] = -1;
     this.postFlags[row] = 0;
-    const p = row * PROXY_KEY_SLOTS;
-    for (let i = 0; i < PROXY_KEY_SLOTS; i++) this.proxyKey[p + i] = undefined;
     const w = row * WORKFLEET_INPUT_SLOTS;
     for (let i = 0; i < WORKFLEET_INPUT_SLOTS; i++) this.workfleetInputs[w + i] = undefined;
     this._heapPush(row);
@@ -559,78 +521,11 @@ export class PhysicsBodyTable {
     if ((this.postFlags[row] & POST_HAS) !== 0) this.postFlags[row] |= bits;
   }
 
-  // ---- proxy selector cache ----
-
-  /**
-   * The cached proxy id when the resolver's fast-dynamic key for this row is unchanged, else
-   * `undefined`. The caller has already proven the entity, body, body revision and type.
-   */
-  cachedProxyId(row, entity, body, spec) {
-    const kind = this.proxyKind[row];
-    if (kind === 0) return undefined;
-    const k = this.proxyKey;
-    const p = row * PROXY_KEY_SLOTS;
-    const data = entity.data;
-    if (k[p + PK_SPEC] !== spec || k[p + PK_DATA] !== data || k[p + PK_COLLIDES] !== entity.collides
-      || k[p + PK_MANIFEST] !== body.collisionProxyManifest
-      || k[p + PK_MATERIAL] !== body.material
-      || k[p + PK_MEASURED_SKIN] !== body.useMeasuredSkin
-      || k[p + PK_SHAPE] !== body.shape
-      || k[p + PK_DYNAMIC] !== body.dynamic) return undefined;
-    if (!data || typeof data !== 'object') {
-      // The resolver keeps a data-less body only in kind 3, keyed by its id.
-      return kind === 3 && k[p + PK_ID] === entity.id ? this.proxyId[row] : undefined;
-    }
-    if (k[p + PK_DATA_PROXY] !== data.collisionProxy || k[p + PK_DATA_DEF_ID] !== data.defId) return undefined;
-    if (kind === 1) return this.proxyId[row];
-    if (k[p + PK_DATA_PLACE_ID] !== data.placeId) return undefined;
-    if (kind === 2) return this.proxyId[row];
-    if (k[p + PK_ID] !== entity.id
-      || k[p + PK_DATA_ARCHETYPE_GLB] !== data.archetypeGlb
-      || k[p + PK_DATA_TYPE_ID] !== data.typeId
-      || k[p + PK_DATA_LOOT_TABLE_ID] !== data.lootTableId
-      || k[p + PK_DATA_TRAFFIC_ROLE] !== data.trafficRole
-      || k[p + PK_DATA_IS_GATE] !== data.isGate
-      || k[p + PK_DATA_IS_WORMHOLE] !== data.isWormhole) return undefined;
-    return this.proxyId[row];
-  }
-
-  /**
-   * Record the selector's answer with the key of the resolver's fast-dynamic `kind` (1-3).
-   * Any other kind clears the cache, so the selector runs again next time.
-   */
-  captureProxy(row, entity, body, spec, kind, proxyId) {
-    if (!(kind >= 1 && kind <= 3) || !body || typeof body !== 'object') {
-      this.proxyKind[row] = 0;
-      this.proxyId[row] = null;
-      this.flags[row] &= ~ROW_FLAG_PROXY_CACHED;
-      return;
-    }
-    const k = this.proxyKey;
-    const p = row * PROXY_KEY_SLOTS;
-    const rawData = entity.data;
-    const d = rawData && typeof rawData === 'object' ? rawData : null;
-    k[p + PK_SPEC] = spec;
-    k[p + PK_DATA] = rawData;
-    k[p + PK_COLLIDES] = entity.collides;
-    k[p + PK_MANIFEST] = body.collisionProxyManifest;
-    k[p + PK_MATERIAL] = body.material;
-    k[p + PK_MEASURED_SKIN] = body.useMeasuredSkin;
-    k[p + PK_SHAPE] = body.shape;
-    k[p + PK_DYNAMIC] = body.dynamic;
-    k[p + PK_DATA_PROXY] = d ? d.collisionProxy : undefined;
-    k[p + PK_DATA_DEF_ID] = d ? d.defId : undefined;
-    k[p + PK_DATA_PLACE_ID] = d ? d.placeId : undefined;
-    k[p + PK_ID] = entity.id;
-    k[p + PK_DATA_ARCHETYPE_GLB] = d ? d.archetypeGlb : undefined;
-    k[p + PK_DATA_TYPE_ID] = d ? d.typeId : undefined;
-    k[p + PK_DATA_LOOT_TABLE_ID] = d ? d.lootTableId : undefined;
-    k[p + PK_DATA_TRAFFIC_ROLE] = d ? d.trafficRole : undefined;
-    k[p + PK_DATA_IS_GATE] = d ? d.isGate : undefined;
-    k[p + PK_DATA_IS_WORMHOLE] = d ? d.isWormhole : undefined;
-    this.proxyKind[row] = kind;
-    this.proxyId[row] = proxyId;
-    this.flags[row] |= ROW_FLAG_PROXY_CACHED;
+  // The roster already proved the binding and revision. Validate the mutable
+  // fields once against the very same answer used by the collision queries.
+  cachedProxyId(row, entity, body, spec, type = entity.type) {
+    if (this.rosterSpec[row] !== spec) return undefined;
+    return cachedDynamicProxyId(entity, body, type);
   }
 
   // ---- Ceres workfleet verdict cache ----

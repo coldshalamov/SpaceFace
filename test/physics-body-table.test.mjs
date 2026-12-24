@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   PhysicsBodyTable, ROW_FLAG_POSE_KNOWN, ROW_FLAG_WORKFLEET,
 } from '../src/core/physicsBodyTable.js';
+import { advanceCollisionProxyResolveEpoch, resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { ColumnVec3, createEntityTransforms, TransformTable } from '../src/core/transformTable.js';
 
@@ -87,13 +88,18 @@ test('the proxy key compares exactly the resolver\'s fast-dynamic field set for 
     entity.data.placeId = 'place_a';
     const rec = {};
     const row = table.alloc(rec, entity, 0, 0);
-    table.captureProxy(row, entity, entity.physicsBody, spec, kind, 'skin:x:hull');
+    table.rosterSpec[row] = spec;
+    resolveCollisionProxyManifest(entity);
+    // Exercise the selector's key shapes independent of the census loaded
+    // by the test host. The fingerprint itself comes from the live resolver.
+    entity._collisionProxyResolve.fastDynamicKind = kind;
+    entity._collisionProxyResolve.manifest = { id: 'skin:x:hull' };
     return { table, entity, row };
   };
   const hit = ({ table, entity, row }) => table.cachedProxyId(row, entity, entity.physicsBody, spec);
 
   // Every kind: body fields, data shell, collides, the declared proxy and the def id.
-  for (const kind of [1, 2, 3]) {
+  for (const kind of [1, 2, 3, 4]) {
     const flips = [
       (e) => { e.data.defId = 'ship_hornet'; },
       (e) => { e.data.collisionProxy = 'skin:y'; },
@@ -121,14 +127,18 @@ test('the proxy key compares exactly the resolver\'s fast-dynamic field set for 
   { const c = fresh(3); c.entity.data.typeId = 't'; assert.equal(hit(c), undefined); }
   { const c = fresh(3); c.entity.id = 77; assert.equal(hit(c), undefined); }
   { const c = fresh(3); c.entity.data.trafficRole = 'hauler'; assert.equal(hit(c), undefined); }
+  { const c = fresh(4); c.entity.data.typeId = 't'; assert.equal(hit(c), undefined); }
+  { const c = fresh(4); c.entity.data.lootTableId = 't'; assert.equal(hit(c), 'skin:x:hull'); }
   // A data-less body is cached only in kind 3, keyed by its id.
   {
     const table = new PhysicsBodyTable();
     const entity = craft(1, 0, { data: null });
     const row = table.alloc({}, entity, 0, 0);
-    table.captureProxy(row, entity, entity.physicsBody, spec, 3, null);
+    table.rosterSpec[row] = spec;
+    resolveCollisionProxyManifest(entity);
+    entity._collisionProxyResolve.fastDynamicKind = 3;
     assert.equal(table.cachedProxyId(row, entity, entity.physicsBody, spec), null);
-    table.captureProxy(row, entity, entity.physicsBody, spec, 1, null);
+    entity._collisionProxyResolve.fastDynamicKind = 1;
     assert.equal(table.cachedProxyId(row, entity, entity.physicsBody, spec), undefined);
   }
   // Kind 0 is never cached.
@@ -370,12 +380,28 @@ test('owner: a hull swap without a body revision still re-runs the proxy selecto
     const before = owner.records.get(1);
     const table = owner._bodyTable;
     const cached = table.cachedProxyId(before._row, ship, ship.physicsBody, before.spec);
-    if (table.proxyKind[before._row] !== 0) assert.equal(cached, before.proxyId);
+    assert.equal(cached, before.proxyId);
     ship.data.defId = 'ship_hornet';
     assert.equal(table.cachedProxyId(before._row, ship, ship.physicsBody, before.spec), undefined);
     owner.syncFromEntityLayers([], [ship], 0);
     const after = owner.records.get(1);
     assert.ok(after, 'the swapped hull keeps a body');
+  } finally { owner.dispose(); }
+});
+
+test('a roster check invalidates the shared worker cache on same-step authoring edits', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const ship = craft(1, 0);
+    advanceCollisionProxyResolveEpoch();
+    owner.syncFromEntityLayers([], [ship], 0);
+    resolveCollisionProxyManifest(ship);
+    const slot = ship._collisionProxyResolve;
+    ship.physicsBody.useMeasuredSkin = false;
+    owner.syncFromEntityLayers([], [ship], 0);
+    assert.notEqual(ship._collisionProxyResolve, slot);
+    assert.equal(resolveCollisionProxyManifest(ship), null);
+    assert.equal(owner.records.get(1).proxyId, null);
   } finally { owner.dispose(); }
 });
 
