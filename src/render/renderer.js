@@ -488,7 +488,6 @@ import {
   applyEntityMeshVisibility,
   bodyDrawn,
   isAuthoredPendingStatus,
-  isProtectedEntityMesh,
   liveGeometryAdmissionDue,
   noteBodyDrawn,
   shouldSubmitEntityMesh,
@@ -1040,28 +1039,36 @@ const _craftMicroMotionOptions = {
 // syncEntityViews per-entity option scratches. Every callee reads the fields synchronously and
 // none retains the object — same contract as _craftMicroMotionOptions. All fields a callee can
 // read are rewritten at each call site so a stale flag can never leak from the previous entity.
-const _protectedRootOptions = { isPlayer: false, forceRender: false, neverCull: false };
-// shouldSubmitEntityMesh options: shared scratch, every field rewritten at each call site
-// so a stale flag can never leak from the previous entity. Fields the helper does not read
-// today (middleBand/type/projectedPx/allowShadowCast) stay written for contract parity.
+// Both sweeps have a camera verdict. The activity/ledger fallback in
+// shouldSubmitEntityMesh is for callers without a live view. A glass hit
+// already admits the body, so only misses need a second contact test.
 const _submitVisibilityOptions = {
-  isPlayer: false,
-  forceRender: false,
-  neverCull: false,
-  hidden: false,
-  snapshotMissing: false,
-  alreadyDrawn: false,
-  activityFrame: null,
-  entityId: null,
-  ledgerRow: false,
-  presentationTier: null,
-  middleBand: false,
-  type: null,
-  projectedPx: 0,
-  allowShadowCast: false,
-  onLiveGlass: false,
-  contactHorizon: false,
+  isPlayer: false, forceRender: false, neverCull: false,
+  hidden: false, snapshotMissing: false, alreadyDrawn: false,
+  onLiveGlass: false, contactHorizon: false,
 };
+function submitPresentedBody(state, mesh, entity, id, posed, isPlayer, forceRender, neverCull, onGlass) {
+  const concealed = !isPlayer && entityRidesConcealed(entity, state);
+  if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
+    mesh.userData.presentationConcealed = concealed;
+  }
+  syncResolvingMarker(mesh, state);
+  const options = _submitVisibilityOptions;
+  const life = entity?.occupantGeneration;
+  options.isPlayer = isPlayer;
+  options.forceRender = forceRender;
+  options.neverCull = neverCull;
+  options.hidden = concealed;
+  options.snapshotMissing = !posed;
+  options.alreadyDrawn = !posed && bodyDrawn(id, life);
+  options.onLiveGlass = onGlass;
+  options.contactHorizon = !onGlass && entityInsideContactHorizon(entity, state, mesh);
+  const wantsVisible = shouldSubmitEntityMesh(options);
+  // The only denials here are deliberate hides and unpresented lives.
+  const changed = applyEntityMeshVisibility(mesh, wantsVisible);
+  noteBodyDrawn(id, mesh.visible !== false, life);
+  return changed;
+}
 const _viewBandOptions = {
   isPlayer: false,
   dx: 0,
@@ -22741,6 +22748,7 @@ export const render = {
     }
     // Swarm threat marks face the lens; every hostile on the glass wants the same quaternion.
     // Read once per pass, at the first marked hull (the camera cannot move inside a pass).
+    const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
     const survivalRun = !!(this.state.run && this.state.run.kind === 'survival');
     globalAsteroidMotion.beginVeinFrame(survivalRun ? 'survival' : null);
 
@@ -22796,46 +22804,13 @@ export const render = {
           || !!(entity && entity.flags && entity.flags.forceRender);
         const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
           || !!(entity && entity.flags && entity.flags.neverCull);
-        _protectedRootOptions.isPlayer = isPlayer;
-        _protectedRootOptions.forceRender = forceRender;
-        _protectedRootOptions.neverCull = neverCull;
-        const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
+        const protectedRoot = isPlayer || forceRender || neverCull;
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
-        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
-        if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
-          mesh.userData.presentationConcealed = concealed;
-        }
-        syncResolvingMarker(mesh, this.state);
-        _submitVisibilityOptions.isPlayer = isPlayer;
-        _submitVisibilityOptions.forceRender = forceRender;
-        _submitVisibilityOptions.neverCull = neverCull;
-        // Contact horizon (STREAM-BUILD-1): the query drops rows behind the camera, but a
-        // solid inside collision reach can be hit there anyway — an off-screen hull with a
-        // safe drawable (marker, stand-in, resident body) must stay submitted instead of
-        // becoming the invisible body the player rams.
-        const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
-        _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
-        if (concealed) _submitVisibilityOptions.hidden = true;
-        _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
-        _submitVisibilityOptions.activityFrame = this._activityFrame;
-        _submitVisibilityOptions.entityId = entityId;
-        _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
-        _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
-        _submitVisibilityOptions.middleBand = false;
-        _submitVisibilityOptions.type = null;
-        _submitVisibilityOptions.projectedPx = 0;
-        _submitVisibilityOptions.allowShadowCast = false;
-        _submitVisibilityOptions.onLiveGlass = onFrustum;
-        _submitVisibilityOptions.contactHorizon = contactSolid;
-        _submitVisibilityOptions.entity = entity;
-        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
-            concealed || !onFrustum || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
+        submitPresentedBody(this.state, mesh, entity, entityId, posed, isPlayer, forceRender, neverCull, onFrustum);
+        const wantsVisible = mesh.visible !== false;
         if (entity) {
-          classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !contactSolid);
+          classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !_submitVisibilityOptions.contactHorizon);
         }
         if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
@@ -22862,10 +22837,16 @@ export const render = {
     // the updateMatrixWorld compose it always paid.
     this._drainHiddenFreezeQueue();
 
+    // The live sweep cannot yield between rows. A paced opening may resume
+    // on the other side of first paint, so read the gate again on resume.
+    const firstPainted = () => this.state.mode === 'flight'
+      && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
+    let liveScreen = firstPainted();
     for (let index = 0; index < query.visibleCount; index++) {
       if (paced && ((index & 127) === 127 || viewSweepNow() - viewSweepStrideAt >= 2)) {
         yield;
         viewSweepStrideAt = viewSweepNow();
+        liveScreen = firstPainted();
       }
       const slot = query.visibleSlots[index];
       const generation = query.visibleGenerations[index];
@@ -22927,10 +22908,7 @@ export const render = {
           || !!(entity && entity.flags && entity.flags.forceRender);
         const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
           || !!(entity && entity.flags && entity.flags.neverCull);
-        _protectedRootOptions.isPlayer = isPlayer;
-        _protectedRootOptions.forceRender = forceRender;
-        _protectedRootOptions.neverCull = neverCull;
-        const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
+        const protectedRoot = isPlayer || forceRender || neverCull;
         // Instanced rocks are posed in the pool. Admission, detail and
         // culling must see that same pose even while the root is frozen.
         const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
@@ -22992,8 +22970,8 @@ export const render = {
           ? Math.max(hlodVisualRadius, cullRadius)
           : cullRadius;
         const shipFamily = typeName === 'ship' && userData.wholeShipLodFamilyInstalled === true;
-        const sampledShip = typeName === 'ship' && !!entity && !isPlayer
-          && posed && shipMayStepDown(entity);
+        const mayStepDown = typeName === 'ship' && !isPlayer && shipMayStepDown(entity);
+        const sampledShip = mayStepDown && posed;
         const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
           drawPosition, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
         ) : presentedLodWidthPx(
@@ -23033,8 +23011,8 @@ export const render = {
           // flips which leaves are shown; no sibling body is loaded.
           const inFileTiers = !shipFamily && sampledShip && userData.inFileShipTiers === true;
           const shipTiered = shipFamily || inFileTiers;
-          const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
-            || entityIsMissionCritical(entity, this.state));
+          const protectedShip = shipTiered && (!mayStepDown || (sampledShip
+            ? userData.initialShipLodSample.protectedBody : entityIsMissionCritical(entity, this.state)));
           const desiredLod = shipTiered
             ? resolvePresentedShipLod(userData, projectedPx, simNow, protectedShip)
             : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
@@ -23079,7 +23057,6 @@ export const render = {
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
         const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
-        const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
         let planarSpeed = 0;
         if (entity) {
           if (Number.isFinite(entity.speed)) planarSpeed = entity.speed;
@@ -23110,8 +23087,6 @@ export const render = {
         // The live-glass deadline only exists once the live screen does: a root
         // pending behind the loading shell is not on glass yet — its clock starts
         // at the first playable frame, same gate the admission lane serves.
-        const liveScreen = this.state.mode === 'flight'
-          && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
         if (userData.geometryPending === true && onLiveGlass && liveScreen) {
           if (!Number.isFinite(userData.onGlassPendingSince)) userData.onGlassPendingSince = now;
           const pendingS = now - userData.onGlassPendingSince;
@@ -23127,33 +23102,10 @@ export const render = {
         } else if (userData.onGlassPendingSince != null) {
           userData.onGlassPendingSince = null;
         }
-        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
-        if ((userData.presentationConcealed === true) !== concealed) userData.presentationConcealed = concealed;
-        syncResolvingMarker(mesh, this.state);
-        _submitVisibilityOptions.isPlayer = isPlayer;
-        _submitVisibilityOptions.forceRender = forceRender;
-        _submitVisibilityOptions.neverCull = neverCull;
-        _submitVisibilityOptions.hidden = false;
-        // A rider inside another body is never submitted (an ordinary, unprotected root).
-        if (concealed) _submitVisibilityOptions.hidden = true;
-        _submitVisibilityOptions.middleBand = viewBand === 'middle';
-        _submitVisibilityOptions.type = typeName;
-        _submitVisibilityOptions.projectedPx = projectedPx;
-        _submitVisibilityOptions.allowShadowCast = false;
-        _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
-        _submitVisibilityOptions.activityFrame = this._activityFrame;
-        _submitVisibilityOptions.entityId = entityId;
-        _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
-        _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
-        _submitVisibilityOptions.onLiveGlass = onLiveGlass;
-        const contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
-        _submitVisibilityOptions.contactHorizon = contactHorizon;
-        _submitVisibilityOptions.entity = entity;
-        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
-            concealed || !onLiveGlass || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
+        const visibilityChanged = submitPresentedBody(this.state, mesh, entity, entityId, posed,
+          isPlayer, forceRender, neverCull, onLiveGlass);
+        const wantsVisible = mesh.visible !== false;
+        const contactHorizon = _submitVisibilityOptions.contactHorizon;
         // Live-geometry admission, submitted roots only: this arm runs after the
         // submit verdict above (onLiveGlass included), so runway and other
         // non-submitted visible-query roots never enqueue from here — latched
@@ -23162,9 +23114,10 @@ export const render = {
         // would never upload (the stranded switchyard rails). The subtree walk
         // behind the verdict is cached per root (see the pooled helper by
         // _livingMachineOptions): steady state is one flag read per frame.
-        if (entity && wantsVisible === true) {
+        if (liveScreen && entity && wantsVisible
+            && (userData.geometryPending === true || userData.spacefaceGeometryResident !== true)) {
           _liveGeometryAdmissionOptions.mode = this.state.mode;
-          _liveGeometryAdmissionOptions.firstPlayableFinite = Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt);
+          _liveGeometryAdmissionOptions.firstPlayableFinite = liveScreen;
           _liveGeometryAdmissionOptions.geometryPending = userData.geometryPending === true;
           _liveGeometryAdmissionOptions.resident = userData.spacefaceGeometryResident === true;
           _liveGeometryAdmissionOptions.unresidentGeometry = _liveGeometryAdmissionOptions.geometryPending !== true
