@@ -110,7 +110,7 @@ const BACKTRACK_MAX_S = BACKTRACK_MAX_TICKS * TICK_S;
 function createTrack() {
   return {
     entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {}, sweepFrom: {} },
-    projectedAt: NaN, hitX: NaN, hitZ: NaN,
+    projectedAt: NaN, hitX: NaN, hitZ: NaN, retainPose: false,
     samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
     start: 0, count: 0,
     generation: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
@@ -291,6 +291,11 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         }
       }
       pushSample(track, time, rows, at, snap);
+      // A later endpoint cannot move a point inside the retained, already
+      // drawn path. A snap, a held tick, a contact or a ring eviction can.
+      track.retainPose = presented && track.projectedAt === presentedTimeS
+        && time > track.lastTimeS && presentedTimeS <= track.lastTimeS
+        && presentedTimeS >= track.samples[track.start * SAMPLE] && track.impactTick < 0;
       track.lastTick = tick;
       track.lastTimeS = time;
       track.seen = applied;
@@ -305,16 +310,11 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       entity.foldCount = rows[at + FOLD_COUNT] | 0;
       if ((rows[at + ROW.FLAGS] & GOLD_THREAD) && track.goldAt === Infinity) track.goldAt = time;
     }
-    for (const track of tracks.values()) {
-      if (track.seen === applied || track.endTick >= 0) continue;
-      // Gone from this commit. A coalesced packet only bounds when; the hit receipt names the tick.
-      track.endTick = track.impactTick > track.lastTick && track.impactTick <= tick ? track.impactTick : tick;
-    }
     receivedEpoch = frame.epoch;
     receivedSequence = frame.sequence;
     receivedTick = tick;
     if (!presented) presentedTimeS = time;
-    project();
+    project(true);
     return true;
   }
 
@@ -417,7 +417,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     entity.travelDistance = Math.hypot(pos.x - track.originX, pos.y - track.originY, pos.z - track.originZ);
   }
 
-  function project() {
+  function project(commit = false) {
     const timeS = presentedTimeS;
     const tick = tickAt(timeS);
     let count = 0;
@@ -426,6 +426,11 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     // its key (apply writes both together).
     for (const track of tracks.values()) {
       const entity = track.entity;
+      if (commit && track.endTick < 0 && track.seen !== applied) {
+        // A missing row bounds the end. A hit receipt supplies the exact tick.
+        track.endTick = track.impactTick > track.lastTick && track.impactTick <= receivedTick
+          ? track.impactTick : receivedTick;
+      }
       // Use the existing card for the contact interval only. A timeout or an
       // outcome without a position cannot supply a terminal segment.
       entity.terminal = tick === track.endTick && tick === track.impactTick
@@ -437,6 +442,10 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       }
       // Not reached yet: before its birth tick, or further back than its path may be drawn.
       if (tick < track.fromTick || timeS < track.firstTimeS - BACKTRACK_MAX_S) continue;
+      if (commit && track.retainPose && track.endTick < 0) {
+        entities[count++] = entity;
+        continue;
+      }
       const swept = timeS > track.projectedAt;
       if (swept) {
         entity.sweepFrom.x = entity.pos.x;

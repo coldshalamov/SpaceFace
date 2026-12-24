@@ -469,9 +469,7 @@ export function createPresentationWorld(options = {}) {
       || world.bank[slot] !== nextBank || world.pitch[slot] !== nextPitch
       || world.prevRot[slot] !== nextPrevRot || world.prevBank[slot] !== nextPrevBank
       || world.prevPitch[slot] !== nextPrevPitch;
-    // When the skip path is on, identical pose scalars skip re-assigns (and
-    // refreshVisibleEntity may have already returned). Toggle off restores the
-    // prior always-write behavior for A/B microbench.
+    // The benchmark toggle can force writes even when the pose matches.
     if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && !changed) return false;
     const gridChanged = world.x[slot] !== nextX || world.z[slot] !== nextZ;
     if (gridChanged && world.meshRefs[slot] && !world.visible[slot]) {
@@ -584,7 +582,7 @@ export function createPresentationWorld(options = {}) {
     ) || attitudeChanged;
   }
 
-  function refreshMetadata(slot, entity, visualRadius = null) {
+  function refreshMetadata(slot, entity, visualRadius = null, poseUnchanged = false) {
     if (!entity || typeof entity !== 'object') return false;
     let changed = false;
     const previous = world.entityRefs[slot];
@@ -597,8 +595,8 @@ export function createPresentationWorld(options = {}) {
         world.occupantGenerations[slot] = entity.occupantGeneration;
         world.nextOccupantGeneration = Math.max(world.nextOccupantGeneration, entity.occupantGeneration + 1);
       }
+      world.entityRefs[slot] = entity;
     }
-    world.entityRefs[slot] = entity;
     const nextType = typeCode(entity.type);
     if (world.typeCodes[slot] !== nextType) {
       if (typeNames[world.typeCodes[slot]] === 'asteroid' || typeNames[nextType] === 'asteroid') {
@@ -608,6 +606,9 @@ export function createPresentationWorld(options = {}) {
       changed = true;
     }
     const nextFlags = presentationFlags(entity);
+    // Preserve pending offscreen motion when this refresh would change nothing.
+    if (poseUnchanged && previous === entity && !changed && world.flags[slot] === nextFlags
+        && (!Number.isFinite(visualRadius) || world.radii[slot] === Math.max(0, visualRadius))) return false;
     if (nextFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) cancelEntryMotion(slot);
     if (world.flags[slot] !== nextFlags) {
       world.flags[slot] = nextFlags;
@@ -1044,46 +1045,10 @@ export function createPresentationWorld(options = {}) {
     if (reader && reader === poseOwner && world.poseOffsets[slot] > 0 && world.entityRefs[slot] === entity) {
       return refreshMetadata(slot, entity, visualRadius);
     }
-    if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && world.entityRefs[slot] === entity) {
-      const value = entity;
-      const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
-      const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
-      const nextX = finite(pos.x);
-      const nextY = finite(pos.y);
-      const nextZ = finite(pos.z);
-      const nextPrevX = Number.isFinite(prevPos.x) ? prevPos.x : nextX;
-      const nextPrevY = Number.isFinite(prevPos.y) ? prevPos.y : nextY;
-      const nextPrevZ = Number.isFinite(prevPos.z) ? prevPos.z : nextZ;
-      const nextRot = finite(value.rot);
-      const nextBank = finite(value.bank);
-      const nextPitch = finite(value.pitch);
-      const nextPrevRot = Number.isFinite(value.prevRot) ? value.prevRot : nextRot;
-      const nextPrevBank = Number.isFinite(value.prevBank) ? value.prevBank : nextBank;
-      const nextPrevPitch = Number.isFinite(value.prevPitch) ? value.prevPitch : nextPitch;
-      const nextType = typeCode(entity.type);
-      const nextFlags = presentationFlags(entity);
-      const nextRadius = Number.isFinite(visualRadius) ? Math.max(0, visualRadius) : world.radii[slot];
-      const quat = value.quat;
-      const attitudeOffset = slot * 4;
-      const nextQX = quat ? finite(quat.x) : 0;
-      const nextQY = quat ? finite(quat.y) : 0;
-      const nextQZ = quat ? finite(quat.z) : 0;
-      const nextQW = quat ? finite(quat.w) : 0;
-      if (world.x[slot] === nextX && world.y[slot] === nextY && world.z[slot] === nextZ
-        && world.prevX[slot] === nextPrevX && world.prevY[slot] === nextPrevY
-        && world.prevZ[slot] === nextPrevZ && world.rot[slot] === nextRot
-        && world.bank[slot] === nextBank && world.pitch[slot] === nextPitch
-        && world.prevRot[slot] === nextPrevRot && world.prevBank[slot] === nextPrevBank
-        && world.prevPitch[slot] === nextPrevPitch
-        && world.attitude[attitudeOffset] === nextQX && world.attitude[attitudeOffset + 1] === nextQY
-        && world.attitude[attitudeOffset + 2] === nextQZ && world.attitude[attitudeOffset + 3] === nextQW
-        && world.typeCodes[slot] === nextType && world.flags[slot] === nextFlags
-        && world.radii[slot] === nextRadius) {
-        return false;
-      }
-    }
+    // writePoseScalars and writeAttitude already compare before storing. A
+    // separate preflight would resolve every moving transform and flag twice.
     const changed = writeEntityPose(slot, entity);
-    refreshMetadata(slot, entity, visualRadius);
+    refreshMetadata(slot, entity, visualRadius, !changed);
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;

@@ -530,6 +530,38 @@ test('committed actors and projectiles share a paced, monotonic sample through j
   }
 });
 
+test('a stable roster keeps drawing motion and replaces a recycled id without a size change', () => {
+  const rock = foundryRock(3);
+  const { state, view, publish } = harness([rock]);
+  state.render = { combatActors: {
+    active: true, entities: view.byId, owns: view.owns, get epoch() { return view.epoch; },
+    get rosterRevision() { return view.rosterRevision; },
+  } };
+  const drawn = [], retired = [];
+  const owner = {
+    _ensureRepresentativeActor(actor) { drawn.push(actor.pos.x); },
+    _retireRepresentativeActor(actor) { retired.push(actor.occupantGeneration); },
+  };
+  const draw = () => {
+    assert.ok(view.apply(publish()));
+    syncRepresentativeCombatActors(state, owner);
+    state.tick++;
+  };
+  draw();
+  const before = view.rosterRevision;
+  rock.pos.x += 9;
+  draw();
+  assert.equal(view.rosterRevision, before);
+  assert.equal(drawn[1] - drawn[0], 9);
+  const next = foundryRock(3, 2);
+  state.entityList[0] = next;
+  state.entities.set(3, next);
+  draw();
+  assert.notEqual(view.rosterRevision, before);
+  assert.deepEqual(retired, [1]);
+  assert.equal(view.byId.get(3).occupantGeneration, 2);
+});
+
 test('only a complete known packet with fresh scope and tick can remove a represented actor', () => {
   const rock = foundryRock(3);
   const { state, view, publish } = harness([rock], 2);

@@ -93,7 +93,8 @@ export function syncRepresentativeCombatActors(state, owner) {
       && ledger.admission === state.render.admissionRunGeneration
       && ledger.context === state.contextRestoreSeq
       && owner._contextLost !== true && owner._contextRecovery?.pending !== true;
-    for (const [id, actor] of ledger.bound) {
+    for (const actor of ledger.bound.values()) {
+      const id = actor.id;
       const next = sameAdmission ? view.entities.get(id) : null;
       const mesh = actor.mesh;
       const data = mesh?.userData;
@@ -115,6 +116,7 @@ export function syncRepresentativeCombatActors(state, owner) {
       owner._retireRepresentativeActor(actor, true);
     }
     ledger.bound.clear();
+    ledger.rosterRevision = null;
     ledger.epoch = view.epoch;
     ledger.view = view;
     ledger.admission = state.render.admissionRunGeneration;
@@ -124,6 +126,14 @@ export function syncRepresentativeCombatActors(state, owner) {
     ledger = { epoch: view.epoch, view, admission: state.render.admissionRunGeneration,
       context: state.contextRestoreSeq, bound: new Map(), retired: new Map() };
     ledgers.set(state, ledger);
+  }
+  // Pose-only commits retain the exact actor objects. Mesh readiness, visibility
+  // and position can still change every frame, so only skip membership reconciliation.
+  const revision = view.rosterRevision;
+  if (revision != null && ledger.view === view && ledger.rosterRevision === revision
+      && ledger.bound.size === view.entities.size && !view.handbackPoses?.size) {
+    for (const actor of view.entities.values()) owner._ensureRepresentativeActor(actor);
+    return;
   }
   // The facade already chose between this marker and any strictly newer legacy
   // pose. Reassert that choice after the renderer applies the legacy table.
@@ -138,7 +148,8 @@ export function syncRepresentativeCombatActors(state, owner) {
       }
     }
   }
-  for (const [id, actor] of ledger.bound) {
+  for (const actor of ledger.bound.values()) {
+    const id = actor.id;
     if (view.owns(id, actor.occupantGeneration)) continue;
     if (view.handedBack?.(id, actor.occupantGeneration, actor.birthTick)) {
       const structural = structuralHandbackTarget(state, actor);
@@ -154,11 +165,13 @@ export function syncRepresentativeCombatActors(state, owner) {
     ledger.retired.set(id, actor.occupantGeneration);
     owner._retireRepresentativeActor(actor, true);
   }
-  for (const [id, actor] of view.entities) {
+  for (const actor of view.entities.values()) {
+    const id = actor.id;
     if (!view.owns(id, actor.occupantGeneration)) continue;
     ledger.bound.set(id, actor);
     owner._ensureRepresentativeActor(actor);
   }
+  ledger.rosterRevision = revision;
 }
 
 export function applyRepresentativeActorPose(mesh, actor, origin) {

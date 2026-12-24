@@ -58,6 +58,9 @@ for (const hz of [60, 90, 144]) {
     const expectedSweep = speed * Math.min(dt, 1 / 15) * 1.25;
     // The drawing surface's clock trails the newest commit, as the snapshot fence's does.
     let clock = 17 / 60;
+    state.simTime = clock;
+    view.presentOnClock(clock);
+    presenter.update(0, { state, camera, viewportHeight: 720 });
     let nextTick = 21;
     const positions = [];
     const streaks = [];
@@ -69,6 +72,7 @@ for (const hz of [60, 90, 144]) {
         commit(nextTick++);
       }
       clock += dt;
+      state.simTime = clock;
       assert.equal(view.presentOnClock(clock), true);
       presenter.update(dt, { state, camera, interpolationAlpha: (frame % 5) / 4, viewportHeight: 720 });
       positions.push(view.projectiles.entities[0].pos.x);

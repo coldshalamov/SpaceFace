@@ -1836,6 +1836,7 @@ function buildLane({
           combatLineView = combatFrameView.line;
           combatActors = {
             entities: combatActorView.byId,
+            get rosterRevision() { return combatActorView.rosterRevision; },
             get epoch() { return combatActorView.epoch; },
             get coverageTick() { return combatActorView.coverageTick; },
             get handbackPoses() { return combatActorView.handbackPoses; },
