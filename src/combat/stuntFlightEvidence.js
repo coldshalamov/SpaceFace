@@ -2,17 +2,10 @@
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
-import { collidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
-import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
+import { queryLane } from '../core/entityQuery.js';
 
 const pt=p=>({x:p.x,z:p.z});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-// Quiet history skip: with no open tracks and an empty projectile lane, the
-// nearby-body history ring only serves needle-gap detection (needs open tracks).
-// Skip the frame alloc + near-body walk while quiet; threat discovery and
-// j.pressure keep master's every-tick cadence. Bench can disable to restore
-// always-record history.
-
 function interceptSecondsScalar(dx, dz, rvx, rvz, radius) {
   const c = dx * dx + dz * dz - radius * radius;
   if (c <= 0) return 0;
@@ -32,37 +25,26 @@ export function interceptSeconds(relative,velocity,radius) {
 // and opposite-hemisphere traffic were paying isHostileForAI on every entity every tick.
 const THREAT_SCAN_RANGE_WU = 2400;
 const THREAT_SCAN_RANGE_SQ = THREAT_SCAN_RANGE_WU * THREAT_SCAN_RANGE_WU;
-function isThreatCandidateType(type) {
-  return type === 'ship' || type === 'projectile' || type === 'drone';
+// Ships are considered in Map order before the projectile store's admission order.
+const threatShipScratch = [];
+
+// The first 32 neighbours in Map order include bodies awaiting removal. Live
+// spatial queries omit those bodies. Walk once, without rebuilding a parallel
+// roster on each shot spawn, and reject distant cover on its first axis.
+function witnessFrame(state, playerId, px, pz, pvx, pvz, radius) {
+  const nearSq = radius * radius, bodies = [];
+  for (const e of state.entities.values()) {
+    if (!e || e.collides === false || !e.pos || e.id === playerId) continue;
+    const pos = e.pos, x = pos.x, dx = x - px;
+    if (dx * dx >= nearSq) continue;
+    const z = pos.z, dz = z - pz;
+    if (dx * dx + dz * dz >= nearSq || !e.vel) continue;
+    bodies.push({ id: e.id, pos: { x, z }, vel: pt(e.vel), radius: e.radius ?? 0 });
+    if (bodies.length === 32) break;
+  }
+  return { tick: state.tick, pos: { x: px, z: pz }, vel: { x: pvx, z: pvz }, bodies };
 }
 
-// Map order for ships and admission order for projectiles determine which tracks open first.
-const threatShipScratch = [];
-// The 32-body cap needs Map order. A collides flip can precede index membership
-// sync, so use the lane as a change clock, never as a complete set of bodies.
-const NEAR_BODY_LANES = ['collidables'];
-const _nearBodyCandidates = { epoch: -1, version: -1, source: null, list: [] };
-function nearBodyCandidatesFor(state) {
-  const version = entityIndexFresh(state) ? entityIndexLaneVersion(state, NEAR_BODY_LANES) : -1;
-  if (version < 0) return state.entities.values();
-  const epoch = collidesFlipEpoch();
-  const cache = _nearBodyCandidates;
-  if (cache.source !== state.entities || cache.epoch !== epoch || cache.version !== version) {
-    cache.epoch = epoch;
-    cache.version = version;
-    cache.source = state.entities;
-    cache.list.length = 0;
-    for (const e of state.entities.values()) {
-      if (e && e.collides !== false) cache.list.push(e);
-    }
-  }
-  return cache.list;
-}
-function hostileThreat(state,e,player,ownerId) {
-  if (e.type !== 'projectile' && e.data?.ai?.activity?.targetId !== player.id
-      && e.data?.combat?.targetId !== player.id) return false;
-  return isHostileForAI(state, ownerId != null ? state.entities.get(ownerId) : e, player);
-}
 export class StuntFlightObserver {
   constructor(){this.tracks=new Map();this.history=[];this.lastTick=-1;this.lastDamageTick=-Infinity;this.lastContactTick=-Infinity;}
   damage(tick){this.lastDamageTick=Math.max(this.lastDamageTick,tick);}
@@ -81,14 +63,16 @@ export class StuntFlightObserver {
     const store = orderedProjectileStoreFor(state);
     const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
     const scanThreat = (e, slot = -1) => {
-      if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||!isThreatCandidateType(e.type))return;
+      if(!e.pos||!e.vel||e.id===playerId)return;
+      if (e.type !== 'projectile' && e.data?.ai?.activity?.targetId !== playerId
+          && e.data?.combat?.targetId !== playerId) return;
       const ownerId = slot >= 0 ? store.owner[slot] : e.ownerId;
       if(ownerId===playerId)return;
       const flown = slot >= 0 && store.flightReady[slot];
       const dx=(flown ? store.x[slot]+store.ox : e.pos.x)-px;
       const dz=(flown ? store.z[slot]+store.oz : e.pos.z)-pz;
       if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)return;
-      if(!hostileThreat(state,e,player,ownerId))return;
+      if (!isHostileForAI(state, ownerId != null ? state.entities.get(ownerId) : e, player)) return;
       const radius=pr+(slot>=0 ? store.radius[slot] : e.radius??0);
       const rvx=(flown ? store.vx[slot] : e.vel.x)-pvx;
       const rvz=(flown ? store.vz[slot] : e.vel.z)-pvz;
@@ -118,17 +102,19 @@ export class StuntFlightObserver {
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;
-    let gapFrame;
+    let gapRows;
     for(const [key,track] of this.tracks) {
       if(tick-track.tick>300){this.tracks.delete(key);continue;}
       if(track.completed)continue;
-      const turn=angleBetween(track.playerVel,player.vel),dv=Math.hypot(player.vel.x-track.playerVel.x,player.vel.z-track.playerVel.z);
+      let turn, dv;
       let root=track.rootId?j.roots.get(track.rootId):null;
       if(!root) {
         const influence=j.bodies.get(life.id),physical=influence&&j.roots.get(influence.rootId);
         if(physical&&physical.tick>=track.tick&&physical.tick-track.tick<=120)root=physical;
-        else if(controlled&&tick-track.tick<=72&&(turn>=20||dv>=.2*u)) {
-          root=observeAppliedImpulse(player,track.playerVel,player.vel,{actorId:player.id},tick,'flight',state);
+        else if(controlled&&tick-track.tick<=72) {
+          turn = angleBetween(track.playerVel, player.vel);
+          dv = Math.hypot(pvx-track.playerVel.x, pvz-track.playerVel.z);
+          if (turn >= 20 || dv >= .2*u) root=observeAppliedImpulse(player,track.playerVel,player.vel,{actorId:player.id},tick,'flight',state);
         }
         if(root){track.rootId=root.id;root.threatAtRoot=track.id;root.threatIds=[track.entityId];}
       }
@@ -140,17 +126,23 @@ export class StuntFlightObserver {
       }
       if (!root.needle && previous && this.lastContactTick < track.tick) {
         // Every threat observes the same crossing. Keep the lookup lazy on quiet flights.
-        if (gapFrame === undefined) gapFrame = Math.hypot(pvx,pvz) >= 1.25*u
-          ? this._gapOldFrame(state) ?? null : null;
-        if (gapFrame) this._gap(state,player,life,root,track,previous,gapFrame,turn);
+        if (gapRows === undefined) gapRows = Math.hypot(pvx,pvz) >= 1.25*u
+          ? this._gapRows(state, playerId, previous) : null;
+        if (gapRows) {
+          turn ??= angleBetween(track.playerVel, player.vel);
+          this._gap(state,player,life,root,track,previous,gapRows,turn);
+        }
       }
-      const escaped=distance(player.pos,track.playerPos)>=3*L&&track.maxSeparation-track.initialSeparation>=2*L
-        &&tick-root.tick>=60&&this.lastDamageTick<root.tick&&this.lastContactTick<root.tick&&track.minClearance>0;
-      if(!escaped)continue;
+      if (!(tick-root.tick>=60 && this.lastDamageTick<root.tick && this.lastContactTick<root.tick
+          && track.minClearance>0 && track.maxSeparation-track.initialSeparation>=2*L)) continue;
+      const displacement = distance(player.pos,track.playerPos);
+      if (!(displacement>=3*L)) continue;
+      turn ??= angleBetween(track.playerVel, player.vel);
+      dv ??= Math.hypot(pvx-track.playerVel.x, pvz-track.playerVel.z);
       track.completed=true;
       const closeShave=(turn>=20||dv>=.2*u)&&track.minClearance<=.35*pr&&track.relativeSpeed>=.75*u;
       root.escape={completed:true,threatIds:[track.entityId],threatLifeIds:[track.lifeId],boundaryIds:root.needle?.boundaryIds??[],boundaryLifeIds:root.needle?.boundaryLifeIds??[],completedTick:tick,
-        threatEpisodeId:track.id,displacement:distance(player.pos,track.playerPos),separationGain:track.maxSeparation-track.initialSeparation,
+        threatEpisodeId:track.id,displacement,separationGain:track.maxSeparation-track.initialSeparation,
         damageFreeTicks:tick-Math.max(root.tick,this.lastDamageTick),closestClearance:track.minClearance,closeShave};
       root.nodes.push({kind:'escape',tick,entityId:player.id,lifeId:life.id,threatId:track.entityId,...root.escape});
       results.push({tick,targetId:track.entityId,targetHostile:true,escape:root.escape,
@@ -158,76 +150,53 @@ export class StuntFlightObserver {
         stuntEvidence:structuredClone({revision:2,root,path:{tick,edges:0,usefulDeltaV:dv,
           momentum:root.kind==='flight'?0:life.mass*Math.hypot(root.dv.x,root.dv.z)},contact:null})});
     }
-    // Quiet tick after discovery still empty: history unused until a track opens.
-    // Needle-gap needs ~30 prior frames of an open episode; starting history when the
-    // first track opens is within the 0.2–1.2 s stunt window. Re-check tracks.size —
-    // the threat walk above may have just opened one.
-    if(quietNoAmmo&&this.tracks.size===0){
-      return results;
+    // Discovery may have opened a track on an otherwise quiet tick.
+    if (!quietNoAmmo || this.tracks.size) {
+      this.history.push(witnessFrame(state, playerId, px, pz, pvx, pvz, L * 8));
+      if (this.history.length > 121) this.history.shift();
     }
-    const frame={tick,pos:pt(player.pos),vel:pt(player.vel),bodies:[]};
-    // Squared-range prefilter against the player position held in locals: the witness window is
-    // ~8 hull lengths, so nearly every entity in a 500-body fight fails it, and the old form paid
-    // a Math.hypot per entity per tick to learn that (PQ-210.01 Crucible CPU profile). Same
-    // selection, same entity order, same 32-body cap.
-    const nearR=L*8,nearSq=nearR*nearR;
-    for(const e of nearBodyCandidatesFor(state)){
-      if(frame.bodies.length>=32)break;
-      if(!e?.pos||!e.vel||e.collides===false||e.id===player.id)continue;
-      const dx=e.pos.x-px,dz=e.pos.z-pz;
-      if(dx*dx+dz*dz>=nearSq)continue;
-      frame.bodies.push({id:e.id,pos:pt(e.pos),vel:pt(e.vel),radius:e.radius??0});
-    }
-    this.history.push(frame);if(this.history.length>121)this.history.shift();
     return results;
   }
-  _gapOldFrame(state) {
-    // On a continuous flight this is exactly 31 frames back. Gaps and
-    // restored histories still select the earliest qualifying old tick.
+  _gapRows(state, playerId, previous) {
+    if (previous.bodies.length < 2) return null;
+    // Continuous flight has a direct offset. Gaps and restored histories
+    // select the earliest qualifying frame instead.
     const frame = this.history.at(-31);
-    if (frame?.tick === state.tick - 31) return frame;
-    return this.history.find(f=>f.tick<=state.tick-30&&f.tick>=state.tick-31);
+    const old = frame?.tick === state.tick - 31 ? frame
+      : this.history.find(f=>f.tick<=state.tick-30&&f.tick>=state.tick-31);
+    if (!old) return null;
+    const oldById = new Map(), rows = [];
+    for (const body of old.bodies) oldById.set(body.id, body);
+    for (const body of previous.bodies) {
+      const e = state.entities.get(body.id);
+      if (e?.pos && e.vel && e.alive !== false && e.ownerId !== playerId)
+        rows.push({ e, prev: body.pos, old: oldById.get(e.id), lifeId: undefined });
+    }
+    return rows.length > 1 ? rows : null;
   }
-  _gap(state,player,life,root,track,previous,old,turn) {
-    const diameter=2*life.radius,candidates=previous.bodies;
-    // The pair loop below used to re-fetch BOTH entities, re-key bodyLife twice and linear-scan
-    // the old frame for EVERY pair — O(n^2) entity/journal work per tick, named by the PQ-210.01
-    // Crucible CPU profile. The memo keeps the exact call order (lazy, short-circuit-preserving:
-    // bodyLife is still first touched at the same pair as before), so journal sequence numbers
-    // — which are serialized — and every observable stay identical. Pure reads throughout.
-    const bodies=journalFor(state).bodies;
-    const oldById=new Map();for(const f of old.bodies)oldById.set(f.id,f);
-    const memo=new Array(candidates.length);
-    const resolve=(i)=>{
-      let r=memo[i];
-      if(!r){
-        const ent=state.entities.get(candidates[i].id);
-        r=memo[i]={ent,ok:!!(ent?.pos&&ent.vel&&ent.alive!==false&&ent.ownerId!==player.id),lifeId:undefined,old:false};
-      }
-      return r;
-    };
-    const lifeIdOf=(r)=>{if(r.lifeId===undefined)r.lifeId=bodyLife(r.ent,state)?.id??null;return r.lifeId;};
-    const oldOf=(r)=>{if(r.old===false)r.old=oldById.get(r.ent.id);return r.old;};
-    for(let i=0;i<candidates.length;i++){
-      const ra=resolve(i);if(!ra.ok)continue;
-      for(let k=i+1;k<candidates.length;k++) {
-        const rb=resolve(k);if(!rb.ok)continue;
-        const a=ra.ent,b=rb.ent;
-        if(bodies.has(lifeIdOf(ra))||bodies.has(lifeIdOf(rb)))continue;
-        const aa=oldOf(ra),bb=oldOf(rb);if(!aa||!bb)continue;
+  _gap(state,player,life,root,track,previous,rows,turn) {
+    const diameter=2*life.radius, bodies=journalFor(state).bodies;
+    // First use of a life allocates a serialized sequence number. Keep the
+    // pair order and short circuit even for a turn too small to cross.
+    for (let i=0;i<rows.length-1;i++) {
+      const ra=rows[i],a=ra.e,aa=ra.old;
+      if (bodies.has(ra.lifeId ??= bodyLife(a,state)?.id ?? null)) continue;
+      for (let k=i+1;k<rows.length;k++) {
+        const rb=rows[k],b=rb.e,bb=rb.old;
+        if (bodies.has(rb.lifeId ??= bodyLife(b,state)?.id ?? null) || !aa || !bb || turn<20) continue;
         const gap=distance(a.pos,b.pos)-(a.radius??0)-(b.radius??0),prior=distance(aa.pos,bb.pos)-aa.radius-bb.radius;
         if(gap<1.1*diameter||gap>1.6*diameter||Math.abs(prior-gap)<.2*diameter)continue;
         if(distance(a.vel,player.vel)<.1*life.cruise||distance(b.vel,player.vel)<.1*life.cruise)continue;
         const x=b.pos.x-a.pos.x,z=b.pos.z-a.pos.z,len2=x*x+z*z;
         const along=((player.pos.x-a.pos.x)*x+(player.pos.z-a.pos.z)*z)/len2;
         const side=(player.pos.x-a.pos.x)*z-(player.pos.z-a.pos.z)*x;
-        const oldSide=(previous.pos.x-candidates[i].pos.x)*(candidates[k].pos.z-candidates[i].pos.z)
-          -(previous.pos.z-candidates[i].pos.z)*(candidates[k].pos.x-candidates[i].pos.x);
-        if(along<=0||along>=1||side*oldSide>0||turn<20)continue;
+        const oldSide=(previous.pos.x-ra.prev.x)*(rb.prev.z-ra.prev.z)
+          -(previous.pos.z-ra.prev.z)*(rb.prev.x-ra.prev.x);
+        if(along<=0||along>=1||side*oldSide>0)continue;
         const hit=e=>interceptSecondsScalar(e.pos.x-track.playerPos.x,e.pos.z-track.playerPos.z,
           e.vel.x-track.playerVel.x,e.vel.z-track.playerVel.z,life.radius+(e.radius??0))<=3;
         if(!hit(aa)&&!hit(bb))continue;
-        root.needle={tick:state.tick,boundaryIds:[a.id,b.id],boundaryLifeIds:[bodyLife(a,state).id,bodyLife(b,state).id],width:gap,priorWidth:prior,speed:Math.hypot(player.vel.x,player.vel.z)};
+        root.needle={tick:state.tick,boundaryIds:[a.id,b.id],boundaryLifeIds:[ra.lifeId,rb.lifeId],width:gap,priorWidth:prior,speed:Math.hypot(player.vel.x,player.vel.z)};
         root.nodes.push({kind:'needle_crossing',entityId:player.id,...root.needle});return;
       }
     }
