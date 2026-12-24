@@ -192,12 +192,13 @@ function matchLabelSolveInputs(previous, current) {
     if (bindings.has(a)) return bindings.get(a) === b;
     if (reverse.has(b)) return false;
     bindings.set(a, b); reverse.set(b, a);
-    const keys = Reflect.ownKeys(a), other = Reflect.ownKeys(b);
+    const keys = Reflect.ownKeys(a), other = a === b ? keys : Reflect.ownKeys(b);
     if (keys.length !== other.length) return false;
     for (let i = 0; i < keys.length; i += 1) {
       const key = keys[i];
       if (typeof key !== 'string' || key !== other[i]) return false;
-      const x = Object.getOwnPropertyDescriptor(a, key), y = Object.getOwnPropertyDescriptor(b, key);
+      const x = Object.getOwnPropertyDescriptor(a, key);
+      const y = a === b ? x : Object.getOwnPropertyDescriptor(b, key);
       if (!('value' in x) || !('value' in y)
         || ((!x.enumerable || !y.enumerable) && !(array && key === 'length'))
         || !match(x.value, y.value)) return false;
@@ -211,11 +212,11 @@ function freshLabelSolveResult(value, bindings, copies = new Map()) {
   if (!value || typeof value !== 'object') return value;
   if (bindings.has(value)) return bindings.get(value);
   if (copies.has(value)) return copies.get(value);
-  const copy = Array.isArray(value) ? new Array(value.length) : {};
+  const copy = Array.isArray(value) ? value.slice() : { ...value };
   copies.set(value, copy);
   for (const key of Object.keys(value)) {
-    Object.defineProperty(copy, key, { value: freshLabelSolveResult(value[key], bindings, copies),
-      enumerable: true, configurable: true, writable: true });
+    const child = value[key];
+    if (child && typeof child === 'object') copy[key] = freshLabelSolveResult(child, bindings, copies);
   }
   return copy;
 }
@@ -270,7 +271,7 @@ export function setMapCanvasAriaLabel(canvas, level, ownership = [], options = {
   if (!canvas || typeof canvas.setAttribute !== 'function') return '';
   if (level === 'galaxy' && options && options.chartedCount === 0) {
     const empty = 'Galaxy map. No charted sectors.';
-    canvas.setAttribute('aria-label', empty);
+    if (canvas.getAttribute?.('aria-label') !== empty) canvas.setAttribute('aria-label', empty);
     return empty;
   }
   const scale = level === 'local' ? 'Local' : level === 'system' ? 'System' : 'Galaxy';
@@ -282,7 +283,7 @@ export function setMapCanvasAriaLabel(canvas, level, ownership = [], options = {
       ? ` ${ownership.map((marker) => `${marker.name}: ${marker.statusLine}`).join('; ')}`
       : ' No owned bases in this sector.';
   const label = `${scale} navigation map.${detail}`;
-  canvas.setAttribute('aria-label', label);
+  if (canvas.getAttribute?.('aria-label') !== label) canvas.setAttribute('aria-label', label);
   return label;
 }
 
@@ -621,18 +622,68 @@ function drawPlaceMark(g, x, y, type) {
   g.restore();
 }
 
-/** How many rumour searches would print each "Rumoured X: search here" line (MAPS-2 wording). */
+function rumourSearchText(bearing, rumorTarget) {
+  if (!rumorTarget && !bearing.manualSearch && !/rumou?r/i.test(bearing.statusLabel || '')) return null;
+  const noun = /cache/i.test(bearing.name || '') ? 'cache' : String(bearing.name || 'find').toLowerCase();
+  return `Rumoured ${noun}: search here`;
+}
+
 function rumourLeadCounts(bearings) {
   const counts = new Map();
-  for (const bearing of bearings || []) {
-    if (!bearing) continue;
-    const isRumourSearch = !!(frontierRumorMapTarget(bearing) || bearing.manualSearch || /rumou?r/i.test(String(bearing.statusLabel || '')));
-    if (!isRumourSearch) continue;
-    const noun = /cache/i.test(String(bearing.name || '')) ? 'cache' : String(bearing.name || 'find').toLowerCase();
-    const text = `Rumoured ${noun}: search here`;
-    counts.set(text, (counts.get(text) || 0) + 1);
+  for (const bearing of bearings) {
+    const text = rumourSearchText(bearing, frontierRumorMapTarget(bearing));
+    if (text) counts.set(text, (counts.get(text) || 0) + 1);
   }
   return counts;
+}
+
+function surveyTraffic(contacts) {
+  const stations = [], gates = [], gateNames = new Map();
+  let live = 0;
+  for (const c of contacts) {
+    if (!c || c.remembered) continue;
+    live++;
+    if (c.foreign) continue;
+    if (c.kind === 'station' && !c.hostile) stations.push(c);
+    else if (c.kind === 'gate') {
+      gates.push(c);
+      const base = String(c.name || 'Gate');
+      gateNames.set(base, (gateNames.get(base) || 0) + 1);
+    }
+  }
+  const lanes = [];
+  for (let i = 0; i < stations.length; i += 1) {
+    for (let j = i + 1; j < stations.length; j += 1) lanes.push([stations[i], stations[j]]);
+    let best = null;
+    let bestD = Infinity;
+    for (const gt of gates) {
+      const d = Math.hypot(gt.x - stations[i].x, gt.z - stations[i].z);
+      if (d < bestD) { bestD = d; best = gt; }
+    }
+    if (best) lanes.push([stations[i], best]);
+  }
+  return { contacts, live, lanes, gateNames };
+}
+
+// The outline of an unloaded field is deterministic. Camera motion changes
+// only the projection, never these world positions.
+const surveyStandIns = new WeakMap();
+function fieldStandIns(deposit, gx, gz, rW) {
+  const n = Math.max(18, Math.min(60, Number(deposit.count) || 36));
+  const id = String(deposit.id || 'field');
+  const last = surveyStandIns.get(deposit);
+  if (last && last.gx === gx && last.gz === gz && last.rW === rW && last.n === n && last.id === id) return last.rocks;
+  let seed = 2166136261;
+  for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
+  const standIns = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * rW * 0.9;
+    standIns.push({ type: 'asteroid', alive: true, radius: 14, pos: { x: gx + Math.cos(a) * d, z: gz + Math.sin(a) * d } });
+  }
+  surveyStandIns.set(deposit, { gx, gz, rW, n, id, rocks: standIns });
+  return standIns;
 }
 
 function drawPlaceCluster(g, x, y, count) {
@@ -836,6 +887,20 @@ export const ASTEROID_GLYPH_CACHE_LIMIT = 256;
 
 const asteroidGlyphPathCache = new Map();
 
+function traceAsteroid(path, x, y, seedId) {
+  const seed = cosmeticHash01(String(seedId || 'rock'));
+  const verts = 5 + Math.floor(seed * 3);
+  for (let i = 0; i < verts; i += 1) {
+    const a = (i / verts) * Math.PI * 2 + seed * Math.PI;
+    const r = 2.4 + cosmeticHash01(String(seedId) + ':' + i) * 1.8;
+    const vx = x + Math.cos(a) * r;
+    const vy = y + Math.sin(a) * r;
+    if (i === 0) path.moveTo(vx, vy);
+    else path.lineTo(vx, vy);
+  }
+  path.closePath();
+}
+
 function asteroidGlyphPath(seedId) {
   const Path2DImpl = typeof globalThis !== 'undefined' ? globalThis.Path2D : undefined;
   if (typeof Path2DImpl !== 'function') return null;
@@ -849,17 +914,7 @@ function asteroidGlyphPath(seedId) {
   let path;
   try {
     path = new Path2DImpl();
-    const seed = cosmeticHash01(String(seedId || 'rock'));
-    const verts = 5 + Math.floor(seed * 3);
-    for (let i = 0; i < verts; i += 1) {
-      const a = (i / verts) * Math.PI * 2 + seed * Math.PI;
-      const r = 2.4 + cosmeticHash01(String(seedId) + ':' + i) * 1.8;
-      const vx = Math.cos(a) * r;
-      const vy = Math.sin(a) * r;
-      if (i === 0) path.moveTo(vx, vy);
-      else path.lineTo(vx, vy);
-    }
-    path.closePath();
+    traceAsteroid(path, 0, 0, seedId);
   } catch (_) {
     // A host can expose Path2D without a usable constructor (for example, a partial test canvas).
     // The caller will take the immediate path fallback below.
@@ -886,19 +941,8 @@ export function drawAsteroidMark(g, x, y, seedId) {
     g.fill(path);
     g.stroke(path);
   } else {
-    // Immediate fallback intentionally mirrors the pre-cache geometry exactly.
-    const seed = cosmeticHash01(String(seedId || 'rock'));
-    const verts = 5 + Math.floor(seed * 3);
     g.beginPath();
-    for (let i = 0; i < verts; i += 1) {
-      const a = (i / verts) * Math.PI * 2 + seed * Math.PI;
-      const r = 2.4 + cosmeticHash01(String(seedId) + ':' + i) * 1.8;
-      const vx = x + Math.cos(a) * r;
-      const vy = y + Math.sin(a) * r;
-      if (i === 0) g.moveTo(vx, vy);
-      else g.lineTo(vx, vy);
-    }
-    g.closePath();
+    traceAsteroid(g, x, y, seedId);
     g.fill(); g.stroke();
   }
   g.restore();
@@ -1413,6 +1457,7 @@ export class ChartMarks {
    * once, here, by one painter each, over the level, so they read the same at every zoom.
    */
   paintLevel(g, state, w, h, level) {
+    if (level !== 'galaxy') this._host._currentLabelSolveReuse = null;
     if (level === 'galaxy') this._drawGalaxy(g, state, w, h);
     else if (level === 'system') this._drawSystem(g, state, w, h);
     else this._drawLocal(g, state, w, h);
@@ -1713,7 +1758,7 @@ export class ChartMarks {
   }
 
 
-  _placeLabels(candidates, w, h, { reserved = [], rings = [], discs = [], segments = [], recoveryLabelId = null } = {}) {
+  _placeLabels(candidates, w, h, { reserved = [], rings = [], discs = [], segments = [], recoveryLabelId = null, currentSectorPass = false } = {}) {
     // A laid line's reading hangs over the chart: names keep 24 px clear of where it stands.
     const readingRect = this._host._line && this._host._lastReadingRect ? this._host._lastReadingRect : null;
     const keepOff = readingRect
@@ -1778,7 +1823,10 @@ export class ChartMarks {
     const input = { candidates, environment };
     const reusable = this._host._visible === true && levelForZoom(this._host._zoom) === 'galaxy'
       && typeof structuredClone === 'function';
-    const last = this._host._labelSolveReuse;
+    // The home label goes first to reserve its seat. A shared cache entry
+    // would evict the other pass on every frame of a stationary chart.
+    const slot = currentSectorPass ? '_currentLabelSolveReuse' : '_labelSolveReuse';
+    const last = this._host[slot];
     const bindings = reusable && last && last.root === this._host._root && last.context === this._host._ctx
       && last.state === this._host._ctx?.state && last.priorityOf === priorityOf && last.eligible === eligible
       ? matchLabelSolveInputs(last.snapshot.input, input) : null;
@@ -1788,28 +1836,32 @@ export class ChartMarks {
       // Last frame's seats ride along (outside `environment`, which the reuse check compares as
       // plain data): a name holds its seat while the chart pans and zooms under it.
       placed = placeChartLabels(candidates, { ...environment, priorityOf, eligible, previous: this._labelSeats || null });
-      this._host._labelSolveReuse = null;
+      this._host[slot] = null;
       if (reusable && matchLabelSolveInputs(input, input)) {
         try {
           // Snapshot input and output TOGETHER: structuredClone retains their shared references,
           // while mutations to a caller's previous result cannot poison the next frame's solve.
           const snapshot = structuredClone({ input, placed });
-          this._host._labelSolveReuse = { snapshot, priorityOf, eligible,
+          this._host[slot] = { snapshot, priorityOf, eligible,
             root: this._host._root, context: this._host._ctx, state: this._host._ctx?.state };
         } catch (_) { /* unsupported data keeps the original uncached solve */ }
       }
     }
     if (navigationPlacements.length) placed.unshift(...navigationPlacements);
-    const seats = new Map();
-    for (const pl of placed) if (pl && pl.visible && pl.seatKey !== undefined) seats.set(String(pl.id), pl.seatKey);
+    const seats = new Map(), labels = [];
+    for (const pl of placed) {
+      if (!pl?.visible) continue;
+      if (pl.seatKey !== undefined) seats.set(String(pl.id), pl.seatKey);
+      labels.push({ x: pl.x, y: pl.y, width: pl.width, height: pl.height });
+    }
     this._labelSeats = seats;
     // what the drag reading must keep off: the marks, the names and the level's own rects
     this._host._readingObstacles = {
       segments,
       rings,
-      discs: marks.concat(discs),
+      discs: environment.discs,
       reserved,
-      labels: placed.filter((pl) => pl.visible).map((pl) => ({ x: pl.x, y: pl.y, width: pl.width, height: pl.height })),
+      labels,
     };
     return placed;
   }
@@ -2035,10 +2087,10 @@ export class ChartMarks {
       });
     }
     for (const [sectorId, fns] of badges) {
-      const n = (model.nodes || []).find((node) => node.id === sectorId);
-      if (!n) continue;
-      const bx = sx(n.x) + tokenR + 6;
-      let by = sy(n.y) - tokenR * 0.4;
+      const at = this._host._galaxyScreen.get(sectorId);
+      if (!at) continue;
+      const bx = at.x + tokenR + 6;
+      let by = at.y - tokenR * 0.4;
       for (const fn of fns) {
         fn(g, bx, by);
         by += 14;
@@ -2049,33 +2101,23 @@ export class ChartMarks {
 
   _drawGalaxy(g, state, w, h) {
     const model = this._read.buildGalaxyModel(state);
-    const visiblePresence = visibleGalaxyPresence(model, this._host._layers.faction);
-    setMapCanvasAriaLabel(this._host._canvas, 'galaxy', visiblePresence, {
-      chartedCount: model.nodes.filter((node) => node.charted).length,
-    });
-    if (!model.nodes.length) { this._host._youScreen = null; return; }
-
-    // SLICE B — GALAXY is the first builder migrated onto the unified camera (ADR D3 step 3, which
-    // prescribes galaxy → system → local because galaxy is nearly global already).
-    //
-    // What changed: scale and centre no longer come from a per-level auto-fit plus a frozen
-    // `cam.zoom`. They come from ONE camera state shared with every other level, so crossing a scale
-    // threshold preserves `focusGlobal` and reads as zooming rather than as switching maps.
-    //
-    // What did NOT change: the projection ARITHMETIC, or the graph frame the nodes live in.
-    // `node.x`/`node.y` remain authored graph units and are still what `sx`/`sy` consume — the
-    // camera simply supplies the centre and the scale, converted into graph units once, here.
+    const sectors = this._read.sectorIndex(state);
+    if (!model.nodes.length) {
+      setMapCanvasAriaLabel(this._host._canvas, 'galaxy', [], { chartedCount: 0 });
+      this._host._youScreen = null;
+      return;
+    }
     const camera = this._host._cameraOrInit();
     const viewport = this._host._cameraViewport(w, h);
     // Pixels per GRAPH unit. `pixelsPerWU` is per WORLD unit and one graph unit is one lattice cell,
     // so the lattice quantum is the conversion — the same one buildGalaxyModel uses for the player.
-    const graphScale = pixelsPerWU(camera, viewport) * SECTOR_ORIGIN_LATTICE_WU;
+    const pxPerWU = pixelsPerWU(camera, viewport);
+    const graphScale = pxPerWU * SECTOR_ORIGIN_LATTICE_WU;
     const cam = this._host._cams.galaxy;
 
-    this._host._view = { level: 'galaxy', baseScale: graphScale, pxPerWU: pixelsPerWU(camera, viewport), camera };
+    this._host._view = { level: 'galaxy', baseScale: graphScale, pxPerWU, camera };
     const sx = (x) => viewport.x + w / 2 + MAP_SCREEN_AXIS * (x - cam.cx) * graphScale;
     const sy = (y) => viewport.y + h / 2 + MAP_SCREEN_AXIS * (y - cam.cy) * graphScale;
-    const nodeById = new Map(model.nodes.map((n) => [n.id, n]));
     const reduced = !!this._host._reduceMotion;
     const now = this._host._nowMs();
     const animT = this._host._animT || 0;
@@ -2097,55 +2139,48 @@ export class ChartMarks {
     const tokenSize = Math.max(36, Math.min(tokenCap, Number.isFinite(shortest) ? shortest * 0.44 : 68));
     const tokenR = tokenSize / 2;
     this._host._galaxyTokenR = tokenR;
+    // Project each sector once. Tokens, lanes, clicks, receipts, labels
+    // and the course share its screen coordinates for this frame.
     const screenOf = new Map();
-    for (const n of model.nodes) screenOf.set(n.id, { x: sx(n.x), y: sy(n.y) });
-    this._host._galaxyScreen = screenOf;
-
-    // THE TERRAIN is the chart view's baked tiles (painted in _draw, before
-    // this level): sector basins in their holders' hues, lanes, fronts —
-    // one ground at every scale. What this level still resolves itself is
-    // the lane dressing: each holder's colours and which holder pairs are
-    // at war or tense (read from the factions' own record, never written).
-    let groundColours = new Map();
-    let frontOf = () => null;
-    let groundNodeById = new Map();
-    try {
-      const groundNodes = model.nodes.map((n) => {
-        const at = screenOf.get(n.id);
-        return {
-          id: n.id, x: at.x, y: at.y, charted: n.charted, ownerId: n.ownerId, color: n.color,
-          current: !!n.current,
-        };
-      });
-      groundNodeById = new Map(groundNodes.map((n) => [n.id, n]));
-      for (const n of groundNodes) {
-        if (!groundColours.has(n.ownerId)) groundColours.set(n.ownerId, dominionColours(n.ownerId, n.color));
+    const wellDiscs = [];
+    const visiblePresence = [];
+    let chartedCount = 0;
+    let groundColours = this._host._layers.faction ? new Map() : null;
+    for (const n of model.nodes) {
+      const x = sx(n.x), y = sy(n.y);
+      screenOf.set(n.id, { x, y, ownerId: n.ownerId, node: n });
+      wellDiscs.push({ x, y, r: n.charted ? tokenR + 4 : 9 });
+      if (n.charted) {
+        chartedCount++;
+        if (this._host._layers.faction !== false && n.presence?.length) visiblePresence.push(...n.presence);
       }
-      // The faction-front read (war / tense per holder pair) lives with the chart's
-      // front layer in chartObjective.js; this draw only asks it per lane.
-      frontOf = (ownerA, ownerB) => factionFrontFor(state, ownerA, ownerB);
-    } catch (_) { groundColours = new Map(); groundNodeById = new Map(); }
-
+      if (groundColours && !groundColours.has(n.ownerId)) {
+        try { groundColours.set(n.ownerId, dominionColours(n.ownerId, n.color)); }
+        catch (_) { groundColours = null; }
+      }
+    }
+    this._host._galaxyScreen = screenOf;
+    setMapCanvasAriaLabel(this._host._canvas, 'galaxy', visiblePresence, { chartedCount });
+    const laneSegs = [];
     g.save();
     // Lanes run on under the plates: the map has no edge of its own. A charted lane is a band of light
     // with body under a crisp edge; a lane into unknown space is only a stub of light leaving what you
     // know, fading into rumour.
     for (const e of model.edges) {
-      const ax = sx(e.ax), ay = sy(e.ay), bx = sx(e.bx), by = sy(e.by);
+      const a = screenOf.get(e.from), b = screenOf.get(e.to);
+      const { x: ax, y: ay } = a, { x: bx, y: by } = b;
       if (e.charted) {
-        const ga = groundNodeById.get(e.from);
-        const gb = groundNodeById.get(e.to);
-        if (ga && gb && this._host._layers.faction) {
-          // each lane runs from one holder's hue to the other's; a lane between holders at war runs hot
-          drawDominionLane(g, ga, gb, groundColours, { war: !!this._host._layers.events && frontOf(ga.ownerId, gb.ownerId) === 'war' });
+        laneSegs.push({ x1: ax, y1: ay, x2: bx, y2: by });
+        if (groundColours) {
+          const war = !!this._host._layers.events && factionFrontFor(state, a.ownerId, b.ownerId) === 'war';
+          drawDominionLane(g, a, b, groundColours, { war });
         } else {
           drawBand(g, (c) => { c.moveTo(ax, ay); c.lineTo(bx, by); }, { band: 8, bandA: 0.27, edge: 1.7, edgeA: 0.62, halo: 20, haloA: 0.04 });
         }
         continue;
       }
       if (!this._host._layers.discovery) continue;
-      const na = nodeById.get(e.from);
-      const nb = nodeById.get(e.to);
+      const na = a.node, nb = b.node;
       const L = Math.hypot(bx - ax, by - ay);
       if (!(L > 1)) continue;
       const stub = (x0, y0, x1, y1, len, a) => {
@@ -2168,8 +2203,7 @@ export class ChartMarks {
     // still bead on each lane that carries traffic.
     for (const e of model.edges) {
       if (!e.charted) continue;
-      const ra = this._read.sectorRecordById(state, e.from);
-      const rb = this._read.sectorRecordById(state, e.to);
+      const ra = sectors.get(e.from), rb = sectors.get(e.to);
       const flow = Math.min(Number(ra && ra.trafficPerMin) || 0, Number(rb && rb.trafficPerMin) || 0);
       if (!(flow > 0)) continue;
       let dir = cosmeticHash01(e.from + '>' + e.to) < 0.5 ? 1 : -1;
@@ -2345,9 +2379,9 @@ export class ChartMarks {
     const deferredBadges = [];
     const opTag = mapOperatorLabel(state);
     let tagOnToken = false;
-    const chartedCount = model.nodes.filter((nn) => nn.charted).length;
     for (const n of model.nodes) {
-      const x = sx(n.x), y = sy(n.y);
+      const { x, y } = screenOf.get(n.id);
+      const record = sectors.get(n.id);
       const r = tokenR;
       const stale = n.confidence === 'stale';
 
@@ -2398,10 +2432,9 @@ export class ChartMarks {
       const lift = (n.id === hoverId || n.id === snapId) ? this._liftAmount(now) : 0;
       // MAPS-2 Danger lens: pirate and war heat as a soft red glow under the token.
       if (this._host._layers.security) {
-        const rec = this._read.sectorRecordById(state, n.id);
-        const sec = Number.isFinite(n.security) ? n.security : Number(rec && rec.security);
+        const sec = Number.isFinite(n.security) ? n.security : Number(record?.security);
         const heat = Math.max(0, Math.min(1, (Number.isFinite(sec) ? (1 - sec) * 0.7 : 0)
-          + (Number(rec && rec.enemyDensity) || 0) * 0.35
+          + (Number(record?.enemyDensity) || 0) * 0.35
           + (eventSignal ? eventSignal.wars * 0.3 + eventSignal.tense * 0.12 : 0) - 0.25));
         if (heat > 0.05 && typeof g.createRadialGradient === 'function') {
           const gr = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.6);
@@ -2415,7 +2448,7 @@ export class ChartMarks {
       }
       if (this._host._layers.faction && n.ownerId) drawTokenAura(g, x, y, r, groundColours, n.ownerId, { a: n.current ? 0.55 : 0.28 });
       const drawnR = drawSectorToken(g, n.id, x, y, tokenSize, {
-        dpr, lift, stale, berths: this._read.sectorBerthCount(state, n.id), onReady: this._host._tokenReadyHandler(),
+        dpr, lift, stale, berths: this._read.sectorBerthCount(record), onReady: this._host._tokenReadyHandler(),
       });
 
       // Surveyed contamination: a plain fill on the token itself (never a ring), only
@@ -2549,7 +2582,6 @@ export class ChartMarks {
 
       // Market price (market lens): the best known sell, as a reading beside the token.
       if (this._host._layers.market) {
-        const record = this._read.sectorRecordById(state, n.id);
         const marketData = this._read.bestKnownSectorMarket(state, record, this._host._selectedCommodity);
         if (marketData) {
           const tint = memoryTint(marketData.ageS);
@@ -2727,17 +2759,16 @@ export class ChartMarks {
 
     // Resolve every sector block against the others before any of them paints. The goal plate is
     // reserved first (below) so a node label can never be placed under it.
-    let goalNode = null;
-    if (goal && goal.sectorId && (this._host._layers.route || this._host._layers.mission)) {
-      goalNode = model.nodes.find((n) => n.id === goal.sectorId && n.charted) || null;
-    }
+    const goalAt = goal?.sectorId && (this._host._layers.route || this._host._layers.mission)
+      ? screenOf.get(goal.sectorId) : null;
+    const goalNode = goalAt?.node.charted ? goalAt.node : null;
     const galaxyReserved = [];
     this._goalLabelPlacement = null;
     const goalRingR = tokenR + 7;
     const goalInThisSector = !!(goalNode && state.world && goalNode.id === state.world.currentSectorId);
     if (goalInThisSector) this._goalLabelPlacement = false;
-    if (goalNode && !goalInThisSector && inGalaxyField(sx(goalNode.x), sy(goalNode.y))) {
-      const gx = sx(goalNode.x), gy = sy(goalNode.y);
+    if (goalNode && !goalInThisSector && inGalaxyField(goalAt.x, goalAt.y)) {
+      const gx = goalAt.x, gy = goalAt.y;
       const goalText = `GOAL · ${String(goal.label || 'OBJECTIVE').toUpperCase().slice(0, 22)}`;
       g.save();
       g.font = chartFont(700, 13);
@@ -2791,25 +2822,15 @@ export class ChartMarks {
         }));
       });
     }
-    const laneSegs = [];
-    for (const e of model.edges) {
-      if (!e.charted) continue;
-      laneSegs.push({ x1: sx(e.ax), y1: sy(e.ay), x2: sx(e.bx), y2: sy(e.by) });
-    }
-    const wellDiscs = [];
-    for (const n of model.nodes) {
-      const at = screenOf.get(n.id);
-      if (at) wellDiscs.push({ x: at.x, y: at.y, r: n.charted ? tokenR + 4 : 9 });
-    }
-    if (goalNode) wellDiscs.push({ x: sx(goalNode.x), y: sy(goalNode.y), r: goalRingR + 4 });
+    if (goalNode) wellDiscs.push({ x: goalAt.x, y: goalAt.y, r: goalRingR + 4 });
     this._host._edgeScalePxPerWU = graphScale / SECTOR_ORIGIN_LATTICE_WU;
     // Seat the player's own sector label first (exempt from its own fixed job/price badges) so
     // "YOU" stays anchored right beside the player's token instead of drifting next to another node.
-    const currentCandidates = labelCandidates.filter((c) => c.isCurrent);
-    const otherCandidates = labelCandidates.filter((c) => !c.isCurrent);
+    const currentCandidates = [], otherCandidates = [];
+    for (const candidate of labelCandidates) (candidate.isCurrent ? currentCandidates : otherCandidates).push(candidate);
     const currentLayout = currentCandidates.length
       ? this._placeLabels(currentCandidates, w, h, {
-        reserved: galaxyReserved, discs: wellDiscs, segments: laneSegs,
+        reserved: galaxyReserved, discs: wellDiscs, segments: laneSegs, currentSectorPass: true,
       })
       : [];
     const currentPlacedRects = [];
@@ -2952,7 +2973,7 @@ export class ChartMarks {
 
     // The current goal is the final galaxy paint and strongest hit target.
     if (goalNode) {
-      let gx = sx(goalNode.x), gy = sy(goalNode.y);
+      let gx = goalAt.x, gy = goalAt.y;
       const routeHeadsHere = !this._host._line && this._host._layers.route && routeDest && routeDest === goal.sectorId;
       if (inGalaxyField(gx, gy)) {
         drawMapGoalMarker(g, gx, gy, goal.label, w, this._goalLabelPlacement === false ? false : (this._goalLabelPlacement || null), goalRingR, routeHeadsHere ? 'hand' : 'bone');
@@ -3004,54 +3025,133 @@ export class ChartMarks {
   }
 
 
+  // SYSTEM and LOCAL draw the same discovery layer. Convert positions only
+  // for the system canvas and reserve edge ticks only on the local map.
+  _drawDiscovery(g, state, model, { sx, sz, scale, labelCandidates, inField, offView, pushEdgeTick }) {
+    const local = !!offView;
+    const rumourLeads = model.bearings.length ? rumourLeadCounts(model.bearings) : null;
+    for (const bearing of model.bearings) {
+      const fix = local ? bearing.fixedPos : bearing.drawFixedPos;
+      const fixed = !!fix;
+      const point = fix || (local ? bearing.center : bearing.drawCenter);
+      if (!point) continue;
+      const x = sx(point.x), y = sz(point.z);
+      const radiusPx = fixed ? 0 : local ? bearing.radius * scale : Math.max(0, bearing.radius * scale || 0);
+      const rumorTarget = frontierRumorMapTarget(bearing);
+      const manualTarget = rumorTarget || vestaOreCacheMapTarget(bearing) || pallasHiddenCacheMapTarget(bearing);
+      if (local && offView(x, y)) {
+        pushEdgeTick(x, y, INK.gold, 'bearing', {
+          ...(manualTarget || bearing.courseTarget || {}),
+          kind: rumorTarget ? 'rumor' : 'bearing',
+          id: manualTarget ? manualTarget.id : bearing.wreckId,
+          name: bearing.name,
+          sectorId: bearing.sectorId,
+          detail: manualTarget ? bearing.detail : 'Read bearing · off-view survey fix',
+        });
+        continue;
+      }
+      const selected = !!(this._host._selectedTarget && this._host._selectedTarget.id === bearing.wreckId);
+      drawUniqueWreckBearingMarker(g, x, y, radiusPx, { fixed, selected, phase: bearing.phase });
+
+      if (manualTarget) {
+        this._host._clickTargets.push({
+          ...manualTarget,
+          sx: x,
+          sy: y,
+          radiusPx: 18,
+          ringRadiusPx: radiusPx,
+          detail: bearing.detail,
+        });
+      } else if (fixed && bearing.courseTarget) {
+        this._host._clickTargets.push({
+          ...bearing.courseTarget,
+          sx: x,
+          sy: y,
+          radiusPx: 18,
+          sectorId: bearing.sectorId,
+          phase: bearing.phase,
+          detail: bearing.phase === 'salvaged' ? 'Read bearing · salvaged wreck' : 'Read bearing · scan-fixed wreck',
+        });
+      }
+
+      const search = rumourSearchText(bearing, rumorTarget);
+      const phaseLabel = bearing.statusLabel || (bearing.phase === 'salvaged' ? 'SALVAGED' : fixed ? 'FIXED' : 'READ BEARING');
+      const bearingText = search || `${phaseLabel} · ${bearing.name}`;
+      const labelLines = [bearingText];
+      if (search) {
+        g.save();
+        g.strokeStyle = CHART_INK.lit(0.92);
+        g.lineWidth = 1.8;
+        g.beginPath(); g.arc(x - 2, y - 2, 6, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.moveTo(x + 2.5, y + 2.5); g.lineTo(x + 7.5, y + 7.5); g.stroke();
+        g.restore();
+        // Zero marks an already named group. A selected repeat still gets its own label.
+        const leads = rumourLeads.get(search);
+        if (leads === 0 && !selected) continue;
+        if (leads > 1) labelLines.push(`${leads} leads point here`);
+        rumourLeads.set(search, 0);
+      }
+      labelCandidates.push(makeMapLabelCandidate(g, {
+        id: `bearing:${bearing.wreckId}`,
+        kind: 'bearing',
+        text: bearingText,
+        lines: labelLines,
+        x,
+        y,
+        anchorRadius: fixed ? 10 : radiusPx + 6,
+        color: CHART_INK.lit(0.92),
+        selected,
+        named: true,
+      }));
+    }
+
+    // Corroboration inflow: cards that name the same reach draw arrows into the shared
+    // patch. Only the cards' own ring data reaches the chart — never the target.
+    for (const group of model.rumorCorroborations || []) {
+      const converge = local ? group.converge : group.drawConverge;
+      if (!converge) continue;
+      const cx = sx(converge.x), cy = sz(converge.z);
+      if (local ? offView(cx, cy) : !inField(cx, cy, 2)) continue;
+      const arrows = [];
+      for (const member of group.members) {
+        const center = local ? member.center : member.drawCenter;
+        if (center) arrows.push({ x: sx(center.x), y: sz(center.z) });
+      }
+      drawRumorCorroborationArrows(g, arrows, cx, cy);
+    }
+
+    // Scanner pings: the sweep's unclassified mark is a named course, same as the local map.
+    for (const ping of this._read.chartPingCourseTargets(state, model.sectorId)) {
+      const pos = local ? ping : globalToSectorLocalForSector(ping, model.sectorId);
+      if (!pos) continue;
+      const x = sx(pos.x), y = sz(pos.z);
+      if (local && offView(x, y)) continue;
+      g.save();
+      g.fillStyle = CHART_INK.ice(0.16);
+      g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = CHART_INK.ice(0.9);
+      g.beginPath();
+      g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y);
+      g.closePath(); g.fill();
+      g.restore();
+      this._host._clickTargets.push({ ...ping, sx: x, sy: y, radiusPx: 16 });
+    }
+  }
+
   // --- SYSTEM DRAW ---
   _drawSystem(g, state, w, h) {
     const model = this._read.buildSystemModel(state, this._host._surveyedSectorId(state), { claimsSystem: this._host._claimsSystem(), events: this._host._layers.events });
     const wp = state.nav && state.nav.waypoint;
     const wpPos = this._read.localMapWaypointPosition(state, wp, model.sectorId);
-    let span = 3000;
-    const pts = [];
-    for (const z of model.zones) pts.push({ x: z.x, z: z.z, r: z.radius });
-    // Everything in `pts` must be SECTOR-LOCAL: the span below is a radius about the sector centre,
-    // so a single global position mixed in here drags the fit out by that sector's whole origin
-    // offset (12,288 WU at Tethys) and squeezes the real furniture into a dot.
-    for (const p of model.points) if (p.drawPos) pts.push({ x: p.drawPos.x, z: p.drawPos.z, r: 0 });
-    if (this._host._layers.holdings) {
-      for (const marker of model.ownership) {
-        if (marker.drawPos) pts.push({ x: marker.drawPos.x, z: marker.drawPos.z, r: 0 });
-      }
-    }
-    for (const bearing of model.bearings) {
-      const point = bearing.drawFixedPos || bearing.drawCenter;
-      if (point) pts.push({ x: point.x, z: point.z, r: bearing.drawFixedPos ? 0 : bearing.radius });
-    }
-    for (const ping of this._read.chartPingCourseTargets(state, model.sectorId)) {
-      const local = globalToSectorLocalForSector({ x: ping.x, z: ping.z }, model.sectorId);
-      if (local) pts.push({ x: local.x, z: local.z, r: 0 });
-    }
-    // The waypoint's resolved presentation position is GLOBAL. It reaches the span independently
-    // of the model, so an armed waypoint reproduced the blowout on its own.
-    const wpDraw = wpPos
-      ? globalToSectorLocalForSector(wpPos, model.sectorId)
-      : null;
-    if (wpDraw) pts.push({ x: wpDraw.x, z: wpDraw.z, r: 180 });
-    if (pts.length) {
-      let m = 0;
-      for (const p of pts) m = Math.max(m, Math.hypot(p.x, p.z) + (p.r || 0));
-      span = Math.max(800, m * 2.2);
-    }
-
-    // SLICE B — SYSTEM is the second builder migrated onto the unified camera (ADR D3 step 3).
-    // The expression below stays entirely in the SECTOR-LOCAL draw frame (ADR D2.1):
-    // `cam.cx`/`cam.cy` are the camera's `focusGlobal` converted into this sector's local frame by
-    // `_syncLegacyFromCamera`, and every `x` fed to `sx` is a `drawPos`. `check:map-frames` asserts
-    // this draw site never projects a raw global `p.x`/`p.z`.
+    // Camera framing is owned by chartScreen._systemSpan. Only the waypoint
+    // still needs converting here. Click targets retain global coordinates.
+    const wpDraw = wpPos ? globalToSectorLocalForSector(wpPos, model.sectorId) : null;
     const camera = this._host._cameraOrInit();
     const viewport = this._host._cameraViewport(w, h);
     const pxPerWU = pixelsPerWU(camera, viewport);
     const cam = this._host._cams.system;
 
-    this._host._view = { level: 'system', sectorId: model.sectorId, baseScale: pxPerWU, pxPerWU, camera, contentSpanWU: span };
+    this._host._view = { level: 'system', sectorId: model.sectorId, baseScale: pxPerWU, pxPerWU, camera };
     const sx = (x) => viewport.x + w / 2 + MAP_SCREEN_AXIS * (x - cam.cx) * pxPerWU;
     const sz = (z) => viewport.y + h / 2 + MAP_SCREEN_AXIS * (z - cam.cy) * pxPerWU;
     const labelCandidates = [];
@@ -3079,8 +3179,10 @@ export class ChartMarks {
     // Zones: regions of the sector as pools of light. Overlapping zones MERGE: each pool's light is laid
     // with 'lighten' (the brighter light wins, no darker Venn lens), and each rim is a band of light
     // clipped out of every other pool, so a cluster of zones wears one lit outline.
-    const pools = model.zones.filter((z) => !z.hazard)
-      .map((z) => ({ z, x: sx(z.x), y: sz(z.z), r: Math.max(0, z.radius * pxPerWU || 0) }));
+    const pools = [];
+    for (const z of model.zones) {
+      if (!z.hazard) pools.push({ x: sx(z.x), y: sz(z.z), r: Math.max(0, z.radius * pxPerWU || 0) });
+    }
     g.save();
     g.save();
     g.globalCompositeOperation = 'lighten';
@@ -3101,6 +3203,9 @@ export class ChartMarks {
       g.save();
       for (const other of pools) {
         if (other === pool) continue;
+        // Distant rims cannot cut this one-pixel stroke. Leave room for antialiasing.
+        const reach = pool.r + other.r + 4;
+        if (Math.abs(pool.x - other.x) > reach || Math.abs(pool.y - other.y) > reach) continue;
         g.beginPath();
         g.rect(-1e4, -1e4, 3e4, 3e4);
         g.arc(other.x, other.y, Math.max(1, other.r - 1), 0, Math.PI * 2, true);
@@ -3110,13 +3215,17 @@ export class ChartMarks {
       g.restore();
     }
     g.restore();
+    const playerPos = this._read.playerEntity(state)?.pos;
+    const poolRings = [];
     for (const z of model.zones) {
       if (z.hazard && !this._host._layers.hazard) continue;
-      const x = sx(z.x), y = sz(z.z), rr = Math.max(0, z.radius * pxPerWU || 0);
+      const pool = z.hazard ? null : pools[poolRings.length];
+      const x = pool ? pool.x : sx(z.x), y = pool ? pool.y : sz(z.z);
+      const rr = pool ? pool.r : Math.max(0, z.radius * pxPerWU || 0);
 
       // Zone centres are authored sector-local, but the click target arms an autopilot fix, which
       // world.js stores global.
-      this._host._clickTargets.push({ ...this._read.systemZoneTarget(z, model.sectorId, this._read.playerEntity(state)?.pos), sx: x, sy: y, radiusPx: Math.max(16, rr) });
+      this._host._clickTargets.push({ ...this._read.systemZoneTarget(z, model.sectorId, playerPos), sx: x, sy: y, radiusPx: Math.max(16, rr) });
 
       // inf-lane-chatter-chart: a lane the station boards still flag wears a dashed danger ring
       // inside its rim and its label carries the boards' own count — under TROUBLE · Events, the
@@ -3154,6 +3263,8 @@ export class ChartMarks {
         // (the pool and its rim were laid above, merged with its neighbours)
         // A region's name reads inside its own pool, clear of the rim, next after the stations; a pool
         // too small for its name hangs it on a leader off its rim once the marks have their seats.
+        const except = pools.filter(o => o !== pool);
+        poolRings.push({ x, y, r: rr, clear: 5, except });
         const zoneLabel = makeMapLabelCandidate(g, {
           id: `zone:${z.id}`,
           kind: 'zone',
@@ -3171,7 +3282,7 @@ export class ChartMarks {
         labelCandidates.push({
           ...zoneLabel, id: `zone:${z.id}:rim`, rimLeader: true, rimOnly: true, unlessPlaced: zoneLabel.id, priority: 380,
           within: null,
-          rimHidden: pools.filter((o) => o.z !== z).map((o) => ({ x: o.x, y: o.y, r: o.r })),
+          rimHidden: except,
           rimClip: null,
         });
       }
@@ -3226,109 +3337,8 @@ export class ChartMarks {
       }
     }
 
-    // Unique-wreck and rumor read layer. A rumor ring is selectable for its manual-search text,
-    // but it never carries a navigable course target.
     if (this._host._layers.discovery) {
-      const rumourLeads = rumourLeadCounts(model.bearings);
-      const rumourNamed = new Set();
-      for (const bearing of model.bearings) {
-        const fixed = !!bearing.drawFixedPos;
-        const point = bearing.drawFixedPos || bearing.drawCenter;
-        if (!point) continue;
-        const x = sx(point.x), y = sz(point.z);
-        const radiusPx = fixed ? 0 : Math.max(0, bearing.radius * pxPerWU || 0);
-        const selected = !!(this._host._selectedTarget && this._host._selectedTarget.id === bearing.wreckId);
-        drawUniqueWreckBearingMarker(g, x, y, radiusPx, { fixed, selected, phase: bearing.phase });
-
-        const rumorTarget = frontierRumorMapTarget(bearing);
-        const manualTarget = rumorTarget || vestaOreCacheMapTarget(bearing) || pallasHiddenCacheMapTarget(bearing);
-        if (manualTarget) {
-          this._host._clickTargets.push({
-            ...manualTarget,
-            sx: x,
-            sy: y,
-            radiusPx: 18,
-            ringRadiusPx: radiusPx,
-            detail: bearing.detail,
-          });
-        } else if (fixed && bearing.courseTarget) {
-          this._host._clickTargets.push({
-            ...bearing.courseTarget,
-            sx: x,
-            sy: y,
-            radiusPx: 18,
-            sectorId: bearing.sectorId,
-            phase: bearing.phase,
-            detail: bearing.phase === 'salvaged' ? 'Read bearing · salvaged wreck' : 'Read bearing · scan-fixed wreck',
-          });
-        }
-
-        const phaseLabel = bearing.statusLabel || (bearing.manualSearch ? 'RUMOR SEARCH'
-          : bearing.phase === 'salvaged' ? 'SALVAGED' : fixed ? 'FIXED' : 'READ BEARING');
-        // MAPS-2: a rumoured find says what it is and what to do, beside a search marker.
-        const rumourNoun = /cache/i.test(String(bearing.name || '')) ? 'cache' : String(bearing.name || 'find').toLowerCase();
-        const isRumourSearch = !!(rumorTarget || bearing.manualSearch || /rumou?r/i.test(String(bearing.statusLabel || "")));
-        const bearingText = isRumourSearch ? `Rumoured ${rumourNoun}: search here` : `${phaseLabel} · ${bearing.name}`;
-        if (isRumourSearch) {
-          g.save();
-          g.strokeStyle = CHART_INK.lit(0.92);
-          g.lineWidth = 1.8;
-          g.beginPath(); g.arc(x - 2, y - 2, 6, 0, Math.PI * 2); g.stroke();
-          g.beginPath(); g.moveTo(x + 2.5, y + 2.5); g.lineTo(x + 7.5, y + 7.5); g.stroke();
-          g.restore();
-        }
-        // Several leads pointing at one find print its words once, with how many point there.
-        const labelLines = [bearingText];
-        let nameIt = true;
-        if (isRumourSearch) {
-          const leads = rumourLeads.get(bearingText) || 1;
-          if (rumourNamed.has(bearingText)) nameIt = selected;
-          else { rumourNamed.add(bearingText); if (leads > 1) labelLines.push(`${leads} leads point here`); }
-        }
-        if (nameIt) labelCandidates.push(makeMapLabelCandidate(g, {
-          id: `bearing:${bearing.wreckId}`,
-          kind: 'bearing',
-          text: bearingText,
-          lines: labelLines,
-          x,
-          y,
-          anchorRadius: fixed ? 10 : radiusPx + 6,
-          color: CHART_INK.lit(0.92),
-          selected,
-          named: true,
-        }));
-      }
-
-      // Corroboration inflow: rings that name the same reach draw arrows into the shared
-      // patch. The rows carry only what the cards already show — never the target.
-      for (const group of model.rumorCorroborations || []) {
-        if (!group.drawConverge) continue;
-        const cx = sx(group.drawConverge.x), cy = sz(group.drawConverge.z);
-        if (!inField(cx, cy, 2)) continue;
-        const arrows = [];
-        for (const member of group.members) {
-          if (!member.drawCenter) continue;
-          arrows.push({ x: sx(member.drawCenter.x), y: sz(member.drawCenter.z) });
-        }
-        drawRumorCorroborationArrows(g, arrows, cx, cy);
-      }
-
-      // Scanner pings: same named course as the local map. Draw the sector-local point;
-      // the click keeps the global x/z so the course arms in the nav frame.
-      for (const ping of this._read.chartPingCourseTargets(state, model.sectorId)) {
-        const local = globalToSectorLocalForSector({ x: ping.x, z: ping.z }, model.sectorId);
-        if (!local) continue;
-        const px = sx(local.x), py = sz(local.z);
-        g.save();
-        g.fillStyle = CHART_INK.ice(0.16);
-        g.beginPath(); g.arc(px, py, 9, 0, Math.PI * 2); g.fill();
-        g.fillStyle = CHART_INK.ice(0.9);
-        g.beginPath();
-        g.moveTo(px, py - 5); g.lineTo(px + 5, py); g.lineTo(px, py + 5); g.lineTo(px - 5, py);
-        g.closePath(); g.fill();
-        g.restore();
-        this._host._clickTargets.push({ ...ping, sx: px, sy: py, radiusPx: 16 });
-      }
+      this._drawDiscovery(g, state, model, { sx, sz, scale: pxPerWU, labelCandidates, inField });
     }
 
     // THE HAND at system scale: the course from the ship to its waypoint (the shared course painter).
@@ -3341,11 +3351,6 @@ export class ChartMarks {
 
     // Gate-name multiplicity (continuous residency can park neighbour twins on-screen).
     const systemGateNameCounts = new Map();
-    for (const p of model.points) {
-      if (p.kind !== 'gate' || !p.drawPos) continue;
-      const base = String(p.name || 'Gate');
-      systemGateNameCounts.set(base, (systemGateNameCounts.get(base) || 0) + 1);
-    }
 
     // Points of interest. `drawPos` is the sector-local projection; `p.x`/`p.z` stay global because
     // the click target below feeds resolveCourseTarget, which arms a global autopilot fix.
@@ -3355,7 +3360,12 @@ export class ChartMarks {
     // Minor places packed tight at this zoom merge into a counted mark; the one reached for stands apart.
     const placeSpots = [];
     for (const p of model.points) {
-      if (!p.drawPos || p.kind !== 'poi' || p.statusLine) continue;
+      if (!p.drawPos) continue;
+      if (p.kind === 'gate') {
+        const base = String(p.name || 'Gate');
+        systemGateNameCounts.set(base, (systemGateNameCounts.get(base) || 0) + 1);
+      }
+      if (p.kind !== 'poi' || p.statusLine) continue;
       if (p.id === hoverId || p.id === snapId || p.id === selectedPointId) continue;
       const px = sx(p.drawPos.x), py = sz(p.drawPos.z);
       if (inField(px, py, 6)) placeSpots.push({ id: p.id, x: px, y: py });
@@ -3408,7 +3418,7 @@ export class ChartMarks {
       if (p.statusLine) pointLines.push(p.statusLine);
       let marketTint = null;
       if (this._host._layers.services && isStation && !p.closed) {
-        const services = this._read.stationChartServices(state, p.stationId || p.id, model.sectorId);
+        const services = this._read.stationChartServices(this._read.stationServiceIds(state, p.stationId || p.id, model.sectorId));
         if (services) pointLines.push(services);
       }
 
@@ -3557,10 +3567,6 @@ export class ChartMarks {
       systemReserved.push({ x: wpScreen.x - 16, y: wpScreen.y - 16, width: 32, height: 32 });
     }
     if (this._host._youScreen) systemReserved.push({ x: this._host._youScreen.x - 16, y: this._host._youScreen.y - 16, width: 32, height: 32 });
-    const poolRings = pools.map((pool) => ({
-      x: pool.x, y: pool.y, r: pool.r, clear: 5,
-      except: pools.filter((o) => o !== pool).map((o) => ({ x: o.x, y: o.y, r: o.r })),
-    }));
     this._host._edgeScalePxPerWU = pxPerWU;
     const labelLayout = this._placeLabels(labelCandidates, w, h, {
       reserved: systemReserved, rings: poolRings,
@@ -3628,7 +3634,7 @@ export class ChartMarks {
    * rock fields shaped by the actual rocks, and the fog past the ship's sensor range with the scan
    * bubble as one ring. Drawn inside the field clip, before contacts.
    */
-  _drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, reduced, labelCandidates }) {
+  _drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, lanes, record, labelCandidates }) {
     // 1. Survey grid, aligned to the sector origin, in round metres.
     const step = surveyGridStep(localScale);
     const stepPx = step * localScale;
@@ -3648,20 +3654,6 @@ export class ChartMarks {
     g.restore();
 
     // 2. Lanes traffic flies: faint dashed corridors station↔station and station↔its nearest gate.
-    const ports = model.contacts.filter((c) => (c.kind === 'station' || c.kind === 'gate') && !c.foreign && !c.remembered);
-    const stations = ports.filter((c) => c.kind === 'station' && !c.hostile);
-    const gates = ports.filter((c) => c.kind === 'gate');
-    const lanes = [];
-    for (let i = 0; i < stations.length; i += 1) {
-      for (let j = i + 1; j < stations.length; j += 1) lanes.push([stations[i], stations[j]]);
-      let best = null;
-      let bestD = Infinity;
-      for (const gt of gates) {
-        const d = Math.hypot(gt.x - stations[i].x, gt.z - stations[i].z);
-        if (d < bestD) { bestD = d; best = gt; }
-      }
-      if (best) lanes.push([stations[i], best]);
-    }
     if (lanes.length) {
       const half = Math.max(5, Math.min(14, 45 * localScale));
       g.save();
@@ -3684,7 +3676,6 @@ export class ChartMarks {
     }
 
     // 3. Hazards, hatched, with a plain name.
-    const record = this._read.sectorRecordById(state, model.sectorId);
     const HAZARD_WORD = { nebula: 'Nebula', radiation: 'Radiation', debris: 'Debris', dense_asteroid: 'Dense rocks' };
     for (const hz of (record && record.hazards) || []) {
       if (!hz || !hz.center || !(hz.radius > 0)) continue;
@@ -3766,26 +3757,20 @@ export class ChartMarks {
       const gx = origin.x + (Number(c0.x) || 0);
       const gz = origin.z + (Number(c0.z) || 0);
       const rW = Number(deposit.clusterRadius || deposit.radius) || 300;
+      const r = rW * localScale;
+      if (r < 10) continue;
+      // The stand-ins lie inside the field. Their painter caps each disc
+      // at 22px plus a 4px margin, even when zoomed all the way in.
+      const x = sx(gx), y = sz(gz);
+      if (x + r < -26 || y + r < -26 || x - r > field.x + field.width + 42
+        || y - r > field.y + field.height + 42) continue;
       let near = 0;
       for (let i = 0; i < rocks.length && near < 3; i += 1) {
         const rp = rocks[i].pos;
         if ((rp.x - gx) ** 2 + (rp.z - gz) ** 2 < rW * rW) near += 1;
       }
       if (near >= 3) continue;
-      const r = rW * localScale;
-      if (r < 10) continue;
-      // Not loaded yet: the same painter over stand-in rocks scattered (deterministically, from the
-      // field id) across its authored extent, at lower contrast — a field shape, not a guess at rocks.
-      const n = Math.max(18, Math.min(60, Number(deposit.count) || 36));
-      let seed = 2166136261;
-      for (const ch of String(deposit.id || 'field')) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
-      const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
-      const standIns = [];
-      for (let i = 0; i < n; i += 1) {
-        const a = rnd() * Math.PI * 2;
-        const d = Math.sqrt(rnd()) * rW * 0.9;
-        standIns.push({ type: 'asteroid', alive: true, radius: 14, pos: { x: gx + Math.cos(a) * d, z: gz + Math.sin(a) * d } });
-      }
+      const standIns = fieldStandIns(deposit, gx, gz, rW);
       if (!this._surveyRockPainter) this._surveyRockPainter = createRockFieldPainter(document);
       this._surveyRockPainter.paint(g, standIns, (x, z) => ({ x: sx(x), y: sz(z) }), localScale, field.x + field.width + 16, field.y + field.height + 16, {
         dpr: this._host._dpr || 1, padWorld: Math.max(60, rW * 0.22), minPx: 5, maxPx: 22,
@@ -3811,18 +3796,16 @@ export class ChartMarks {
       g.stroke();
       g.restore();
     }
-    void reduced;
   }
 
 
   _drawLocal(g, state, w, h) {
     // Fed by _draw before dispatch, so memory survives a trip out to SYSTEM and back.
     const model = this._host._localModelForState(state);
-    let liveContactCount = 0;
-    for (const contact of model.contacts || []) {
-      if (contact && !contact.remembered) liveContactCount += 1;
-    }
-    this._host._localLiveContacts = liveContactCount;
+    // buildLocalModel publishes a fresh contact array with each sensor
+    // snapshot. Panning and label fades only need its projected lanes.
+    if (this._traffic?.contacts !== model.contacts) this._traffic = surveyTraffic(model.contacts);
+    this._host._localLiveContacts = this._traffic.live;
     const wp = state.nav && state.nav.waypoint;
     const wpPos = this._read.localMapWaypointPosition(state, wp);
     // An inspected mission fix is separate from the player's armed course. Revalidate it on
@@ -3872,11 +3855,12 @@ export class ChartMarks {
     };
 
     const origin = sectorGlobalOrigin(model.sectorId) || { x: 0, z: 0 };
+    const record = this._read.sectorRecordById(state, model.sectorId);
     // The local survey sits on the baked chart terrain painted first in _draw; rock fields
     // are drawn from the real rocks by _drawLocalSurvey.
 
     if (this._host._layers.discovery || this._host._layers.market) {
-      for (const deposit of this._read.sectorRecordById(state, model.sectorId)?.fields || []) {
+      for (const deposit of record?.fields || []) {
         const point = deposit.center || {};
         const x = sx(origin.x + (Number(point.x) || 0));
         const y = sz(origin.z + (Number(point.z) || 0));
@@ -3894,7 +3878,7 @@ export class ChartMarks {
     g.beginPath();
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);
     g.clip();
-    this._drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, reduced, labelCandidates });
+    this._drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, lanes: this._traffic.lanes, record, labelCandidates });
     const eventsOn = this._host._layers.events !== false;
     if (this._host._layers.discovery || eventsOn) {
       for (const site of model.circuitSites || []) {
@@ -3912,118 +3896,7 @@ export class ChartMarks {
     }
 
     if (this._host._layers.discovery) {
-      const rumourLeads = rumourLeadCounts(model.bearings);
-      const rumourNamed = new Set();
-      for (const bearing of model.bearings) {
-        const fixed = !!bearing.fixedPos;
-        const point = bearing.fixedPos || bearing.center;
-        if (!point) continue;
-        const x = sx(point.x), y = sz(point.z);
-        const radiusPx = fixed ? 0 : bearing.radius * localScale;
-        const rumorTarget = frontierRumorMapTarget(bearing);
-        const manualTarget = rumorTarget || vestaOreCacheMapTarget(bearing) || pallasHiddenCacheMapTarget(bearing);
-        if (offView(x, y)) {
-          pushEdgeTick(x, y, INK.gold, 'bearing', {
-            ...(manualTarget || bearing.courseTarget || {}),
-            kind: rumorTarget ? 'rumor' : 'bearing',
-            id: manualTarget ? manualTarget.id : bearing.wreckId,
-            name: bearing.name,
-            sectorId: bearing.sectorId,
-            detail: manualTarget ? bearing.detail : 'Read bearing · off-view survey fix',
-          });
-          continue;
-        }
-        const selected = !!(this._host._selectedTarget && this._host._selectedTarget.id === bearing.wreckId);
-        drawUniqueWreckBearingMarker(g, x, y, radiusPx, { fixed, selected, phase: bearing.phase });
-
-        if (manualTarget) {
-          this._host._clickTargets.push({
-            ...manualTarget,
-            sx: x,
-            sy: y,
-            radiusPx: 18,
-            ringRadiusPx: radiusPx,
-            detail: bearing.detail,
-          });
-        } else if (fixed && bearing.courseTarget) {
-          this._host._clickTargets.push({
-            ...bearing.courseTarget,
-            sx: x,
-            sy: y,
-            radiusPx: 18,
-            sectorId: bearing.sectorId,
-            phase: bearing.phase,
-            detail: bearing.phase === 'salvaged' ? 'Read bearing · salvaged wreck' : 'Read bearing · scan-fixed wreck',
-          });
-        }
-
-        const phaseLabel = bearing.statusLabel || (bearing.manualSearch ? 'RUMOR SEARCH'
-          : bearing.phase === 'salvaged' ? 'SALVAGED' : fixed ? 'FIXED' : 'READ BEARING');
-        // MAPS-2: a rumoured find says what it is and what to do, beside a search marker.
-        const isRumourSearch = !!(rumorTarget || bearing.manualSearch || /rumou?r/i.test(String(bearing.statusLabel || "")));
-        const rumourNoun = /cache/i.test(String(bearing.name || '')) ? 'cache' : String(bearing.name || 'find').toLowerCase();
-        const bearingText = isRumourSearch ? `Rumoured ${rumourNoun}: search here` : `${phaseLabel} · ${bearing.name}`;
-        if (isRumourSearch) {
-          g.save();
-          g.strokeStyle = CHART_INK.lit(0.92);
-          g.lineWidth = 1.8;
-          g.beginPath(); g.arc(x - 2, y - 2, 6, 0, Math.PI * 2); g.stroke();
-          g.beginPath(); g.moveTo(x + 2.5, y + 2.5); g.lineTo(x + 7.5, y + 7.5); g.stroke();
-          g.restore();
-        }
-        // Several leads pointing at one find print its words once, with how many point there.
-        const labelLines = [bearingText];
-        let nameIt = true;
-        if (isRumourSearch) {
-          const leads = rumourLeads.get(bearingText) || 1;
-          if (rumourNamed.has(bearingText)) nameIt = selected;
-          else { rumourNamed.add(bearingText); if (leads > 1) labelLines.push(`${leads} leads point here`); }
-        }
-        if (nameIt) labelCandidates.push(makeMapLabelCandidate(g, {
-          id: `bearing:${bearing.wreckId}`,
-          kind: 'bearing',
-          text: bearingText,
-          lines: labelLines,
-          x,
-          y,
-          anchorRadius: fixed ? 10 : radiusPx + 6,
-          color: CHART_INK.lit(0.92),
-          selected,
-          named: true,
-        }));
-      }
-
-      // Corroboration inflow: cards that name the same reach draw arrows into the shared
-      // patch. Only the cards' own ring data reaches the chart — never the target.
-      for (const group of model.rumorCorroborations || []) {
-        if (!group.converge) continue;
-        const cx = sx(group.converge.x), cy = sz(group.converge.z);
-        if (offView(cx, cy)) continue;
-        const arrows = [];
-        for (const member of group.members) {
-          if (!member.center) continue;
-          arrows.push({
-            x: sx(member.center.x),
-            y: sz(member.center.z),
-          });
-        }
-        drawRumorCorroborationArrows(g, arrows, cx, cy);
-      }
-
-      // Scanner pings: the sweep's unclassified mark is a named course, same as the local map.
-      for (const ping of this._read.chartPingCourseTargets(state, model.sectorId)) {
-        const x = sx(ping.x), y = sz(ping.z);
-        if (offView(x, y)) continue;
-        g.save();
-        g.fillStyle = CHART_INK.ice(0.16);
-        g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
-        g.fillStyle = CHART_INK.ice(0.9);
-        g.beginPath();
-        g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y);
-        g.closePath(); g.fill();
-        g.restore();
-        this._host._clickTargets.push({ ...ping, sx: x, sy: y, radiusPx: 16 });
-      }
+      this._drawDiscovery(g, state, model, { sx, sz, scale: localScale, labelCandidates, offView, pushEdgeTick });
     }
 
     if (this._host._layers.route) {
@@ -4049,14 +3922,6 @@ export class ChartMarks {
       coursePts = [{ x: shipX, y: shipY }, { x: ex, y: ey }];
     }
     this._paintCourse(g, 'fix', courseKey, coursePts, { head: false, reduced, animT });
-
-    // Only gates that can actually claim a label may force a disambiguating octant.
-    const localGateNameCounts = new Map();
-    for (const c of model.contacts) {
-      if (c.kind !== 'gate' || c.foreign || c.remembered) continue;
-      const base = String(c.name || 'Gate');
-      localGateNameCounts.set(base, (localGateNameCounts.get(base) || 0) + 1);
-    }
 
     // CX-fh2-u-ghost-eavesdrop-F (defect 2): overheard pack orders — a tick-ringed arrow from
     // the pack to its overheard (or spoofed) destination, labelled at the 13px chart floor.
@@ -4097,11 +3962,8 @@ export class ChartMarks {
       }
       if (isRock && !off) rockMarks += 1;
       const displayName = c.kind === 'gate'
-        ? disambiguateGateLabel(c.name, c.x, c.z, px, pz, localGateNameCounts)
+        ? disambiguateGateLabel(c.name, c.x, c.z, px, pz, this._traffic.gateNames)
         : c.name;
-      const services = c.kind === 'station' && this._host._layers.services && !c.closed && !c.foreign
-        ? this._read.stationChartServices(state, c.stationId || c.id, model.sectorId) : '';
-
       // Remembered contacts are memory, not sensor return: faded at the dead-reckoned position
       // inside an uncertainty ring; no edge tick and no click target (a course to a ghost is nothing).
       if (c.remembered) {
@@ -4119,6 +3981,10 @@ export class ChartMarks {
 
       // Furniture belonging to a neighbouring sector recedes.
       const foreignFade = c.foreign && (c.kind === 'gate' || c.kind === 'station');
+      const showServices = this._host._layers.services && !c.foreign;
+      const serviceIds = c.kind === 'station' && !c.closed && (!off || showServices)
+        ? this._read.stationServiceIds(state, c.stationId || c.id, model.sectorId) : null;
+      const services = serviceIds && showServices ? this._read.stationChartServices(serviceIds) : '';
 
       if (off) {
         if (!foreignFade && (c.kind === 'station' || c.kind === 'gate' || c.hostile)) {
@@ -4186,7 +4052,7 @@ export class ChartMarks {
         const stEntity = this._read.resolveEntityById(state, c.id);
         const stHostile = !!(stEntity && this._host._isHostile && player && this._host._isHostile(stEntity, player.team, state))
           || /pirate|camp/.test(String(c.stationTypeId || ''));
-        drawSurveyStation(g, x, y, c.stationTypeId, c.closed ? [] : this._read.stationServiceIds(state, c.stationId || c.id, model.sectorId),
+        drawSurveyStation(g, x, y, c.stationTypeId, serviceIds || [],
           { hostile: stHostile });
       } else {
         // MAPS-2: live ships use the minimap's grammar — a hostile is drawn by its job (shape and

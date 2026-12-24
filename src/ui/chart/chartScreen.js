@@ -1001,6 +1001,16 @@ function sectorRecords(state) {
   return SECTORS;
 }
 
+// Preserve the first authored occurrence, just like sectorRecordById.
+// Custom maps can be edited in place, so a draw owns its override index.
+function sectorIndex(state) {
+  const records = sectorRecords(state);
+  if (records === SECTORS) return SECTOR_BY_ID;
+  const index = new Map();
+  for (const r of records) if (r && !index.has(r.id)) index.set(r.id, r);
+  return index;
+}
+
 function sectorRecordById(state, id) {
   for (const s of sectorRecords(state)) if (s && s.id === id) return s;
   return SECTOR_BY_ID.get(id) || null;
@@ -1069,8 +1079,7 @@ function sectorNameOf(state, sectorId) {
   return authored && authored.name ? String(authored.name) : humanizeId(sectorId);
 }
 
-function sectorBerthCount(state, sectorId) {
-  const record = sectorRecordById(state, sectorId);
+function sectorBerthCount(record) {
   const stations = record && Array.isArray(record.stations) ? record.stations : null;
   if (!stations) return 0;
   let n = 0;
@@ -1311,13 +1320,11 @@ export function describeClaimMapMarker(body = {}, ledger = null, liveEntity = nu
   };
 }
 
-function discoveryBearingReadouts(state, sectorId = null) {
-  return [
-    ...uniqueWreckMapReadouts(state, sectorId),
-    ...frontierRumorMapReadouts(state, sectorId),
-    ...vestaOreCacheMapReadouts(state, sectorId),
-    ...pallasHiddenCacheMapReadouts(state, sectorId),
-  ].sort((a, b) => String(a.wreckId || '').localeCompare(String(b.wreckId || '')));
+const BEARING_READERS = [uniqueWreckMapReadouts, frontierRumorMapReadouts, vestaOreCacheMapReadouts, pallasHiddenCacheMapReadouts];
+
+function discoveryBearingReadouts(state, sectorId) {
+  return BEARING_READERS.flatMap(read => read(state, sectorId))
+    .sort((a, b) => String(a.wreckId || '').localeCompare(String(b.wreckId || '')));
 }
 
 /** One sentence the chart and the Verge comms line both use when Vale's gates are sealed. */
@@ -1599,13 +1606,11 @@ function galaxyPresence(state) {
     storyFlags,
   })) {
     if (presence.phase === 'asleep') continue;
+    const factionName = factionNameOf(presence.factionId);
+    const color = factionColorOf(presence.factionId);
     for (const sectorId of presence.sectorIds || []) {
       const rows = presenceBySector.get(sectorId) || [];
-      rows.push({
-        ...presence,
-        factionName: factionNameOf(presence.factionId),
-        color: factionColorOf(presence.factionId),
-      });
+      rows.push({ ...presence, factionName, color });
       presenceBySector.set(sectorId, rows);
     }
   }
@@ -1650,13 +1655,21 @@ export function buildGalaxyModel(state) {
   const wp = state && state.worldPressure && typeof state.worldPressure === 'object'
     ? state.worldPressure : null;
   const presenceBySector = galaxyPresence(state);
+  // The galaxy needs counts, not the sorted sector labels. Each reader can
+  // return every known bearing, including clues in uncharted sectors.
+  const bearingCounts = new Map();
+  for (const read of BEARING_READERS) {
+    for (const { sectorId } of read(state)) {
+      bearingCounts.set(sectorId, (bearingCounts.get(sectorId) || 0) + 1);
+    }
+  }
   const nodes = [];
   const nodeById = new Map();
   for (const s of records) {
     if (!s || !s.id) continue;
-    const charted = isSectorCharted(state, s);
     const confidence = mapConfidenceForSector(state, s);
-    const bearingCount = discoveryBearingReadouts(state, s.id).length;
+    const charted = confidence.confidence !== 'rumored';
+    const bearingCount = bearingCounts.get(String(s.id)) || 0;
     const presence = charted ? (presenceBySector.get(s.id) || []) : [];
     const liveOwner = state && state.world && state.world.sectors && state.world.sectors[s.id];
     const node = {
@@ -1695,7 +1708,7 @@ export function buildGalaxyModel(state) {
       // 'welding' shows the scaffold's progress, 'closed' shows the sealed lane.
       // Catalog-only edges surface as 'scheduled' once their Book is on the wire.
       const auditRec = wp && wp.gates && wp.gates[auditEdgeKey(node.id, nb)] || null;
-      const auditCat = auditRec ? null : gateAuditCatalogEntry(node.id, nb);
+      const auditCat = bothCharted && !auditRec ? gateAuditCatalogEntry(node.id, nb) : null;
       edges.push({
         from: node.id, to: nb,
         ax: node.x, ay: node.y, bx: other.x, by: other.y,
@@ -1705,7 +1718,7 @@ export function buildGalaxyModel(state) {
           status: auditRec.status, book: auditRec.book, weld: auditRec.weld,
           gateName: auditRec.gateName, docket: auditRec.docket,
           closed: auditRec.status === 'closed',
-        } : (auditCat && bothCharted ? {
+        } : (auditCat ? {
           status: 'scheduled', book: auditCat.book, weld: 0,
           gateName: auditCat.gateName, docket: auditCat.docket, closed: false,
         } : null),
@@ -3600,12 +3613,12 @@ function stationServiceIds(state, stationId, sectorId) {
   return Array.isArray(services) ? PLACE_SERVICES.filter((id) => services.includes(id)) : [];
 }
 
-function stationChartServices(state, stationId, sectorId) {
-  return stationServiceIds(state, stationId, sectorId).slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
+function stationChartServices(ids) {
+  return ids.slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
 }
 
 /** Live/static world position for a station id (live entity first, then the static record). */
-function stationPositionById(state, stationId) {
+function stationPositionById(state, stationId, rec) {
   if (!state || !stationId) return null;
   const byStationId = state.entityIndex && state.entityIndex.byStationId;
   const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(stationId) : null;
@@ -3615,7 +3628,6 @@ function stationPositionById(state, stationId) {
     const data = e.data || {};
     if (data.stationId === stationId || e.id === stationId) return { x: e.pos.x, z: e.pos.z };
   }
-  const rec = findStationRecord(state, stationId);
   const anchor = rec && (rec.pos || rec.anchor || rec.position);
   if (anchor && Number.isFinite(Number(anchor.x))) {
     return { x: Number(anchor.x) || 0, z: Number(anchor.z != null ? anchor.z : anchor.y) || 0 };
@@ -3691,14 +3703,14 @@ function clamp01(value) {
 /** Resolve a trade-lane destination station into a click-target for the course intents. */
 export function tradeLaneTarget(state, stationId) {
   if (!state || !stationId) return null;
-  const pos = stationPositionById(state, stationId);
+  const rec = findStationRecord(state, stationId);
+  const pos = stationPositionById(state, stationId, rec);
   const sectorId = stationSectorIdById(state, stationId)
     || (pos ? currentSectorId(state) : null);
-  const rec = findStationRecord(state, stationId);
   return {
     id: stationId,
     kind: 'station',
-    name: stationNameById(state, stationId),
+    name: rec?.name || rec?.stationName || stationId,
     x: pos ? pos.x : null,
     z: pos ? pos.z : null,
     entityId: null,
@@ -4298,7 +4310,7 @@ export const chartScreen = {
    * fields, so a label placed under them prints through the words.
    */
   _reservedLabelRects(w, h, extra = []) {
-    const rects = Array.isArray(extra) ? extra.filter(Boolean).slice() : [];
+    const rects = Array.isArray(extra) ? extra.filter(Boolean) : [];
     for (const rect of this._chromeLabelRects(w, h)) rects.push(rect);
     return rects;
   },
@@ -4613,6 +4625,7 @@ export const chartScreen = {
 
   mount(rootEl, ctx) {
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._clearFieldCache = null;
     injectStyle();
     this._ctx = ctx;
@@ -5155,6 +5168,7 @@ export const chartScreen = {
   onShow(ctx) {
     this._systemSectorId = null;
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._clearFieldCache = null;
     if (ctx) this._ctx = ctx;
     // X5 #7: the input context reads this latch; the map owner is its only writer.
@@ -5258,6 +5272,7 @@ export const chartScreen = {
     // dropped here so a late chargeStart cannot toast over whatever the player opens next.
     dropPendingJumpReply();
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._wheelZoom = null;
     this._labelFades = null;
     this._dismissPlaceFinder?.();
@@ -9008,6 +9023,16 @@ _onCanvasDblClick(ev) {
       this._chartCamera.setReducedMotion(!!this._reduceMotion);
       this._chartCamera.syncFrom(this._cameraOrInit());
       if (!this._chartView) this._chartView = new ChartView();
+      // A tile bake asks about many features of the same sector. Build the
+      // override index lazily, and only for the duration of this draw.
+      let sectors;
+      const discovery = state?.world?.discovery;
+      let discovered = 0;
+      if (discovery) for (const id in discovery) {
+        if (!Object.hasOwn(discovery, id)) continue;
+        const record = discovery[id];
+        if (record && (record.discovered || record.visited)) discovered++;
+      }
       this._chartView.draw(g, {
         model: worldModel,
         camera: this._chartCamera,
@@ -9019,10 +9044,10 @@ _onCanvasDblClick(ev) {
         // law): uncharted sectors get ghost basins only. The terrain key
         // changes when discovery does, so baked tiles never serve stale fog.
         isSectorCharted: (sectorId) => {
-          const record = sectorRecordById(state, sectorId);
-          return record ? isSectorCharted(state, record) : false;
+          sectors ??= sectorIndex(state);
+          return isSectorCharted(state, sectors.get(sectorId) || SECTOR_BY_ID.get(sectorId));
         },
-        terrainKey: `d${Object.values((state && state.world && state.world.discovery) || {}).filter((d) => d && (d.discovered || d.visited)).length}`,
+        terrainKey: `d${discovered}`,
       });
     } catch (_) { /* the chart reads without its terrain */ }
   },
@@ -9539,6 +9564,7 @@ const CHART_READS = Object.freeze({
   trackedMissionOf,
   resolveEntityById,
   sectorRecordById,
+  sectorIndex,
   waypointClickTarget,
   buildSystemModel,
   resolveMapOpenTarget,

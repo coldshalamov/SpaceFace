@@ -623,93 +623,58 @@ export function uniqueWreckMapReadouts(state, sectorId = null) {
   return rows.sort((a, b) => a.wreckId.localeCompare(b.wreckId));
 }
 
-// --- Pallas black-wake cache: the wreck clue exposes an approximate ring. Only physical
-// cache investigation exposes a fixed return/course point; never derived from authored POIs.
+// Both caches expose an approximate search ring. Only a physical fix gives
+// the chart a course, never a position inferred from the authored POI.
+const BLACK_WAKE = {
+  cache: PALLAS_HIDDEN_CACHE, name: 'Black-Wake Weapons Cache', label: 'BLACK-WAKE SEARCH',
+  terminal: ['recovered', 'reported', 'criminal_used'],
+  objective: 'Fly the black-wake search patch manually and pulse the scanner for the sealed weapons cache.',
+  detail: 'A manifest fragment from Pirate Wreckage narrowed the cache to an approximate ring. No waypoint has been set.',
+};
+const SHIFT_END = {
+  cache: VESTA_ORE_CACHE, name: 'Shift-End Ore Cache', label: 'RESIDUE SEARCH',
+  terminal: ['preserved', 'reported', 'taken'],
+  objective: 'Fly the residue patch manually and pulse the scanner for the sealed ore mass.',
+  detail: 'Ore residue recovered from the Slag-Choir Relay. The ring is approximate and sets no waypoint.',
+};
+
 export function pallasHiddenCacheMapReadouts(state, sectorId = null) {
-  const own = normalizePallasHiddenCacheState(state && state.world && state.world.pallasHiddenCache);
-  if (own.phase === 'unfound' || !own.search) return [];
   if (sectorId != null && String(sectorId) !== PALLAS_HIDDEN_CACHE.sectorId) return [];
-  const center = finitePoint(own.search.center);
-  if (!center) return [];
-  const fixedPos = own.phase === 'searching' ? null : finitePoint(own.cache && own.cache.fixedPos);
-  const terminal = ['recovered', 'reported', 'criminal_used'].includes(own.phase);
-  const statusLabel = own.phase === 'searching' ? 'BLACK-WAKE SEARCH'
-    : own.phase === 'choice' ? 'CACHE DECISION'
-      : terminal ? 'CACHE RECORDED' : 'CACHE FIXED';
-  return [{
-    wreckId: own.recordId,
-    cacheRecordId: own.recordId,
-    name: 'Black-Wake Weapons Cache',
-    sectorId: PALLAS_HIDDEN_CACHE.sectorId,
-    phase: own.phase,
-    coordSpace: 'global_v1',
-    center,
-    radius: fixedPos ? 0 : Math.max(1, Number(own.search.radius) || PALLAS_HIDDEN_CACHE.searchRadiusWu),
-    fixedPos,
-    manualSearch: !fixedPos,
-    courseDisabled: !fixedPos,
-    selectable: true,
-    statusLabel,
-    objective: fixedPos
-      ? 'Set a return course to the physically fixed cache.'
-      : 'Fly the black-wake search patch manually and pulse the scanner for the sealed weapons cache.',
-    detail: fixedPos
-      ? `Physical cache fixed. Disposition: ${String(own.choiceId || 'awaiting choice').replace(/_/g, ' ')}.`
-      : 'A manifest fragment from Pirate Wreckage narrowed the cache to an approximate ring. No waypoint has been set.',
-    courseTarget: fixedPos ? {
-      kind: 'bearing',
-      id: own.recordId,
-      name: 'Black-Wake Weapons Cache',
-      x: fixedPos.x,
-      z: fixedPos.z,
-    } : null,
-  }];
+  return cacheBearingReadouts(normalizePallasHiddenCacheState(state?.world?.pallasHiddenCache), BLACK_WAKE);
+}
+
+export function vestaOreCacheMapReadouts(state, sectorId = null) {
+  if (sectorId != null && String(sectorId) !== VESTA_ORE_CACHE.sectorId) return [];
+  return cacheBearingReadouts(normalizeVestaOreCacheState(state?.world?.vestaOreCache), SHIFT_END);
 }
 
 export function pallasHiddenCacheMapTarget(readout) {
-  if (!readout || readout.cacheRecordId !== PALLAS_HIDDEN_CACHE.recordId
-    || readout.selectable !== true || readout.courseDisabled !== true) return null;
-  const center = finitePoint(readout.center);
-  if (!center) return null;
-  return {
-    id: readout.cacheRecordId,
-    kind: 'bearing',
-    name: readout.name,
-    sectorId: readout.sectorId,
-    x: center.x,
-    z: center.z,
-    center,
-    radius: readout.radius,
-    statusLabel: readout.statusLabel,
-    detail: readout.detail,
-    objective: readout.objective,
-    manualSearch: true,
-    courseDisabled: true,
-  };
+  return manualCacheTarget(readout, PALLAS_HIDDEN_CACHE);
 }
 
-// --- Vesta shift-end ore cache: the relay clue exposes an approximate ring. Only physical
-// cache investigation exposes a fixed return/course point; never inferred from authored POIs.
-export function vestaOreCacheMapReadouts(state, sectorId = null) {
-  const own = normalizeVestaOreCacheState(state && state.world && state.world.vestaOreCache);
+export function vestaOreCacheMapTarget(readout) {
+  return manualCacheTarget(readout, VESTA_ORE_CACHE);
+}
+
+function cacheBearingReadouts(own, spec) {
+  const cache = spec.cache;
   if (own.phase === 'unfound' || !own.search) return [];
-  if (sectorId != null && String(sectorId) !== VESTA_ORE_CACHE.sectorId) return [];
   const center = finitePoint(own.search.center);
   if (!center) return [];
   const fixedPos = own.phase === 'searching' ? null : finitePoint(own.cache && own.cache.fixedPos);
-  const terminal = ['preserved', 'reported', 'taken'].includes(own.phase);
-  const statusLabel = own.phase === 'searching' ? 'RESIDUE SEARCH'
+  const terminal = spec.terminal.includes(own.phase);
+  const statusLabel = own.phase === 'searching' ? spec.label
     : own.phase === 'choice' ? 'CACHE DECISION'
       : terminal ? 'CACHE RECORDED' : 'CACHE FIXED';
   return [{
     wreckId: own.recordId,
     cacheRecordId: own.recordId,
-    name: 'Shift-End Ore Cache',
-    sectorId: VESTA_ORE_CACHE.sectorId,
+    name: spec.name,
+    sectorId: cache.sectorId,
     phase: own.phase,
     coordSpace: 'global_v1',
     center,
-    radius: fixedPos ? 0 : Math.max(1, Number(own.search.radius) || VESTA_ORE_CACHE.searchRadiusWu),
+    radius: fixedPos ? 0 : Math.max(1, Number(own.search.radius) || cache.searchRadiusWu),
     fixedPos,
     manualSearch: !fixedPos,
     courseDisabled: !fixedPos,
@@ -717,22 +682,22 @@ export function vestaOreCacheMapReadouts(state, sectorId = null) {
     statusLabel,
     objective: fixedPos
       ? 'Set a return course to the physically fixed cache.'
-      : 'Fly the residue patch manually and pulse the scanner for the sealed ore mass.',
+      : spec.objective,
     detail: fixedPos
       ? `Physical cache fixed. Disposition: ${String(own.choiceId || 'awaiting choice').replace(/_/g, ' ')}.`
-      : 'Ore residue recovered from the Slag-Choir Relay. The ring is approximate and sets no waypoint.',
+      : spec.detail,
     courseTarget: fixedPos ? {
       kind: 'bearing',
       id: own.recordId,
-      name: 'Shift-End Ore Cache',
+      name: spec.name,
       x: fixedPos.x,
       z: fixedPos.z,
     } : null,
   }];
 }
 
-export function vestaOreCacheMapTarget(readout) {
-  if (!readout || readout.cacheRecordId !== VESTA_ORE_CACHE.recordId
+function manualCacheTarget(readout, cache) {
+  if (!readout || readout.cacheRecordId !== cache.recordId
     || readout.selectable !== true || readout.courseDisabled !== true) return null;
   const center = finitePoint(readout.center);
   if (!center) return null;
