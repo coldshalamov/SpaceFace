@@ -5971,6 +5971,47 @@ function consolidateWreckDrawCalls(group) {
   }
 }
 
+// Ordnance has a flat, closed set of parts. Bake the stationary mounts once,
+// leaving the root under flight motion and the named actuators under their
+// pose writer. World matrices still follow every turn of the body.
+function fixPropMounts(root, moving) {
+  for (const part of root.children) {
+    if (moving.includes(part)) continue;
+    part.updateMatrix();
+    part.matrixAutoUpdate = false;
+  }
+}
+
+function bindArmedProp(root, entity, moving, pose) {
+  fixPropMounts(root, moving);
+  let armed = null;
+  root.userData.updateRuntimeState = (current, now) => {
+    const next = current?.data?.armed === true;
+    const changed = armed !== next;
+    if (changed) root.userData.visualArmed = armed = next;
+    pose(next, Number.isFinite(now) ? now : 0, changed);
+  };
+  root.userData.updateRuntimeState(entity, 0);
+  return root;
+}
+
+// The crown's interleaved paddles and horns occupy two cycles of four
+// quarter-turns. The emitter uses one cycle with four equal radii.
+function orbitMineParts(parts, spin, radius, oddRadius = radius) {
+  for (let i = 0; i < 4; i++) {
+    const part = parts[i];
+    const a = i * Math.PI / 2 + spin;
+    const r = i % 2 ? oddRadius : radius;
+    part.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    part.rotation.y = -a;
+    const twin = parts[i + 4];
+    if (twin) {
+      twin.position.copy(part.position);
+      twin.rotation.y = -a;
+    }
+  }
+}
+
 function buildMine(e) {
   const R = Math.max(1, Number(e && e.radius) || 6);
   const g = new THREE.Group();
@@ -6122,52 +6163,27 @@ function buildMine(e) {
     new THREE.CylinderGeometry(0.028, 0.036, 0.14, 6).translate(-0.10, 0.0, 0),
     new THREE.ConeGeometry(0.075, 0.18, 8).rotateZ(-Math.PI / 2).translate(0.04, 0.0, 0),
   ]));
+  const crown = [];
   for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
     const vane = new THREE.Mesh(vaneGeometry, casing);
     vane.name = `MineSensorVane_${i + 1}`;
-    vane.position.set(Math.cos(angle) * 0.67, 0, Math.sin(angle) * 0.67);
-    vane.rotation.y = -angle;
-    g.add(vane);
     const tip = new THREE.Mesh(tipGeometry, exposed);
     tip.name = `MineProximityAntenna_${i + 1}`;
-    tip.position.set(Math.cos(angle) * 0.96, 0, Math.sin(angle) * 0.96);
-    tip.rotation.y = -angle;
-    g.add(tip);
+    g.add(vane, tip);
+    crown.push(vane, tip);
   }
-  g.scale.setScalar(R);
   g.userData.kind = 'mine';
   g.userData.interactionKind = 'combat-mine';
   g.userData.visualLanguage = 'armored-proximity-mine';
-  const mineVanes = [];
-  for (const child of g.children) {
-    if (child.name && (child.name.indexOf('MineSensorVane') === 0
-        || child.name.indexOf('MineProximityAntenna') === 0)) {
-      mineVanes.push(child);
-    }
-  }
   const minePhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  let visualArmed = null;
   let armedAt = -1;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
+  return bindArmedProp(g, e, [...crown, lens], (nextArmed, t, changed) => {
+    if (changed) {
       lens.material = nextArmed ? warningArmed : warningSafe;
       lens.scale.setScalar(nextArmed ? 1 : 0.82);
-      g.userData.visualArmed = nextArmed;
       if (nextArmed) armedAt = t;
     }
-    // Sensor sweep: vanes and proximity tips orbit the hull once the field goes live.
-    const spin = nextArmed ? t * 0.55 + minePhase : 0;
-    for (let i = 0; i < mineVanes.length; i++) {
-      const v = mineVanes[i];
-      const a = (i % 4) * Math.PI / 2 + spin;
-      const r = v.name.indexOf('MineProximityAntenna') === 0 ? 0.96 : 0.67;
-      v.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      v.rotation.y = -a;
-    }
+    if (changed || nextArmed) orbitMineParts(crown, nextArmed ? t * 0.55 + minePhase : 0, 0.67, 0.96);
     // Arm pop: the pressure hull snaps a brief swell as the field spins up.
     let pop = 1;
     if (nextArmed && armedAt >= 0) {
@@ -6175,9 +6191,7 @@ function buildMine(e) {
       if (age < 0.5) pop = 1 + 0.10 * Math.exp(-age * 8);
     }
     g.scale.setScalar(R * pop);
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // SF-10 vector mine (type 'vectormine'). A compact IMPULSE emitter — deliberately distinct from the
@@ -6228,20 +6242,25 @@ function buildVectorMine(e) {
   // Emitter arms carry material groups: the blade + root boss stay machined shell while only the
   // nozzle cone takes the armed/safe emitter material — the field lights the tips, not a glowing
   // pinwheel.
-  const finGeo = getGeometry('vmine:emitter-v2', () => mergeCompatibleGeometries([
-    new THREE.BoxGeometry(0.38, 0.07, 0.15),
-    new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
-    new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
-  ], { useGroups: true }));
-  const emitters = [];
+  const finGeo = getGeometry('vmine:emitter-v2', () => {
+    const geometry = mergeCompatibleGeometries([
+      new THREE.BoxGeometry(0.38, 0.07, 0.15),
+      new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
+      new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
+    ], { useGroups: true });
+    // Blade and boss are contiguous shell triangles. Submit them together
+    // while keeping the hardware stream's nozzle material at slot two.
+    const [blade, boss, nozzle] = geometry.groups;
+    blade.count += boss.count;
+    geometry.groups = [blade, nozzle];
+    return geometry;
+  });
+  const fins = [];
   for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
     const fin = new THREE.Mesh(finGeo, [shell, shell, emitterSafe]);
     fin.name = `VectorMineEmitter_${i + 1}`;
-    fin.position.set(Math.cos(angle) * 0.62, 0, Math.sin(angle) * 0.62);
-    fin.rotation.y = -angle;
     g.add(fin);
-    emitters.push(fin);
+    fins.push(fin);
   }
   // Arming pip rides a short mast above the cradle — a beacon, not a floating shard.
   const mast = new THREE.Mesh(
@@ -6255,40 +6274,21 @@ function buildVectorMine(e) {
   pip.name = 'VectorMineArmingPip';
   pip.position.y = 0.36;
   g.add(pip);
-  emitters.push(pip);
   g.scale.setScalar(R);
   g.userData.kind = 'vectormine';
   g.userData.interactionKind = 'impulse-mine';
   g.userData.visualLanguage = 'radial-impulse-emitter';
   const vmPhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  const vmFins = emitters.slice(0, 4); // pip is emitters[4]
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
-      for (const m of emitters) {
-        m.material = Array.isArray(m.material)
-          ? [shell, shell, nextArmed ? emitterArmed : emitterSafe]
-          : (nextArmed ? emitterArmed : emitterSafe);
-      }
-      g.userData.visualArmed = nextArmed;
-    }
-    // Armed: the radial emitter fins orbit the core — a live field generator visibly spinning —
-    // and the arming pip rides a slow bob on top.
+  return bindArmedProp(g, e, [...fins, pip, core], (nextArmed, t, changed) => {
+    if (changed) {
+      pip.material = nextArmed ? emitterArmed : emitterSafe;
+      for (const fin of fins) fin.material = [shell, shell, pip.material];
+    } else if (!nextArmed) return;
     const spin = nextArmed ? t * 0.9 + vmPhase : 0;
-    for (let i = 0; i < vmFins.length; i++) {
-      const fin = vmFins[i];
-      const a = i * Math.PI / 2 + spin;
-      fin.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
-      fin.rotation.y = -a;
-    }
+    orbitMineParts(fins, spin, 0.62);
     pip.position.y = 0.36 + (nextArmed ? Math.sin(t * 3.1 + vmPhase) * 0.05 : 0);
     core.rotation.y = spin * 1.6;
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // Closed-list props (charge, bomb, mass seed, snare anchor) are resident actors: the shape is built
@@ -6359,15 +6359,9 @@ function bindImpulseCharge(g, e) {
   const statusStrip = g.getObjectByName('ImpulseChargeArmingStrip');
   g.scale.setScalar(R);
   const chargePhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
-      statusStrip.material = nextArmed ? armed : safe;
-      g.userData.visualArmed = nextArmed;
-    }
+  return bindArmedProp(g, e, [body, statusStrip], (nextArmed, t, changed) => {
+    if (changed) statusStrip.material = nextArmed ? armed : safe;
+    else if (!nextArmed) return;
     // A live charge hums: status strip breathes on x, and the pressure body carries a tiny
     // high-frequency shiver so "armed" reads in silhouette, not just color.
     if (nextArmed) {
@@ -6377,9 +6371,7 @@ function bindImpulseCharge(g, e) {
       statusStrip.scale.set(0.72, 1, 1);
       body.position.y = 0;
     }
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // PQ-011 / SF-11 deployable anchor Mass Seed (type 'massSeed'). A contained-mass/frame-lock
@@ -6480,6 +6472,8 @@ function bindMassSeed(g, e) {
   }
   g.scale.setScalar(R);
 
+  fixPropMounts(g, [ring, beacon, ...struts, ...pylons]);
+
   // Phase-driven pose. Wall-clock eases are render-only (the sim contract allows cosmetic render
   // time); all STATE comes from entity.data.massSeedState. No per-frame allocation.
   let lastPhase = null;
@@ -6490,7 +6484,8 @@ function bindMassSeed(g, e) {
   g.userData.updateRuntimeState = (entity, now) => {
     const seedState = entity && entity.data && entity.data.massSeedState;
     const phase = seedState && seedState.phase || 'travel';
-    if (phase !== lastPhase) {
+    const entered = phase !== lastPhase;
+    if (entered) {
       lastPhase = phase;
       phaseWallT = Number.isFinite(now) ? now : 0;
       phaseStartDeploy = deploy;
@@ -6498,20 +6493,25 @@ function bindMassSeed(g, e) {
     const t = Number.isFinite(now) ? Math.max(0, now - phaseWallT) : 1;
     // Strut deployment target per phase: 0 folded (travel/collapse), 1 deployed (locked anchor),
     // partial in the frame-lock spin-up and the expiry warning (an unmistakable silhouette delta).
-    let deployTarget = 0;
-    let beaconMat = beaconDim;
-    let gyroSpin = 0;
-    if (phase === 'locking') { deployTarget = 1; beaconMat = beaconDim; gyroSpin = 6; }
-    else if (phase === 'active') { deployTarget = 1; beaconMat = beaconActive; }
-    else if (phase === 'warning') { deployTarget = 0.82; beaconMat = beaconWarning; }
+    const deployTarget = phase === 'locking' || phase === 'active' ? 1 : phase === 'warning' ? 0.82 : 0;
+    if (entered) {
+      beacon.material = phase === 'active' ? beaconActive : phase === 'warning' ? beaconWarning : beaconDim;
+      beacon.scale.setScalar(phase === 'warning' ? 1.25 : 1);
+      for (const chevron of chevrons) chevron.visible = phase === 'travel';
+      g.userData.visualPhase = phase;
+      if (phase !== 'locking') ring.rotation.y = 0;
+    }
+    if (phase === 'locking') ring.rotation.y = t * 6;
     // Continue from the last rendered pose, including an unfinished lock ease. Restarting from
     // zero folds the live anchor on activation and makes the warning retract then reopen.
-    deploy = phase === 'travel' || phase === 'collapsing'
+    const next = phase === 'travel' || phase === 'collapsing'
       ? 0
       : phaseStartDeploy + (deployTarget - phaseStartDeploy) * ease(t / 0.35);
+    if (!entered && next === deploy) return;
+    deploy = next;
+    const radius = 0.34 + deploy * 0.44;
     for (const strut of struts) {
       const a = strut.userData.anchorAngle;
-      const radius = 0.34 + deploy * 0.44;
       strut.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
       strut.rotation.y = -a;
       strut.scale.x = 0.72 + deploy * 0.62;
@@ -6521,12 +6521,7 @@ function bindMassSeed(g, e) {
       pylon.position.set(Math.cos(a) * (0.5 + deploy * 0.2), -0.28 - deploy * 0.14, Math.sin(a) * (0.5 + deploy * 0.2));
       pylon.scale.setScalar(Math.max(0.001, deploy));
     }
-    ring.rotation.y = gyroSpin > 0 ? t * gyroSpin : 0;
     ring.scale.setScalar(0.9 + deploy * 0.2);
-    beacon.material = beaconMat;
-    beacon.scale.setScalar(phase === 'warning' ? 1.25 : 1);
-    for (const chevron of chevrons) chevron.visible = phase === 'travel';
-    g.userData.visualPhase = phase;
   };
   g.userData.updateRuntimeState(e, 0);
   return g;
@@ -6871,36 +6866,32 @@ function bindBomb(g, e) {
   const R = Math.max(0.6, Number(e && e.data && e.data.visualRadius) || 1.4);
   const { dim, armed } = bombPipMaterials(payloadId);
   const pip = g.getObjectByName(BOMB_PIP_NODE[payloadId] || BOMB_PIP_NODE.bomb_frag);
+  const moving = [pip];
   let animate = null;
   if (payloadId === 'bomb_singularity') {
     const gyroA = g.getObjectByName('NeutronSlugGyroA'), gyroB = g.getObjectByName('NeutronSlugGyroB');
     const core = g.getObjectByName('NeutronSlugCore');
-    animate = (now) => {
-      const t = Number.isFinite(now) ? now * 0.001 : 0;
+    moving.push(gyroA, gyroB, core);
+    animate = (t) => {
       gyroA.rotation.z = t * 3.1;
       gyroB.rotation.x = Math.PI / 2 + t * 2.2;
       core.rotation.y = t * 1.4;
     };
   } else if (payloadId === 'bomb_goo') {
     const bladder = g.getObjectByName('TarburstBladder');
-    animate = (now) => {
-      const t = Number.isFinite(now) ? now * 0.001 : 0;
-      bladder.scale.set(1.15 + Math.sin(t * 5) * 0.05, 0.8 - Math.sin(t * 5) * 0.04, 1.15 + Math.sin(t * 5) * 0.05);
+    moving.push(bladder);
+    animate = (t) => {
+      const pulse = Math.sin(t * 5);
+      bladder.scale.set(1.15 + pulse * 0.05, 0.8 - pulse * 0.04, 1.15 + pulse * 0.05);
     };
   }
   g.scale.setScalar(R);
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    if (animate) animate(now);
-    const nextArmed = entity?.data?.armed === true;
-    if (nextArmed === visualArmed) return;
-    visualArmed = nextArmed;
-    if (pip) pip.material = nextArmed ? armed : dim;
-    if (pip) pip.scale.setScalar(nextArmed ? 1.18 : 1);
-    g.userData.visualArmed = nextArmed;
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  return bindArmedProp(g, e, moving, (nextArmed, now, changed) => {
+    if (animate) animate(now * 0.001);
+    if (!changed || !pip) return;
+    pip.material = nextArmed ? armed : dim;
+    pip.scale.setScalar(nextArmed ? 1.18 : 1);
+  });
 }
 
 // PQ-030 Transverse Snare endpoint. The two compact forged brackets use both hue and silhouette
@@ -6949,6 +6940,7 @@ function buildMasslineSnareAnchorShape(endpoint) {
 }
 
 function bindMasslineSnareAnchor(g, e) {
+  fixPropMounts(g, []);
   g.scale.setScalar(snareRadius(e));
   return g;
 }
