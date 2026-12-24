@@ -536,6 +536,33 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
 }
 
+// Nearby shots share a conservative box only between hit/promotion callbacks.
+// Keep its raw grid order. Filter each segment with its own exact radius before
+// ordering, including mixed-id ties and the oversized cover exceptions.
+export function queryStepVolley(state, start, end, radius, out, group) {
+  const left = Math.min(start.x, end.x), right = Math.max(start.x, end.x);
+  const top = Math.min(start.z, end.z), bottom = Math.max(start.z, end.z);
+  const { lo, hi, rows } = group;
+  if (!(radius >= 0 && radius <= group.radius && left >= lo.x && right <= hi.x && top >= lo.z && bottom <= hi.z)) {
+    // Fraction of a physical bin, independent of projectile speed and range.
+    const extra = SWARM_BIN / 4;
+    lo.x = left - extra; lo.z = top - extra;
+    hi.x = right + extra; hi.z = bottom + extra;
+    group.radius = collectStepCandidates(state, lo, radius, rows, STEP_MASK.COLLIDERS, hi) ? radius : -1;
+  }
+  out.length = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const body = rows[i], pos = body.pos;
+    const reach = radius + (body.radius || 0);
+    const x = pos.x;
+    if (x < left - reach || x > right + reach) continue;
+    const z = pos.z;
+    if (z < top - reach || z > bottom + reach) continue;
+    out.push(body);
+  }
+  return orderStepBodies(state, out);
+}
+
 // Keep physical neighbours unordered until the caller has narrowed its
 // domain. Cohorts query centres, surface witnesses include body footprints.
 export function gatherStepNeighbors(state, pos, radius, out, footprint = false) {

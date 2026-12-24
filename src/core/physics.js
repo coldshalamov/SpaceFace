@@ -1403,23 +1403,29 @@ export const physics = {
     const flightEnd = this._projectileSweepEnd;
     const limit = this._projectileSweepLimitScratch;
     const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
-    const prepared = this._sweepStateByProj ??= new Map();
-    prepared.clear();
-    if (!profile && (useOrdered ? store.active.length : projectiles.length) === 0) return;
+    let prepared = this._sweepStateByProj;
+    if (prepared?.size) prepared.clear();
+    const shotCount = useOrdered ? store.active.length : projectiles.length;
+    if (!profile && !shotCount) return;
+    const volley = shotCount > 1 ? (this._volley ??= { lo: {}, hi: {}, rows: [], radius: -1 }) : null;
+    if (volley) volley.radius = -1;
     // Before the first promotion or listener, a direct read is the volley-start
     // snapshot. Only a hit can change the field under the remaining shots.
     let frozen = false, current = null;
     const freezeRemainder = () => {
+      // Listeners can move a target, retire a hull, or launch another bolt.
+      if (volley) volley.radius = -1;
       if (!hasDormant || frozen) return;
       frozen = true;
+      prepared ??= this._sweepStateByProj = new Map();
       const pool = this._sweepStatePool ??= [];
       const a = this._snapshotStart ??= {}, b = this._snapshotEnd ??= {};
       const clipped = this._snapshotLimit ??= {};
       let count = 0, pastCurrent = false;
-      const prepare = proj => {
+      const prepare = (proj, boundSlot) => {
         if (!pastCurrent) { pastCurrent = proj === current; return; }
         if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-        const slot = projectileSegmentInto(a, b, proj, dt, store);
+        const slot = projectileSegmentInto(a, b, proj, dt, store, boundSlot);
         if (!projectileSweepLimitInto(clipped, proj, a, b)) return;
         const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
         const row = pool[count++] ??= { rocks: [], actors: [] };
@@ -1454,9 +1460,9 @@ export const physics = {
     const swarmArena = this.registry?.get?.('swarmArena');
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';
-    const sweepOne = (proj) => {
+    const sweepOne = (proj, boundSlot) => {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-      const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
+      const slot = projectileSegmentInto(start, flightEnd, proj, dt, store, boundSlot);
       const generation = slot >= 0 ? store.generation[slot] : 0;
       const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
       if (slot >= 0) store.seen[slot] = 0;
@@ -1489,7 +1495,7 @@ export const physics = {
         }
         const ownerId = slot >= 0 ? store.owner[slot] : proj.ownerId;
         const end = limit;
-        const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out);
+        const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out, volley);
         if (hasDormant && this._sweepPromoteBudget > 0) {
           this._admitProjectileSweepBodies(state, corridor, start, end, radius, freezeRemainder);
           corridor = null; // banks and pierces have a new segment
@@ -1642,6 +1648,7 @@ export const physics = {
     if (useOrdered) store.visitOrderedLive(sweepOne);
     else for (const proj of projectiles) sweepOne(proj);
     visited.length = 0;
+    if (volley) volley.rows.length = 0;
     if (profile) {
       const loopNs = nowNs() - searchStart;
       profile.record('physics.sweep.setup', searchStart - setupStart);
@@ -2520,10 +2527,9 @@ function copySegmentHit(out, hit) {
   return out;
 }
 
-function projectileSegmentInto(start, end, e, dt, store) {
-  const slot = e._slot;
-  if (store && slot != null && store.columnBound[slot] && store.flightReady[slot] && store.entities[slot] === e
-      && store.seen[slot] === store.epoch) {
+function projectileSegmentInto(start, end, e, dt, store, boundSlot) {
+  const slot = boundSlot >= 0 ? boundSlot : store.boundSlot(e);
+  if (slot >= 0 && store.flightReady[slot] && store.seen[slot] === store.epoch) {
     start.x = store.startX[slot]; start.z = store.startZ[slot];
     end.x = store.x[slot] + store.ox;
     end.z = store.z[slot] + store.oz;

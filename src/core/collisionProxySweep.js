@@ -1,5 +1,5 @@
 import { physicsBodyNativeReady } from './physicsAuthority.js';
-import { queryStepCandidates, STEP_MASK } from './spatialQuery.js';
+import { queryStepCandidates, queryStepVolley, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
 import { sweepConvexHullInto } from './convexHullQuery.js';
@@ -7,7 +7,8 @@ import { proxyScaleFor, borrowProxyWorldPrimitives } from '../data/collisionProx
 
 // Bound the whole flight segment, including the measured hull overhang. The
 // projectile owner still selects the earliest exact contact and resolves ties.
-export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out) {
+export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out, group = null) {
+  if (group) return queryStepVolley(state, start, end, radius + hullPadding, out, group);
   return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
 }
 
