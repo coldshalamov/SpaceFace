@@ -2,7 +2,7 @@
 // Planning state only: no position/velocity writes. Members track slots through
 // the canonical desired-state actuator (§21A.9–.13).
 
-import { compareId, formationPose, copyHull, updateIntegrity, memberPlan, liveHull } from './formationMembers.js';
+import { FormationDirector, formationTarget, compareId, formationPose, copyHull, updateIntegrity, memberPlan, liveHull } from './formationMembers.js';
 import {
   clamp,
   distance2,
@@ -81,16 +81,10 @@ export function createSquadFrameDirector({ seed = 1 } = {}) {
   return new SquadFrameDirector(seed);
 }
 
-export class SquadFrameDirector {
+export class SquadFrameDirector extends FormationDirector {
   constructor(seed = 1) {
-    this.seed = seed >>> 0;
-    this.frames = new Map();
-    this.byEntity = new Map();
+    super(seed, snapshotFrame, 'squadId');
     this.cohorts = null;
-    this.lastTick = -1;
-    this.scratchMembers = [];
-    this.activeSquads = new Set();
-    this.seenMembers = new Set();
     this.claimedSockets = new Set();
   }
 
@@ -116,55 +110,12 @@ export class SquadFrameDirector {
       : null;
   }
 
-  inspect(squadId = null) {
-    if (squadId != null) {
-      const frame = this.frames.get(squadId);
-      return frame ? snapshotFrame(frame) : null;
-    }
-    const out = {};
-    for (const [id, frame] of this.frames) out[String(id)] = snapshotFrame(frame);
-    return out;
-  }
-
   forget(entityId) {
-    const link = this.byEntity.get(entityId);
-    if (!link) {
-      if (this.cohorts && typeof this.cohorts.forget === 'function') this.cohorts.forget(entityId);
-      return;
-    }
-    this.byEntity.delete(entityId);
-    const frame = this.frames.get(link.squadId);
-    if (!frame) return;
-    const rec = frame.members.get(entityId);
-    if (rec) rec.alive = false;
+    if (this.byEntity.has(entityId)) super.forget(entityId);
+    else if (typeof this.cohorts?.forget === 'function') this.cohorts.forget(entityId);
   }
 
-  stepAll(tick, dt, squads, targetLookup, pinnedOf = null) {
-    this.lastTick = tick | 0;
-    const live = this.activeSquads;
-    live.clear();
-    for (const squad of squads) {
-      if (!squad || squad.id == null) continue;
-      live.add(squad.id);
-      this._stepSquad(tick | 0, dt, squad, targetLookup, pinnedOf);
-    }
-    for (const squadId of this.frames.keys()) {
-      if (live.has(squadId)) continue;
-      this._retire(squadId);
-    }
-  }
-
-  _retire(squadId) {
-    const frame = this.frames.get(squadId);
-    if (!frame) return;
-    // A survivor can join a new flight before its previous one retires.
-    for (const id of frame.members.keys()) {
-      if (this.byEntity.get(id)?.squadId === squadId) this.byEntity.delete(id);
-    }
-    this.frames.delete(squadId);
-  }
-
-  _stepSquad(tick, dt, squad, targetLookup, pinnedOf = null) {
+  stepGroup(tick, dt, squad, targetLookup, pinnedOf = null) {
     const recipeId = squad.recipeId || SQUAD_RECIPE_INTERCEPTOR_SCISSORS;
     const recipe = getSquadRecipe(recipeId);
     if (!recipe) return;
@@ -175,7 +126,7 @@ export class SquadFrameDirector {
       this.frames.set(squad.id, frame);
     }
     syncMembers(this, frame, members, recipe, tick, pinnedOf);
-    const target = resolveTarget(squad, members, targetLookup, frame);
+    const target = formationTarget(squad, members, targetLookup, frame);
     stepFrame(frame, recipe, target, tick, dt);
     publishPlans(this, frame, recipe, tick);
   }
@@ -229,22 +180,11 @@ function seedFrame(id, recipeId, recipe, members, tick, seed) {
   };
 }
 
-function byMemberId(a, b) {
-  return compareId(a && a.id, b && b.id);
-}
-
 function syncMembers(director, frame, members, recipe, tick, pinnedOf) {
   const seen = director.seenMembers;
   const claimed = director.claimedSockets;
-  seen.clear();
   claimed.clear();
-  const ordered = director.scratchMembers;
-  let sorted = true;
-  for (const member of members) {
-    if (sorted && ordered.length && byMemberId(ordered[ordered.length - 1], member) > 0) sorted = false;
-    ordered.push(member);
-  }
-  if (!sorted) ordered.sort(byMemberId);
+  const ordered = director.orderedMembers(members);
   for (let i = 0; i < ordered.length; i++) {
     const entity = ordered[i];
     if (!entity || entity.id == null) continue;
@@ -437,31 +377,6 @@ function memberAlive(frame, id) {
 function memberPinned(frame, id) {
   const rec = id != null ? frame.members.get(id) : null;
   return !!(rec && rec.alive && rec.pinned);
-}
-
-function resolveTarget(squad, members, targetLookup, frame) {
-  let id = squad.targetId;
-  if (id == null && typeof targetLookup === 'function') {
-    for (const entity of members) {
-      const combat = entity && entity.data && entity.data.combat;
-      if (combat && combat.targetId != null) {
-        id = combat.targetId;
-        break;
-      }
-    }
-  }
-  const entity = id != null && typeof targetLookup === 'function' ? targetLookup(id) : null;
-  if (entity && entity.pos) {
-    frame.lastTarget.id = entity.id;
-    frame.lastTarget.x = finite(entity.pos.x);
-    frame.lastTarget.z = finite(entity.pos.z);
-    frame.lastTarget.vx = finite(entity.vel && entity.vel.x);
-    frame.lastTarget.vz = finite(entity.vel && entity.vel.z);
-    frame.lastTarget.radius = Math.max(4, finite(entity.radius, 8));
-    return frame.lastTarget;
-  }
-  if (frame.lastTarget.id != null) return frame.lastTarget;
-  return null;
 }
 
 function stepFrame(frame, recipe, target, tick, dt) {
@@ -1086,13 +1001,8 @@ function publishPlans(director, frame, recipe, tick) {
   const bound = Math.max(90, currentSpacing(frame) * 2.4);
   const reason = `squad_frame:${frame.recipeId}:${frame.phase}`;
   for (const rec of frame.members.values()) {
-    const previous = director.byEntity.get(rec.id);
-    // Vacant sockets still shape the wing, but they must not issue steering or fire orders.
-    if (!rec.alive) {
-      if (previous?.squadId === frame.id) director.byEntity.delete(rec.id);
-      continue;
-    }
-    const plan = memberPlan(frame, rec, tick, bound, frame.lastTarget.id, reason);
+    const plan = memberPlan(director, frame, rec, tick, bound, reason);
+    if (!plan) continue;
     plan.role = rec.role;
     plan.socket = rec.socket;
     plan.token = rec.token;
@@ -1101,7 +1011,6 @@ function publishPlans(director, frame, recipe, tick) {
     plan.morphAborted = frame.morphAborted;
     plan.fireAuthorized = rec.fireAuthorized;
     plan.rejoinTick = rec.rejoinTick;
-    if (previous?.plan !== plan) director.byEntity.set(rec.id, { squadId: frame.id, plan });
   }
 }
 
