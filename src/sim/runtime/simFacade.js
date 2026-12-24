@@ -294,13 +294,15 @@ export function stageRunProjection() {
   return {
     model,
     get installed() { return installed; },
-    stageDomains(updates) {
+    stageDomains(updates, accept = null) {
       if (installed) throw new Error('Run projection already installed');
       for (const update of updates) {
-        const segs = update.segs.length === 1 ? update.segs[0].split('.') : update.segs;
-        touched.clear();
-        applyDomainPathUpdate(model.domains, { ...update, segs }, touched);
+        if (!Array.isArray(update?.segs) || !update.segs.length) continue;
+        const segs = domainPathSegments(update.segs);
         const root = segs[0];
+        if (accept && !accept(root, update)) continue;
+        touched.clear();
+        applyDomainPathUpdate(model.domains, update, touched, segs);
         if (segs.length === 1) roots.set(root, null);
         else if (roots.get(root) !== null) {
           if (!roots.has(root)) roots.set(root, new Set());
@@ -1381,51 +1383,62 @@ export function deepAssignInPlace(target, source, touched) {
   return target;
 }
 
-// Apply one shipped path update into the facades map. Multi-segment updates
-// resolve under the mirrored root (segs[0]); intermediate nodes are created as
-// needed; the leaf slot is deep-assigned in place. {del:true} removes the leaf
-// property. Root facade identity is preserved — the root object is mutated,
-// never swapped, except by a root-level del (which the differ never emits for
-// mirrored keys) or a root-level kind change (a legitimate swap).
-export function applyDomainPathUpdate(domains, u, touched) {
-  if (!u || !Array.isArray(u.segs) || u.segs.length === 0) return;
-  const root = u.segs[0];
-  if (u.segs.length === 1) {
-    if (u.del) { domains.delete(root); return; }
-    domains.set(root, deepAssignInPlace(domains.get(root), u.v, touched));
-    return;
+// Only split a single dotted wire key. Expanded paths may contain literal
+// dots in a station or contract ID. Cache only the fixed schema.
+const dottedPaths = new Map();
+for (const key of DOMAIN_MIRROR_KEYS) {
+  if (key.includes('.')) dottedPaths.set(key, Object.freeze(key.split('.')));
+}
+
+export function domainPathSegments(segs) {
+  const key = segs.length === 1 && segs[0];
+  return typeof key === 'string' && key.includes('.') ? dottedPaths.get(key) ?? key.split('.') : segs;
+}
+
+// Both the staged Map and the live page own a root. Preserve it while
+// merging nested fields. Only a whole-root replacement can change its kind.
+export function mergeDomainRoot(value, segs, update, touched) {
+  if (segs.length === 1) return update.del ? undefined : deepAssignInPlace(value, update.v, touched);
+  if (!isCanonicalObject(value)) {
+    if (update.del) return value;
+    value = {};
   }
-  let node = domains.get(root);
-  if (u.del) {
-    if (!isCanonicalObject(node)) return;
-    for (let i = 1; i < u.segs.length - 1; i++) {
-      node = node[u.segs[i]];
-      if (!isCanonicalObject(node)) return;
-    }
-    delete node[u.segs[u.segs.length - 1]];
-    return;
-  }
-  if (!isCanonicalObject(node)) {
-    node = {};
-    domains.set(root, node);
-  }
-  for (let i = 1; i < u.segs.length - 1; i++) {
-    let next = node[u.segs[i]];
+  let node = value;
+  for (let i = 1; i < segs.length - 1; i++) {
+    const key = segs[i];
+    let next = node[key];
     if (!isCanonicalObject(next)) {
-      next = {};
-      node[u.segs[i]] = next;
+      if (update.del) return value;
+      node[key] = next = {};
     }
     node = next;
   }
-  const last = u.segs[u.segs.length - 1];
-  if (u.removed) {
-    // Combat-table deltas preserve the identities of all surviving row objects.
+  const last = segs[segs.length - 1];
+  if (update.del) {
+    delete node[last];
+  } else if (update.removed) {
+    // Combat deltas preserve the identities of every surviving row.
     const rows = node[last] ??= {};
-    for (const id of u.removed) delete rows[id];
-    for (const id of Object.keys(u.v)) rows[id] = deepAssignInPlace(rows[id], u.v[id], touched);
+    for (const id of update.removed) delete rows[id];
+    for (const id in update.v) {
+      if (Object.hasOwn(update.v, id)) rows[id] = deepAssignInPlace(rows[id], update.v[id], touched);
+    }
   } else {
-    node[last] = deepAssignInPlace(node[last], u.v, touched);
+    node[last] = deepAssignInPlace(node[last], update.v, touched);
   }
+  return value;
+}
+
+export function applyDomainPathUpdate(domains, u, touched, segs = u?.segs) {
+  if (!Array.isArray(segs) || !segs.length) return;
+  const root = segs[0];
+  if (u.del && segs.length === 1) {
+    domains.delete(root);
+    return;
+  }
+  const value = domains.get(root);
+  const merged = mergeDomainRoot(value, segs, u, touched);
+  if (segs.length === 1 || merged !== value) domains.set(root, merged);
 }
 
 // Facade accessor — the post-flip stand-in for `state.<key>` /

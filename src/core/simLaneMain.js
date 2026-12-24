@@ -23,7 +23,8 @@ import {
   applyDestroyIds,
   applyAuxUpserts,
   applyAuxRemovals,
-  applyDomainPathUpdate,
+  domainPathSegments,
+  mergeDomainRoot,
   noteMirrorLeaf,
   applyEntityVitals,
   applyFacadePose,
@@ -94,17 +95,8 @@ import {
 import { wallNowMs as nowMs, epochNowMs, heartbeatClockKind } from './wallNow.js';
 import { probeWorkerEnvironment } from './bootCapability.js';
 
-// Fixed schema paths only, resolved once at module init so the hot lane never
-// re-splits or re-joins a declared dotted mirror key per batch/update.
-// Player-data paths are deliberately absent: unknown one-segment dotted names
-// keep the split fallback in applyDomainUpdate, and already-segmented keys
-// (whose segments may be dynamic ids containing dots) are used exactly as sent.
 const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
-  DOMAIN_MIRROR_KEYS.filter((key) => key.indexOf('.') === -1));
-const DOMAIN_MIRROR_DOTTED_SEGMENTS = new Map();
-for (const key of DOMAIN_MIRROR_KEYS) {
-  if (key.indexOf('.') !== -1) DOMAIN_MIRROR_DOTTED_SEGMENTS.set(key, Object.freeze(key.split('.')));
-}
+  DOMAIN_MIRROR_KEYS.filter(key => !key.includes('.')));
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -523,110 +515,53 @@ function buildLane({
     return p;
   }
 
-  // Domain roots whose landed mirror should also emit the facade-bus signal the
-  // UI renders on. A sim-side emit replays in the reply the event shipped on;
-  // the domain data it announces can trail by the differ's leaf cadence (the
-  // missions root signs on the 60-pass cold tier), so a render keyed on the
-  // replay alone can run before the rows exist. Re-emitting on mirror land
-  // closes that gap — these types are not on the forwarded surface, so nothing
-  // echoes back to the worker.
-  const DOMAIN_MIRROR_EMITS = Object.freeze({
-    missions: 'mission:updated',
-  });
-  // Domain mirrors write straight into state roots — whole-root keys install the
-  // root container once, then deep-assign in place; leaf-path keys graft onto
-  // the live root object so main-owned siblings are untouched.
   const domainTouched = new Set();
-  const domainHolder = new Map();
-  function applyDomainUpdate(u, replyGeneration) {
-    if (!u || !Array.isArray(u.segs) || u.segs.length === 0) return;
-    // Top-level leaf keys ship as one dotted segment (['ui.docked'],
-    // ['world.currentSectorId']): graft them as the nested path they name so
-    // state.ui.docked/state.world.currentSectorId consumers see the value.
-    // Expanded-container updates already carry real per-segment paths and are
-    // used exactly as sent — a segment may itself be a dynamic id containing
-    // dots (a nested market id), and must never be re-split.
-    const wireSeg = u.segs.length === 1 ? u.segs[0] : null;
-    const segs = wireSeg !== null && typeof wireSeg === 'string' && wireSeg.indexOf('.') !== -1
-      ? (DOMAIN_MIRROR_DOTTED_SEGMENTS.get(wireSeg) ?? wireSeg.split('.'))
-      : u.segs;
-    const root = segs[0];
-    // A paced reply can resume after a graphics transition. Retained clock
-    // replies can also contain input rows from several generations.
-    if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return;
-    if (combatDrawEnabled && root === 'masslineAcquisition') return;
-    // One-segment keys count under their original wire string: splitting a
-    // declared dotted key and joining it back would only recreate it.
-    const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.length === 1 ? root : segs.join('.');
-    domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
-    domainHolder.clear();
-    domainHolder.set(root, state[root]);
-    // `touched` guards repeated visits within one source graph. Each wire update
-    // is a separate merge, so stale entries would make the next nested snapshot
-    // replace its already-mirrored root instead of mutating it in place.
-    domainTouched.clear();
-    if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
-    if (segs === u.segs) applyDomainPathUpdate(domainHolder, u, domainTouched);
-    else applyDomainPathUpdate(domainHolder, { ...u, segs }, domainTouched);
-    state[root] = domainHolder.get(root);
+
+  // Both startup and live replies must respect the command generation,
+  // including batches retained across a graphics transition.
+  function acceptsDomain(root, u, generation) {
+    if (root === 'input') return (u.inputGeneration ?? generation) === lifecycleGeneration;
+    return !(combatDrawEnabled && root === 'masslineAcquisition');
   }
+
   function applyDomainUpdates(updates, replyGeneration) {
     if (channel.closed || !Array.isArray(updates) || !updates.length) return;
-    // LIFE-35B staged candidate (IMPORTANT-2 closure for the staged route):
-    // fold into the PRIVATE projection only — no live mirror publish, no
-    // mirror-emits (mission:updated), no dock-release wake — until the
-    // finalize-boundary install. The stale-input fencing mirrors the live
-    // path in applyDomainUpdate.
     if (stagedProjection && !stagedProjection.installed) {
-      const stageable = updates.filter(u => {
-        if (!Array.isArray(u?.segs) || u.segs.length === 0) return false;
-        const root = String(u.segs[0]).split('.')[0];
-        if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return false;
-        if (combatDrawEnabled && root === 'masslineAcquisition') return false;
-        return true;
-      });
-      if (stageable.length) stagedProjection.stageDomains(stageable);
+      // No facade writes, mission signals or undock wakes before installation.
+      stagedProjection.stageDomains(updates, (root, u) => acceptsDomain(root, u, replyGeneration));
       return;
     }
-    // Checked on every batch (not cached): a root deleted or replaced with
-    // undefined since the last batch is re-created here.
+    // A previous batch may have removed one of the whole-root mirrors.
     for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
       if (state[key] === undefined) state[key] = {};
     }
-    let touchedEmits = null;
+    let missionChanged = false;
     let dockRelease = false;
     for (const u of updates) {
-      // The UI's committed undock is a main-side transition, but the
-      // authoritative ui.docked fold lands here later.  ScreenManager already
-      // popped the station before that mirror reply, so remember the edge and
-      // wake its aggregate pause owner after the authoritative value arrives.
-      // Do this only for a true -> false edge and an empty local screen stack:
-      // a nested modal remains a real pause owner and must not receive a resume
-      // edge merely because the dock latch changed.
-      const useg = u?.segs;
-      const wasDocked = Array.isArray(useg)
-        && (useg.length === 1 ? useg[0] === 'ui.docked' : useg.length === 2 && useg[0] === 'ui' && useg[1] === 'docked')
-        && state.ui?.docked === true;
-      applyDomainUpdate(u, replyGeneration);
+      if (!Array.isArray(u?.segs) || !u.segs.length) continue;
+      const segs = domainPathSegments(u.segs);
+      const root = segs[0];
+      if (!acceptsDomain(root, u, replyGeneration)) continue;
+      const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.join('.');
+      domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
+
+      // Release a committed undock only after the mirror catches up, and
+      // never through another open modal.
+      const wasDocked = root === 'ui' && segs.length === 2 && segs[1] === 'docked' && state.ui?.docked === true;
+      if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
+      // Repeated targets within one source graph are aliases. A separate
+      // wire update should still mutate the same mirrored object in place.
+      domainTouched.clear();
+      state[root] = mergeDomainRoot(state[root], segs, u, domainTouched);
       if (wasDocked && state.ui?.docked !== true
-        && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
-        dockRelease = true;
-      }
-      let root = null;
-      if (u && Array.isArray(u.segs) && u.segs.length) {
-        const firstSeg = String(u.segs[0]);
-        const dot = firstSeg.indexOf('.');
-        root = dot === -1 ? firstSeg : firstSeg.slice(0, dot);
-      }
-      if (root && DOMAIN_MIRROR_EMITS[root]) {
-        (touchedEmits || (touchedEmits = new Set())).add(DOMAIN_MIRROR_EMITS[root]);
-      }
+        && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) dockRelease = true;
+      if (root === 'missions') missionChanged = true;
     }
-    if (touchedEmits && bus && typeof bus.emit === 'function') {
-      for (const type of touchedEmits) {
-        try { bus.emit(type, { missionId: null, stationId: null }); }
-        catch (_) { /* listener faults stay caller-owned */ }
-      }
+    // The mission event can arrive before the slower domain snapshot.
+    // Wake the UI once when the data actually lands.
+    if (missionChanged && typeof bus?.emit === 'function') {
+      try { bus.emit('mission:updated', { missionId: null, stationId: null }); }
+      catch (_) { /* listener faults stay caller-owned */ }
     }
     if (dockRelease && bus && typeof bus.emit === 'function') {
       // sim:resume is a main-only signal (the event surface deliberately does
