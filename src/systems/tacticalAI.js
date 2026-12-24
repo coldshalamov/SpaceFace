@@ -76,8 +76,7 @@ import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from 
 import { isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
-import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
-bindAdventureSensesHostility(isHostileForAI);
+import { updateAdventureSenses } from '../ai/adventureSenses.js';
 import { queryLane, queryTagged, queryTypes, queryVersion, tagVersionKey } from '../core/entityQuery.js';
 import { COUNTERPLAY_CAST, placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
@@ -675,7 +674,7 @@ export function createTacticalAISystem({
       const actor = state.entities.get(id);
       if (actor) bodyLaunchRt.set(id, { ...row, actor });
     }
-    refreshFirstSessionAttackerOwnership(state, brainOwner.lastResult?.decisions || []);
+    refreshFirstSessionAttackerOwnership(state, brainOwner.lastResult?.decisions, false);
   }
 
   function detachLifecycleListeners() {
@@ -855,7 +854,7 @@ export function createTacticalAISystem({
       let phT = phOn ? nowNs() : 0;
       // The shared "where is the player" fix every brain reads this tick (cloak, reveals, timeout).
       updatePlayerAwareness(state);
-      updateAdventureSenses(state, ctxRef && ctxRef.bus);
+      updateAdventureSenses(state, ctxRef && ctxRef.bus, isHostileForAI);
       emitIncomingMassCue(state, ctxRef && ctxRef.bus);
       if (productionPortDefaults) placeCounterplayAdventure(ctxRef);
       const bindingVersion = queryVersion(state, castKey);
@@ -933,7 +932,7 @@ export function createTacticalAISystem({
       // the same per-hull cadence the single think tick gave them.
       const dueMembers = phasedThink ? brainOwner.lastDueMembers : null;
       if (tick - lastOwnershipRefreshTick >= OWNERSHIP_REFRESH_TICKS) {
-        refreshFirstSessionAttackerOwnership(state, result.decisions || []);
+        refreshFirstSessionAttackerOwnership(state, result.decisions, false);
         lastOwnershipRefreshTick = tick;
       } else {
         maintainFirstSessionAttackerOwnership(state);

@@ -3,7 +3,7 @@
 import { resolveGovernedCombatSpeed, getPropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { SHIPS } from '../data/ships.js';
 import { resolveCollisionConsequence } from './impulseKernel.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { witnessLineOfSight } from './lineOfSight.js';
 export const EVIDENCE_REVISION = 2;
 export const EVIDENCE_LIMITS = Object.freeze({ episodes: 32, nodes: 32, terminals: 8, edges: 4, horizon: 480, gap: 180 });

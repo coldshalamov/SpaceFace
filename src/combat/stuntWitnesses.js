@@ -4,7 +4,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { beginWitnessPass, endWitnessPass, witnessLineOfSight } from './lineOfSight.js';
 import { activeHullIdentity } from '../data/hullIdentity.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 

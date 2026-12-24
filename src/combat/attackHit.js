@@ -14,7 +14,7 @@ import {
   reflectVelocity,
   surfaceResponseFor,
 } from '../core/surfaceContact.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { hasBlockingPanels, chainBlocked } from './pylonShieldQuery.js';
 import { entityKey } from './runtime.js';
 import { canAct } from './attackLineage.js';

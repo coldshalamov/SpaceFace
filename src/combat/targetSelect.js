@@ -18,7 +18,7 @@
 // body to follow and asks for the nearest hostile.
 import { finite } from '../core/math.js';
 import { SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { isPirateDisengaged } from '../ai/doctrine.js';

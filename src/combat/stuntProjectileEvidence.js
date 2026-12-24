@@ -1,7 +1,7 @@
 // PQ-146 projectile observations. Emission, physical reflection and damage share exact body-life IDs.
 // This observer never changes motion or damage. A verified hostile redirect transfers combat ownership.
 import { journalFor, bodyLife, angleBetween, EVIDENCE_REVISION, EVIDENCE_LIMITS } from './stuntEvidence.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { gatherStepNeighbors, hasStepSpatialQuery, orderStepBodies } from '../core/spatialQuery.js';
 import { projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';

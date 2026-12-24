@@ -1,8 +1,8 @@
 import { entityIndexReady, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, queryLane, queryVersion } from '../core/entityQuery.js';
 import { MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from './combatDoctrine.js';
-import { shouldBlockForAdventureSense } from './adventureSenses.js';
-import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
+import { adventureFireSense, SENSE_STATE } from './adventureSenses.js';
+import { validFactionBehaviorProfile } from './factionBehavior.js';
 import {
   RulesOfEngagement,
   activityAllowsOffense,
@@ -15,14 +15,22 @@ import {
   HELIOS_STARTER_PROTECTION_RADIUS_WU,
   sectorGlobalOrigin,
 } from '../data/sectorCoordinates.js';
-import { isPlayerWanted } from '../systems/heat.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isPlayerWanted } from '../systems/heatReadModel.js';
+import {
+  AMBIENT_OBJECTIVE_KIND, entityById, nonEmpty, targetIsDisabled, isHostileForAI,
+  isAuthorizedPredationRelation, isAuthorizedAmbientPredationRelation,
+} from './hostility.js';
 import { ObjectiveKind, distance2, compareEntityIds } from './contracts.js';
 import { resolveCapitalOpening } from '../combat/subsystems.js';
 import { playerTetherLink } from '../combat/attachments.js';
 
 const TICKS_PER_SECOND = 60;
 export { MIN_AI_RESPONSE_WINDOW_S };
+export {
+  AMBIENT_RAID_ID_PREFIX, AMBIENT_OBJECTIVE_KIND, AMBIENT_PREDATION_MOTIVE, AMBIENT_PREDATION_TRIGGER,
+  isAmbientRaidId, isAuthorizedCeresAmbushPreyRelation, isAuthorizedPredationRelation,
+  isAuthorizedAmbientPredationRelation, isHostileForAI, projectedHostility, unopposedTeam, targetIsDisabled,
+} from './hostility.js';
 const FIRST_SESSION_DURATION_TICKS = 10 * 60 * TICKS_PER_SECOND;
 const MAX_FIRST_SESSION_ATTACKERS = 2;
 // A waiting attacker displaces an incumbent only when it is markedly closer to the shared target
@@ -73,21 +81,6 @@ const ROBBERY_ESCALATION_TRIGGERS = new Set(['explicit_refusal', 'ignored_demand
 export function isDoctrineFirePhase(doctrineId, phase) {
   return DOCTRINE_FIRE_PHASES[doctrineId]?.has(phase) === true;
 }
-// Ambient predation: unscripted team-1 pirates hunting manifested team-2 civilians. The director's
-// cadenced evaluator (src/ai/ambientPredation.js) stamps these exact values; the relation below
-// revalidates every one of them so the exception can never widen. Raid ids carry the `ambient:raid:`
-// prefix so they can never collide with (or impersonate) a live scripted encounter id.
-export const AMBIENT_RAID_ID_PREFIX = 'ambient:raid:';
-export const AMBIENT_OBJECTIVE_KIND = 'ambient_manifest_raid';
-export const AMBIENT_PREDATION_MOTIVE = 'ambient_cargo_raid';
-export const AMBIENT_PREDATION_TRIGGER = 'ambient_manifest_predation';
-export function isAmbientRaidId(value) {
-  return typeof value === 'string' && value.startsWith(AMBIENT_RAID_ID_PREFIX);
-}
-const CERES_ACTIVITY_AMBUSH_ENCOUNTER_ID = 'ceres:activity:throughline-ambush';
-const CERES_ACTIVITY_AMBUSH_ZONE_ID = 'zone_ceres_ambush';
-const CERES_ACTIVITY_AMBUSH_HAULER_SLOT = 'ceres_ambush_loaded_hauler';
-const CERES_ACTIVITY_AMBUSH_MARKER = 'ceresActivityAmbushPhase';
 const SCENARIO_47A_SCAVENGERS = new Map([
   ['scavenger_interceptor', Object.freeze({
     motive: 'break_claim_screen',
@@ -117,7 +110,7 @@ export function authorizeAIEngagement({
   tick = state && state.tick,
   objectiveReason = null,
   hostile = null,
-  wanted = isPlayerWanted(state),
+  wanted,
   recentlyDamaged = false,
 } = {}) {
   if (!state || !self || !target || self.alive === false || target.alive === false) return denied('actor_or_target_missing');
@@ -125,20 +118,19 @@ export function authorizeAIEngagement({
   const ai = self.data && self.data.ai;
   if (!ai || ai.passive) return denied('passive');
   if (self.data.runCohort === 'survival' && playerGripsFighter(state, self)) return denied('pilot_grip');
-  if ((ai.predationTargetId != null || ai.predationStatus === 'active')
-    && !isAuthorizedPredationRelation(state, self, target)
-    && !isAuthorizedAmbientPredationRelation(state, self, target)) {
-    return denied('predation_relation_stale');
+  if (ai.predationTargetId != null || ai.predationStatus === 'active') {
+    const relation = ai.predationObjective?.kind === AMBIENT_OBJECTIVE_KIND
+      ? isAuthorizedAmbientPredationRelation : isAuthorizedPredationRelation;
+    if (!relation(state, self, target)) return denied('predation_relation_stale');
   }
   if (normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE) return denied('hold_fire');
-  const factionBehavior = normalizeFactionBehaviorProfile(ai.factionPresenceDoctrine);
-  if (targetIsDisabled(state, target) && factionBehavior && factionBehavior.destroyTarget === false) {
+  const policy = ai.factionPresenceDoctrine;
+  if (policy?.destroyTarget === false && targetIsDisabled(state, target) && validFactionBehaviorProfile(policy)) {
     return denied('target_disabled_nonlethal');
   }
 
-  for (const key of ['motive', 'engagementTrigger', 'zoneId', 'approachTelegraph']) {
-    if (!nonEmpty(ai[key])) return denied(key);
-  }
+  const missing = missingEngagementField(ai);
+  if (missing) return denied(missing);
   if (ai.motiveSatisfied === true || ai.pirateDisengaged === true) return denied('motive_satisfied');
   if (ai.motive === 'cargo_extortion' && !ROBBERY_ESCALATION_TRIGGERS.has(ai.engagementTrigger)) {
     return denied('robbery_not_escalated');
@@ -157,11 +149,10 @@ export function authorizeAIEngagement({
   // Lawful responders are exempt: a CONTROL dispatch or a wanted-status enforcement IS the
   // alert — the law does not need to spot you first.
   if (target.id === state.playerId && !recentlyDamaged && !ai.lawful) {
-    const senseCheck = shouldBlockForAdventureSense(state, self, target, {
-      nowS: Number.isFinite(state.simTime) ? state.simTime : (tick / 60),
-      recentlyDamaged,
-    });
-    if (senseCheck.blocked) return denied(senseCheck.sense === 'returning' ? 'adventure_returning' : 'adventure_unaware');
+    const sense = adventureFireSense(state, self, target, tick);
+    if (sense !== SENSE_STATE.ENGAGED) {
+      return denied(sense === SENSE_STATE.RETURNING ? 'adventure_returning' : 'adventure_unaware');
+    }
   }
 
   const windowS = Number(ai.noFireResponseWindowS);
@@ -191,7 +182,7 @@ export function authorizeAIEngagement({
     const dispatchedTarget = ai.securityTargetId != null && ai.securityTargetId === target.id;
     const lawfulEnforcement = !!ai.lawful && (
       (dispatchedTarget && ai.engagementTrigger === 'security_response')
-      || ((wanted || recentlyDamaged)
+      || ((recentlyDamaged || (wanted === undefined ? isPlayerWanted(state) : wanted))
         && (ai.engagementTrigger === 'wanted_status' || ai.engagementTrigger === 'player_attack'))
     );
     const scenarioCounterplay = is47aScavengerCounterplayAuthorized(state, self, target)
@@ -204,7 +195,7 @@ export function authorizeAIEngagement({
   // exists to bound simultaneous ambient pressure, so wanted/self-defence lawful fire and every
   // hostile stay cap-bound — dispatched responders do not.
   if (inFirstSession(state, nowTick) && !isDispatchedSecurityResponse(ai, target)
-    && !claimFirstSessionAttackerOwnership(state, self, target)) {
+    && !claimFirstSessionAttackerOwnership(state, self, target, hostile == null)) {
     return denied('first_session_attacker_cap');
   }
 
@@ -273,268 +264,22 @@ export function is47aScavengerCounterplayAuthorized(state, self, target) {
 }
 
 /**
- * Authored Ceres Throughline ambush: the sprung zone cohort may treat the loaded
- * pocket hauler as a fire target. One-way (pirate → hauler) so the civilian flee
- * reflex does not get a new hostility oracle.
- */
-export function isAuthorizedCeresAmbushPreyRelation(state, self, other) {
-  if (!state || !self || !other || self === other) return false;
-  if (self.alive === false || other.alive === false) return false;
-  if (self.type !== 'ship' || other.type !== 'ship') return false;
-  if (other.team !== 2) return false;
-  if (other.data?.activityActorSlotId !== CERES_ACTIVITY_AMBUSH_HAULER_SLOT) return false;
-  if (self.id === state.playerId || other.id === state.playerId) return false;
-
-  const ai = self.data && self.data.ai;
-  if (!ai || ai.passive === true) return false;
-  if (ai.zoneId !== CERES_ACTIVITY_AMBUSH_ZONE_ID || ai.squadId !== CERES_ACTIVITY_AMBUSH_ZONE_ID) return false;
-  if (ai[CERES_ACTIVITY_AMBUSH_MARKER] !== 'conflict') return false;
-  if (normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE) return false;
-
-  const live = state.encounterDirector && state.encounterDirector.live
-    && state.encounterDirector.live[CERES_ACTIVITY_AMBUSH_ENCOUNTER_ID];
-  if (!live || live.phase !== 'conflict' || live.data?.ceresActivityAmbush !== true) return false;
-  if (!Array.isArray(live.ids) || !live.ids.includes(self.id)) return false;
-
-  const locked = (ai.activity && ai.activity.targetId != null)
-    ? ai.activity.targetId
-    : (self.data && self.data.combat && self.data.combat.targetId);
-  return locked == null || locked === other.id;
-}
-
-// Final fire authorization reads both live occupants and their shared binding.
-// Return the existing objective to keep the two raid-specific gates allocation-free.
-function liveRaidObjective(state, self, target, kind) {
-  if (!state || self?.type !== 'ship' || target?.type !== 'ship' || self === target) return null;
-  if (self.alive === false || target.alive === false || self.id == null || target.id == null) return null;
-  if (target.id === state.playerId || target.team !== 2) return null;
-  if (entityById(state, self.id) !== self || entityById(state, target.id) !== target) return null;
-  const ai = self.data?.ai, cargo = target.data;
-  if (!ai || ai.passive === true || ai.motiveSatisfied === true || ai.pirateDisengaged === true
-    || self.data.predationRole !== 'raider' || cargo?.predationRole !== 'manifest_carrier') return null;
-  const key = cargo.predationIdentityKey, objective = ai.predationObjective;
-  if (!nonEmpty(key) || cargo.predationEncounterId !== self.data.predationEncounterId
-    || ai.predationTargetId !== target.id || ai.predationTargetIdentityKey !== key
-    || objective?.kind !== kind || objective.targetId !== target.id || objective.targetIdentityKey !== key) return null;
-  const sector = state.world?.currentSectorId;
-  const tick = Number.isInteger(state.tick) ? state.tick : 0;
-  if (!nonEmpty(sector) || ai.sectorId !== sector || !Number.isInteger(objective.deadlineTick)
-    || tick > objective.deadlineTick || targetIsDisabled(state, target)) return null;
-  const leash = Number(ai.predationLeashRadius);
-  if (!Number.isFinite(leash) || leash <= 0 || !self.pos || !target.pos) return null;
-  const dx = self.pos.x - target.pos.x, dz = self.pos.z - target.pos.z;
-  return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz <= leash * leash ? objective : null;
-}
-
-// Authored raids require the exact live encounter and physical custody roles.
-export function isAuthorizedPredationRelation(state, self, target) {
-  const objective = liveRaidObjective(state, self, target, 'interdict_manifest');
-  if (!objective) return false;
-  const ai = self.data.ai, hauler = target.data.ai, id = self.data.predationEncounterId;
-  if (!nonEmpty(id) || objective.encounterId !== id || ai.encounterId !== id || hauler?.encounterId !== id
-    || ai.predationStatus !== 'active' || ai.encounterRole !== 'raider' || hauler.encounterRole !== 'hauler'
-    || ai.motive !== 'cargo_raid' || ai.engagementTrigger !== 'manifest_predation') return false;
-  const live = state.encounterDirector?.live?.[id];
-  if (!live || live.phase === 'done' || live.id !== id
-    || (live.shapeId !== 'curtain_convoy' && live.shapeId !== 'opening_hauler_raid')
-    || live.sectorId !== ai.sectorId || hauler.sectorId !== ai.sectorId
-    || live.roles?.[self.id] !== 'raider' || live.roles?.[target.id] !== 'hauler') return false;
-  const data = live.data;
-  if (data?.predationStatus !== 'active' || data.predationRaiderId !== self.id
-    || data.predationTargetId !== target.id || data.predationTargetIdentityKey !== objective.targetIdentityKey
-    || (Number.isFinite(data.predationDeadlineAt) && Number.isFinite(state.simTime)
-      && state.simTime > data.predationDeadlineAt)) return false;
-  return manifestRemainsWithCarrier(target);
-}
-
-// Ambient pirates can threaten only their assigned civilian, never a lawful
-// participant or a Ceres carrier, and the original manifest must still be aboard.
-export function isAuthorizedAmbientPredationRelation(state, self, target) {
-  const objective = liveRaidObjective(state, self, target, AMBIENT_OBJECTIVE_KIND);
-  if (!objective) return false;
-  const ai = self.data.ai, id = self.data.predationEncounterId;
-  if (!isAmbientRaidId(id) || objective.raidId !== id || ai.sectorId === 'sector_ceres_belt'
-    || ai.lawful === true || target.data.ai?.lawful === true
-    || (ai.predationStatus !== 'telegraph' && ai.predationStatus !== 'active')
-    || ai.motive !== AMBIENT_PREDATION_MOTIVE || ai.engagementTrigger !== AMBIENT_PREDATION_TRIGGER) return false;
-  const manifest = target.data.cargoManifest;
-  return nonEmpty(objective.manifestId) && manifest?.manifestId === objective.manifestId
-    && hasManifestGoods(manifest);
-}
-
-
-// During a synchronous sensor gather, two ordinary members of this team
-// cannot be hostile. Any side with an exception still needs the pair oracle.
-// Final weapons authorization always reads the live relation independently.
-export function unopposedTeam(entity) {
-  // Teamless debris is always neutral. Reserve null for scripted relations
-  // so a wing can bypass both rule scans for every pair with a neutral body.
-  if (entity.team == null) return undefined;
-  const data = entity.data, ai = data?.ai;
-  if (entity.id == null || data?.strangeLit || data?.onboardingRaidWing
-      || data?.predationRole === 'raider' || ai?.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
-      || ai?.securityTargetId != null || ai?.retaliationTargetId != null
-      || ai?.factionPresenceDoctrine?.firstFire) return null;
-  return entity.team;
-}
-
-/** Fresh hostility oracle for tactical perception and final execution authority. */
-export function isHostileForAI(state, self, other) {
-  const selfTeam = self?.team, otherTeam = other?.team;
-  if (selfTeam == null || otherTeam == null) return false;
-  if (self.id === other.id) return false;
-
-  // Avoid `|| {}` — empty-object fallback allocated on every miss and still paid property reads.
-  const selfData = self.data;
-  const otherData = other.data;
-  const selfAi = selfData ? selfData.ai : null;
-  const otherAi = otherData ? otherData.ai : null;
-
-  // A flare drum alight (systems/strangeCargo.js): nobody with a gun can leave it alone.
-  if (otherData && otherData.strangeLit === true) return self.id !== (state && state.playerId);
-
-  // The pilot said it on the hail and is stopping: the law holds its fire until that hold ends.
-  if (state?.lawSecurity?.playerSurrender?.asked === true
-    && state.lawSecurity.playerSurrender.phase === 'holding'
-    && ((other.id === state.playerId && selfAi?.lawful) || (self.id === state.playerId && otherAi?.lawful))) return false;
-
-  // X-02 v4: the Claim Jumper's wing is authorized against the player while its raid beat is
-  // live — without this, engagementAuthority refuses every shot 'target_not_hostile'.
-  if (selfData && selfData.onboardingRaidWing === true
-    && state?.onboarding?.raid?.active && !state?.onboarding?.raid?.wingDone
-    && other.id === state.playerId) return true;
-
-  // An authored predation role owns this actor's complete automatic hostility set while it is
-  // standing by, telegraphing, or active. Existing retaliation/security flags must not let the
-  // same raider peel off onto the player or another neutral before the bounded objective clears.
-  // Ambient raids dispatch on their `ambient:raid:` id / objective kind into their own relation —
-  // scripted raiders (encounter-owned) keep the authored relation untouched. A raider the player
-  // has actually damaged no longer sits in this branch: encounterDirector strips the binding and
-  // stamps ordinary self-defense retaliation when the hit lands.
-  if (selfData && selfData.predationRole === 'raider') {
-    const predationStatus = selfAi && selfAi.predationStatus;
-    if (predationStatus === 'standby'
-      || predationStatus === 'telegraph'
-      || predationStatus === 'active') {
-      if (isAmbientRaidId(selfData.predationEncounterId)
-        || (selfAi && selfAi.predationObjective && selfAi.predationObjective.kind === AMBIENT_OBJECTIVE_KIND)) {
-        return isAuthorizedAmbientPredationRelation(state, self, other);
-      }
-      return isAuthorizedPredationRelation(state, self, other);
-    }
-  }
-  // Throughline ambush prey is a civilian hauler. Team 2 is otherwise never hostile, so the
-  // sprung cohort would close to contact and never get a fire bit. This is the only sanctioned
-  // pirate→loaded-hauler hostility path, and only while the authored encounter is in conflict.
-  // Gate on team + authored zone before the deep relation (most pairs never qualify).
-  if (otherTeam === 2
-    && selfAi
-    && selfAi.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
-    && isAuthorizedCeresAmbushPreyRelation(state, self, other)) {
-    return true;
-  }
-  // A named incident target outranks the coarse team number. This is the only sanctioned
-  // same-team hostility path: lawful patrol response or direct self-defense, both explicit and
-  // inspectable. It prevents team 1 from making patrols blind to team-1 raiders.
-  if (selfAi) {
-    if (selfAi.lawful && selfAi.securityTargetId === other.id) return true;
-    if (selfAi.retaliationTargetId === other.id) return true;
-    if (selfAi.factionPresenceDoctrine && hasFactionFirstFireAuthority(self, selfAi, other)) {
-      return true;
-    }
-  }
-  if (otherAi) {
-    if (otherAi.lawful && otherAi.securityTargetId === self.id) return true;
-    if (otherAi.retaliationTargetId === self.id) return true;
-    if (otherAi.factionPresenceDoctrine && hasFactionFirstFireAuthority(other, otherAi, self)) {
-      return true;
-    }
-  }
-  if (selfTeam === otherTeam) return false;
-
-  const playerId = state && state.playerId;
-  const selfIsPlayer = playerId != null && self.id === playerId;
-  const otherIsPlayer = playerId != null && other.id === playerId;
-  // Team 0 is the player flight (player + wingmen). Lawful WANTED gating must cover the whole
-  // flight — wingmen share the player's team but not the playerId, so id-only checks left them
-  // exposed to team-mismatch hostility while the clean player was ignored.
-  if (selfIsPlayer) return lawfulAwareHostileToPlayer(other, selfTeam, state);
-  if (otherIsPlayer) return lawfulAwareHostileToPlayer(self, otherTeam, state);
-  return nonPlayerHostility(state, selfTeam, otherTeam, selfData, otherData);
-}
-
-// A wing has already checked both hulls for scripted hostility exceptions.
-// Player relations still need the surrender and WANTED rules above. A cloak
-// callback discards the whole projection before another pair can use it.
-export function projectedHostility(state, self, other, selfTeam, otherTeam) {
-  if (selfTeam === undefined || otherTeam === undefined) return false;
-  if (selfTeam === null || otherTeam === null) return isHostileForAI(state, self, other);
-  if (selfTeam === otherTeam || self.id === other.id) return false;
-  if (self.id === state.playerId || other.id === state.playerId) return isHostileForAI(state, self, other);
-  return nonPlayerHostility(state, selfTeam, otherTeam, self.data, other.data);
-}
-
-function nonPlayerHostility(state, selfTeam, otherTeam, a, b) {
-  // Civilians and the Fold stay neutral. A survival pack also ignores the Gold Wasp.
-  if (selfTeam === 2 || otherTeam === 2 || a?.ai?.passive || b?.ai?.passive
-      || a?.foldAberrant || b?.foldAberrant || (a?.runCohort === 'survival' && b?.nonHostile === true)) return false;
-  if ((a?.ai?.lawful && otherTeam === 0) || (b?.ai?.lawful && selfTeam === 0)) {
-    return isPlayerWanted(state) && !acceptedPlayerSurrenderCovers(state);
-  }
-  return true;
-}
-
-function hasFactionFirstFireAuthority(actor, ai, target) {
-  if (!actor || !target || !ai || ai.passive) return false;
-  const targetFaction = target.factionId;
-  if (typeof targetFaction !== 'string' || !targetFaction) return false;
-  const doctrine = ai.factionPresenceDoctrine;
-  if (!doctrine || doctrine.firstFire !== true) return false;
-  const profile = normalizeFactionBehaviorProfile(doctrine);
-  return !!profile && profile.firstFire === true
-    && profile.firstFireAgainst.includes(targetFaction);
-}
-
-export function targetIsDisabled(state, target) {
-  if (!target || target.alive === false) return true;
-  if (target.disabled === true) return true;
-  const runtime = state && state.combat && state.combat.entities
-    && state.combat.entities[String(target.id)];
-  return !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
-}
-
-function hasManifestGoods(manifest) {
-  return Array.isArray(manifest.lines)
-    && manifest.lines.some((line) => line && nonEmpty(line.commodityId) && Number(line.qty) > 0);
-}
-
-function manifestRemainsWithCarrier(target) {
-  const data = target && target.data;
-  const manifest = data && data.cargoManifest;
-  if (!manifest || !nonEmpty(manifest.manifestId) || !hasManifestGoods(manifest)) return false;
-  const custody = data.freightCustody;
-  if (!custody) return true;
-  return custody.status === 'carrier'
-    && custody.carrierId === target.id
-    && custody.carrierIdentityKey === data.predationIdentityKey;
-}
-
-/**
  * Reconcile deterministic two-slot attacker ownership from the complete tactical decision batch.
  * Slots describe commitment to a hostile target, not a transient weapon bit: ingress, cooldown,
  * reform, and non-burst offensive actions all retain ownership until the actor or target becomes
- * ineligible. Existing owners are never pre-empted; stable-id overflow promotes on release.
+ * ineligible or a markedly closer challenger takes a slot. Tactical AI skips the public snapshot.
  */
-export function refreshFirstSessionAttackerOwnership(state, decisions = []) {
+export function refreshFirstSessionAttackerOwnership(state, decisions = [], snapshot = true) {
   if (!state || typeof state !== 'object') return Object.freeze([]);
   const tick = Number.isInteger(state.tick) ? state.tick : 0;
   if (!inFirstSession(state, tick)) {
     FIRST_SESSION_OWNERSHIP.delete(state);
-    return Object.freeze([]);
+    return snapshot ? Object.freeze([]) : null;
   }
   const runtime = ownershipRuntime(state);
   const batch = Array.isArray(decisions) ? decisions : [];
-  const seenActors = new Set();
+  const seenActors = runtime.seenActors;
+  seenActors.clear();
   for (const decision of batch) {
     if (!decision || decision.entityId == null) continue;
     seenActors.add(decision.entityId);
@@ -547,8 +292,9 @@ export function refreshFirstSessionAttackerOwnership(state, decisions = []) {
   for (const actorId of runtime.candidateTargetByActor.keys()) {
     if (!seenActors.has(actorId)) runtime.candidateTargetByActor.delete(actorId);
   }
-  reconcileOwnership(state, runtime);
-  return ownershipSnapshot(runtime);
+  // Every retained candidate was just checked against its live target.
+  settleOwnership(state, runtime);
+  return snapshot ? ownershipSnapshot(runtime) : null;
 }
 
 /**
@@ -569,24 +315,27 @@ export function maintainFirstSessionAttackerOwnership(state) {
   }
   const runtime = FIRST_SESSION_OWNERSHIP.get(state);
   if (!runtime) return 0;
-  let changed = false;
-  for (const [actorId, targetId] of runtime.candidateTargetByActor) {
+  // Only rebuild the queues when a live candidate leaves.
+  if (pruneOwnership(state, runtime)) settleOwnership(state, runtime);
+  return runtime.byTarget.size;
+}
+
+function pruneOwnership(state, runtime) {
+  const candidates = runtime.candidateTargetByActor;
+  const before = candidates.size;
+  for (const [actorId, targetId] of candidates) {
     const actor = entityById(state, actorId);
     const target = entityById(state, targetId);
-    if (ownershipEligible(state, actor, target)) continue;
-    runtime.candidateTargetByActor.delete(actorId);
-    changed = true;
+    if (!ownershipEligible(state, actor, target)) candidates.delete(actorId);
   }
-  // No new candidates enter between decision batches. Preserve the already-sorted owner/waiting
-  // slots unless a live eligibility change actually removed a candidate.
-  if (changed) reconcileOwnership(state, runtime);
-  return runtime.byTarget.size;
+  return candidates.size !== before;
 }
 
 export function inspectFirstSessionAttackerOwnership(state, targetId = null) {
   const runtime = state && FIRST_SESSION_OWNERSHIP.get(state);
   if (!runtime) return targetId == null ? Object.freeze([]) : null;
-  reconcileOwnership(state, runtime);
+  pruneOwnership(state, runtime);
+  settleOwnership(state, runtime);
   if (targetId != null) return ownershipTargetSnapshot(targetId, runtime.byTarget.get(targetId));
   return ownershipSnapshot(runtime);
 }
@@ -739,103 +488,83 @@ function inFirstSession(state, tick) {
 function ownershipRuntime(state) {
   let runtime = FIRST_SESSION_OWNERSHIP.get(state);
   if (!runtime) {
-    runtime = { candidateTargetByActor: new Map(), byTarget: new Map() };
+    runtime = { candidateTargetByActor: new Map(), byTarget: new Map(), seenActors: new Set() };
     FIRST_SESSION_OWNERSHIP.set(state, runtime);
   }
   return runtime;
 }
 
-function claimFirstSessionAttackerOwnership(state, actor, target) {
-  const prepared = FIRST_SESSION_OWNERSHIP.get(state);
-  if (prepared?.candidateTargetByActor.get(actor?.id) === target?.id) {
-    if (!ownershipEligible(state, actor, target)) {
-      prepared.candidateTargetByActor.delete(actor.id);
-      reconcileOwnership(state, prepared);
-      return false;
-    }
-    const targetState = prepared.byTarget.get(target.id);
-    // refreshFirstSessionAttackerOwnership/maintainFirstSessionAttackerOwnership already settled
-    // this exact batch. Do not rebuild every target map once per firing actor in the same tick.
-    return !!targetState && targetState.owners.includes(actor.id);
-  }
+// Called after the firing gate has verified the same eligibility fields and
+// excluded dispatched responders. Only ships can own a slot, and an explicit
+// hostility override still needs an independent live relation for ownership.
+function claimFirstSessionAttackerOwnership(state, actor, target, hostilityChecked) {
   const runtime = ownershipRuntime(state);
-  if (!ownershipEligible(state, actor, target)) {
-    if (actor && actor.id != null) runtime.candidateTargetByActor.delete(actor.id);
-    reconcileOwnership(state, runtime);
-    return false;
+  const candidates = runtime.candidateTargetByActor;
+  const eligible = actor.type === 'ship' && (hostilityChecked || isHostileForAI(state, actor, target));
+  if (!eligible || candidates.get(actor.id) !== target.id) {
+    if (eligible) candidates.set(actor.id, target.id);
+    else candidates.delete(actor.id);
+    pruneOwnership(state, runtime);
+    settleOwnership(state, runtime);
   }
-  runtime.candidateTargetByActor.set(actor.id, target.id);
-  reconcileOwnership(state, runtime);
-  const targetState = runtime.byTarget.get(target.id);
-  return !!targetState && targetState.owners.includes(actor.id);
+  return eligible && runtime.byTarget.get(target.id)?.owners.includes(actor.id) === true;
 }
 
-function reconcileOwnership(state, runtime) {
-  for (const [actorId, targetId] of runtime.candidateTargetByActor) {
-    const actor = entityById(state, actorId);
-    const target = entityById(state, targetId);
-    if (!ownershipEligible(state, actor, target)) runtime.candidateTargetByActor.delete(actorId);
-  }
+function attackerDistance(state, id, target) {
+  const actor = entityById(state, id);
+  if (!actor?.pos || !target?.pos) return Infinity;
+  const d = distance2(actor.pos, target.pos);
+  return Number.isFinite(d) ? d : Infinity;
+}
 
-  const candidatesByTarget = new Map();
+function settleOwnership(state, runtime) {
+  // Published rows are copies. Reuse each target's candidates and two seats.
+  const groups = runtime.byTarget;
+  for (const slot of groups.values()) slot.candidates.length = 0;
   for (const [actorId, targetId] of runtime.candidateTargetByActor) {
-    let ids = candidatesByTarget.get(targetId);
-    if (!ids) {
-      ids = [];
-      candidatesByTarget.set(targetId, ids);
+    let slot = groups.get(targetId);
+    if (!slot) groups.set(targetId, slot = { owners: [], candidates: [] });
+    slot.candidates.push(actorId);
+  }
+  for (const [targetId, { candidates, owners }] of groups) {
+    if (!candidates.length) {
+      groups.delete(targetId);
+      continue;
     }
-    ids.push(actorId);
-  }
-  for (const ids of candidatesByTarget.values()) ids.sort(compareEntityIds);
-
-  // Deleting the entry currently being visited is safe for a Map iterator: it advances to the
-  // next surviving entry, and no entry is added during this pass, so no key clone is needed.
-  for (const targetId of runtime.byTarget.keys()) {
-    if (!candidatesByTarget.has(targetId)) runtime.byTarget.delete(targetId);
-  }
-  for (const [targetId, candidates] of candidatesByTarget) {
-    const previous = runtime.byTarget.get(targetId) || { owners: [], waiting: [] };
-    const candidateSet = new Set(candidates);
-    const target = entityById(state, targetId);
-    const distanceOf = (id) => {
-      const actor = entityById(state, id);
-      if (!actor || !actor.pos || !target || !target.pos) return Infinity;
-      const d = distance2(actor.pos, target.pos);
-      return Number.isFinite(d) ? d : Infinity;
-    };
-    const owners = previous.owners.filter((id) => candidateSet.has(id));
-    // Fill free seats in one walk over the sorted candidates, skipping retained owners. This
-    // promotes the same waiters, in the same order, as filtering a provisional queue and shifting.
+    candidates.sort(compareEntityIds);
+    for (let i = owners.length - 1; i >= 0; i--) {
+      if (!candidates.includes(owners[i])) owners.splice(i, 1);
+    }
     for (const id of candidates) {
       if (owners.length >= MAX_FIRST_SESSION_ATTACKERS) break;
       if (!owners.includes(id)) owners.push(id);
     }
-    // The cap bounds simultaneous threat, so a committed attacker parked far beyond reach must not
-    // starve one already pressing the target — a markedly closer waiter displaces the farthest
-    // incumbent. The hysteresis keeps ordinary engagements (similar ranges) on stable order.
-    for (const id of candidates) {
-      if (owners.includes(id)) continue;
-      const challengerDistance = distanceOf(id);
-      let farthestId = null;
-      let farthestIndex = -1;
-      let farthestDistance = -Infinity;
-      for (let ownerIndex = 0; ownerIndex < owners.length; ownerIndex++) {
-        const ownerId = owners[ownerIndex];
-        const d = distanceOf(ownerId);
-        if (d > farthestDistance) { farthestDistance = d; farthestId = ownerId; farthestIndex = ownerIndex; }
-      }
-      if (farthestId != null && challengerDistance * OWNER_DISPLACEMENT_HYSTERESIS < farthestDistance) {
-        // `owners` is this reconciliation's freshly filtered array, never `previous.owners`, so
-        // replacing the slot cannot mutate an earlier published owners list.
-        owners[farthestIndex] = id;
+    if (candidates.length > owners.length) {
+      // Distances cannot change during arbitration. Refresh only a displaced
+      // seat while preserving the first farthest owner on ties.
+      const target = entityById(state, targetId);
+      const distances = owners.map(id => attackerDistance(state, id, target));
+      for (const id of candidates) {
+        if (owners.includes(id)) continue;
+        const challenger = attackerDistance(state, id, target);
+        let farthest = 0;
+        for (let i = 1; i < owners.length; i++) {
+          if (distances[i] > distances[farthest]) farthest = i;
+        }
+        if (challenger * OWNER_DISPLACEMENT_HYSTERESIS < distances[farthest]) {
+          owners[farthest] = id;
+          distances[farthest] = challenger;
+        }
       }
     }
-    const ownerSet = new Set(owners);
-    runtime.byTarget.set(targetId, {
-      owners,
-      waiting: candidates.filter((id) => !ownerSet.has(id)),
-    });
   }
+}
+
+function missingEngagementField(ai) {
+  if (!nonEmpty(ai.motive)) return 'motive';
+  if (!nonEmpty(ai.engagementTrigger)) return 'engagementTrigger';
+  if (!nonEmpty(ai.zoneId)) return 'zoneId';
+  return nonEmpty(ai.approachTelegraph) ? null : 'approachTelegraph';
 }
 
 function ownershipEligible(state, actor, target) {
@@ -843,9 +572,10 @@ function ownershipEligible(state, actor, target) {
   if (actor.alive === false || target.alive === false || actor.type !== 'ship') return false;
   const ai = actor.data && actor.data.ai;
   if (!ai || ai.passive || ai.motiveSatisfied === true || ai.pirateDisengaged === true) return false;
-  if (!nonEmpty(ai.motive) || !nonEmpty(ai.engagementTrigger) || !nonEmpty(ai.zoneId) || !nonEmpty(ai.approachTelegraph)) return false;
+  if (missingEngagementField(ai)) return false;
   if (!normalizeCombatDoctrineId(ai.combatDoctrineId)) return false;
-  if (!Number.isFinite(Number(ai.noFireResponseWindowS)) || Number(ai.noFireResponseWindowS) < MIN_AI_RESPONSE_WINDOW_S) return false;
+  const windowS = Number(ai.noFireResponseWindowS);
+  if (!Number.isFinite(windowS) || windowS < MIN_AI_RESPONSE_WINDOW_S) return false;
   if (normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE) return false;
   if (!activityAllowsOffense(effectiveActivityForAI(ai))) return false;
   // Dispatched responders are never cap candidates: they fire outside the ownership system, so
@@ -860,41 +590,6 @@ function isDispatchedSecurityResponse(ai, target) {
     && ai.securityTargetId != null
     && target && target.id != null
     && ai.securityTargetId === target.id);
-}
-
-/**
- * NXI-056 — the parent settlement identity for an accepted player surrender. A lawful
- * observer arriving late validates this disposition instead of reopening the surrendered
- * lot as a fresh accusation. It counts only while custody is `accepted` AND carries its
- * cause identity — a provisional or malformed hold suppresses nothing. The hold is
- * session-scoped like the rest of the surrender state; settling the bill clears the sheet
- * itself, and a genuinely new cause reopens engagement through the normal authority (a
- * dispatch mark, retaliation, faction aggro), not through this read.
- */
-function acceptedPlayerSurrenderCovers(state) {
-  const hold = state && state.lawSecurity && state.lawSecurity.playerSurrender;
-  return !!(hold && hold.phase === 'accepted' && nonEmpty(hold.causeId));
-}
-
-/**
- * `isHostileToPlayer`'s lawful line is a dispatch mark OR the WANTED sheet OR declared
- * faction aggro. The accepted surrender disposition covers the sheet term alone — the
- * surrendered lot — so a second lawful observer evaluating the same freight does not
- * reopen it. The mark and aggro terms are causes outside the lot and keep their answer.
- * Every early-out in the scanner's oracle (passive, same team, team 2) is preserved by
- * reading its answer first.
- */
-function lawfulAwareHostileToPlayer(observer, playerTeam, state) {
-  const base = isHostileToPlayer(observer, playerTeam, state);
-  if (!base || !acceptedPlayerSurrenderCovers(state)) return base;
-  const ai = observer && observer.data && observer.data.ai;
-  if (!ai || ai.lawful !== true) return base;
-  const playerId = state && state.playerId;
-  if (ai.securityTargetId === playerId) return true;
-  const standing = state.factions && observer.factionId != null
-    ? state.factions[observer.factionId]
-    : null;
-  return !!(standing && standing.aggro === true);
 }
 
 // An attacker slot is a *commitment to fire*, so candidacy follows the stack's own
@@ -918,12 +613,6 @@ function committedTargetId(decision) {
   return action && action.actionId != null && action.targetId != null ? action.targetId : null;
 }
 
-function entityById(state, id) {
-  if (id == null || !state) return null;
-  if (state.entities && typeof state.entities.get === 'function') return state.entities.get(id) || null;
-  return Array.isArray(state.entityList) ? state.entityList.find((entity) => entity && entity.id === id) || null : null;
-}
-
 function ownershipSnapshot(runtime) {
   const rows = [...runtime.byTarget.entries()]
     .sort((a, b) => compareEntityIds(a[0], b[0]))
@@ -936,12 +625,8 @@ function ownershipTargetSnapshot(targetId, value) {
   return Object.freeze({
     targetId,
     owners: Object.freeze(value.owners.slice()),
-    waiting: Object.freeze(value.waiting.slice()),
+    waiting: Object.freeze(value.candidates.filter(id => !value.owners.includes(id))),
   });
-}
-
-function nonEmpty(value) {
-  return typeof value === 'string' && value.trim().length > 0;
 }
 
 function allowed() {

@@ -288,14 +288,13 @@ export function adventureSenseFor(state, entity) {
  * the living player so the machine moves even before a fire window opens, stamps transition
  * times, and announces every state change on the bus. Swarm/scripted/peaceful actors exempt.
  */
-export function updateAdventureSenses(state, bus = null) {
+export function updateAdventureSenses(state, bus = null, hostileForAI = standaloneHostility) {
   if (!state || arenaActive(state.run)) return 0;
   // state.player is metadata (credits/tether/targetId) with no pos — the live ship entity
   // is state.entities.get(state.playerId).
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   if (!player || player.alive === false || !player.pos) return 0;
-  const hostileForAI = updateAdventureSenses._hostileForAI || null;
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
   let advanced = 0;
   const all = state.entityList || [];
@@ -305,7 +304,7 @@ export function updateAdventureSenses(state, bus = null) {
   let list = entityIndexFresh(state) && state.entityIndex.shipLike?.length * 2 < all.length
     ? queryLane(state, 'shipLike', bag.pilots ??= [], 'list') : all;
   const recs = bag.recs;
-  const callers = engagedWingmen(state, bag, true);
+  let callers;
   let playerPos = player.pos, stealth = cloakFactor(state, player);
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
@@ -315,6 +314,7 @@ export function updateAdventureSenses(state, bus = null) {
     if (hostileForAI) {
       if (!hostileForAI(state, entity, player)) continue;
     } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
+    callers ??= engagedWingmen(state, bag, true);
     const rec = currentRecord(recs, entity);
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
     const after = advanceSense(state, entity, bag, nowS, playerPos, stealth, null, callers, rec);
@@ -344,9 +344,11 @@ export function updateAdventureSenses(state, bus = null) {
   return advanced;
 }
 
-/** Bind the canonical hostility predicate once (avoids a static import cycle). */
+// Standalone drivers can supply an override. Importing tactical AI must not
+// silently change the hostility policy of another simulation.
+let standaloneHostility = null;
 export function bindAdventureSensesHostility(isHostileForAI) {
-  updateAdventureSenses._hostileForAI = typeof isHostileForAI === 'function' ? isHostileForAI : null;
+  standaloneHostility = typeof isHostileForAI === 'function' ? isHostileForAI : null;
 }
 
 /** fh2-u-ghost-eavesdrop: a pack is the existing flight grouping — ships sharing
@@ -427,6 +429,15 @@ export function adventureSenseSteeringOverride(state, entity, target) {
     });
   }
   return null;
+}
+
+// The firing gate already knows this is the player and there was no damage.
+// Advance the same machine without building a frozen diagnostic readout.
+export function adventureFireSense(state, entity, player, tick) {
+  if (!isAdventureSensesActive(state, entity)) return SENSE_STATE.ENGAGED;
+  const nowS = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
+  return advanceSense(state, entity, bagFor(state), Number.isFinite(nowS) ? nowS : 0,
+    player.pos, cloakFactor(state, player), null).sense;
 }
 
 /**

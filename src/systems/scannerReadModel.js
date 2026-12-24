@@ -1,7 +1,7 @@
 import { ionStormBlackout } from '../data/environmentalMachinery.js';
 import { authoritativeAssignmentTargetId } from '../ai/doctrine.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHailConstants.js';
-import { isPlayerWanted } from './heat.js';
+import { isPlayerWanted, wantedForEnforcement } from './heatReadModel.js';
 
 export const SCANNER_CONTACT_RANGE = CONTACT_HAIL_RANGE;
 
@@ -40,22 +40,24 @@ function aggroCombatCapable(e, ai, data, state) {
   return !!(caps && caps.ranged === true);
 }
 
-export function isHostileToPlayer(e, playerTeam, state) {
-  if (!e || e.team === playerTeam || e.team === 0) return false;
-  const playerId = state && state.playerId;
-  const data = e.data || {};
+const NO_DATA = Object.freeze({});
+
+// Scanners report the WANTED sheet. Enforcement also honors accepted custody.
+export function isHostileToPlayer(e, playerTeam, state, enforcement = false) {
+  if (!e || e.team === playerTeam || e.team === 0 || e.team === 2) return false;
+  const data = e.data || NO_DATA;
   const ai = data.ai || null;
-  const combat = data.combat || null;
-  const intent = data.intent || null;
-  const targetsPlayer = !!(combat && playerId != null && (combat.targetId === playerId || combat.lockTarget === playerId));
-  if (ai && ai.passive) return false;
-  if (e.team === 2) return false;
-  const factionAggro = factionAggroOnPlayer(e, state);
-  if (ai && ai.lawful) return ai.securityTargetId === playerId || isPlayerWanted(state) || factionAggro;
+  if (ai?.passive) return false;
+  const playerId = state && state.playerId;
+  if (ai?.lawful) {
+    if (ai.securityTargetId === playerId) return true;
+    const wanted = enforcement && ai.lawful === true ? wantedForEnforcement(state) : isPlayerWanted(state);
+    return wanted || factionAggroOnPlayer(e, state);
+  }
   if (ai && ai.retaliationTargetId === playerId) return true;
   if (ai && Array.isArray(ai.hostileTeams) && ai.hostileTeams.includes(playerTeam)) return true;
-  if (targetsPlayer) return true;
-  if (intent && intent.fire && targetsPlayer) return true;
+  const combat = data.combat;
+  if (combat && playerId != null && (combat.targetId === playerId || combat.lockTarget === playerId)) return true;
   if (ai && (ai.forcePlayerTarget || ai.huntPlayer)) return true;
   if (ai && playerId != null && authoritativeAssignmentTargetId(ai.activity) === playerId) return true;
   if (data.encounter) return true;
@@ -71,12 +73,16 @@ export function isHostileToPlayer(e, playerTeam, state) {
   const archetype = String((ai && (ai.archetype || ai.doctrine || ai.role)) || data.role || data.scenarioRole || '').toLowerCase();
   if (archetype.includes('trad') || archetype.includes('miner') || archetype.includes('civilian')) return false;
   if (context !== 'ambient' && archetype.includes('pirate')) return true;
-  if (factionAggro && aggroCombatCapable(e, ai, data, state)) return true;
+  if (factionAggroOnPlayer(e, state) && aggroCombatCapable(e, ai, data, state)) return true;
   if (data.foldAberrant) return false;
-  const security = finiteNumber(ai && ai.sectorSecurity, currentSectorSecurity(state));
-  const tier = finiteNumber(ai && ai.sectorTier, currentSectorTier(state));
-  if ((security <= UNSAFE_PLAYER_SECURITY || tier >= 2) && playerIsInLaneDanger(state)) return true;
-  return false;
+  let security = ai?.sectorSecurity;
+  let tier = ai?.sectorTier;
+  if (!Number.isFinite(security) || !Number.isFinite(tier)) {
+    const sector = currentSector(state);
+    if (!Number.isFinite(security)) security = Number.isFinite(sector?.security) ? sector.security : 1;
+    if (!Number.isFinite(tier)) tier = Number.isFinite(sector?.tier) ? sector.tier : 0;
+  }
+  return (security <= UNSAFE_PLAYER_SECURITY || tier >= 2) && playerIsInLaneDanger(state);
 }
 
 /** Whose line a Rope is. The rope shader, the thorns and the death camera's tape all read these numbers. */
@@ -94,20 +100,6 @@ function currentSector(state) {
   const world = state && state.world;
   const id = world && world.currentSectorId;
   return id && world && world.sectors ? world.sectors[id] : null;
-}
-
-function currentSectorSecurity(state) {
-  const sector = currentSector(state);
-  return Number.isFinite(sector && sector.security) ? sector.security : 1;
-}
-
-function currentSectorTier(state) {
-  const sector = currentSector(state);
-  return Number.isFinite(sector && sector.tier) ? sector.tier : 0;
-}
-
-function finiteNumber(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function playerIsInLaneDanger(state) {

@@ -1203,11 +1203,7 @@ export const heat = {
   },
 };
 
-// Exposed for combat.js / ai.js to derive the lawful playerWanted flag at spawn time and on the fly.
-export function isPlayerWanted(state) {
-  const h = state.player && state.player.heat;
-  return typeof h === 'number' ? h >= WANTED_THRESHOLD : false;
-}
+export { isPlayerWanted } from './heatReadModel.js';
 export function heatLevelFor(value) {
   if (!Number.isFinite(value) || value < WANTED_THRESHOLD) return 0;
   return Math.max(1, Math.min(HEAT_LEVEL_COUNT, Math.ceil(value * HEAT_LEVEL_COUNT)));

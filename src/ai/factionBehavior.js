@@ -15,7 +15,17 @@ const COMBAT_DOCTRINES = new Set([
 const NORMALIZED_PROFILES = new WeakSet();
 const FROZEN_INPUT_CACHE = new WeakMap();
 
+// Relation checks only need a validated flag. A mutable per-ship doctrine
+// must be validated live, but it need not allocate a normalized snapshot.
+export function validFactionBehaviorProfile(value) {
+  return readProfile(value, false) !== null;
+}
+
 export function normalizeFactionBehaviorProfile(value) {
+  return readProfile(value, true);
+}
+
+function readProfile(value, snapshot) {
   if (!value || typeof value !== 'object') return null;
   if (NORMALIZED_PROFILES.has(value)) return value;
   const frozenInput = Object.isFrozen(value)
@@ -33,14 +43,15 @@ export function normalizeFactionBehaviorProfile(value) {
   if (!COMBAT_DOCTRINES.has(combatDoctrineId)) return null;
   if (typeof value.disableThenRun !== 'boolean') return null;
   if (typeof value.firstFire !== 'boolean') return null;
-  const firstFireAgainst = Array.isArray(value.firstFireAgainst)
-    ? value.firstFireAgainst.filter((id) => typeof id === 'string' && id).map(String)
-    : [];
   const stationDefenseAggression = Number(value.stationDefenseAggression);
   const disableChance = Number(value.disableChance ?? value.disableIntent);
   if (!Number.isFinite(stationDefenseAggression) || stationDefenseAggression < 0 || stationDefenseAggression > 1) return null;
   if (!Number.isFinite(disableChance) || disableChance < 0 || disableChance > 1) return null;
   if (typeof value.destroyTarget !== 'boolean') return null;
+  if (!snapshot && !frozenInput) return value;
+  const firstFireAgainst = Array.isArray(value.firstFireAgainst)
+    ? value.firstFireAgainst.filter((id) => typeof id === 'string' && id)
+    : [];
   const normalized = Object.freeze({
     pursuitCommitment,
     preferredRange,
