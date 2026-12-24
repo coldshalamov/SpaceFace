@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { SimVector3 } from '../src/core/entity.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { ColumnVec3, createEntityTransforms } from '../src/core/transformTable.js';
 
 const unbudgeted = { budgetMints: false };
 
 function rock(transforms, id, x, z) {
-  const slot = transforms.allocSlot(id);
-  const pos = transforms.vec('pos', slot);
-  const vel = transforms.vec('vel', slot);
+  const slot = transforms?.allocSlot(id);
+  const pos = transforms?.vec('pos', slot) ?? new SimVector3();
+  const vel = transforms?.vec('vel', slot) ?? new SimVector3();
   pos.set(x, 0, z);
   vel.set((id % 3 - 1) * 5, 0, (id % 5 - 2) * 2);
   return {
@@ -20,29 +20,38 @@ function rock(transforms, id, x, z) {
   };
 }
 
+function roster(transforms) {
+  const bodies = Array.from({ length: 200 }, (_, i) => rock(transforms, i + 1, (i % 20) * 9, Math.floor(i / 20) * 9));
+  return i => {
+    if (i === 3) bodies.splice(1, 1);
+    if (i === 4) bodies.unshift(rock(transforms, 201, 14, 3));
+    if (i === 6) bodies.reverse();
+    if (i === 7) {
+      bodies[0].pos.x += 2;
+      bodies[1].flags.noInterp = true;
+      bodies[1].vel.x = 430;
+    }
+    if (i === 10) bodies[10].physicsBody.revision++;
+    return bodies;
+  };
+}
+
 test('200 column-backed bodies keep the same Rapier snapshot bits through roster changes', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
-  const transforms = createEntityTransforms();
-  const bodies = Array.from({ length: 200 }, (_, i) => rock(transforms, i + 1, (i % 20) * 9, Math.floor(i / 20) * 9));
-  const hash = createHash('sha256');
+  const reference = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const layered = roster(createEntityTransforms()), plain = roster(null);
   try {
     for (let i = 0; i < 18; i++) {
-      if (i === 3) bodies.splice(1, 1);
-      if (i === 4) bodies.unshift(rock(transforms, 201, 14, 3));
-      if (i === 6) bodies.reverse();
-      if (i === 7) {
-        bodies[0].pos.x += 2;
-        bodies[1].flags.noInterp = true;
-        bodies[1].vel.x = 430;
-      }
-      if (i === 10) bodies[10].physicsBody.revision++;
-      owner.syncFromEntityLayers([], bodies, 0, null, unbudgeted);
+      // Full reconciliation resolves every spec afresh from ordinary object vectors.
+      reference.syncFromEntities(plain(i));
+      reference.step();
+      owner.syncFromEntityLayers([], layered(i), 0, null, unbudgeted);
       owner.step();
-      hash.update(owner.world.takeSnapshot());
+      const expected = Buffer.from(reference.world.takeSnapshot());
+      assert.ok(expected.equals(owner.world.takeSnapshot()), `native snapshot differs at step ${i + 1}`);
     }
-    // Same 18 native snapshots at 943631fb528 before fusing validation into the activity pass.
-    assert.equal(hash.digest('hex'), '39c399071da66755af354adddec60b6e684b0783337eee77e6b0eafe15ce54b5');
   } finally {
+    reference.dispose();
     owner.dispose();
   }
 });
