@@ -8,6 +8,8 @@ import { swarmFortify } from '../systems/swarmFortify.js';
 import { swarmDrops } from '../systems/swarmDrops.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
+import { spectrum } from '../systems/spectrum/index.js';
+import { buildIdentity } from '../systems/buildIdentity.js';
 import { pirateDisguise } from '../systems/pirateDisguise.js';
 import { pirateParley } from '../systems/pirateParley.js';
 import { dockingCorridor } from '../systems/dockingCorridor.js';
@@ -99,6 +101,13 @@ import { traffic } from '../systems/traffic.js';
 import { bandRadio } from '../systems/bandRadio.js';
 import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
 import { crew } from '../systems/crew.js';
+import { special500Director } from '../systems/special500Director.js';
+import { special500Spectacle } from '../systems/special500Spectacle.js';
+import { special500Question } from '../systems/special500Question.js';
+import { special500Invoice } from '../systems/special500Invoice.js';
+import { special500PortraitBuoys } from '../systems/special500PortraitBuoys.js';
+import { special500Sommelier } from '../systems/special500Sommelier.js';
+import { special500CollectiveHours } from '../systems/special500CollectiveHours.js';
 import { worldPressure } from '../systems/worldPressure.js';
 
 export function getNodeSystemFactoryTable(options = {}) {
@@ -108,6 +117,8 @@ export function getNodeSystemFactoryTable(options = {}) {
     swarmDrops: swarmDrops,
     swarmElites: swarmElites,
     swarmCourseTwists: swarmCourseTwists,
+    spectrum: spectrum,
+    buildIdentity: buildIdentity,
     pirateDisguise: pirateDisguise,
     pirateParley: pirateParley,
     dockingCorridor: dockingCorridor,
@@ -199,6 +210,13 @@ export function getNodeSystemFactoryTable(options = {}) {
     bandRadio: bandRadio,
     plants: plantsRuntime,
     crew: crew,
+    special500: special500Director,
+    special500Spectacle: special500Spectacle,
+    special500Question: special500Question,
+    special500Invoice: special500Invoice,
+    special500PortraitBuoys: special500PortraitBuoys,
+    special500Sommelier: special500Sommelier,
+    special500CollectiveHours: special500CollectiveHours,
     worldPressure: worldPressure,
   });
 }

@@ -501,7 +501,13 @@ test('both door registries retain full manifest order and every shared setup own
       assert.ok(selected.authoritativeSystemIds.includes(id), `${door} needs ${id} for Crucible runs`);
       assert.ok(selected.authoritativeUpdateOrderIds.includes(id), `${door} must update ${id} in survival mode`);
     }
-    assert.equal(table.has('shipbreakingYard'), door === 'flight');
+    for (const id of [
+      'shipbreakingYard', 'spectrum', 'buildIdentity', 'special500', 'special500Spectacle',
+      'special500Question', 'special500Invoice', 'special500PortraitBuoys',
+      'special500Sommelier', 'special500CollectiveHours',
+    ]) assert.equal(table.has(id), door === 'flight', id);
+    // The campaign still records kills in Crucible matches entered from Adventure.
+    assert.equal(SYSTEM_DECLARATIONS.find(d => d.id === 'special500').events, null);
     for (const row of SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && !d.update)) {
       assert.ok(table.has(row.id), row.id);
     }

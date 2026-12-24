@@ -100,7 +100,7 @@ const GAMEPLAY = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'game
 const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.freeze(new Set(modes))]));
 
 function system(initRank, id, update, {
-  cap = GAMEPLAY, events = null, shared = false, idle = null, platformRank = null,
+  cap = GAMEPLAY, events = null, setup = events, shared = false, idle = null, platformRank = null,
   registryName = id, aliases = [],
   module = '../systems/' + id + '.js', exportName = id, factory, deferred = false, clone = false, args = null,
 } = {}) {
@@ -112,10 +112,10 @@ function system(initRank, id, update, {
   if (events && !eventScopes.has(events)) throw new Error('Unknown event scope for ' + id);
   return Object.freeze({
     // Shared also covers modules imported for helpers by the opposite door.
-    // A tick scope alone says nothing about setup. Only isolate owners
-    // whose event and update declarations agree on a single door.
-    door: !shared && update && update.modes === events
-      ? events === ADVENTURE ? 'flight' : events === SWARM ? 'swarm' : null
+    // Setup belongs to the boot door. A flight-only campaign can still
+    // listen for kills in a nested Crucible match, where the mode flips.
+    door: !shared && update && update.modes === setup
+      ? setup === ADVENTURE ? 'flight' : setup === SWARM ? 'swarm' : null
       : null,
     id, initRank, lane, cap, platformRank, binding, idle, events: eventScopes.get(events) || null,
     registryName, aliases: Object.freeze(registryName === id ? aliases : [registryName, ...aliases]),
@@ -131,9 +131,9 @@ const declarations = [
   system(250, 'cloak', table(ALL)),
   system(300, 'lawSecurity', near(ADVENTURE, 6, 4)),
   system(260, 'scanner', near(ADVENTURE)),
-  system(270, 'spectrum', near(ADVENTURE), { module: '../systems/spectrum/index.js' }),
+  system(270, 'spectrum', near(ADVENTURE), { events: ADVENTURE, module: '../systems/spectrum/index.js' }),
   system(280, 'scanReveal', near(ADVENTURE)),
-  system(290, 'buildIdentity', calendar(ADVENTURE, 0)),
+  system(290, 'buildIdentity', calendar(ADVENTURE, 0), { events: ADVENTURE }),
   system(310, 'pirateDisguise', near(ADVENTURE), { events: ADVENTURE }),
   system(320, 'pirateParley', near(ADVENTURE, 6, 4), { events: ADVENTURE }),
   system(330, 'pirateDisengage', near(ADVENTURE), { shared: true, events: ADVENTURE }),
@@ -355,13 +355,13 @@ const declarations = [
   system(2590, 'noFireAdvisory', calendar(ADVENTURE, 52), { module: '../data/stationBubbles.js' }),
   system(2740, 'moralTrapSystem', calendar(ADVENTURE, 53), { registryName: 'moralTrap', module: '../systems/moralTrap.js' }),
   system(2750, 'moralMemory', calendar(ADVENTURE, 74), { exportName: 'moralMemorySystem' }),
-  system(2760, 'special500', calendar(ADVENTURE, 75), { module: '../systems/special500Director.js', exportName: 'special500Director' }),
-  system(2770, 'special500Spectacle', calendar(ADVENTURE, 76)),
-  system(2780, 'special500Question', calendar(ADVENTURE, 77)),
-  system(2790, 'special500Invoice', calendar(ADVENTURE, 78)),
-  system(2800, 'special500PortraitBuoys', calendar(ADVENTURE, 79)),
-  system(2810, 'special500Sommelier', calendar(ADVENTURE, 80)),
-  system(2850, 'special500CollectiveHours', calendar(ADVENTURE, 81)),
+  system(2760, 'special500', calendar(ADVENTURE, 75), { setup: ADVENTURE, module: '../systems/special500Director.js', exportName: 'special500Director' }),
+  system(2770, 'special500Spectacle', calendar(ADVENTURE, 76), { events: ADVENTURE }),
+  system(2780, 'special500Question', calendar(ADVENTURE, 77), { events: ADVENTURE }),
+  system(2790, 'special500Invoice', calendar(ADVENTURE, 78), { events: ADVENTURE }),
+  system(2800, 'special500PortraitBuoys', calendar(ADVENTURE, 79), { events: ADVENTURE }),
+  system(2810, 'special500Sommelier', calendar(ADVENTURE, 80), { events: ADVENTURE }),
+  system(2850, 'special500CollectiveHours', calendar(ADVENTURE, 81), { events: ADVENTURE }),
   system(200, 'voiceArbiter', glass(ALL), { cap: VOICE, module: '../ui/voiceArbiter.js' }),
   system(2890, 'mail', calendar(ADVENTURE, 54)),
   system(2900, 'worldClock', calendar(ADVENTURE, 55)),

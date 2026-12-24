@@ -29,9 +29,7 @@ import { flybyFocus } from '../systems/flybyFocus.js';
 import { telekinesis } from '../systems/telekinesis.js';
 import { cloak } from '../systems/cloak.js';
 import { scanner } from '../systems/scanner.js';
-import { spectrum } from '../systems/spectrum/index.js';
 import { scanReveal } from '../systems/scanReveal.js';
-import { buildIdentity } from '../systems/buildIdentity.js';
 import { lawSecurity } from '../systems/lawSecurity.js';
 import { pirateDisengage } from '../systems/pirateDisengage.js';
 import { aceMemory } from '../systems/aceMemory.js';
@@ -156,16 +154,9 @@ import { historyWear } from '../systems/historyWear.js';
 import { contractClausesSystem } from '../systems/contractClauses.js';
 import { moralTrapSystem } from '../systems/moralTrap.js';
 import { moralMemorySystem } from '../systems/moralMemory.js';
-import { special500Director } from '../systems/special500Director.js';
-import { special500Spectacle } from '../systems/special500Spectacle.js';
-import { special500Question } from '../systems/special500Question.js';
-import { special500Invoice } from '../systems/special500Invoice.js';
-import { special500PortraitBuoys } from '../systems/special500PortraitBuoys.js';
-import { special500Sommelier } from '../systems/special500Sommelier.js';
 import { special500DockLedger } from '../systems/special500DockLedger.js';
 import { special500HullLog } from '../systems/special500HullLog.js';
 import { special500ReadEverything } from '../systems/special500ReadEverything.js';
-import { special500CollectiveHours } from '../systems/special500CollectiveHours.js';
 import { createSpecial500Confessional } from '../systems/special500Confessional.js';
 import { createSpecial500DeathBell } from '../systems/special500DeathBell.js';
 import { createSpecial500ForgeKaraoke } from '../systems/special500ForgeKaraoke.js';
@@ -177,6 +168,8 @@ import { haul } from '../systems/haul.js';
 
 const doorImports = {
   flight: () => Promise.all([
+    import('../systems/spectrum/index.js').then(m => ['spectrum', m.spectrum]),
+    import('../systems/buildIdentity.js').then(m => ['buildIdentity', m.buildIdentity]),
     import('../systems/pirateDisguise.js').then(m => ['pirateDisguise', m.pirateDisguise]),
     import('../systems/pirateParley.js').then(m => ['pirateParley', m.pirateParley]),
     import('../systems/dockingCorridor.js').then(m => ['dockingCorridor', m.dockingCorridor]),
@@ -266,6 +259,13 @@ const doorImports = {
     import('../systems/traffic.js').then(m => ['traffic', m.traffic]),
     import('../systems/bandRadio.js').then(m => ['bandRadio', m.bandRadio]),
     import('../systems/crew.js').then(m => ['crew', m.crew]),
+    import('../systems/special500Director.js').then(m => ['special500', m.special500Director]),
+    import('../systems/special500Spectacle.js').then(m => ['special500Spectacle', m.special500Spectacle]),
+    import('../systems/special500Question.js').then(m => ['special500Question', m.special500Question]),
+    import('../systems/special500Invoice.js').then(m => ['special500Invoice', m.special500Invoice]),
+    import('../systems/special500PortraitBuoys.js').then(m => ['special500PortraitBuoys', m.special500PortraitBuoys]),
+    import('../systems/special500Sommelier.js').then(m => ['special500Sommelier', m.special500Sommelier]),
+    import('../systems/special500CollectiveHours.js').then(m => ['special500CollectiveHours', m.special500CollectiveHours]),
     import('../systems/worldPressure.js').then(m => ['worldPressure', m.worldPressure]),
   ]),
   swarm: () => Promise.all([
@@ -309,9 +309,9 @@ function createLookup(options) {
     ['telekinesis', telekinesis],
     ['cloak', cloak],
     ['scanner', scanner],
-    ['spectrum', spectrum],
+    ...(!options.door || options.door === 'flight' ? [['spectrum', options.spectrum]] : []),
     ['scanReveal', scanReveal],
-    ['buildIdentity', buildIdentity],
+    ...(!options.door || options.door === 'flight' ? [['buildIdentity', options.buildIdentity]] : []),
     ['lawSecurity', lawSecurity],
     ...(!options.door || options.door === 'flight' ? [['pirateDisguise', options.pirateDisguise]] : []),
     ...(!options.door || options.door === 'flight' ? [['pirateParley', options.pirateParley]] : []),
@@ -527,16 +527,16 @@ function createLookup(options) {
     ['contractClausesSystem', contractClausesSystem],
     ['moralTrapSystem', moralTrapSystem],
     ['moralMemory', moralMemorySystem],
-    ['special500', special500Director],
-    ['special500Spectacle', special500Spectacle],
-    ['special500Question', special500Question],
-    ['special500Invoice', special500Invoice],
-    ['special500PortraitBuoys', special500PortraitBuoys],
-    ['special500Sommelier', special500Sommelier],
+    ...(!options.door || options.door === 'flight' ? [['special500', options.special500]] : []),
+    ...(!options.door || options.door === 'flight' ? [['special500Spectacle', options.special500Spectacle]] : []),
+    ...(!options.door || options.door === 'flight' ? [['special500Question', options.special500Question]] : []),
+    ...(!options.door || options.door === 'flight' ? [['special500Invoice', options.special500Invoice]] : []),
+    ...(!options.door || options.door === 'flight' ? [['special500PortraitBuoys', options.special500PortraitBuoys]] : []),
+    ...(!options.door || options.door === 'flight' ? [['special500Sommelier', options.special500Sommelier]] : []),
     ['special500DockLedger', special500DockLedger],
     ['special500HullLog', special500HullLog],
     ['special500ReadEverything', special500ReadEverything],
-    ['special500CollectiveHours', special500CollectiveHours],
+    ...(!options.door || options.door === 'flight' ? [['special500CollectiveHours', options.special500CollectiveHours]] : []),
     ['special500Confessional', createSpecial500Confessional()],
     ['special500DeathBell', createSpecial500DeathBell()],
     ['special500ForgeKaraoke', createSpecial500ForgeKaraoke()],
