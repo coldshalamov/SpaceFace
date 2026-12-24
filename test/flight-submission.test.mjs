@@ -897,6 +897,45 @@ test('lit flight draws share the view rig, keep shadow units and republish chang
   assert.ok(released.has(restored));
 });
 
+test('light matrices survive material switches, update in place and republish after context loss', () => {
+  const { canvas, context, draws } = createContext([
+    { name: 'directionalShadowMatrix[0]', type: 0x8b5c, size: 1 },
+    { name: 'spotLightMatrix[0]', type: 0x8b5c, size: 1 },
+    { name: 'spotLightShadows[0].shadowBias', type: 0x1406, size: 1 },
+  ]);
+  const uploads = [], biases = [];
+  context.uniformMatrix4fv = (name, transpose, data) => uploads.push([name, data[12]]);
+  context.uniform1f = (name, value) => biases.push(value);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const sun = new THREE.DirectionalLight(), lamp = new THREE.SpotLight();
+  sun.castShadow = lamp.castShadow = true;
+  sun.shadow.matrix.makeTranslation(1, 0, 0);
+  lamp.shadow.matrix.makeTranslation(2, 0, 0);
+  scene.add(sun, lamp);
+  const geometry = new THREE.PlaneGeometry();
+  for (let i = 0; i < 8; i++) scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  assert.equal(draws.length, 16);
+  assert.deepEqual(uploads, [['directionalShadowMatrix[0]', 1], ['spotLightMatrix[0]', 2]]);
+  lamp.shadow.matrix.elements[12] = 3;
+  lamp.shadow.bias = 0.0125;
+  renderer.render(scene, camera);
+  assert.equal(uploads.length, 3);
+  assert.deepEqual(uploads[2], ['spotLightMatrix[0]', 3]);
+  assert.deepEqual(biases, [0, 0.0125]);
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  renderer.render(scene, camera);
+  assert.deepEqual(uploads.slice(3), [['directionalShadowMatrix[0]', 1], ['spotLightMatrix[0]', 3]]);
+  renderer.dispose();
+});
+
 test('a nested lit pass restores the parent rig on the same camera, including equal-sized layouts', () => {
   const { canvas, context } = createContext();
   const { writes, draws } = observeLightBuffers(context);

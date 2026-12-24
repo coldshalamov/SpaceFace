@@ -6296,6 +6296,17 @@ function setValueM4Array( gl, v ) {
 
 	const data = flatten( v, this.size, 16 );
 
+	// SpaceFace: a light rig is common to many materials. Compare the actual
+	// float values on this linked program: shadow cameras move in place and
+	// flatten() reuses its scratch array across lights, programs and passes.
+	if ( this.id === 'spotLightMatrix' || this.id === 'directionalShadowMatrix' || this.id === 'pointShadowMatrix' ) {
+
+		if ( arraysEqual( this.cache, data ) ) return;
+		this.cache.length = data.length;
+		copyArray( this.cache, data );
+
+	}
+
 	gl.uniformMatrix4fv( this.addr, false, data );
 
 }
@@ -20284,12 +20295,37 @@ class WebGLRenderer {
 
 		}
 
-		function getUniformList( materialProperties ) {
+		// SpaceFace: flight programs already source most of the rig from a
+		// block. Compile the remaining numeric light flags from the linked
+		// uniforms once, instead of walking every light type on every surface.
+		const lightFlags = new Set( [
+			'ambientLightColor', 'directionalLights', 'pointLights', 'spotLights',
+			'lightProbe', 'directionalLightShadows', 'pointLightShadows',
+			'spotLightShadows', 'rectAreaLights', 'hemisphereLights'
+		] );
+
+		function getUniformList( materialProperties, refreshLights ) {
 
 			if ( materialProperties.uniformsList === null ) {
 
 				const progUniforms = materialProperties.currentProgram.getUniforms();
 				materialProperties.uniformsList = WebGLUniforms.seqWithValue( progUniforms.seq, materialProperties.uniforms );
+				if ( materialProperties.needsLights ) {
+
+					materialProperties.lightFlags = materialProperties.uniformsList.filter( u => lightFlags.has( u.id ) );
+
+				}
+
+			}
+
+			if ( materialProperties.needsLights && refreshLights !== undefined ) {
+
+				const flags = materialProperties.lightFlags;
+				for ( let i = 0; i < flags.length; i ++ ) {
+
+					materialProperties.uniforms[ flags[ i ].id ].needsUpdate = refreshLights;
+
+				}
 
 			}
 
@@ -20791,21 +20827,6 @@ class WebGLRenderer {
 
 				if ( program.sfFrameIndex === undefined ) p_uniforms.setValue( _gl, 'toneMappingExposure', _this.toneMappingExposure );
 
-				if ( materialProperties.needsLights ) {
-
-					// the current material requires lighting info
-
-					// note: all lighting uniforms are always set correctly
-					// they simply reference the renderer's state for their
-					// values
-					//
-					// use the current material's .needsUpdate flags to set
-					// the GL state when required
-
-					markUniformsLightsNeedsUpdate( m_uniforms, refreshLights, program );
-
-				}
-
 				// refresh uniforms common to several materials
 
 				if ( program.sfFrameIndex === undefined && fog && material.fog === true ) {
@@ -20835,7 +20856,7 @@ class WebGLRenderer {
 
 				}
 
-				WebGLUniforms.upload( _gl, getUniformList( materialProperties ), m_uniforms, textures );
+				WebGLUniforms.upload( _gl, getUniformList( materialProperties, refreshLights ), m_uniforms, textures );
 
 			}
 
@@ -20888,28 +20909,6 @@ class WebGLRenderer {
 			}
 
 			return program;
-
-		}
-
-		// If uniforms are marked as clean, they don't need to be loaded to the GPU.
-
-		function markUniformsLightsNeedsUpdate( uniforms, value, program ) {
-
-			if ( program.sfLightLayout === undefined ) {
-
-				uniforms.ambientLightColor.needsUpdate = value;
-				uniforms.directionalLights.needsUpdate = value;
-				uniforms.pointLights.needsUpdate = value;
-				uniforms.spotLights.needsUpdate = value;
-
-			}
-
-			uniforms.lightProbe.needsUpdate = value;
-			uniforms.directionalLightShadows.needsUpdate = value;
-			uniforms.pointLightShadows.needsUpdate = value;
-			uniforms.spotLightShadows.needsUpdate = value;
-			uniforms.rectAreaLights.needsUpdate = value;
-			uniforms.hemisphereLights.needsUpdate = value;
 
 		}
 
