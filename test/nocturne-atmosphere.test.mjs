@@ -160,7 +160,17 @@ test('steady scenes reuse bounded targets/materials; changed sources and camera 
   assert.equal(h.pass.getDiagnostics().historyReason, 'camera-cut-or-projection');
   for (let i = 0; i < 60; i++) h.pass.render(h.depth, h.camera);
   assert.deepEqual(h.pass.contextLossResources(), resources);
-  assert.equal(new Set(h.renderer.draws.map((d) => d.target)).size, 2);
+  const targets = new Set(h.renderer.draws.map((d) => d.target));
+  assert.equal(targets.size, 2);
+  for (const target of targets) {
+    const [scatter, depth] = target.textures;
+    assert.equal(scatter.format, THREE.RGBAFormat);
+    assert.equal(depth.format, THREE.RGFormat);
+    assert.equal(depth.type, THREE.HalfFloatType);
+    assert.equal(depth.minFilter, THREE.NearestFilter);
+    assert.equal(depth.magFilter, THREE.NearestFilter);
+  }
+  assert.equal(h.pass.getDiagnostics().estimatedTargetBytes, 2 * 160 * 90 * 12);
   assert.equal(new Set(h.renderer.draws.map((d) => d.material)).size, 1);
   assert.equal(h.pass.getDiagnostics().width, 160);
   assert.equal(h.pass.getDiagnostics().height, 90);

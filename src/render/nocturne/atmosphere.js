@@ -42,7 +42,7 @@ export function createAtmosphereCompositeUniforms() {
 }
 
 // Four depth-weighted taps reconstruct scattering independently of RGB scene filtering. History
-// depth is logarithmic view distance (RGBA16F), avoiding the precision collapse of raw hardware
+// depth is logarithmic view distance (RG16F), avoiding the precision collapse of raw hardware
 // depth stored in a half float. The final HDR sample carries transmittance in alpha.
 export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
   uniform sampler2D tNocturneScatter;
@@ -61,8 +61,6 @@ export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
     return exp(-abs(viewDepth - (exp2(h.x) - 1.0)) / tolerance);
   }
   vec4 sampleNocturneAtmosphere(vec2 uv, vec2 depthUv) {
-    float depth = texture2D(tNocturneSceneDepth, depthUv).r;
-    float viewDepth = nocturneViewDepth(depth);
     vec2 p = uv / uNocturneTexel - 0.5;
     ivec2 base = ivec2(floor(p));
     ivec2 last = textureSize(tNocturneDepth, 0) - 1;
@@ -72,6 +70,15 @@ export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
     vec2 b = texelFetch(tNocturneDepth, ivec2(hi.x, lo.y), 0).rg;
     vec2 c = texelFetch(tNocturneDepth, ivec2(lo.x, hi.y), 0).rg;
     vec2 d = texelFetch(tNocturneDepth, hi, 0).rg;
+    // Vacuum is exactly (zero radiance, unit transmittance), under every
+    // weighting including the rejection case. No scene or scatter read.
+    // Preserve the sky bit on a mixed footprint and the equal-depth path.
+    vec4 tags = vec4(a.y, b.y, c.y, d.y);
+    if (all(greaterThan(abs(tags - 0.5), vec4(1.0)))) return vec4(0.0, 0.0, 0.0, 1.0);
+    tags = clamp(tags, 0.0, 1.0);
+    a.y = tags.x; b.y = tags.y; c.y = tags.z; d.y = tags.w;
+    float depth = textureLod(tNocturneSceneDepth, depthUv, 0.0).r;
+    float viewDepth = nocturneViewDepth(depth);
     bool sky = depth > 0.999999;
     float tolerance = max(0.5, viewDepth * 0.015);
     float wa = depthWeight(a, sky, viewDepth, tolerance);
@@ -111,7 +118,7 @@ const FRAGMENT = /* glsl */`
   precision highp float;
   in vec2 vUv;
   layout(location = 0) out vec4 outScatter;
-  layout(location = 1) out vec4 outDepth;
+  layout(location = 1) out vec2 outDepth;
   uniform sampler2D tDepth;
   uniform sampler2D tHistory;
   uniform sampler2D tHistoryDepth;
@@ -216,7 +223,9 @@ const FRAGMENT = /* glsl */`
     float surfaceDistance = length(surface - ro);
     float viewDepth = max(0.0, -(uView * vec4(surface, 1.0)).z);
     bool sky = depth > 0.999999;
-    outDepth = vec4(log2(1.0 + viewDepth), sky ? 1.0 : 0.0, 0.0, 1.0);
+    // G = 0 surface, 1 sky. -1 and 2 denote the same two classes
+    // with an empty ray. History still tests G > 0.5 on nearest taps.
+    outDepth = vec2(log2(1.0 + viewDepth), sky ? 1.0 : 0.0);
     float enter = 1e20, leave = 0.0;
     for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
       if (i >= uMediumCount) break;
@@ -224,7 +233,11 @@ const FRAGMENT = /* glsl */`
       if (interval.y > interval.x) { enter = min(enter, interval.x); leave = max(leave, interval.y); }
     }
     leave = min(leave, surfaceDistance);
-    if (leave <= enter) { outScatter = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    if (leave <= enter) {
+      outDepth.y = sky ? 2.0 : -1.0;
+      outScatter = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
     float stepSize = (leave - enter) / float(uSteps);
     // Spatially scrambled, deterministic eight-frame sequence. History is invalidated on source
     // changes; the jitter does not mutate simulation RNG or require noise textures.
@@ -259,6 +272,7 @@ const FRAGMENT = /* glsl */`
       totalWeight += weight;
       transmittance *= stepTransmittance;
     }
+    if (totalWeight == 0.0) outDepth.y = sky ? 2.0 : -1.0;
     vec4 result = vec4(scattering, transmittance);
     if (uHistory > 0.0 && totalWeight > 0.00001) {
       vec3 representative = ro + rd * (weightedDistance / totalWeight);
@@ -391,6 +405,9 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       });
       target.texture.name = `NOCTURNE:ScatteringHistory${i}`;
       target.textures[1].name = `NOCTURNE:DepthHistory${i}`;
+      // The same EXT_color_buffer_float check gating this pass guarantees
+      // RG16F renderability. Retain both half floats, drop two unused lanes.
+      target.textures[1].format = THREE.RGFormat;
       // Bilinear depth history can invent an occluder at silhouettes. Color is filtered only after
       // the matching depth taps establish a correspondence.
       target.textures[1].minFilter = THREE.NearestFilter;
@@ -644,7 +661,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       steps: policy.steps, media: uniforms.uMediumCount.value, lights: uniforms.uLightCount.value,
       mediaCap: NOCTURNE_MEDIA_CAP, lightCap: NOCTURNE_SCATTER_LIGHT_CAP,
       passes: active ? 1 : 0, targets: targets.length, textures: targets.length * 2,
-      estimatedTargetBytes: targets.length * 2 * lowW * lowH * 8,
+      estimatedTargetBytes: targets.length * lowW * lowH * (8 + 4),
       historyValid, historyRejects, historyReason, generation, renderedFrames, vacuumFrames,
       shadowedLightId, shadowMode: shadowedLightId == null ? 'unshadowed' : 'one-selected-spot-pcf',
       shadowEncoding: shadowedLightId == null ? null : ['packed-rgba', 'native-depth', 'native-depth-comparison'][uniforms.uShadowEncoding.value],
