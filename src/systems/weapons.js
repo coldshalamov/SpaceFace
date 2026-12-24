@@ -859,129 +859,87 @@ export const weapons = {
   update(dt, state) {
     if (state.mode !== 'flight') return;
 
-    // Quiet Ceres / open flight: sleeping NPCs with cold weapons still paid full
-    // weaponShips walks (_tickWeapons + NPC fire service) every tick. Latch when the
-    // typed projectile/vectorMine lanes are empty and every non-player weapon ship is
-    // sleeping with no cooldown/heat/vent/plant/fire; player service stays live.
-    // Wake on membership, live projectiles/mines, attack bag, beam owners, or 0.5 s rescan.
-    // Soft-GPU fps not claimed. Different angle from held packCombat single-dirty /
-    // sampleProjectileEvidence surface-cadence / preStep-all-sleeping.
-    const membership = entityIndexVersion(state);
-    const tick = state.tick | 0;
-    const attackEmpty = !this._attackLive || this._attackLive.size === 0;
-    const beamsIdle = this._beamFiring.size === 0 && this._beamFiringPrev.size === 0;
-    const projectilesIdle = !anyIndexedProjectile(state);
-    const minesIdle = !anyIndexedVectorMine(state);
-    const quiet = this._weaponsQuiet;
-    // Tactical AI runs earlier in the registry tick and publishes quietLatched.
-    // When AI is awake, NPCs may take fire intent without membership churn — wake with it.
-    // Absent tactical runtime (fixtures) keeps membership/rescan/projectile wakes only.
-    const tacticalQuiet = !state.tacticalAiRuntime
-      || state.tacticalAiRuntime.quietLatched !== false;
-    if (quiet
-      && membership != null
-      && quiet.membership === membership
-      && attackEmpty
-      && beamsIdle
-      && projectilesIdle
-      && minesIdle
-      && tacticalQuiet
-      && ((tick - (quiet.armedTick | 0)) < WEAPONS_NPC_QUIET_RESCAN_TICKS)) {
-      this._runWeaponsNpcQuietIdle(dt, state);
-      return;
-    }
-    const tacticalQuietArm = !state.tacticalAiRuntime
-      || state.tacticalAiRuntime.quietLatched !== false;
-    if (membership != null
-      && attackEmpty
-      && beamsIdle
-      && projectilesIdle
-      && minesIdle
-      && tacticalQuietArm
-      && npcWeaponsSubsystemQuiet(state)) {
-      this._weaponsQuiet = { membership, armedTick: tick };
-      this._runWeaponsNpcQuietIdle(dt, state);
-      return;
+    // A live attack, shot, beam or mine wakes NPC service immediately. Only
+    // sleeping, cold NPCs can retain the latch across a stable membership.
+    const previous = this._weaponsQuiet;
+    if (!this._attackLive?.size && !this._beamFiring.size && !this._beamFiringPrev.size
+        && state.tacticalAiRuntime?.quietLatched !== false
+        && !anyIndexedProjectile(state) && !anyIndexedVectorMine(state)) {
+      const membership = entityIndexVersion(state);
+      const tick = state.tick | 0;
+      if (membership != null) {
+        if (previous?.membership === membership && tick - previous.armedTick < WEAPONS_NPC_QUIET_RESCAN_TICKS) {
+          return this._runWeaponsNpcQuietIdle(dt, state);
+        }
+        if (npcWeaponsSubsystemQuiet(state)) {
+          this._weaponsQuiet = { membership, armedTick: tick };
+          return this._runWeaponsNpcQuietIdle(dt, state);
+        }
+      }
     }
     this._weaponsQuiet = null;
+    this._runWeaponStep(dt, state, false);
+  },
 
-    sampleProjectileEvidence(state,this.bus);
+  _runWeaponsNpcQuietIdle(dt, state) {
+    this._runWeaponStep(dt, state, true);
+  },
+
+  _runWeaponStep(dt, state, quiet) {
+    sampleProjectileEvidence(state, this.bus);
     ensureWeaponRuntime(this);
-    pruneAttackLive(this, state);
+    if (!quiet) pruneAttackLive(this, state);
     resetWeaponDiagnostics(this._diag);
-
-    // Beams are transient per-tick rays; combat normally rebuilds state.combat.beams but may be a
-    // stub this wave, so we clear it ourselves to keep it from growing unbounded.
     if (state.combat) {
       if (!Array.isArray(state.combat.beams)) state.combat.beams = [];
       else state.combat.beams.length = 0;
     }
-    this._beamFiringPrev.clear();
-    for (const ownerId of this._beamFiring) this._beamFiringPrev.add(ownerId);
-    this._beamFiring.clear();
+    const previous = this._beamFiringPrev;
+    this._beamFiringPrev = this._beamFiring;
+    this._beamFiring = previous;
+    previous.clear();
 
-    // 1) cool/recharge every weapon instance + steer in-flight homing projectiles.
-    this._tickWeapons(dt, state);
-    this._steerHoming(dt, state);
-    serviceOpticRekindle(this, state);
-    // SEED-SW-21/22/23 — armory behaviors that own a per-tick seam: mortar shells land and
-    // detonate, the debris ring keeps its orbit, and a glaive carves back once.
-    this._tickMortarShots(dt, state);
-    this._tickDebrisOrbit(dt, state);
-    this._tickReturnArc(dt, state);
-
-    // 2) fire — player first, then NPC ships.
-    const player = this.helpers.getEntity(state.playerId);
-    if (player && player.alive && !player.flags.docked) {
-      // Cruise charge/cruise blocks the player's own weapons (spec2/02 §1). NPC weapons keep firing.
-      const cruise = state.player && state.player.cruise;
-      const playerFireBlocked = cruise && (cruise.phase === 'charging' || cruise.phase === 'cruising');
-
-      // LMB is still the trigger. G supplies a transient hostile lock and per-mount lead,
-      // independently of the steering ribbon; the mode does not fire without a trigger.
-      // Cruise charge/cruise forces firing=false but still services the ship so beams release and
-      // cooldowns/heat tick down (spec2/02 §1).
-      let firing = false;
-      let forcedTarget = null;
-      if (!playerFireBlocked) {
-        firing = !!state.input.fire;
-        if (state.input.actions?.tetherFire) firing = false;
-      }
-      // Massline tether-lock fire control (§3.1, player only): a line on a hostile IS the firing solution. The constrained-motion solver owns
-      // the aim (no G toggle needed, selection stays free for throw aims), and held fire only
-      // releases rounds on solution frames (gate applied per-mount in _serviceProjectileWeapon),
-      // so sustained LMB reads as the guns tracking rather than spraying.
-      const tetherGate = this._tetherFireSolution(player, state);
-      if (tetherGate) {
-        forcedTarget = tetherGate.target;
-      }
-      // MIXED BATTERY (auto-aim path). state.input.aimAngle can carry exactly one lead solution and
-      // it is the PRIMARY mount's — so pulse/autocannon/railgun all gimbaled to the pulse's 320
-      // intercept and two thirds of the battery knowingly fired short. Handing the auto-target down
-      // as the forced target makes each mount re-solve at its own projectile speed
-      // (_serviceProjectileWeapon below), and lets hitscan beams drop the lead entirely.
-      // `input.autoAim` is written ONLY by combat/autoTargetMode.tickAutoTarget, so a cursor aim the
-      // player set by hand is never re-led behind their back.
-      if (!forcedTarget) {
-        forcedTarget = validAutoAimTarget(state, this.helpers, player);
-      }
-      if (!(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
-      const aimAngle = tetherGate
-        ? tetherGate.angle
-        : (Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot);
-      // Transient mirror of WHAT THE GUNS ARE ACTUALLY SHOOTING AT, written by the system that owns
-      // firing (single-owner rule: HUD reads, we write). It differs from state.player.targetId
-      // exactly when the Massline has claimed the guns, which is precisely the case a target panel
-      // must not describe wrongly. Recomputed every tick; never mirrors a dead or recycled id.
-      const liveSelected = lockedBody(state);
-      state.player.gunTargetId = forcedTarget && forcedTarget.id != null
-        ? forcedTarget.id
-        : (liveSelected ? liveSelected.id : null);
-      this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
+    if (quiet) {
+      this._tickPlayerWeaponsOnly(dt, state);
+      serviceOpticRekindle(this, state);
     } else {
-      if (player && !(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
-      if (state.player && state.player.gunTargetId != null) state.player.gunTargetId = null;
+      this._tickWeapons(dt, state);
+      // Ordinary rounds need one scan, not three. A guidance or optic callback
+      // can change the lane before mortars, as can an orbit claim before arcs.
+      const specials = this._steerHoming(dt, state) || this._mortarShots?.size || this._opticSpent?.size;
+      serviceOpticRekindle(this, state);
+      if (specials) this._tickMortarShots(dt, state);
+      const orbit = this._tickDebrisOrbit(dt, state);
+      if (specials || orbit) this._tickReturnArc(dt, state);
     }
+
+    const player = this.helpers.getEntity(state.playerId);
+    if (player && !state.input?.fire) this._releasePlayerOrdnanceNotices(player);
+    if (player?.alive && !player.flags.docked) {
+      const phase = state.player?.cruise?.phase;
+      const firing = phase !== 'charging' && phase !== 'cruising'
+        && !!state.input.fire && !state.input.actions?.tetherFire;
+      // A tether owns the solution ahead of auto-aim. Pass the actual target
+      // to every mount so mixed batteries use their own speed and socket.
+      const gate = this._tetherFireSolution(player, state);
+      const target = gate?.target || validAutoAimTarget(state, this.helpers, player);
+      if (state.player) state.player.gunTargetId = target?.id ?? lockedBody(state)?.id ?? null;
+      if (!quiet || firing || target || gate) {
+        const aim = gate ? gate.angle : Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot;
+        this._serviceShip(player, firing, true, dt, state, aim, target, gate);
+      }
+    } else if (state.player?.gunTargetId != null) state.player.gunTargetId = null;
+
+    if (!quiet) this._fireNpcWeapons(dt, state);
+    this._emitStoppedBeams(state);
+    if (!quiet) this._tickVectorMines(dt, state);
+    const runtime = state.weaponRuntime ||= {};
+    runtime.diagnostics = this._diag;
+    runtime.attack = this._attackMetrics;
+    publishWeaponsQuiet(state, quiet);
+  },
+
+  _fireNpcWeapons(dt, state) {
     const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships))
       || state.entityList;
     for (const e of ships) {
@@ -1000,148 +958,68 @@ export const weapons = {
       const aimAngle = (intent && intent.aimAngle != null) ? intent.aimAngle : e.rot;
       this._serviceShip(e, firing, false, dt, state, aimAngle, null);
     }
-
-    // 3) beam release → one precise stop receipt for each mount that stopped firing.
-    this._emitStoppedBeams(state);
-    // 4) physics-weapon consequences (SF-10): tick deployed vector mines (arm → proximity → radial
-    // impulse). Helm-loss and RCS disruption are owned by tumbleStates so there is one control
-    // writer.
-    this._tickVectorMines(dt, state);
-    state.weaponRuntime = state.weaponRuntime || {};
-    state.weaponRuntime.diagnostics = this._diag;
-    state.weaponRuntime.attack = this._attackMetrics;
-    publishWeaponsQuiet(state, false);
-  },
-
-  /**
-   * NPC-idle quiet path: stunt evidence + player weapon tick/service only.
-   * Skips sleeping-NPC _tickWeapons walk, NPC fire loop, homing steer, and mines.
-   */
-  _runWeaponsNpcQuietIdle(dt, state) {
-    sampleProjectileEvidence(state, this.bus);
-    ensureWeaponRuntime(this);
-    // attackLive proven empty by latch predicate — skip prune walk
-    resetWeaponDiagnostics(this._diag);
-    if (state.combat) {
-      if (!Array.isArray(state.combat.beams)) state.combat.beams = [];
-      else state.combat.beams.length = 0;
-    }
-    // beamsIdle proven by latch — sets already empty; keep clears for identity
-    this._beamFiringPrev.clear();
-    this._beamFiring.clear();
-
-    this._tickPlayerWeaponsOnly(dt, state);
-    // Review fix: the quiet path must still service optic rekindle — a spent prism
-    // heals after OPTIC_SPEND_QUIET sim-seconds untouched and _opticSpent is not a
-    // latch predicate, so omitting this call kept discharged cells dark forever
-    // during sustained quiet. Empty Set makes the call near-free.
-    serviceOpticRekindle(this, state);
-
-    const player = this.helpers.getEntity(state.playerId);
-    if (player && player.alive && !player.flags.docked) {
-      const cruise = state.player && state.player.cruise;
-      const playerFireBlocked = cruise && (cruise.phase === 'charging' || cruise.phase === 'cruising');
-      let firing = false;
-      let forcedTarget = null;
-      if (!playerFireBlocked) {
-        firing = !!state.input.fire;
-        if (state.input.actions?.tetherFire) firing = false;
-      }
-      if (!(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
-      const tetherGate = this._tetherFireSolution(player, state);
-      if (tetherGate) forcedTarget = tetherGate.target;
-      if (!forcedTarget) {
-        forcedTarget = validAutoAimTarget(state, this.helpers, player);
-      }
-      const liveSelected = lockedBody(state);
-      // Quiet idle: no trigger / forced target / tether gate → skip mount service.
-      // Cooldown/heat already advanced in _tickPlayerWeaponsOnly.
-      if (firing || forcedTarget || tetherGate) {
-        const aimAngle = tetherGate
-          ? tetherGate.angle
-          : (Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot);
-        state.player.gunTargetId = forcedTarget && forcedTarget.id != null
-          ? forcedTarget.id
-          : (liveSelected ? liveSelected.id : null);
-        this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
-      } else if (state.player) {
-        // Review fix: mirror the normal path's per-tick mirror — a non-firing
-        // player holding a live selected target must keep gunTargetId == targetId;
-        // nulling it blanks the target panel while latched. Never mirrors a dead/recycled id.
-        state.player.gunTargetId = liveSelected ? liveSelected.id : null;
-      }
-    } else {
-      if (player && !(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
-      if (state.player && state.player.gunTargetId != null) state.player.gunTargetId = null;
-    }
-
-    // beamsIdle — prev/current empty; emit is a no-op Set walk
-    this._emitStoppedBeams(state);
-    state.weaponRuntime = state.weaponRuntime || {};
-    state.weaponRuntime.diagnostics = this._diag;
-    state.weaponRuntime.attack = this._attackMetrics;
-    publishWeaponsQuiet(state, true);
   },
 
   _tickPlayerWeaponsOnly(dt, state) {
     const player = this.helpers.getEntity(state.playerId);
-    if (player && player.alive && player.type === 'ship') {
-      const ws = player.data && player.data.weapons;
-      if (ws) {
-        for (const w of ws) {
-          advancePlayerCooldown(w, dt, player, this._byId.get(w.defId), state);
-        }
-        this._tickVent(player, dt, state);
-        this._tickLock(player, dt);
-      }
-      tickMomentumSinkPlant(state, player, this._momentumSinkImpulse, this._entityGetter);
-    }
+    if (player?.alive && player.type === 'ship') this._tickShipMounts(player, dt, state, true);
     this._publishIncomingLock(state);
   },
 
-  // --- per-instance timers (cooldown, heat dissipation, lock decay) ---
+  // Cool and lock in roster order. Identify the first incoming lock here
+  // instead of rereading every combat record immediately after this loop.
   _tickWeapons(dt, state) {
-    const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships)) || state.entityList;
+    const ships = state.entityIndex?.weaponShips || state.entityIndex?.ships || state.entityList;
     const playerId = state.playerId;
-    for (let si = 0; si < ships.length; si++) {
-      const e = ships[si];
-      if (!e || e.type !== 'ship' || !e.alive) continue;
+    let incoming = null;
+    for (let i = 0; i < ships.length; i++) {
+      const e = ships[i];
+      if (!e?.alive || e.type !== 'ship') continue;
       if (e.physicsSleeping === true && !npcWeaponsNeedTick(e, state)) continue;
-      const ws = e.data && e.data.weapons;
-      if (ws) {
-        const intent = e.data && e.data.intent;
-        // CW-WPN item 4: a turret cradle between shots still traverses at the same slew limit.
-        // Firing ticks step in _serviceProjectileWeapon; stepping here too would double the rate,
-        // so this pass only owns the idle traverse (and the return-to-nose of a turret with no aim).
-        const firingIntent = !!(intent && intent.fire);
-        const isPlayer = e.id === playerId;
-        const idleTurret = !firingIntent && !isPlayer;
-        const idleAim = intent && Number.isFinite(intent.aimAngle) ? intent.aimAngle : e.rot;
-        const dissipMult = isPlayer ? 0 : WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
-        for (let wi = 0; wi < ws.length; wi++) {
-          const w = ws[wi];
-          const def = this._byId.get(w.defId) || {};
-          if (isPlayer) advancePlayerCooldown(w, dt, e, def, state);
-          else if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
-          if (!isPlayer && w._heat > 0) {
-            const baseDissip = w.heatDissip != null ? w.heatDissip : (def.heatDissip || 0);
-            const dissip = baseDissip * dissipMult;
-            if (dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
-          }
-          if (idleTurret && this._isTurretMount(w, def)
-            && (w.tracking || def.tracking) !== 'homing') {
-            this._stepTurretBearing(e, w, def, idleAim, dt);
-          }
-        }
-        // Forced-vent lockout — see WEAPON_VENT_S / PLAYER_GUN_LOCK_S. Runs after the normal
-        // cooldown so a freshly-pegged gun trips the vent this tick.
-        this._tickVent(e, dt, state);
-        // Missile lock build/decay lives on the ship's combat block.
-        this._tickLock(e, dt, state);
-      }
-      tickMomentumSinkPlant(state, e, this._momentumSinkImpulse, this._entityGetter);
+      const isPlayer = e.id === playerId;
+      this._tickShipMounts(e, dt, state, isPlayer);
+      if (!isPlayer && !incoming && playerId != null && holdsLock(e, playerId)) incoming = e;
     }
-    this._publishIncomingLock(state);
+    this._publishIncomingLock(state, incoming);
+  },
+
+  _tickShipMounts(e, dt, state, isPlayer) {
+    const ws = e.data?.weapons;
+    if (ws) {
+      const intent = e.data.intent;
+      const idleTurret = !isPlayer && !intent?.fire;
+      const idleAim = Number.isFinite(intent?.aimAngle) ? intent.aimAngle : e.rot;
+      const now = state.simTime || 0;
+      let firstSeeker = ws.length;
+      let dissipMult, needsVent = isPlayer;
+      for (let i = 0; i < ws.length; i++) {
+        const w = ws[i];
+        const def = this._byId.get(w.defId);
+        const tracking = w.tracking || def?.tracking;
+        if (tracking === 'homing' && firstSeeker === ws.length) firstSeeker = i;
+        if (isPlayer) {
+          advancePlayerCooldown(w, dt, e, def, state);
+          continue;
+        }
+        if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
+        if (w._heat > 0) {
+          dissipMult ??= WEAPON_RECHARGE_MULT * weaponHeatDissipScale(state, e);
+          const dissip = (w.heatDissip ?? (def?.heatDissip || 0)) * dissipMult;
+          if (dissip > 0) w._heat = Math.max(0, w._heat - dissip * dt);
+          const max = w.heatMax ?? def?.heatMax;
+          if (Number.isFinite(max) && max > 0 && w._heat >= max) needsVent = true;
+        }
+        if (isMountLocked(w, now)) needsVent = true;
+        // Firing cradles traverse in projectile service, exactly once per tick.
+        if (idleTurret && tracking !== 'homing' && this._isTurretMount(w, def)) {
+          this._stepTurretBearing(e, w, def, idleAim, dt);
+        }
+      }
+      if (needsVent) this._tickVent(e, dt, state);
+      else if (ws.length) e.data._weaponVenting = false;
+      this._tickLock(e, dt, state, firstSeeker);
+    }
+    tickMomentumSinkPlant(state, e, this._momentumSinkImpulse, this._entityGetter);
   },
 
   // Save-load clear (fh2-refvid-01 §7): an old save can carry a player mount's heat and
@@ -1256,19 +1134,20 @@ export const weapons = {
     return true;
   },
 
-  _tickLock(e, dt, state) {
+  _tickLock(e, dt, state, firstSeeker = 0) {
     // A caller that forgets `state` must not produce a permanently-frozen occasional window —
     // fall back to the system's bound state rather than evaluating simTime as 0.
     state = state || this.state;
     const ws = e.data && e.data.weapons;
     const combat = e.data && e.data.combat;
     if (!ws || !combat) return;
-    const tgt = this._resolveTarget(e);
+    const tgt = firstSeeker < ws.length ? this._resolveTarget(e) : null;
     // Does this ship carry any lock-requiring weapon that is open this tick? An `occasional`
     // rack is ignored while its window is closed so the incoming-lock warning re-arms per
     // actual launch window instead of crying wolf between volleys.
     let needsLock = false, lockTimeS = Infinity;
-    for (const w of ws) {
+    for (let i = firstSeeker; i < ws.length; i++) {
+      const w = ws[i];
       const def = this._byId.get(w.defId) || {};
       const tracking = w.tracking || def.tracking;
       if (tracking === 'homing' && this._mountRoleOpen(e, w, def, state)) {
@@ -1319,25 +1198,21 @@ export const weapons = {
    * Incoming missile lock on the player. World jump interdiction and the MISSILE LOCK alert
    * both listen to `combat:lockChanged`; nothing used to emit it, so both stayed dead.
    */
-  _publishIncomingLock(state) {
-    const playerId = state && state.playerId;
-    let locked = false;
-    let shooterId = null, shooterLife = null;
-    if (playerId != null) {
-      const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships))
-        || state.entityList;
+  _publishIncomingLock(state, source) {
+    const playerId = state?.playerId;
+    // Quiet ticks and direct callers have not walked the NPC banks.
+    if (source === undefined && playerId != null) {
+      const ships = state.entityIndex?.weaponShips || state.entityIndex?.ships || state.entityList;
       for (const e of ships) {
-        if (!e || !e.alive || e.type !== 'ship' || e.id === playerId) continue;
-        const combat = e.data && e.data.combat;
-        if (!combat) continue;
-        if (combat.lockTarget === playerId && (combat.lockProgress || 0) >= 1) {
-          locked = true;
-          shooterId = e.id;
-          shooterLife = targetIdentityGeneration(e);
+        if (e?.alive && e.type === 'ship' && e.id !== playerId && holdsLock(e, playerId)) {
+          source = e;
           break;
         }
       }
     }
+    const locked = !!source;
+    const shooterId = locked ? source.id : null;
+    const shooterLife = locked ? targetIdentityGeneration(source) : null;
     const handoff = locked === this._playerIncomingLock;
     if (handoff && (!locked || (shooterId === this._lockShooterId && shooterLife === this._lockShooterLife))) return;
     this._playerIncomingLock = locked;
@@ -1362,11 +1237,13 @@ export const weapons = {
 
   // --- homing projectile steering (physics.integrate only does pos += vel*dt) ---
   _steerHoming(dt, state) {
+    let specials = false;
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
     for (const p of projectiles) {
-      if (p.type !== 'projectile' || !p.alive) continue;
+      if (p.type !== 'projectile') continue;
       const d = p.data;
-      if (!d || d.kind !== 'missile') continue;
+      if (d?.mortar || d?.returnArc) specials = true; // dead shells still land
+      if (!p.alive || d?.kind !== 'missile') continue;
       if (!d.armed) { d.armed = true; }
       // Cloak and ECM shape one authored seeker. Start from its unjammed rate each tick
       // so neither a reveal nor a fading cloak can overwrite the other's authority.
@@ -1459,6 +1336,7 @@ export const weapons = {
         else if (!guiding && aim) lostReason = 'cone';
         else if (!guiding && !aim) lostReason = 'range';
         if (lostReason && !guiding && this.bus) {
+          specials = true;
           d._guidanceLostEmitted = true;
           this.bus.emit('missile:guidanceLost', {
             missileId: p.id,
@@ -1483,6 +1361,7 @@ export const weapons = {
       p.vel.z = Math.sin(cur) * sp;
       p.rot = cur;
     }
+    return specials;
   },
 
   // Massline fire control solution for the local player. Returns
@@ -1574,12 +1453,15 @@ export const weapons = {
     // Wave B / fh2-refvid-01 §4 (B4): the ionized 50% shot-swallow is gone from player guns.
     // Ionization still impairs thrust and cap regen (combatDefs CONTROL_EFFECTS keep the
     // thrust scale); it no longer eats player shots. NPC mounts keep the misfire law.
-    const misfireChance = isPlayer ? 0 : weaponMisfireChance(combatRuntime, state.tick);
+    const misfireChance = !firing || isPlayer ? 0 : weaponMisfireChance(combatRuntime, state.tick);
     let disabledMounts = 0;
     let liveMounts = 0;
     for (const w of ws) {
       const def = w && this._byId.get(w.defId);
       if (!def) continue;
+      // Trigger-up work is limited to ending persistent rays and seeding the
+      // occasional rack's saved phase. Beam releases are owned by the sets.
+      if (!firing && !def.emergentPrimitive && !(w.occasional === true && !Number.isFinite(w._occPhase))) continue;
       if (weaponBankDisabled(w.subsystemId || 'subsystem_weapon', combatRuntime)) {
         disabledMounts += 1;
         if (def.emergentPrimitive) clearEmergentRay(state, e.id);
@@ -1664,6 +1546,7 @@ export const weapons = {
   // Continuous beam: drain cap/heat while firing, push a transient ray, emit combat:fire/beamStop.
   // Damage application is combat's responsibility (we only mark the ray + spend resources).
   _serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget = null, fireGate = null, misfireChance = 0) {
+    if (!firing) return capLeft;
     const isPlayerBeam = e.id === state.playerId;
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0; // cap/s
     const heatPerSec = w.heatPerSec != null ? w.heatPerSec : def.heatPerSec || 0;
@@ -1687,7 +1570,7 @@ export const weapons = {
       const bareDir = this._hardpointDir(e, w, beamAim, 0);
       solutionBlocked = !arcadeAim && !pilotAim && def.id !== 'wpn_incinerator_m' && Math.abs(wrapAngle(bareDir - beamAim)) > fireGate.tolRad;
     }
-    const canFire = firing && !solutionBlocked && !overheated
+    const canFire = !solutionBlocked && !overheated
       && (isPlayerBeam || capLeft >= energyCost * dt);
     // No empty-capacitor toast here any more: the player beam below cannot starve, and an
     // NPC beam starving is not the player's capacitor to warn about.
@@ -1929,11 +1812,12 @@ export const weapons = {
     const isTurret = (w.facing === 'turret') || (tracking === 'auto_turret');
     // CW-WPN item 4: step the cradle before the cooldown gate. A battery must traverse on every
     // firing tick, not one step per released round, or its real slew would read as a slow crab.
-    let turretSolution = null;
-    if (isTurret && !isMissile && !isPlayer) {
-      const bTgt = forceTarget || this._resolveTarget(e);
-      const bSpeed = effectiveProjectileSpeed(state, e, w, def, { fallback: 1 });
-      turretSolution = bTgt && bTgt.pos ? this._arcadeMountAngle(e, w, bTgt, bSpeed) : e.rot;
+    let turretSolution = null, tgt = null;
+    const npcTurret = isTurret && !isMissile && !isPlayer;
+    if (npcTurret) {
+      tgt = forceTarget || this._resolveTarget(e);
+      turretSolution = tgt?.pos ? this._arcadeMountAngle(e, w, tgt,
+        effectiveProjectileSpeed(state, e, w, def, { fallback: 1 })) : e.rot;
       this._stepTurretBearing(e, w, def, turretSolution, dt);
     }
     // A six-tick cone must not gain a seventh tick from 0.1 - six binary 1/60 steps.
@@ -1946,11 +1830,8 @@ export const weapons = {
     // Treat heatMax as inactive when there is no positive heat cost so default heatMax:100 on
     // non-heat weapons cannot invent a false lockout path. Heat speaks before an empty capacitor:
     // a cooked gun cannot fire even after the cap recovers.
-    const heatPerShot = (() => {
-      if (w.heat != null && Number.isFinite(w.heat) && w.heat > 0) return w.heat;
-      if (def.heatPerShot != null && Number.isFinite(def.heatPerShot)) return def.heatPerShot;
-      return 0;
-    })();
+    const heatPerShot = Number.isFinite(w.heat) && w.heat > 0 ? w.heat
+      : Number.isFinite(def.heatPerShot) ? def.heatPerShot : 0;
     const heatMaxRaw = w.heatMax != null ? w.heatMax : (def.heatMax != null ? def.heatMax : Infinity);
     const heatMax = heatPerShot > 0 && Number.isFinite(heatMaxRaw) && heatMaxRaw > 0 ? heatMaxRaw : Infinity;
     // Wave B: player guns have no heat gate, and ordinary direct-fire player guns (plus the
@@ -1967,36 +1848,17 @@ export const weapons = {
       return capLeft;
     }
 
-    const mountProjSpeed = effectiveProjectileSpeed(state, e, w, def, { isMissile, fallback: 1 });
-    // A mixed battery may carry shells, bolts, and plasma at different speeds. Re-solve for this
-    // mount instead of reusing the representative primary-gun angle; otherwise every non-primary
-    // round is knowingly released on the wrong intercept.
-    let mountGate = null;
-    if (fireGate && fireGate.target) {
-      // Carry the ship-level geometry verdict, not a hard-coded `true`. Hard-coding it made every
-      // mount solve a circle even on frames where the ship-level gate had already decided the pair
-      // was NOT arcing (a straight tow), so the withhold gate and the round it released disagreed.
-      mountGate = solveTetherLeadSolution(e, fireGate.target, mountProjSpeed, {
-        taut: !!fireGate.constrained,
-      });
-      mountGate.targetId = fireGate.targetId;
-      mountGate.tolRad = fireGate.tolRad;
-      // The round leaves this mount's real socket, not the hull centre: re-solve the same model
-      // from the muzzle so off-axis mounts land on the constrained solution — the same correction
-      // the forceTarget/arcade branches apply to their hull-centre lead below. The withhold check
-      // and the released round both use this angle so they can never disagree about the launch line.
-      const muzzle = this._muzzle(e, w, 0);
-      mountGate.muzzleAngle = solveTetherLeadSolution(
-        { pos: { x: muzzle.x, z: muzzle.z }, vel: e.vel },
-        fireGate.target,
-        mountProjSpeed,
-        { taut: !!fireGate.constrained },
-      ).angle;
-    }
-
-    // Targeting: missiles/turrets need a target (the forced auto-fire target, else the ship's selected).
+    // Solve from the socket once. The ship-level gate already classified the
+    // orbit; a second hull-centre prediction was discarded before firing.
+    const mountGate = !isMissile && fireGate?.target ? fireGate : null;
     const pointer = isPlayer && !isMissile && !forceTarget && !mountGate && freeAimPoint(state.input);
-    let tgt = (isMissile || isTurret) && !pointer ? (forceTarget || this._resolveTarget(e)) : null;
+    const needsLead = mountGate || (!isMissile && !pointer && !npcTurret && (isTurret || forceTarget));
+    const mountProjSpeed = needsLead ? effectiveProjectileSpeed(state, e, w, def, { fallback: 1 }) : 0;
+    const muzzleAngle = mountGate && solveTetherLeadSolution(
+      { pos: this._muzzle(e, w, 0), vel: e.vel }, mountGate.target, mountProjSpeed,
+      { taut: !!mountGate.constrained },
+    ).angle;
+    if (!npcTurret && (isMissile || isTurret) && !pointer) tgt = forceTarget || this._resolveTarget(e);
     // Player turret with no selected target: synthesize a point-target along the aim direction at
     // weapon range so manual LMB still fires the turret toward the cursor (a fixed gun would gimbal
     // there; a turret should too). Missiles still require a real lockable target.
@@ -2025,7 +1887,7 @@ export const weapons = {
       // Tether-lock (massline2.fireControl): the constrained solution replaces the linear lead
       // when the turret is engaging the tethered hostile — one solver everywhere it matters.
       const aim = (mountGate && tgt && tgt.id != null && String(tgt.id) === String(mountGate.targetId))
-        ? mountGate.muzzleAngle
+        ? muzzleAngle
         : pointer ? bearingFrom(w.intrinsic ? e.pos : this._muzzle(e, w, aimAngle), pointer, aimAngle)
           : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
@@ -2060,13 +1922,13 @@ export const weapons = {
       if (mountGate && !arcadeAim && !pilotAim && !(isPlayer && state.input?.fire && !state.input?.autoFire)) {
         const spreadRad = spreadDeg * RAD;
         const gateTol = Math.max(mountGate.tolRad, spreadRad + 0.5 * RAD);
-        const bareDir = this._hardpointDir(e, w, mountGate.muzzleAngle, 0);
-        if (Math.abs(wrapAngle(bareDir - mountGate.muzzleAngle)) > gateTol) return capLeft;
+        const bareDir = this._hardpointDir(e, w, muzzleAngle, 0);
+        if (Math.abs(wrapAngle(bareDir - muzzleAngle)) > gateTol) return capLeft;
       }
       // FIXED mount: base direction = nose + hardpoint facing offset, then gimbal-assist toward the
       // aim direction within the mount's gimbal arc. Spread is layered on last. This is the
       // Freelancer feel — front guns track the cursor up to a cone, then fire straight.
-      let fixedAim = mountGate ? mountGate.muzzleAngle : (aimAngle != null ? aimAngle : e.rot);
+      let fixedAim = mountGate ? muzzleAngle : (aimAngle != null ? aimAngle : e.rot);
       if (!mountGate && forceTarget && forceTarget.pos) {
         // A target-bound round leaves the real muzzle, not the hull centre. Use the same bounded
         // muzzle + launch-model solve for NPC shots so hardpoint offsets do not move the physical
@@ -3226,6 +3088,7 @@ export const weapons = {
         this.bus.emit('weapons:debrisOrbitClaimed', { ownerId: ship.id, rocks: claims, ringSize: ring.size });
       }
     }
+    return attachmentsLoaded;
   },
 
   _attachmentsService() {
@@ -3609,11 +3472,15 @@ function refreshTowedLureDivert(state, d, at) {
 // The signature read itself is shared in src/ai/towedLure.js — the same pure function serves
 // this divert and the ship-side pursuit claim there (one read owner, one authored threshold).
 
+function holdsLock(e, playerId) {
+  const combat = e.data?.combat;
+  return combat?.lockTarget === playerId && combat.lockProgress >= 1;
+}
+
 function npcWeaponsNeedTick(e, state) {
   const data = e && e.data;
   const plant = data && data.momentumSinkPlant;
   if (plant && plant.active) return true;
-  if (anyMountLocked(data && data.weapons, (state && state.simTime) || 0)) return true;
   // A live missile lock is mid-bleed business: a darkened target's lock decays on the cloak
   // window inside _tickLock, so the ship cannot sleep through it — and _publishIncomingLock
   // must see the drop or the player's MISSILE LOCK warning stays lit for good.
@@ -3621,8 +3488,9 @@ function npcWeaponsNeedTick(e, state) {
   if (combat && combat.lockTarget != null && (combat.lockProgress || 0) > 0) return true;
   const ws = data && data.weapons;
   if (!ws) return false;
+  const now = state?.simTime || 0;
   for (const w of ws) {
-    if ((w._cooldown || 0) > 0 || (w._heat || 0) > 0) return true;
+    if (w._cooldown > 0 || w._heat > 0 || isMountLocked(w, now)) return true;
   }
   return false;
 }
