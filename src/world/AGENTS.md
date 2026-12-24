@@ -2,6 +2,7 @@
 
 Records, catch-up, and activity class for the sim. Not Three.js.
 
+- `activityRuntime.js` publishes simulation and presentation tiers through `changeMembership`. The worker maintains ordered body arrays. The renderer collects sets and publishes changed lists once per pass. Preserve iteration order on retirement and ID reuse. `test/lean-presentation-activity.test.mjs` compares both paths on the same flight.
 - The registered owner is `src/systems/world.js` (sectors, fuel, jump, discovery).
 - This folder does not write credits, cargo, or reputation.
 - `src/systems/factions.js` may set `state.world.sectors[id].owner` on a war flip. Do not also write it here.
