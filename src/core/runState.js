@@ -4,6 +4,7 @@
 // src/core/simSnapshot.js's include list.
 
 export const RUN_STATE_SCHEMA_VERSION = 1;
+export const WAVE_CLEARED_SEAM = 'run:waveCleared';
 
 export const RUN_KINDS = Object.freeze(['adventure', 'survival', 'lab']);
 

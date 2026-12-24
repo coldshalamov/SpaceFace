@@ -17,7 +17,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { plannedSwarmCourse } from '../data/swarmCourse.js';
-import { liveSurvivalRun } from '../core/runState.js';
+import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
   findSwarmArrival,
@@ -53,7 +53,6 @@ import {
   tickSwarmPressureHold,
 } from '../data/swarmMode.js';
 import { validateCombatChoreography } from '../presentation/combatChoreography.js';
-import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import {
   CIRCUIT_DEFEND_AIM_TICKS,
   CIRCUIT_DEFEND_PURSE_CUT,
