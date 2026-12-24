@@ -180,6 +180,10 @@ import {
   warmScenePipelinesForRenderTarget,
 } from './pipelineReadiness.js';
 import { createSectorPostTransition, rendererSectorPost } from './rendererSectorPost.js';
+import {
+  mountSectorLights, createSectorPaletteRig, retargetSectorPalette, aimSectorPalette, advanceSectorPalette,
+} from './sectorPaletteRig.js';
+export { createSectorPaletteRig };
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
@@ -433,7 +437,7 @@ import { syncBolusView, disposeBolusView } from './bolusView.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { resolveLookLighting, resolveLookMood, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
 import {
-  arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, setLookKeyAngle, updateLook,
+  arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, updateLook,
 } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
@@ -713,7 +717,6 @@ import { rendererShadows } from './rendererShadows.js';
 import {
   _shadowLocalXZ,
   arenaSectorForEntry,
-  SECTOR_KEY_OFFSET,
   closeCookStepsIter,
   stormWarn,
   laneWarn,
@@ -1122,9 +1125,6 @@ function describeOpeningInstancedPbrLeaves(scene, plan) {
 
 export { arenaSectorForEntry };
 
-const SECTOR_PALETTE_LERP_SECONDS = 1.5;
-const SECTOR_RIM_POSITION = { x: -70, y: 50, z: -60 };
-const SECTOR_LIGHT_INTENSITIES = { ambient: 0.85, key: 1.7, rim: 0.7, fill: 0.35 };
 // World simulation keeps the corridor sector plus reduced neighbours alive.
 // Render residency is the table plus a measured approach runway (fast-ship
 // travel in a couple of seconds), not a multi-thousand-unit fake-visible box.
@@ -6661,8 +6661,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._lostEnvMap = null;
   owner._contextRecovery = null;
   owner._sectorPaletteRig = null;
-  owner._sectorPaletteTarget = null;
-  owner._sectorLightingTarget = null;
   owner._sectorPost = null;
   owner._sectorPostTransition = null;
   owner._keyLight = null;
@@ -7296,23 +7294,7 @@ export const render = {
     this._dynamicBuffers = dynamicBuffers;
     state.render.dynamicBufferRanges = dynamicBuffers.getDiagnostics();
     const corePalette = SECTOR_PALETTE_CLASSES.core;
-    // Thin fog for gentle depth cueing only — the old 0.00085 erased the entire backdrop, leaving a
-    // black void. This keeps the nebula + far stars visible while still fading the deep distance.
-    scene.fog = new THREE.FogExp2(corePalette.fog, corePalette.fogDensity);
-    // The whole scene's static light set: key and rim directionals plus one hemisphere. The authored
-    // ambient/fill channels stay as colour records on the palette rig and are folded into the
-    // hemisphere with the resident planet's bounce (foldSectorRigHemisphere). Local light is the
-    // dynamic pool's constant 2 points plus the hero rim and player headlight cones mounted below.
-    // Desktop total: 7 lights, never changing.
-    const ambient = { color: new THREE.Color(corePalette.ambient), intensity: SECTOR_LIGHT_INTENSITIES.ambient };
-    const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key);
-    key.position.copy(SECTOR_KEY_OFFSET);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim);
-    rim.position.copy(SECTOR_RIM_POSITION);
-    scene.add(rim);
-    const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill };
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); hemisphere.name = 'SF_SectorHemisphere'; scene.add(hemisphere);
+    const { ambient, key, rim, fill, hemisphere } = mountSectorLights(scene, corePalette);
     // DUST P3b — hero rim rake for the player hull (src/render/heroRig.js). Mounted with the
     // rig, before the shader warm-up, desktop contexts only (the phone census stays as
     // authored); contribution is switched by intensity, never by visibility.
@@ -8291,8 +8273,7 @@ export const render = {
         .catch(() => {});
     }
     this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
-    this._sectorPaletteTarget = corePalette;
-    this._sectorLightingTarget = null; // no authored rig applied yet; see _beginSectorPaletteTransition
+    this._sectorPaletteRig.palette = corePalette;
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
     this._sectorPostTransition = createSectorPostTransition();
     state.render.sectorPalette = corePalette;
@@ -21232,7 +21213,7 @@ export const render = {
       light.color.setHex((moodId === 'lagrange_core' || moodId === 'cryo_graveyard') ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
     }
     const seconds = this._lookMoodApplied === true && this.state.mode !== 'loading'
-      ? SECTOR_PALETTE_LERP_SECONDS : 0;
+      ? SECTOR_VISUAL_TRANSITION_SECONDS : 0;
     beginLookMood(moodId, seconds);
     this._lookMoodApplied = true;
     // Arena backdrops can reuse an Adventure sector's sky (including its planet). Their mounted
@@ -21240,21 +21221,7 @@ export const render = {
     const arenaOwnsRig = this._foundrySet || this._arenaStageSet;
     const skyAngle = moodId === 'cryo_graveyard' ? resolveLookMood(moodId).keyAngle
       : arenaOwnsRig ? null : resolveLookSkyAngle(profile, moodId);
-    // The guard must consider the authored light rig too. Two sectors can share a palette class
-    // while authoring different key/fill ratios, and — more importantly — the boot sector's palette
-    // is already the construction-time target, so keying only on palette identity would skip the
-    // very first transition and leave the authored rig unapplied for the whole opening sector.
-    if (palette === this._sectorPaletteTarget && lighting === this._sectorLightingTarget && skyAngle === rig.skyAngle) return;
-
-    this._sectorPaletteTarget = palette;
-    this._sectorLightingTarget = lighting;
-    rig.blendKey = seconds > 0 && !arenaOwnsRig
-      && (skyAngle != null || rig.skyAngle != null || (rig.active && rig.blendKey));
-    rig.skyAngle = skyAngle;
-    writeRigToSectorPaletteFrame(rig.start, rig);
-    writePaletteToSectorPaletteFrame(rig.target, palette, lighting);
-    rig.elapsed = 0;
-    rig.active = true;
+    if (!retargetSectorPalette(rig, palette, lighting, skyAngle, seconds > 0 && !arenaOwnsRig)) return;
 
     if (this._foundrySet) {
       this._keyLightOffset = FOUNDRY_LIGHT.keyOffset;
@@ -21262,30 +21229,9 @@ export const render = {
       return;
     }
 
-    const target = rig.target;
     const ndc = profile?.background?.composition?.signatureHero?.screenNdc;
-    target.keyOffset.copy(SECTOR_KEY_OFFSET);
-    target.rimPosition.copy(SECTOR_RIM_POSITION);
-    if (ndc) {
-      const x = ndc[0] * 160;
-      const z = -ndc[1] * 160;
-      const reach = Math.hypot(x, z);
-      target.keyOffset.set(x, reach > 40 ? reach : 96, z);
-    }
-    setLookKeyAngle(target, skyAngle, palette.nebulaTint, this.state.camera?.tilt || 60);
-    if (ndc || skyAngle != null) {
-      target.rimPosition.set(-target.keyOffset.x * 0.9, 96 * 0.45, -target.keyOffset.z * 0.9);
-    }
     this._shadowMapDirty = true;
-    if (!rig.blendKey) {
-      rig.keyOffset.copy(target.keyOffset);
-      rig.rimPosition.copy(target.rimPosition);
-      applySectorRigDirections(rig);
-    }
-    if (skyAngle != null && seconds === 0) {
-      rig.active = false;
-      applySectorPaletteFrame(rig, target);
-    }
+    aimSectorPalette(rig, ndc, this.state.camera?.tilt || 60, seconds === 0);
   },
 
   _updateSectorPaletteTransition(frameDt) {
@@ -21293,31 +21239,7 @@ export const render = {
     updateLook(frameDt, rig, this.state.camera?.focus, this._frameMembrane?.origin,
       this._arenaStageSet?.center, this._shadowReceiverCount);
     if (!rig) return;
-    rig.planetLight = this.spaceBg?.planetLight || null;
-    if (!rig.active) {
-      foldSectorRigHemisphere(rig);
-      return;
-    }
-    const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
-    rig.elapsed = Math.min(SECTOR_PALETTE_LERP_SECONDS, rig.elapsed + dt);
-    const rawT = SECTOR_PALETTE_LERP_SECONDS > 0 ? rig.elapsed / SECTOR_PALETTE_LERP_SECONDS : 1;
-    const t = rawT * rawT * (3 - 2 * rawT);
-    if (rig.blendKey) {
-      if (rawT >= 1) {
-        rig.keyOffset.copy(rig.target.keyOffset);
-        rig.rimPosition.copy(rig.target.rimPosition);
-      } else {
-        rig.keyOffset.lerpVectors(rig.start.keyOffset, rig.target.keyOffset, t);
-        rig.rimPosition.lerpVectors(rig.start.rimPosition, rig.target.rimPosition, t);
-      }
-      applySectorRigDirections(rig);
-    }
-    if (rawT >= 1) {
-      rig.active = false;
-      applySectorPaletteFrame(rig, rig.target);
-    } else {
-      lerpSectorPaletteFrame(rig, rig.start, rig.target, t);
-    }
+    advanceSectorPalette(rig, this.spaceBg?.planetLight || null, frameDt);
   },
 
   _syncAuthoredInstanceSubmission(shadowRadius) {
@@ -24390,153 +24312,6 @@ function bindDisplay(renderer, extent) {
   // setViewport rounds, but the drawing buffer and setRenderTarget floor.
   // Rebind the default framebuffer so fractional DPR covers exactly its pixels.
   renderer.setRenderTarget?.(null);
-}
-
-// Rim is a real directional light again. Fill is the low, broad bounce: it joins ambient in the
-// one hemisphere, and the resident planet tints that bounce without adding a light to the census.
-const HEMI_FILL_SKY = 0.18;
-const HEMI_FILL_GROUND = 0.82;
-const HEMI_AMBIENT_GROUND = 0.55;
-const HEMI_PLANET_SKY = 0.35;
-function foldSectorRigHemisphere(rig) {
-  const { ambient, fill, hemisphere } = rig.lights;
-  if (!hemisphere) return;
-  const a = ambient.intensity, f = fill.intensity;
-  const planet = rig.planetLight;
-  const pi = planet && planet.visible !== false ? Math.max(0, planet.intensity || 0) : 0;
-  const pr = pi > 0 ? planet.color.r * pi : 0;
-  const pg = pi > 0 ? planet.color.g * pi : 0;
-  const pb = pi > 0 ? planet.color.b * pi : 0;
-  hemisphere.color.setRGB(
-    ambient.color.r * a + fill.color.r * f * HEMI_FILL_SKY + pr * HEMI_PLANET_SKY,
-    ambient.color.g * a + fill.color.g * f * HEMI_FILL_SKY + pg * HEMI_PLANET_SKY,
-    ambient.color.b * a + fill.color.b * f * HEMI_FILL_SKY + pb * HEMI_PLANET_SKY);
-  hemisphere.groundColor.setRGB(
-    ambient.color.r * a * HEMI_AMBIENT_GROUND + fill.color.r * f * HEMI_FILL_GROUND + pr,
-    ambient.color.g * a * HEMI_AMBIENT_GROUND + fill.color.g * f * HEMI_FILL_GROUND + pg,
-    ambient.color.b * a * HEMI_AMBIENT_GROUND + fill.color.b * f * HEMI_FILL_GROUND + pb);
-  hemisphere.intensity = 1;
-}
-
-export function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight, hemisphere = null) {
-  const rig = {
-    scene,
-    lights: { ambient: ambientLight, key: keyLight, rim: rimLight, fill: fillLight, hemisphere },
-    keyOffset: keyLight.position.clone().sub(keyLight.target.position),
-    rimPosition: rimLight.position.clone(),
-    skyAngle: null,
-    blendKey: false,
-    fold() { foldSectorRigHemisphere(rig); },
-    start: createSectorPaletteFrame(),
-    target: createSectorPaletteFrame(),
-    elapsed: 0,
-    active: false,
-  };
-  writeRigToSectorPaletteFrame(rig.start, rig);
-  writeRigToSectorPaletteFrame(rig.target, rig);
-  foldSectorRigHemisphere(rig);
-  return rig;
-}
-
-function applySectorRigDirections(rig) {
-  if (rig.lookKeyOffset) return; // Lagrange's mounted core owns these two directionals.
-  const { key, rim } = rig.lights;
-  key.position.copy(key.target.position).add(rig.keyOffset);
-  rim.position.copy(rig.rimPosition);
-}
-
-function createSectorPaletteFrame() {
-  return {
-    keyOffset: new THREE.Vector3(),
-    rimPosition: new THREE.Vector3(),
-    colors: {
-      ambient: new THREE.Color(),
-      key: new THREE.Color(),
-      rim: new THREE.Color(),
-      fill: new THREE.Color(),
-      fog: new THREE.Color(),
-    },
-    intensities: { ambient: 0, key: 0, rim: 0, fill: 0 },
-    fogDensity: 0,
-  };
-}
-
-function writeRigToSectorPaletteFrame(frame, rig) {
-  frame.keyOffset.copy(rig.keyOffset);
-  frame.rimPosition.copy(rig.rimPosition);
-  frame.colors.ambient.copy(rig.lights.ambient.color);
-  frame.colors.key.copy(rig.lights.key.color);
-  frame.colors.rim.copy(rig.lights.rim.color);
-  frame.colors.fill.copy(rig.lights.fill.color);
-  frame.colors.fog.copy(rig.scene.fog.color);
-  frame.intensities.ambient = rig.lights.ambient.intensity;
-  frame.intensities.key = rig.lights.key.intensity;
-  frame.intensities.rim = rig.lights.rim.intensity;
-  frame.intensities.fill = rig.lights.fill.intensity;
-  frame.fogDensity = rig.scene.fog.density;
-}
-
-// `lighting` is the authored per-sector rig from sectorVisualProfiles (e.g. Helios asks for
-// ambient 0.15 / key 3.2 — deep-space blacks under a hard sun). Before this took a parameter every
-// sector rendered the same global SECTOR_LIGHT_INTENSITIES (ambient 0.85 / key 1.7), i.e. a flat
-// ~5.7x-too-bright ambient wash with a weak key, which is exactly the "no convincing environmental
-// key source, weak rim separation" note that independent review kept returning. The lerp machinery
-// already interpolated intensities per frame; only the source of the numbers was hardcoded.
-function writePaletteToSectorPaletteFrame(frame, palette, lighting = null) {
-  frame.colors.ambient.setHex(authoredLightColor(lighting, 'ambientColor', palette.ambient));
-  frame.colors.key.setHex(authoredLightColor(lighting, 'keyColor', palette.key));
-  frame.colors.rim.setHex(authoredLightColor(lighting, 'rimColor', palette.rim));
-  frame.colors.fill.setHex(authoredLightColor(lighting, 'fillColor', palette.fill));
-  frame.colors.fog.setHex(palette.fog);
-  frame.intensities.ambient = authoredIntensity(lighting, 'ambient');
-  frame.intensities.key = authoredIntensity(lighting, 'key');
-  frame.intensities.rim = authoredIntensity(lighting, 'rim');
-  frame.intensities.fill = authoredIntensity(lighting, 'fill');
-  frame.fogDensity = palette.fogDensity;
-}
-
-function authoredIntensity(lighting, channel) {
-  const authored = lighting && Number(lighting[channel]);
-  return Number.isFinite(authored) && authored >= 0 ? authored : SECTOR_LIGHT_INTENSITIES[channel];
-}
-
-// Per-sector mood lives in tinted rig colours (sectorVisualProfiles `lighting.*Color`) while the
-// palette class still owns nebula/dust. Missing or malformed channels inherit the palette hex.
-function authoredLightColor(lighting, channel, fallback) {
-  const authored = lighting && Number(lighting[channel]);
-  return Number.isFinite(authored) ? (Math.floor(authored) & 0xffffff) : fallback;
-}
-
-function applySectorPaletteFrame(rig, frame) {
-  rig.lights.ambient.color.copy(frame.colors.ambient);
-  rig.lights.key.color.copy(frame.colors.key);
-  rig.lights.rim.color.copy(frame.colors.rim);
-  rig.lights.fill.color.copy(frame.colors.fill);
-  rig.scene.fog.color.copy(frame.colors.fog);
-  rig.lights.ambient.intensity = frame.intensities.ambient;
-  rig.lights.key.intensity = frame.intensities.key;
-  rig.lights.rim.intensity = frame.intensities.rim;
-  rig.lights.fill.intensity = frame.intensities.fill;
-  rig.scene.fog.density = frame.fogDensity;
-  foldSectorRigHemisphere(rig);
-}
-
-function lerpSectorPaletteFrame(rig, start, target, t) {
-  rig.lights.ambient.color.lerpColors(start.colors.ambient, target.colors.ambient, t);
-  rig.lights.key.color.lerpColors(start.colors.key, target.colors.key, t);
-  rig.lights.rim.color.lerpColors(start.colors.rim, target.colors.rim, t);
-  rig.lights.fill.color.lerpColors(start.colors.fill, target.colors.fill, t);
-  rig.scene.fog.color.lerpColors(start.colors.fog, target.colors.fog, t);
-  rig.lights.ambient.intensity = lerp(start.intensities.ambient, target.intensities.ambient, t);
-  rig.lights.key.intensity = lerp(start.intensities.key, target.intensities.key, t);
-  rig.lights.rim.intensity = lerp(start.intensities.rim, target.intensities.rim, t);
-  rig.lights.fill.intensity = lerp(start.intensities.fill, target.intensities.fill, t);
-  rig.scene.fog.density = lerp(start.fogDensity, target.fogDensity, t);
-  foldSectorRigHemisphere(rig);
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
 }
 
 // The env rebind visits every material-bearing node in the scene plus parked
