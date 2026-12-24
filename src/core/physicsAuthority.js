@@ -31,28 +31,19 @@ export function anchoredPhysicsImpulseRevision() {
   return anchoredImpulseRevision;
 }
 
-// Reused result records for callers that read the prepared impulse and drop it before the next
-// call: the unbudgeted path (every non-player target, every protected resubmission) is a plain
-// finite copy, so it needs no fresh object. The budgeted player path still returns a fresh record.
+// A caller retaining the result owns a fresh vector. The queue can prepare into
+// a field receipt directly, or use scratch when no one asks for the result.
 const _preparedScratchQueue = { x: 0, y: 0, z: 0 };
-const _preparedScratchDeliver = { x: 0, y: 0, z: 0 };
-function externalBudgetApplies(entity, evidence) {
-  return !(!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
-    || !(entity?.isPlayer === true || evidence.isPlayerTarget));
-}
-/** Same value as prepareExternalPhysicsImpulse; the returned record is only valid until the next
- * call of this function and must not be retained (the continuous-delivery lane reads it at once). */
-export function prepareExternalPhysicsImpulseTransient(entity, impulse, evidence = null) {
-  if (externalBudgetApplies(entity, evidence)) return prepareExternalPhysicsImpulse(entity, impulse, evidence);
-  const out = _preparedScratchDeliver;
-  out.x = finite(impulse && impulse.x); out.y = finite(impulse && impulse.y); out.z = finite(impulse && impulse.z);
-  return out;
+export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
+  return prepareImpulseInto(entity, impulse, evidence, tickOverride, {});
 }
 
-export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
-  const out = { x: finite(impulse && impulse.x), y: finite(impulse && impulse.y), z: finite(impulse && impulse.z) };
+function prepareImpulseInto(entity, impulse, evidence, tickOverride, receipt) {
   if (!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
-    || !(entity?.isPlayer === true || evidence.isPlayerTarget)) return out;
+    || !(entity?.isPlayer === true || evidence.isPlayerTarget)) {
+    return vector3Into(receipt || _preparedScratchQueue, impulse);
+  }
+  const out = vector3Into(receipt || {}, impulse);
   const body = resolvePhysicsBodySpec(entity);
   if (!body) return null;
   const tick = Number.isFinite(tickOverride) ? tickOverride : finite(evidence.tick);
@@ -151,41 +142,53 @@ function inputsForLife(entity) {
   return slot && slot.life === entity.occupantGeneration ? slot : null;
 }
 
-function inputsForWrite(entity) {
-  signalCommand(entity);
-  let slot = inputsForLife(entity);
-  if (!slot) {
-    slot = { life: entity.occupantGeneration, command: null, pending: false,
-      control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
-    COMMANDS.set(entity, slot);
-  }
+// The sleeping owner subscribes to the same inbox that takes the command.
+function newInputs(entity, wake = null) {
+  const slot = { life: entity.occupantGeneration, command: null, pending: false, wake,
+    control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
+  COMMANDS.set(entity, slot);
   return slot;
 }
 
-// A resting native row is absent from the command pass. Arm just that entity
-// for its next write, including writes between fixed substeps. The inbox holds
-// no owner or native handles and never becomes part of the entity/save.
-const SLEEPING_COMMANDS = new WeakMap();
-export function watchSleepingCommands(entity, inbox) {
-  SLEEPING_COMMANDS.set(entity, inbox);
-  // A command can precede registration, notably during a paced native rebuild.
-  const slot = inputsForLife(entity);
-  if (slot?.pending || slot?.turning) signalCommand(entity);
-}
-
-export function unwatchSleepingCommands(entity, inbox) {
-  if (SLEEPING_COMMANDS.get(entity) === inbox) SLEEPING_COMMANDS.delete(entity);
-  inbox.delete(entity);
-}
-
-function signalCommand(entity) {
-  const inbox = SLEEPING_COMMANDS.get(entity);
-  if (!inbox) return;
-  SLEEPING_COMMANDS.delete(entity);
+function signalCommand(entity, slot) {
+  const inbox = slot.wake;
+  slot.wake = null;
   inbox.add(entity);
 }
 
-const VECTOR_POOL = [];
+function inputsForWrite(entity) {
+  const slot = COMMANDS.get(entity);
+  if (!slot) return newInputs(entity);
+  if (slot.wake) signalCommand(entity, slot);
+  return slot.life === entity.occupantGeneration ? slot : newInputs(entity);
+}
+
+export function watchSleepingCommands(entity, inbox) {
+  const slot = COMMANDS.get(entity) || newInputs(entity);
+  slot.wake = inbox;
+  // A command can precede registration, notably during a paced native rebuild.
+  if ((slot.pending || slot.turning) && slot.life === entity.occupantGeneration) signalCommand(entity, slot);
+}
+
+export function unwatchSleepingCommands(entity, inbox) {
+  const slot = COMMANDS.get(entity);
+  if (slot?.wake === inbox) slot.wake = null;
+  inbox.delete(entity);
+}
+
+// Keep a vector's public shape stable. Mixed field, rope and flight commands
+// used to repeatedly delete and restore evidence keys on the same record.
+const BARE_IMPULSES = [], STAMPED_IMPULSES = [], EXTERNAL_IMPULSES = [];
+function recycleImpulses(rows) {
+  while (rows.length) {
+    const v = rows.pop();
+    if (v.launch) continue; // Rare one-off record with launch-specific payload.
+    if (v.externalEffect) EXTERNAL_IMPULSES.push(v);
+    else if ('kind' in v) STAMPED_IMPULSES.push(v);
+    else BARE_IMPULSES.push(v);
+  }
+}
+
 const SAUCER_COMMANDS = new WeakMap();
 
 /** One-tick side channel, like the projectile continuation port. Not serialized. */
@@ -194,7 +197,8 @@ export function queueSaucerVelocity(entity, velocity, { tick = null, haltYaw = t
     || !Number.isFinite(velocity?.x) || !Number.isFinite(velocity?.z)) return false;
   const speed = Math.hypot(velocity.x, velocity.z);
   const scale = speed > SAUCER_DRIVE.boostSpeed ? SAUCER_DRIVE.boostSpeed / speed : 1;
-  signalCommand(entity);
+  const slot = COMMANDS.get(entity);
+  if (slot?.wake) signalCommand(entity, slot);
   SAUCER_COMMANDS.set(entity, {
     x: velocity.x * scale, z: velocity.z * scale, haltYaw: haltYaw === true,
     tick: Number.isInteger(tick) ? tick : null, generation: entity.occupantGeneration,
@@ -272,16 +276,15 @@ export function cancelOwnedPhysicsControl(entity, receipt) {
 /** Queue a world-space linear impulse. The physics owner applies it on its next tick.
  * With `evidence.launch` the vector is the velocity (WU/s) to leave at: the owner sizes the push from
  * the mass it really solves with, so a status that lightens the body never multiplies the speed.
+ * The optional receipt takes the admitted vector before the fixed-body recoil gate.
  * `launch.shove` caps the speed the charging body can hand the pilot it runs into. */
-export function queuePhysicsImpulse(entity, impulse, evidence = null) {
+export function queuePhysicsImpulse(entity, impulse, evidence = null, receipt = null) {
   if (!entity || typeof entity !== 'object') return false;
-  let prepared;
-  if (externalBudgetApplies(entity, evidence)) prepared = prepareExternalPhysicsImpulse(entity, impulse, evidence);
-  else {
-    prepared = _preparedScratchQueue;
-    prepared.x = finite(impulse && impulse.x); prepared.y = finite(impulse && impulse.y); prepared.z = finite(impulse && impulse.z);
+  const prepared = prepareImpulseInto(entity, impulse, evidence, null, receipt);
+  if (!prepared || (evidence?.externalEffect && prepared.x === 0 && prepared.z === 0)) {
+    if (receipt) receipt.x = receipt.y = receipt.z = 0;
+    return false;
   }
-  if (!prepared || (evidence?.externalEffect && Math.hypot(prepared.x, prepared.z) === 0)) return false;
   if (isAnchoredPhysicalBody(entity)) {
     // Authored fixed roots retain landmark semantics but cannot acquire recoil state.
     if (entity.physicsBody?.anchorRecoil === false) return false;
@@ -402,7 +405,10 @@ export function consumePhysicsCommand(entity, native = null) {
 
 export function clearPhysicsAuthority(entity) {
   if (!entity || typeof entity !== 'object') return;
-  COMMANDS.delete(entity);
+  // Reset commands without disconnecting a resting native row.
+  const wake = COMMANDS.get(entity)?.wake;
+  if (wake) newInputs(entity, wake);
+  else COMMANDS.delete(entity);
   TELEMETRY.delete(entity);
   BODY_SYNC_CACHE.delete(entity);
 }
@@ -871,36 +877,24 @@ function commandFor(entity) {
       impulses: [], torqueImpulses: [], bodyResponse: null };
   } else {
     // Only touch arrays that actually carried impulses last turn.
-    while (command.impulses.length) VECTOR_POOL.push(command.impulses.pop());
-    while (command.torqueImpulses.length) VECTOR_POOL.push(command.torqueImpulses.pop());
+    if (command.impulses.length) recycleImpulses(command.impulses);
+    if (command.torqueImpulses.length) recycleImpulses(command.torqueImpulses);
     command.control = command.bodyResponse = null;
   }
   return slot;
 }
 
 function pooledVector3(source, evidence, forceProtected = false) {
-  const value = VECTOR_POOL.pop() || { x: 0, y: 0, z: 0 };
-  value.x = finite(source && source.x);
-  value.y = finite(source && source.y);
-  value.z = finite(source && source.z);
-  if (evidence) {
-    value.provenance = evidence.provenance;
-    value.tick = evidence.tick;
-    value.kind = evidence.kind;
-    if (evidence.launch) value.launch = evidence.launch; else delete value.launch;
-    if (evidence.externalEffect) {
-      value.externalEffect = true;
-      value.externalProtected = forceProtected || evidence.externalProtected === true;
-    } else { delete value.externalEffect; delete value.externalProtected; }
-  } else if ('provenance' in value || 'tick' in value || 'kind' in value) {
-    // A pooled object keeps the exact fresh-object shape: evidence fields exist only when
-    // evidence was supplied, never as stale leftovers from a previous queueing.
-    delete value.provenance;
-    delete value.tick;
-    delete value.kind;
-    delete value.launch;
-    delete value.externalEffect;
-    delete value.externalProtected;
+  const pool = !evidence ? BARE_IMPULSES : evidence.externalEffect ? EXTERNAL_IMPULSES : STAMPED_IMPULSES;
+  const value = vector3Into((!evidence?.launch && pool.pop()) || {}, source);
+  if (!evidence) return value;
+  value.provenance = evidence.provenance;
+  value.tick = evidence.tick;
+  value.kind = evidence.kind;
+  if (evidence.launch) value.launch = evidence.launch;
+  if (evidence.externalEffect) {
+    value.externalEffect = true;
+    value.externalProtected = forceProtected || evidence.externalProtected === true;
   }
   return value;
 }
@@ -920,19 +914,11 @@ function authoredPhysicsBody(entity) {
 }
 
 function vector3(source) {
-  return {
-    x: finite(source && source.x),
-    y: finite(source && source.y),
-    z: finite(source && source.z),
-  };
+  return vector3Into({}, source);
 }
 
 function sharedFrozenVector3(previous, source) {
-  const x = finite(source && source.x);
-  const y = finite(source && source.y);
-  const z = finite(source && source.z);
-  if (previous && previous.x === x && previous.y === y && previous.z === z) return previous;
-  return Object.freeze({ x, y, z });
+  return sharedFrozenVector3Scalars(previous, source && source.x, source && source.y, source && source.z);
 }
 
 function sharedFrozenAuthority(previous, authority = {}) {
