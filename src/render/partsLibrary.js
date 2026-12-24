@@ -14806,33 +14806,16 @@ function createFlightTemplateRoot(sourceRoot) {
 
 function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null, markers = new Map()) {
   if (!sourceRoot || typeof sourceRoot.clone !== 'function') return null;
-  // The source tree keeps its real userData; only the clone reads the projected copy, and callers
-  // such as createFlightRootTemplateEntry read source userData.hull right after this returns.
-  const sourceUserData = new Map();
-  let templateRoot = null;
-  try {
-    if (cookedRoot) {
-      // Keep the part wrapper as a path placeholder until stripFlightPackageTemplateSubtrees.
-      // Never clone the cooked graph just to discard it, or detach it from a live owner.
-      const copy = (source) => {
-        sourceUserData.set(source, source.userData);
-        source.userData = flightTemplateCloneUserData(source.userData);
-        const node = cloneObjectPreservingUserData(source, false);
-        for (const child of source.children) if (child !== cookedRoot) node.add(copy(child));
-        return node;
-      };
-      templateRoot = copy(sourceRoot);
-    } else if (typeof sourceRoot.traverse === 'function') {
-      sourceRoot.traverse((object) => {
-        sourceUserData.set(object, object.userData);
-        object.userData = flightTemplateCloneUserData(object.userData);
-      });
-    }
-    if (!cookedRoot) templateRoot = cloneObjectPreservingUserData(sourceRoot, true);
-    retainStaticBatchGeometryTree(templateRoot);
-  } finally {
-    for (const [object, userData] of sourceUserData) object.userData = userData;
+  // Preserve the wrapper path, but never clone a cooked graph we replace on a cache hit.
+  function withoutCooked(source) {
+    const node = cloneObjectPreservingUserData(source, false, TEMPLATE_COPY);
+    for (const child of source.children) if (child !== cookedRoot) node.add(withoutCooked(child));
+    return node;
   }
+  const templateRoot = cookedRoot
+    ? withoutCooked(sourceRoot)
+    : cloneObjectPreservingUserData(sourceRoot, true, TEMPLATE_COPY);
+  retainStaticBatchGeometryTree(templateRoot);
   return yield* prepareFlightCloneSteps(templateRoot, markers, false);
 }
 
@@ -14850,7 +14833,6 @@ function* prepareFlightCloneSteps(root, markers, instance) {
       if ((++visited % 128) === 0) yield;
       object.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
       object.onAfterRender = THREE.Object3D.prototype.onAfterRender;
-      object.userData = sanitizeFlightTemplateUserData(object.userData);
       if (paths) object.userData.spacefaceFlightTemplatePath = paths.pop();
       noteFlightTemplateMarker(markers, object);
       if (!instance && object.geometry) {
@@ -14916,71 +14898,17 @@ function flightTemplatePaint(material, materials, tags, instance) {
   return cloned;
 }
 
-function sanitizeFlightTemplateUserData(userData) {
-  const next = { ...(userData || {}) };
-  delete next.spacefaceDrivePose;
-  delete next.renderPackageInstance;
-  for (const [key, value] of Object.entries(next)) {
-    if (typeof value === 'function') delete next[key];
-  }
-  return dropFlightTemplateDynamicUserData(next);
-}
-
-// three.js deep-copies userData inside Object3D.copy with JSON.parse(JSON.stringify(...)), so any
-// THREE object parked on userData drags its whole material/texture graph through Texture.toJSON and
-// serializeImage. Every key that costs anything to serialize here is deleted again by the sanitize
-// and clear passes a few lines later, so the serialization is pure waste: project the source
-// userData down to what survives those passes before the clone reads it.
-const FLIGHT_TEMPLATE_THREE_VALUE_FLAGS = Object.freeze([
-  'isObject3D',
-  'isMaterial',
-  'isTexture',
-  'isSource',
-  'isBufferGeometry',
-  'isRenderTarget',
+// Identity and shadow/depth stamps certify the source tree only. Leave them
+// behind along with per-ship drivers and package ownership before cloning.
+const TEMPLATE_OWNER_FIELDS = new Set([
+  'spacefaceDrivePose', 'renderPackageInstance', 'updateLod', 'updateDriveState',
+  'updateDamageState', 'damageParts', 'damageState', 'hullFrac', 'lod', 'hull',
+  'shieldBubble', 'openingSubmissionPackage', '__spacefaceShadowCasterPolicyV1',
+  '__spacefaceDepthStageSelfDirty', 'sfDepthUndrawableCycles', 'sfDepthMark',
+  'shadowMeshNotes', 'presentationEntityId', 'sfBoundEntityId', 'sfStableEntityKey',
 ]);
-const FLIGHT_TEMPLATE_DROP = Symbol('flightTemplateDrop');
-
-function scrubFlightTemplateCloneValue(value, stack) {
-  if (typeof value === 'function') return FLIGHT_TEMPLATE_DROP;
-  if (!value || typeof value !== 'object') return value;
-  if (FLIGHT_TEMPLATE_THREE_VALUE_FLAGS.some((flag) => value[flag] === true)) return FLIGHT_TEMPLATE_DROP;
-  // A cycle already throws inside JSON.stringify; hand the value back so that stays true.
-  if (stack.has(value)) return value;
-  const prototype = Object.getPrototypeOf(value);
-  const plain = Array.isArray(value) || prototype === Object.prototype || prototype === null;
-  if (!plain) return value;
-  stack.add(value);
-  try {
-    let changed = false;
-    if (Array.isArray(value)) {
-      const next = [];
-      for (const entry of value) {
-        const scrubbed = scrubFlightTemplateCloneValue(entry, stack);
-        if (scrubbed === FLIGHT_TEMPLATE_DROP) { changed = true; continue; }
-        if (scrubbed !== entry) changed = true;
-        next.push(scrubbed);
-      }
-      return changed ? next : value;
-    }
-    const next = {};
-    for (const [key, entry] of Object.entries(value)) {
-      const scrubbed = scrubFlightTemplateCloneValue(entry, stack);
-      if (scrubbed === FLIGHT_TEMPLATE_DROP) { changed = true; continue; }
-      if (scrubbed !== entry) changed = true;
-      next[key] = scrubbed;
-    }
-    return changed ? next : value;
-  } finally {
-    stack.delete(value);
-  }
-}
-
-function flightTemplateCloneUserData(userData) {
-  const projected = sanitizeFlightTemplateUserData(userData);
-  const scrubbed = scrubFlightTemplateCloneValue(projected, new Set());
-  return scrubbed === FLIGHT_TEMPLATE_DROP ? {} : scrubbed;
-}
+const TEMPLATE_COPY = { omit: TEMPLATE_OWNER_FIELDS, template: true };
+const INSTANCE_COPY = { omit: TEMPLATE_OWNER_FIELDS };
 
 function collectFlightPackageRecipes(root) {
   const steps = collectFlightPackageRecipesSteps(root);
@@ -15079,34 +15007,6 @@ function* stripFlightPackageTemplateSubtreesSteps(root, recipes, markers) {
     }
     detachedRoot.clear?.();
   }
-}
-
-function dropFlightTemplateDynamicUserData(data) {
-  delete data.updateLod;
-  delete data.updateDriveState;
-  delete data.updateDamageState;
-  delete data.damageParts;
-  delete data.damageState;
-  delete data.hullFrac;
-  delete data.lod;
-  delete data.hull;
-  delete data.shieldBubble;
-  delete data.openingSubmissionPackage;
-  // Per-root shadow + depth bookkeeping describes the SOURCE subtree â€” a clone
-  // carrying its stamps reads certified-current on casts the source's arm
-  // proved, so its genuinely-unstaged variants link inside presented frames.
-  delete data.__spacefaceShadowCasterPolicyV1;
-  delete data.__spacefaceDepthStageSelfDirty;
-  delete data.sfDepthUndrawableCycles;
-  delete data.sfDepthMark;
-  delete data.shadowMeshNotes;
-  // The source entity's identity stamps ride the clone until bind re-stamps
-  // them â€” deadline-glass and pooled-identity reads would attribute the
-  // instance to the template's owner in the gap.
-  delete data.presentationEntityId;
-  delete data.sfBoundEntityId;
-  delete data.sfStableEntityKey;
-  return data;
 }
 
 function instantiateFlightRootTemplate(
@@ -15212,7 +15112,7 @@ function* instantiateFlightRootTemplateBodySteps(
   partial,
 ) {
   const markers = new Map();
-  const root = cloneObjectPreservingUserData(entry.root, true);
+  const root = cloneObjectPreservingUserData(entry.root, true, INSTANCE_COPY);
   if (root) {
     retainStaticBatchGeometryTree(root);
     yield* prepareFlightCloneSteps(root, markers, true);

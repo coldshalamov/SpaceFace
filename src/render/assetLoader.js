@@ -21,7 +21,7 @@ import {
 import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
 import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
-import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
+import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './motionBank.js';
 import { lookupAsset } from './assetIndex.js';
@@ -3064,16 +3064,7 @@ export function makeCanopyMaterial(source) {
     // MeshPhysicalMaterial.copy() expects a physical source. Invoke the standard copy path directly
     // for legacy canopies, then restore the physical shader defines. The userData projection keeps
     // a texture parked there from running a canvas PNG encode inside copy().
-    physical = new THREE.MeshPhysicalMaterial();
-    const { projected, references } = projectUserDataForClone(input.userData || {});
-    const previousUserData = input.userData;
-    try {
-      input.userData = projected;
-      THREE.MeshStandardMaterial.prototype.copy.call(physical, input);
-    } finally {
-      input.userData = previousUserData;
-    }
-    if (references.length > 0) physical.userData = restoreProjectedUserData(physical.userData, references);
+    physical = cloneMaterialPreservingUserData(input, new THREE.MeshPhysicalMaterial(), THREE.MeshStandardMaterial.prototype.copy);
     physical.defines = { STANDARD: '', PHYSICAL: '' };
   }
 

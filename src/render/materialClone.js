@@ -12,8 +12,6 @@ export {
   cloneMaterialPreservingUserData,
   cloneObjectPreservingUserData,
   clonePlainUserData,
-  projectUserDataForClone,
-  restoreProjectedUserData,
 } from './userDataClone.js';
 
 export function cloneMaterialPreservingShaderHooks(base) {
