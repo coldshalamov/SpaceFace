@@ -2,7 +2,7 @@
 // This observer never changes motion or damage. A verified hostile redirect transfers combat ownership.
 import { journalFor, bodyLife, angleBetween, EVIDENCE_REVISION, EVIDENCE_LIMITS } from './stuntEvidence.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { gatherStepNeighbors, hasStepSpatialQuery, orderStepBodies } from '../core/spatialQuery.js';
 import { projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';
 import { witnessLineOfSight } from './stuntWitnesses.js';
@@ -31,19 +31,29 @@ export function observeAppliedSurfaceTorque(entity,before,after,evidence){const 
 const record=own(state),life=bodyLife(entity,state);record.surfaceTorques||={};
 if(evidence?.provenance?.actorId!==state.playerId||evidence.tick!==state.tick){delete record.surfaceTorques[life.id];return;}
 record.surfaceTorques[life.id]={lifeId:life.id,id:entity.id,tick:state.tick,rot:entity.rot||0,lastRot:entity.rot||0,before,after,delta:after-before,ownedDegrees:0};}
-// A delayed witness names one lifetime, even when both the numeric id and
-// the row were reused. Slots are local to the running sim. Rebind on restore
-// only after the persistent body life has been validated.
+// Keep the wire format keyed by life id. The live order is compacted as
+// shots retire, so flight never enumerates the entire dictionary per shot.
+const shotOrders = new WeakMap();
+function orderFor(shots) {
+  let ids = shotOrders.get(shots);
+  if (!ids) {
+    ids = Object.keys(shots);
+    shotOrders.set(shots, ids);
+  }
+  return ids;
+}
+
+// A delayed witness names one lifetime even after numeric id and row reuse.
+// Bind restored slots only after validating the saved body life.
 const shotRows = new WeakMap();
 function bindShotRow(shot, body, state) {
   const store = projectileStoreFor(state);
   const slot = store ? store.boundSlot(body) : -1;
   if (slot >= 0) shotRows.set(shot, { slot, generation: store.generation[slot], store });
 }
-function witnessedBody(state, shot) {
+function witnessedBody(state, shot, store = projectileStoreFor(state)) {
   const ref = shotRows.get(shot);
   if (!ref) return state.entities.get(shot.id);
-  const store = projectileStoreFor(state);
   if (ref.store && ref.store !== store) return null;
   return store ? store.resolve(ref.slot, ref.generation, shot.id) : null;
 }
@@ -61,7 +71,18 @@ const root={id:`root:${++j.sequence}`,actorId:state.playerId,sourceId:body.id,so
 weaponId:body.data?.weaponId??null,pos:point(body.pos),before:point(before),after:point(after),dv:{x:after.x-before.x,z:after.z-before.z},reference:{mass:life.mass,hull:life.hull,cruise:life.cruise,radius:life.radius,length:life.length},playerMass:player.dryMass,playerLength:player.length,encounterId:player.encounterId??shot.encounterId,
 sceneReferenceMass:j.referenceMass,referenceMomentum:.2*j.referenceMass*j.referenceCruise,nodes:[],terminals:[],truncated:false};
 j.roots.set(root.id,root);j.bodies.set(life.id,{rootId:root.id,lastTick:tick,edges:0,useful:point(root.dv),other:{x:0,z:0},origin:{pos:point(body.pos),before:point(before),tick}});addNode(j,root,emissionNode(shot));return root;}
-function flightSolution(state,history,player){const life=bodyLife(player,state);if(!life)return null;for(const frame of history){if(frame.lifeId!==life.id||state.tick-frame.tick>120||state.tick<frame.tick)continue;const displacement=distance(frame.pos,player.pos),turn=angleBetween(frame.velocity,player.vel);if(displacement>=life.length&&turn>=25)return {solutionTick:frame.tick,playerDisplacement:displacement,playerTurn:turn};}return null;}
+function flightSolution(state, history, player, life) {
+  const position = player.pos, velocity = player.vel;
+  for (let i = 0; i < history.length; ++i) {
+    const frame = history[i];
+    if (frame.lifeId !== life.id || state.tick - frame.tick > 120 || state.tick < frame.tick) continue;
+    const displacement = distance(frame.pos, position);
+    if (!(displacement >= life.length)) continue;
+    const turn = angleBetween(frame.velocity, velocity);
+    if (turn >= 25) return { solutionTick: frame.tick, playerDisplacement: displacement, playerTurn: turn };
+  }
+  return null;
+}
 function surfaceSolution(state,entity,history){const j=journalFor(state),life=bodyLife(entity,state),influence=j?.bodies.get(life?.id),root=influence&&j.roots.get(influence.rootId);
 const linear=recent(root,state.tick)&&root.actorId===state.playerId&&state.tick-root.tick<=120;
 const torque=own(state)?.surfaceTorques?.[life?.id],angular=torque&&state.tick-torque.tick<=120&&torque.ownedDegrees>=20;
@@ -73,14 +94,25 @@ return {solutionTick:startTick,surfaceDisplacement:displacement,surfaceTurn:turn
 // Keep only the oldest eight reflectors, preserving query order for ties.
 // Both the grid and the cold fallback fill the caller's scratch array.
 function nearbyReflectors(state, origin) {
-  const hits = queryNearbyEntities(state, origin, SURFACE_SAMPLE_RADIUS, surfaceCandidates);
-  let n = 0;
-  for (let i = 0; i < hits.length; i++) {
-    const e = hits[i];
+  const spatial = hasStepSpatialQuery(state);
+  const hits = surfaceCandidates;
+  const bodies = spatial ? gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS, hits, true)
+    : state.entityList || [];
+  let count = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    const e = bodies[i];
     if (!e?.alive || !e.collides || !valid(e.pos) || !materialSurface(e)) continue;
+    if (distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
+  }
+  hits.length = count;
+  // Equal generations use spatial id order or the cold roster order.
+  // Never sort the opaque fleet just to rank a few reflective plates.
+  if (spatial && count > 1) orderStepBodies(state, hits);
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const e = hits[i];
     const generation = e.occupantGeneration || 0;
     if (n === LIMITS.surfaces && generation >= (hits[n - 1].occupantGeneration || 0)) continue;
-    if (!(distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS)) continue;
     let at = Math.min(n, LIMITS.surfaces - 1);
     while (at > 0 && (hits[at - 1].occupantGeneration || 0) > generation) {
       hits[at] = hits[at - 1];
@@ -158,28 +190,64 @@ export function sampleProjectileEvidence(state, bus) {
     } else if (!contact.death) contact.helmTicks = 0;
     if (contact.helmTicks >= 60) (consequences ??= []).push(contact);
   }
-  for (const id in record.shots) {
+  const ids = orderFor(record.shots);
+  const store = ids.length ? projectileStoreFor(state) : null;
+  let kept = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
     const shot = record.shots[id];
-    const body = witnessedBody(state, shot);
+    const body = witnessedBody(state, shot, store);
     if (tick - shot.tick > 480 || (!body && !pending?.has(id)) || (body && bodyLife(body, state)?.id !== id)) {
       delete record.shots[id];
-    } else if (!shot.invalid && body?.alive && tick > (shot.velocitySyncTick ?? -1)
+      continue;
+    }
+    ids[kept++] = id;
+    if (!shot.invalid && body?.alive && tick > (shot.velocitySyncTick ?? -1)
         && valid(body.vel) && !same(body.vel, shot.expectedVelocity)) shot.invalid = true;
   }
+  ids.length = kept;
   // Events can re-enter the journal. Publish after the snapshot is complete.
   if (consequences) for (const contact of consequences) publishConsequence(state, contact, bus);
 }
 /** Called only after a real weapon spawned this exact body. No root is allocated for ordinary fire. */
-export function observeProjectileEmission(state,projectile,owner,{parent=null}={}){const record=own(state);if(!record||!projectile||!owner||!valid(projectile.pos)||!valid(projectile.vel))return null;
-if(owner.id!==state.playerId&&!isHostile(state,owner))return null;
-const life=bodyLife(projectile,state),ownerLife=bodyLife(owner,state);if(!life||!ownerLife||Object.keys(record.shots).length>=LIMITS.shots)return null;
-// A split is a descendant of its actual projectile, not a new root or fresh emission by the owner.
-if(parent){projectile.data ||= {};delete projectile.data.stuntProjectile;return null;}
-const surfaces={};for(const [id,row] of Object.entries(record.surfaceHistory)){const entity=state.entities.get(row.id);if(!entity||bodyLife(entity,state)?.id!==id)continue;const solution=surfaceSolution(state,entity,row);if(solution)surfaces[id]=solution;}
-const shot={id:projectile.id,lifeId:life.id,tick:state.tick,ownerId:owner.id,ownerLife:ownerLife.id,ownerHostile:isHostile(state,owner),pos:point(projectile.pos),velocity:point(projectile.vel),expectedVelocity:point(projectile.vel),ownerPos:point(owner.pos),encounterId:ownerLife.encounterId,
-flight:owner.id===state.playerId?flightSolution(state,record.playerHistory,owner):null,surfaces,rootId:null,reflections:[],invalid:false};
-bindShotRow(shot, projectile, state);
-record.shots[life.id]=shot;projectile.data ||= {};projectile.data.stuntProjectile={revision:2,lifeId:life.id,originalOwnerId:owner.id,originalOwnerLife:ownerLife.id,emissionTick:state.tick};return shot;}
+export function observeProjectileEmission(state, projectile, owner, { parent = null } = {}) {
+  const record = own(state);
+  if (!record || !projectile || !owner || !valid(projectile.pos) || !valid(projectile.vel)) return null;
+  const playerShot = owner.id === state.playerId;
+  const ownerHostile = !playerShot && isHostile(state, owner);
+  if (!playerShot && !ownerHostile) return null;
+  const life = bodyLife(projectile, state), ownerLife = bodyLife(owner, state);
+  const ids = orderFor(record.shots);
+  if (!life || !ownerLife || ids.length >= LIMITS.shots) return null;
+  // A split is a descendant of its actual projectile, never a new root.
+  if (parent) {
+    projectile.data ||= {};
+    delete projectile.data.stuntProjectile;
+    return null;
+  }
+  const surfaces = {};
+  for (const id in record.surfaceHistory) {
+    const row = record.surfaceHistory[id], entity = state.entities.get(row.id);
+    if (!entity || bodyLife(entity, state)?.id !== id) continue;
+    const solution = surfaceSolution(state, entity, row);
+    if (solution) surfaces[id] = solution;
+  }
+  const shot = {
+    id: projectile.id, lifeId: life.id, tick: state.tick, ownerId: owner.id, ownerLife: ownerLife.id,
+    ownerHostile, pos: point(projectile.pos), velocity: point(projectile.vel),
+    expectedVelocity: point(projectile.vel), ownerPos: point(owner.pos), encounterId: ownerLife.encounterId,
+    flight: playerShot ? flightSolution(state, record.playerHistory, owner, ownerLife) : null,
+    surfaces, rootId: null, reflections: [], invalid: false,
+  };
+  bindShotRow(shot, projectile, state);
+  if (!record.shots[life.id]) ids.push(life.id);
+  record.shots[life.id] = shot;
+  projectile.data ||= {};
+  projectile.data.stuntProjectile = {
+    revision: 2, lifeId: life.id, originalOwnerId: owner.id, originalOwnerLife: ownerLife.id, emissionTick: state.tick,
+  };
+  return shot;
+}
 /** Called from the actual applied-impulse observer, never from action/hitstun notifications. */
 export function observeProjectileRedirect(state,{entity,before,after,provenance,tick,kind,root}){if(entity?.type!=='projectile'||!valid(before)||!valid(after)||same(before,after))return;
 const shot=shotFor(state,entity);if(!shot||shot.invalid||tick<shot.tick||tick-shot.tick>480)return;
@@ -263,6 +331,7 @@ for(const [id,c] of Object.entries(data.contacts||{})){c.projectileId=mapped(c.p
 data.playerHistory=[];data.surfaceHistory={};data.lastTick=-1;
 if(append&&j.projectiles){
   const current=j.projectiles;
+  shotOrders.delete(current.shots);
   for(const [id,shot] of Object.entries(data.shots||{}))if(!current.shots[id]&&Object.keys(current.shots).length<LIMITS.shots)current.shots[id]=shot;
   for(const [id,contact] of Object.entries(data.contacts||{}))if(!current.contacts[id]&&Object.keys(current.contacts).length<LIMITS.contacts)current.contacts[id]=contact;
 }else j.projectiles=data;}

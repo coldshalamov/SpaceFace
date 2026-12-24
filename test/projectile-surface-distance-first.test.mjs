@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindStuntEvidence, bodyLife, journalFor } from '../src/combat/stuntEvidence.js';
-import { sampleProjectileEvidence } from '../src/combat/stuntProjectileEvidence.js';
+import { releaseProjectileStore } from '../src/core/projectileFlight.js';
+import { observeProjectileEmission, restoreProjectileEvidence, sampleProjectileEvidence, serializeProjectileEvidence } from '../src/combat/stuntProjectileEvidence.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 
 function harness() {
@@ -128,4 +129,46 @@ test('reflector cap admits the oldest eight and keeps equal generations in encou
   const history = Object.values(journalFor(state).projectiles.surfaceHistory);
   assert.deepEqual(history.map(row => row.id), [10009, 10008, 10006, 10007, 10005, 10004, 10003, 10002]);
   assert.deepEqual(state.entityList, before);
+});
+
+test('the eight oldest reflectors break spatial ties by id across physical sectors', () => {
+  const state = harness();
+  const plate = state.entities.get(2);
+  for (let id = 220; id > 210; id--) {
+    const surface = { ...plate, id, pos: { x: 60 * (215 - id), z: -240 } };
+    state.entities.set(id, surface);
+    state.entityList.push(surface);
+  }
+  primeCoreRows(state);
+  sampleProjectileEvidence(state, null);
+  const history = Object.values(journalFor(state).projectiles.surfaceHistory);
+  assert.deepEqual(history.map(row => row.id), [2, 211, 212, 213, 214, 215, 216, 217]);
+});
+
+test('projectile history keeps order and capacity across retirement and restored arrivals', () => {
+  const state = harness(), player = state.entities.get(state.playerId);
+  const fire = id => {
+    const shot = { id, alive: true, type: 'projectile', pos: { ...player.pos }, vel: { x: 100, z: 0 } };
+    state.entities.set(id, shot);
+    return observeProjectileEmission(state, shot, player);
+  };
+  try {
+    for (let i = 0; i < 64; i++) assert.ok(fire(300 + i));
+    const snapshot = serializeProjectileEvidence(state);
+    const retired = state.entities.get(307);
+    state.entities.delete(307);
+    sampleProjectileEvidence(state, null);
+    const ids = () => Object.values(journalFor(state).projectiles.shots).map(shot => shot.id);
+    assert.deepEqual(ids(), Array.from({ length: 64 }, (_, i) => i + 300).filter(id => id !== 307));
+    state.entities.set(307, retired);
+    restoreProjectileEvidence(state, snapshot, null, { append: true });
+    assert.equal(fire(400), null);
+    assert.equal(ids().at(-1), 307);
+    state.entities.delete(307);
+    state.tick++;
+    sampleProjectileEvidence(state, null);
+    assert.ok(fire(401));
+    assert.equal(ids().at(-1), 401);
+    assert.equal(ids().length, 64);
+  } finally { releaseProjectileStore(state); }
 });

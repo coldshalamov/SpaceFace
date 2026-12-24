@@ -536,10 +536,10 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
 }
 
-// Cohorts order their own steering records by string id. Only live physical
-// neighbours enter that sort, including coasting hulls but excluding ordinary bolts.
-export function gatherStepNeighbors(state, pos, radius, out) {
-  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS);
+// Keep physical neighbours unordered until the caller has narrowed its
+// domain. Cohorts query centres, surface witnesses include body footprints.
+export function gatherStepNeighbors(state, pos, radius, out, footprint = false) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS | (footprint ? FOOTPRINT : 0));
   return out;
 }
 
