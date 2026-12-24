@@ -1960,7 +1960,7 @@ function settleSharedInvalidated(pass, rec, entity, simTime, wake) {
  * The simulation rebuilds active traffic membership even for retained stamps, so
  * traffic role alone never invalidates here.
  */
-function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
+function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOnly = false) {
   const stamp = entity.activity;
   if (stamp && isDue(stamp.nextEventAtT, simTime)) return true;
   if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
@@ -1975,6 +1975,9 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   const recId = data.worldRecordId;
   const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
   if (isDue(worldWake, simTime)) return true;
+  // A new shot does not alter scenery pins. Still check deadlines above and
+  // honor explicit reclassifications, AI writes and mixed producer passes.
+  if (shotsOnly && !ai && entity.type === 'asteroid') return false;
   // Local pin bits (escort/follow, tether, mission, itinerary, combat flags)
   // are not in the centrally diffed fact maps. A settled record whose bits
   // moved is dirty even when the shared retained-stamp recheck is gated off,
@@ -2211,6 +2214,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
   const pendingJournal = owner.journal;
+  let shotsOnly = journal.size === 0;
   owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
   // occupant must be accounted for (valid record under its current life, or
@@ -2226,6 +2230,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     touchedIds.add(id);
     if (body.id != null && body.id !== id) touchedIds.add(body.id);
     const byId = owner.owners.get(id);
+    if (cause !== 'spawn' || body.type !== 'projectile' || byId) shotsOnly = false;
     let rec = owner.records.get(body) || (byId && byId.entity === body ? byId : null);
     const occupant = entities ? entities.get(id) : body;
     // Current-life validation (strict: null life equals only null life). A
@@ -2470,35 +2475,23 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   };
   const cleanJournalPass = !boundary && !inputs.changed && !journalUncovered && producerPass;
   if (cleanJournalPass) {
-    // Producer examination that keeps deferral outcome-identical to the
-    // former full walk: on a clean pass the pre-journal sweep still examined
-    // every record and evaluated the HEAD-dirty subset (due clocks on any
-    // record, moved local bits on settled records — ownerRecDirty with the
-    // shared recheck gated off is exactly that predicate). Candidate every
-    // such record here, so a due wake or an unjournaled local pin write
-    // (e.g. an AI escort/follow assignment with no journal entry and no
-    // central fact diff) lands this tick exactly as the full walk landed it.
-    // Charged honestly to totalVisits; the sweep below still visits only
-    // candidates (recordVisits).
+    // Select in record order before evaluating anything. Evaluation can retire or append
+    // records. Quiet or dead records still need a visit when explicitly journaled.
+    const candidates = owner.candidates;
+    candidates.length = 0;
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
-      if (!rec.listed || wallIsQuiet(owner, rec)) continue;
-      const entity = rec.entity;
-      if (!entity || entity.alive === false || entity.id !== rec.id) continue;
-      if (entities && entities.get(rec.id) !== entity) continue;
-      if (ownerRecDirty(runtime, pass, rec, entity, simTime, false)) journalAdd(rec.id);
-    }
-  }
-  if (cleanJournalPass) {
-    // Candidates visit in record-map order — the same relative order the
-    // full walk (and the pre-journal owner) evaluates them in. Sorting by
-    // admission seq would reorder evaluations and move replays.
-    const candidates = owner.candidates;
-    candidates.length = 0;
-    for (let i = 0; i < owner.order.length; i++) {
-      const rec = owner.order[i];
-      if (rec.listed && (journal.has(rec.id) || forcePartIds.has(rec.id)) && owner.owners.get(rec.id) === rec) candidates.push(rec);
+      if (!rec.listed) continue;
+      if (!journal.has(rec.id)) {
+        // Due clocks and local pin writes (e.g. escort assignments) may have no event.
+        const entity = rec.entity;
+        if (wallIsQuiet(owner, rec) || !entity || entity.alive === false || entity.id !== rec.id
+          || (entities && entities.get(rec.id) !== entity)
+          || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
+        journalAdd(rec.id);
+      }
+      if (owner.owners.get(rec.id) === rec) candidates.push(rec);
     }
     for (let i = 0; i < candidates.length; i++) {
       const rec = candidates[i];
@@ -2769,30 +2762,20 @@ export function ensureActivityClassified(state) {
     // A collider revision can leave membership untouched. Forward that
     // invalidation once so the physics owner sees the changed shape.
     if (staticMoved && staticVersion === runtime.physicsStaticVersion) runtime.physicsStaticVersion++;
-    runtime.classifiedTick = tick;
-    runtime.classifiedMembership = membership;
-    runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
-    runtime.classifiedStaticAuthority = staticAuthority;
-    runtime.lastEntityList = list;
-    runtime.lastLiveCount = list.length;
-    runtime.ready = true;
-    runtime._swarmStrideTick = tick;
-    runtime._swarmStrideMode = state.mode;
-    publishScalars(state, runtime);
-    return runtime;
+  } else {
+    // Boot, restore, sector transition or clock reset.
+    runtime.ready = false;
+    const scanProfile = unstampedScanProfile;
+    const classifyStart = scanProfile ? nowNs() : 0;
+    seedActivityOwner(state, runtime, owner);
+    // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
+    // removals before the seed branch publishes scalars or returns the runtime.
+    flushPendingLaneRemovals(runtime);
+    if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
+    runtime.physicsInterestWithdrawals?.clear();
+    runtime.requestedReclassifyIds.clear();
+    if (runtime.forcePartitionIds) runtime.forcePartitionIds.clear();
   }
-  // Boot, restore, sector transition or clock reset.
-  runtime.ready = false;
-  const scanProfile = unstampedScanProfile;
-  const classifyStart = scanProfile ? nowNs() : 0;
-  seedActivityOwner(state, runtime, owner);
-  // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
-  // removals before the seed branch publishes scalars or returns the runtime.
-  flushPendingLaneRemovals(runtime);
-  if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
-  runtime.physicsInterestWithdrawals?.clear();
-  runtime.requestedReclassifyIds.clear();
-  if (runtime.forcePartitionIds) runtime.forcePartitionIds.clear();
   runtime.classifiedTick = tick;
   runtime.classifiedMembership = membership;
   runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
