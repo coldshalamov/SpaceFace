@@ -4,7 +4,7 @@
 // Neighbor scans use each pilot's local step grid window. Steering weights are normalized
 // so the result does not grow with neighbor count (§21A.14).
 
-import { FormationDirector, formationTarget, formationPose, copyHull, updateIntegrity, memberPlan } from './formationMembers.js';
+import { FormationDirector, formationTarget, formationPose, copyHull, measureFormation, formationSettled, memberPlan } from './formationMembers.js';
 import {
   clamp,
   distance2,
@@ -17,7 +17,7 @@ import {
   COHORT_RECIPE_CRESCENT,
   COHORT_RECIPE_RIVER,
   getCohortRecipe,
-  hullClearanceSpacing,
+  spacingForLargestHull,
 } from '../data/squadChoreography.js';
 import { gatherStepNeighbors } from '../core/spatialQuery.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
@@ -423,9 +423,10 @@ function makeMember(id, index, laneCount, recipe) {
 
 function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-  const spacing = currentSpacing(cohort, recipe);
-  writeShapeSlots(cohort, recipe, spacing);
-  cohort.disruption.count = updateIntegrity(cohort, 0.32);
+  const radius = measureFormation(cohort, 0.32);
+  const scale = recipe.shape === 'crescent' ? 1.05 : 1;
+  const spacing = Math.max(recipe.densityTarget, spacingForLargestHull(radius, scale));
+  writeShapeSlots(cohort, recipe, spacing, cohort.phase === COHORT_PHASE.REFORM);
   detectDisruption(cohort, recipe, tick, step, director.massScratch);
   advancePhase(cohort, recipe, target, tick, step);
   integrateFrame(cohort, recipe, target, step);
@@ -433,19 +434,7 @@ function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   steerMembers(director, cohort, recipe, target, tick, state);
 }
 
-// Module scratch: hullClearanceSpacing only reads its input and this runs synchronously,
-// so the radii list needs no per-call allocation.
-const SPACING_RADII_SCRATCH = [];
-function currentSpacing(cohort, recipe) {
-  SPACING_RADII_SCRATCH.length = 0;
-  for (const rec of cohort.members.values()) {
-    if (rec.alive) SPACING_RADII_SCRATCH.push(rec.radius);
-  }
-  const scale = recipe.shape === 'crescent' ? 1.05 : 1;
-  return Math.max(recipe.densityTarget, hullClearanceSpacing(SPACING_RADII_SCRATCH, scale));
-}
-
-function writeShapeSlots(cohort, recipe, spacing) {
+function writeShapeSlots(cohort, recipe, spacing, measureError = true) {
   const c = Math.cos(cohort.heading);
   const s = Math.sin(cohort.heading);
   const fwdX = c;
@@ -482,7 +471,7 @@ function writeShapeSlots(cohort, recipe, spacing) {
     rec.shapeSlot.z = cohort.position.z + oz;
     rec.shapeSlot.vx = cohort.velocity.x;
     rec.shapeSlot.vz = cohort.velocity.z;
-    rec.shapeError = distance2(rec.pos, rec.shapeSlot);
+    if (measureError) rec.slotError = rec.shapeError = distance2(rec.pos, rec.shapeSlot);
     rec.slotReady = true;
   }
   cohort.spacing = spacing;
@@ -564,7 +553,6 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
       rec.ammunition = false;
       continue;
     }
-    if (!rec.slotReady) continue;
     const relV = Math.hypot(rec.vel.x - flowVx, rec.vel.z - flowVz);
     const lateral = Math.abs((rec.pos.x - rec.shapeSlot.x) * -flowZ + (rec.pos.z - rec.shapeSlot.z) * flowX);
     rec.lateralError = lateral;
@@ -586,12 +574,12 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
       rec.breakFormation = true;
       rec.disruptedUntil = Math.max(rec.disruptedUntil, tick + 2);
     }
+    if (rec.coast) coasting.push(rec);
   }
   // Only a coasting hull can propagate a throw. Add newly hit members
   // immediately so downstream impacts still chain in member order.
-  for (const rec of cohort.members.values()) if (rec.alive && rec.coast) coasting.push(rec);
   if (coasting.length && massList.length) for (const rec of cohort.members.values()) {
-    if (!rec.alive || !rec.slotReady || rec.disrupted) continue;
+    if (!rec.alive || rec.disrupted) continue;
     if (!incomingAmmunitionTowardMass(rec, cohort, massList)) continue;
     coasting.push(rec);
     const coastTicks = Math.round(recipe.coastMinS / dt);
@@ -603,7 +591,7 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
   }
 
   for (const rec of cohort.members.values()) {
-    if (!rec.alive || !rec.slotReady || !rec.disrupted || rec.coast) continue;
+    if (!rec.alive || !rec.disrupted || rec.coast) continue;
     const spd = Math.hypot(rec.vel.x, rec.vel.z);
     const align = spd > 0.5 ? (rec.vel.x * flowX + rec.vel.z * flowZ) / spd : 0;
     if (align > 0.42 || tick >= rec.disruptedUntil + 18) {
@@ -615,9 +603,7 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
   }
 
   let until = cohort.disruption.until;
-  for (const rec of cohort.members.values()) {
-    if (rec.alive && rec.coast && rec.disruptedUntil > until) until = rec.disruptedUntil;
-  }
+  for (const rec of coasting) if (rec.disruptedUntil > until) until = rec.disruptedUntil;
   cohort.disruption.until = until;
 }
 
@@ -663,7 +649,7 @@ function advancePhase(cohort, recipe, target, tick, dt) {
     if (cohort.integrity < 0.74) enterPhase(cohort, COHORT_PHASE.REFORM, tick);
     else if (standoff > 0 && dist > standoff * 1.55) enterPhase(cohort, COHORT_PHASE.STREAM, tick);
   } else if (cohort.phase === COHORT_PHASE.REFORM) {
-    const settled = formationSettled(cohort);
+    const settled = formationSettled(cohort, (cohort.spacing || 40) * 1.2);
     if ((settled && age >= 0.35) || age >= 2.4) {
       enterPhase(cohort, standoff > 0 && dist <= standoff * 1.15 ? COHORT_PHASE.PRESS : COHORT_PHASE.STREAM, tick);
     }
@@ -674,18 +660,6 @@ function enterPhase(cohort, phase, tick) {
   if (cohort.phase === phase) return;
   cohort.phase = phase;
   cohort.phaseStartedTick = tick;
-}
-
-function formationSettled(cohort) {
-  const spacing = cohort.spacing || 40;
-  let n = 0;
-  let ok = 0;
-  for (const rec of cohort.members.values()) {
-    if (!rec.alive || rec.coast) continue;
-    n++;
-    if (rec.shapeError <= spacing * 1.2) ok++;
-  }
-  return n >= 2 && ok >= Math.max(2, n - 1);
 }
 
 function integrateFrame(cohort, recipe, target, dt) {
@@ -807,7 +781,6 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
       rec.slot.vx = rec.vel.x;
       rec.slot.vz = rec.vel.z;
       rec.slot.heading = rec.rot;
-      rec.slotError = rec.shapeError;
       rec.speedFraction = 0;
       rec.neighborCount = 0;
       continue;
@@ -865,7 +838,6 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
     rec.slot.vx = desired.x;
     rec.slot.vz = desired.z;
     rec.slot.heading = Math.atan2(desired.z, desired.x);
-    rec.slotError = rec.shapeError;
     rec.speedFraction = clamp(desired.mag / INTERCEPT_REF, 0.28, 1);
     rec.faceTarget = cohort.phase === COHORT_PHASE.PRESS;
   }
@@ -915,7 +887,7 @@ function desiredForMember(director, rec, cohort, recipe, neighbors, weights, sep
 
   const sdx = rec.shapeSlot.x - rec.pos.x;
   const sdz = rec.shapeSlot.z - rec.pos.z;
-  const sdist = Math.hypot(sdx, sdz);
+  const sdist = rec.shapeError;
   const slotPull = saturate(sdist / Math.max(cohort.spacing || sepR, 1));
   const slotScale = 0.85 * cruise;
   if (sdist > EPS) {

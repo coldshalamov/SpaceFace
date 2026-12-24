@@ -140,16 +140,30 @@ export function copyHull(rec, entity) {
   live.hullFraction = rec.hullFraction = rec.alive ? saturate(finite(entity.hull, max) / max) : 0;
 }
 
-export function updateIntegrity(frame, penalty, command = 1) {
-  let live = 0, disrupted = 0;
+// Take the live census before disruption changes. Phase transitions can
+// resize the formation this turn, but the largest hull stays the same.
+export function measureFormation(frame, penalty, command = 1) {
+  let live = 0, disrupted = 0, radius = 8;
   for (const rec of frame.members.values()) {
     if (!rec.alive) continue;
     live++;
+    if (rec.radius > radius) radius = rec.radius;
     if (rec.disrupted) disrupted++;
   }
   frame.integrity = live ? saturate(live / frame.members.size * (1 - penalty * (disrupted / live)) * command) : 0;
   if (frame.integrity < frame.integrityMin) frame.integrityMin = frame.integrity;
-  return disrupted;
+  if (frame.disruption) frame.disruption.count = disrupted;
+  return radius;
+}
+
+export function formationSettled(frame, tolerance) {
+  let settled = 0, outside = 0;
+  for (const rec of frame.members.values()) {
+    if (!rec.alive || rec.coast) continue;
+    if (rec.slotError <= tolerance) settled++;
+    else if (++outside > 1) return false;
+  }
+  return settled >= 2;
 }
 
 // Each member retains its order and velocity vector. Directors fill in role-specific fields.
