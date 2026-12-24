@@ -15,7 +15,7 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import {
   SWEEP_SCANNER_PROFILES, weighingRead, weighingVerdict, castsMassShadow,
 } from '../massSignature.js';
-import { entityIndexFresh, entityListPosition } from '../../core/entityQuery.js';
+import { entityIndexFresh, entityListPosition, syncEntityTags } from '../../core/entityQuery.js';
 import { queryStepRadius } from '../../core/spatialQuery.js';
 
 export const encounterOrder = 700;
@@ -105,6 +105,7 @@ export const runtime = Object.freeze({
       if (ai) { ai.passive = true; ai.holdPosition = true; }
       if (barge.data) {
         barge.data.massScanner = 'scale_barge';
+        syncEntityTags(state, barge);
         barge.data.scanLabel = 'SCALE BARGE — WEIGHING';
       }
     }

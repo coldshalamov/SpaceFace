@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { ensureEntityIndex, reconcileEntityIndexSource } from '../src/core/entityIndex.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import { formatSignatureMass, massSignature } from '../src/systems/massSignature.js';
 import {
   SWEEP_SCANNER_PROFILES, signatureOf, signatureRead, signatureTier,
@@ -158,6 +160,27 @@ test('quiet coast needs a live input contract — headless states never go cold 
 });
 
 // ── painted by the ring ──────────────────────────────────────────────────────────────
+
+test('a scanner fitted after spawn retains numeric pilot dwell and retires cleanly', () => {
+  const { state, bus, tick } = makeHarness();
+  const barge = spawn(state, { id: 42, mass: 900, radius: 40 });
+  spawnPlayer(state, { id: 1, x: 300, mass: 55 });
+  state.input = { moveZ: 0.5 };
+  state.entityList = [...state.entities.values()];
+  reconcileEntityIndexSource(ensureEntityIndex(state), state.entityList, state);
+  tick();
+  assert.equal(state.massSignature.playerContact, null);
+  barge.data.massScanner = 'scale_barge';
+  syncEntityTags(state, barge);
+  tick(1 / 60, 100);
+  assert.equal(state.massSignature.playerContact.resolvedBy, 42);
+  assert.equal(eventsNamed(bus, 'sensors:signatureResolved').filter(e => e.payload.targetId === 1).length, 1);
+  delete barge.data.massScanner;
+  syncEntityTags(state, barge);
+  tick();
+  assert.equal(state.massSignature.scans[42], undefined);
+  assert.equal(state.massSignature.playerContact, null);
+});
 
 test('a sweep painting the pilot posts a countdown they can beat', () => {
   const { state, bus, tick } = makeHarness();

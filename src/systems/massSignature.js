@@ -37,7 +37,7 @@ import {
   heatSeekerProfileFor,
 } from '../data/massSignature.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { queryTypes } from '../core/entityQuery.js';
+import { entityIndexFresh, queryTagMembers, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 import { counted } from '../core/numberFormat.js';
 
 
@@ -108,6 +108,11 @@ const SIGNATURE_TYPES = Object.freeze([
   'prop', 'planet', 'gate', 'container', 'beacon', 'derelict', 'mine', 'vectormine', 'charge',
   'bomb', 'massSeed', 'fieldEmitter', 'masslineSnareAnchor', 'rock',
 ]);
+
+// Only a scanner or hunter needs the target list on a passive tick. Player
+// pulses still collect targets directly. The Weighing adds its scanner after spawn.
+const SENSOR = registerEntityTag('massSensor', e => !!(e.data?.massScanner || heatSeekerProfileFor(e)));
+const EMPTY = Object.freeze([]);
 
 function signatureEntitiesOf(state, out) {
   return queryTypes(state, SIGNATURE_TYPES, out,
@@ -209,7 +214,7 @@ export const massSignature = {
         scan.litS[key] = row && row.resolved === true ? MAX_LIT_S : 0;
       }
     }
-    sig.heatLocks = {};
+    sig.heatLocks = Object.create(null);
     if (this._seekerLockGen) this._seekerLockGen.clear();
     sig.playerContact = null;
     sig.playerReport = null;
@@ -227,12 +232,13 @@ export const massSignature = {
     const sig = ensureSignatureState(state);
     const now = Number(state.simTime) || 0;
     const step = Number(dt) > 0 ? Number(dt) : 1 / 60;
-    const entities = signatureEntitiesOf(state, this._signatureScratch || (this._signatureScratch = []));
+    const quiet = entityIndexFresh(state) && !queryTagMembers(state, SENSOR).size;
+    const entities = quiet ? EMPTY : signatureEntitiesOf(state, this._signatureScratch ??= []);
     const playerId = state.playerId;
 
-    const casters = [];
-    const scanners = [];
-    const seekers = [];
+    const casters = quiet ? EMPTY : [];
+    const scanners = quiet ? EMPTY : [];
+    const seekers = quiet ? EMPTY : [];
     for (const e of entities) {
       if (!e || e.alive === false || !e.pos || !_sameOccupant(state, e)) continue;
       if (castsMassShadow(e)) casters.push(e);
@@ -240,11 +246,12 @@ export const massSignature = {
       if (scannerProfileFor(e)) scanners.push(e);
     }
 
-    const liveScannerIds = new Set();
+    // Ledger keys round-trip through plain objects, even for numeric roster IDs.
+    const liveScannerIds = scanners.length ? new Set() : null;
     for (const scanner of scanners) {
       const profile = scannerProfileFor(scanner);
       if (!profile) continue;
-      liveScannerIds.add(scanner.id);
+      liveScannerIds.add(String(scanner.id));
       const ring = sweepRingFor(scanner, profile, now);
       // The drawn ring: render/UI reads this stamp — a soft ring with a moving edge.
       const data = scanner.data || (scanner.data = {});
@@ -282,7 +289,7 @@ export const massSignature = {
 
         const read = signatureRead(profile, scanner.pos, target, casters);
         const id = target.id;
-        seenTargets.add(id);
+        seenTargets.add(String(id));
         const gen = occupantGenerationOf(target);
         const prev = reads[id] || null;
         // A recycled id never inherits the dead hull's row: the new occupant banks its own
@@ -345,7 +352,7 @@ export const massSignature = {
 
     // Scanners that left the field drop their ledger rows whole.
     for (const id of Object.keys(sig.scans)) {
-      if (!liveScannerIds.has(id)) {
+      if (!liveScannerIds?.has(id)) {
         delete sig.scans[id];
         delete this._litCommsAt[id];
       }
@@ -357,22 +364,23 @@ export const massSignature = {
 
     // Heat hunters: Lantern cysts, Furnace maws — the SAME heat model with a jaw attached.
     // Coasting cold makes them drift to the next hot hull (08 §5).
-    const liveSeekerIds = new Set();
-    const huntedBy = [];
+    const liveSeekerIds = seekers.length ? new Set() : null;
+    const huntedBy = seekers.length ? [] : EMPTY;
     let huntedHeat = 0;
     for (const seeker of seekers) {
-      liveSeekerIds.add(seeker.id);
+      const key = String(seeker.id);
+      liveSeekerIds.add(key);
       const pick = pickHeatSeekerTarget(seeker, entities, casters);
       const nextTarget = pick ? pick.target.id : null;
       const nextGen = pick ? occupantGenerationOf(pick.target) : null;
-      const prevLock = this._seekerLockGen.get(seeker.id) || null;
+      const prevLock = this._seekerLockGen.get(key) || null;
       const changed = nextTarget !== (prevLock ? prevLock.targetId : (sig.heatLocks[seeker.id] || null))
         || (nextTarget != null && prevLock && prevLock.gen != null && nextGen != null && nextGen !== prevLock.gen);
       const data = seeker.data || (seeker.data = {});
       const ai = data.ai || (data.ai = {});
       ai.heatTargetId = nextTarget;
-      if (nextTarget == null) this._seekerLockGen.delete(seeker.id);
-      else this._seekerLockGen.set(seeker.id, { targetId: nextTarget, gen: nextGen });
+      if (nextTarget == null) this._seekerLockGen.delete(key);
+      else this._seekerLockGen.set(key, { targetId: nextTarget, gen: nextGen });
       if (nextTarget === playerId && nextTarget != null) {
         huntedBy.push(seeker.id);
         if (pick && pick.heat > huntedHeat) huntedHeat = pick.heat;
@@ -388,7 +396,7 @@ export const massSignature = {
       }
     }
     for (const id of Object.keys(sig.heatLocks)) {
-      if (!liveSeekerIds.has(id)) {
+      if (!liveSeekerIds?.has(id)) {
         delete sig.heatLocks[id];
         this._seekerLockGen.delete(id);
         delete this._heatWarnAt[id];
