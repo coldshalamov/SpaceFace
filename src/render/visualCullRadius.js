@@ -300,7 +300,6 @@ function currentEnvelope(root) {
 const _drawnCullBox = new THREE.Box3();
 const _motionPadBox = new THREE.Box3();
 const _motionPadOrigin = new THREE.Vector3();
-const _motionPadCorner = new THREE.Vector3();
 
 /**
  * Farthest authored-motion excursion beyond the rest-pose envelope. The pad spec rides on
@@ -318,15 +317,14 @@ function _measureMotionPad(data, spec) {
       _motionPadBox.setFromObject(node);
       if (_motionPadBox.isEmpty()) continue;
       node.getWorldPosition(_motionPadOrigin);
-      for (let cx = 0; cx < 2; cx++) for (let cy = 0; cy < 2; cy++) for (let cz = 0; cz < 2; cz++) {
-        _motionPadCorner.set(
-          cx ? _motionPadBox.max.x : _motionPadBox.min.x,
-          cy ? _motionPadBox.max.y : _motionPadBox.min.y,
-          cz ? _motionPadBox.max.z : _motionPadBox.min.z,
-        );
-        const r = _motionPadCorner.distanceTo(_motionPadOrigin);
-        if (r > reach) reach = r;
-      }
+      // A box's farthest corner takes the farther endpoint on each
+      // independent axis. Match Vector3.distanceTo's squared sum.
+      const { min, max } = _motionPadBox;
+      const x = farEdge(min.x, max.x, _motionPadOrigin.x);
+      const y = farEdge(min.y, max.y, _motionPadOrigin.y);
+      const z = farEdge(min.z, max.z, _motionPadOrigin.z);
+      const r = Math.sqrt(x * x + y * y + z * z);
+      if (r > reach) reach = r;
     }
     pad += reach * (Number(entry.chordFactor) || 0) + (Number(entry.tMax) || 0);
   }
@@ -422,6 +420,8 @@ const _drainNow = () => (typeof performance !== 'undefined' && typeof performanc
 // Bound the burst inside ~1 ms (always ≥1 row so the queue can't starve) and
 // hand the caller's paced ledger the measured spend.
 export function resetDrawnCullPassBudget(debitSpend) {
+  _passRemeasureCount = 0;
+  if (!_drawnCullForceRemeasure.length) return;
   let spent = 0;
   let rows = 0;
   // The unconditional one-row floor shares the storm-frame pathology the
@@ -430,10 +430,7 @@ export function resetDrawnCullPassBudget(debitSpend) {
   // over-draw direction) and the drain resumes next pass, so the starvation
   // bound stretches by a pass rather than stacking a walk on a spent frame.
   const forcedRun = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
-  if (forcedRun && forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) {
-    _passRemeasureCount = 0;
-    return;
-  }
+  if (forcedRun && forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) return;
   const drainStart = _drainNow();
   const deadline = drainStart + 1;
   while (_drawnCullForceRemeasure.length && spent < DRAWN_CULL_REMEASURE_PER_PASS
@@ -451,55 +448,17 @@ export function resetDrawnCullPassBudget(debitSpend) {
       if (data) { data.drawnCullForceQueued = false; data.motionPadForceQueued = false; }
       continue;
     }
-    data.drawnCullForceQueued = false;
     data.motionPadForceQueued = false;
     if (wantsPad) {
-      // Queued motion-pad first-consult: same unmetered subtree walk, drained
-      // under the same budget — commits the real pad, no radius memo update.
-      const padSpec = data.authoredMotionPadSpec;
-      _measureMotionPad(data, Array.isArray(padSpec) ? padSpec : []);
-      spent += 1;
-      continue;
+      // Each request has its own FIFO entry. A pending radius still
+      // owns its entry when this mesh also needs its motion measured.
+      const spec = data.authoredMotionPadSpec;
+      _measureMotionPad(data, Array.isArray(spec) ? spec : []);
+    } else {
+      const cached = data.drawnCullRadius;
+      if (cached?.radius != null && !sameShape(cached, data, mesh)) rememberRadius(data, cached);
+      measureDrawnRadius(mesh, data);
     }
-    _drawnCullBox.setFromObject(mesh);
-    let radius = 0;
-    if (!_drawnCullBox.isEmpty()) {
-      const b = _drawnCullBox;
-      const px = mesh.position ? mesh.position.x : 0;
-      const pz = mesh.position ? mesh.position.z : 0;
-      radius = Math.max(
-        Math.hypot(b.min.x - px, b.min.z - pz),
-        Math.hypot(b.min.x - px, b.max.z - pz),
-        Math.hypot(b.max.x - px, b.min.z - pz),
-        Math.hypot(b.max.x - px, b.max.z - pz),
-      );
-    }
-    const rec = data.drawnCullRadius || (data.drawnCullRadius = {});
-    // A key move while the row sat queued (composition flip mid-storm): the
-    // consult path stashes the outgoing key to the LRU before rewriting, but
-    // only on a consult — a drain firing first would overwrite the stored key
-    // and lose the remembered envelope. Same stash grammar as the consult.
-    const nextAssetState = data.authoredAssetState || '';
-    const nextCompositionId = data.authoredCompositionId || '';
-    const nextLodLevel = data.wholeShipLodActiveLevel || '';
-    const nextChildCount = mesh.children ? mesh.children.length : 0;
-    if (rec.radius != null
-        && (rec.assetState !== nextAssetState || rec.compositionId !== nextCompositionId
-          || rec.lodLevel !== nextLodLevel || rec.childCount !== nextChildCount)) {
-      const lru = data.drawnCullRadiusLru || (data.drawnCullRadiusLru = new Map());
-      const outKey = rec.assetState + '|' + rec.compositionId + '|'
-        + rec.lodLevel + '|' + rec.childCount;
-      lru.delete(outKey);
-      lru.set(outKey, rec.radius);
-      while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
-    }
-    rec.assetState = nextAssetState;
-    rec.compositionId = data.authoredCompositionId || '';
-    rec.lodLevel = data.wholeShipLodActiveLevel || '';
-    rec.childCount = mesh.children ? mesh.children.length : 0;
-    rec.calls = 0;
-    rec.radius = radius;
-    data.drawnCullDefers = 0;
     spent += 1;
   }
   _passRemeasureCount = spent;
@@ -508,88 +467,86 @@ export function resetDrawnCullPassBudget(debitSpend) {
   if (drainedMs > 0 && forcedRun && typeof debitSpend !== 'function') noteForcedFrameSpend(drainedMs);
 }
 
+function farEdge(min, max, center) {
+  return Math.max(Math.abs(min - center), Math.abs(max - center));
+}
+
+function sameShape(rec, data, mesh) {
+  return rec.assetState === (data.authoredAssetState || '')
+    && rec.compositionId === (data.authoredCompositionId || '')
+    && rec.lodLevel === (data.wholeShipLodActiveLevel || '')
+    && rec.childCount === (mesh.children?.length || 0);
+}
+
+function rememberRadius(data, rec) {
+  const lru = data.drawnCullRadiusLru ||= new Map();
+  const key = rec.assetState + '|' + rec.compositionId + '|' + rec.lodLevel + '|' + rec.childCount;
+  lru.delete(key);
+  lru.set(key, rec.radius);
+  while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
+}
+
+function stampDrawnRadius(mesh, data, radius, calls) {
+  const rec = data.drawnCullRadius ||= {};
+  rec.assetState = data.authoredAssetState || '';
+  rec.compositionId = data.authoredCompositionId || '';
+  rec.lodLevel = data.wholeShipLodActiveLevel || '';
+  rec.childCount = mesh.children?.length || 0;
+  rec.calls = calls;
+  rec.radius = radius;
+  data.drawnCullDefers = 0;
+  data.drawnCullForceQueued = false;
+  return radius;
+}
+
+// Both the paced mount and live misses measure the farthest XZ corner
+// relative to the entity root, including an off-centre authored hull.
+function measureDrawnRadius(mesh, data) {
+  const box = _drawnCullBox.setFromObject(mesh);
+  const p = mesh.position;
+  const radius = box.isEmpty() ? 0 : Math.hypot(
+    farEdge(box.min.x, box.max.x, p ? p.x : 0),
+    farEdge(box.min.z, box.max.z, p ? p.z : 0),
+  );
+  return stampDrawnRadius(mesh, data, radius, 0);
+}
+
 function drawnCullRadiusForMesh(mesh) {
-  const data = mesh && mesh.userData;
-  if (!data || mesh.isObject3D !== true || !_drawnCullBox) return 0;
-  const assetState = data.authoredAssetState || '';
-  const compositionId = data.authoredCompositionId || '';
-  const lodLevel = data.wholeShipLodActiveLevel || '';
-  const childCount = mesh.children ? mesh.children.length : 0;
+  const data = mesh?.userData;
+  if (!data || mesh.isObject3D !== true) return 0;
   const cached = data.drawnCullRadius;
-  if (cached && cached.assetState === assetState && cached.compositionId === compositionId
-    && cached.lodLevel === lodLevel && cached.childCount === childCount
-    && ++cached.calls < DRAWN_CULL_REMEASURE_CALLS + ((mesh.id | 0) & 63)) {
-    return cached.radius;
-  }
-  // Key moved (or cadence expired): before paying the Box3 walk, serve a
-  // radius this exact key already measured. Only meaningful when the memo
-  // holds a different key — a cadence expiry must re-measure regardless.
-  const keyMoved = !(cached && cached.assetState === assetState
-    && cached.compositionId === compositionId && cached.lodLevel === lodLevel
-    && cached.childCount === childCount);
-  if (keyMoved) {
-    const lru = data.drawnCullRadiusLru || (data.drawnCullRadiusLru = new Map());
-    const lruKey = assetState + '|' + compositionId + '|' + lodLevel + '|' + childCount;
-    // Stash the outgoing key BEFORE consulting: the hit path returns early, so
-    // a stash placed after the consult leaves the flipped-away key uncached —
-    // the dominant A->B->A oscillation then re-measures every B-leg. keyMoved
-    // guarantees the outgoing key differs from the incoming one.
-    if (cached && cached.radius != null) {
-      const outKey = cached.assetState + '|' + cached.compositionId + '|' + cached.lodLevel + '|' + cached.childCount;
-      lru.delete(outKey);
-      lru.set(outKey, cached.radius);
-      while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
-    }
-    const hit = lru.get(lruKey);
-    if (hit != null) {
-      const rec = cached || (data.drawnCullRadius = {});
-      rec.assetState = assetState;
-      rec.compositionId = compositionId;
-      rec.lodLevel = lodLevel;
-      rec.childCount = childCount;
-      // A restored radius is already stale — halve the cadence window so the
-      // next re-measure bounds its drift instead of granting a fresh cycle.
-      rec.calls = DRAWN_CULL_REMEASURE_CALLS >> 1;
-      rec.radius = hit;
-      data.drawnCullDefers = 0;
-      data.drawnCullForceQueued = false;
-      // Refresh recency — the Map iterates in insertion order.
-      lru.delete(lruKey);
-      lru.set(lruKey, hit);
-      return hit;
-    }
-  }
-  // A key-moved miss past the pass budget used to pay the Box3 walk anyway —
-  // a one-way fleet LOD descent mints a fresh key per hull and stacks N fat
-  // walks inside the busiest pass. Serve the largest radius this mesh has
-  // ever measured instead (max-ever is the only legal direction: a demoted
-  // hull over-draws transiently, a promoted hull can never under-cull) and
-  // retry the real measure next pass — the memo keeps the outgoing key so the
-  // miss re-enters the same path. A never-measured row has nothing honest to
-  // serve: it still pays the walk.
-  if (keyMoved && _passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
-    // Largest radius the LRU window still knows — max-over-LRU decays a
-    // lod0-era envelope once a descent's keys age out, where the max-ever
-    // field would hold it through a whole sustained key-move storm.
-    let known = (cached && cached.radius) || 0;
+  const retained = cached && sameShape(cached, data, mesh);
+  if (retained) {
+    if (++cached.calls < DRAWN_CULL_REMEASURE_CALLS + ((mesh.id | 0) & 63)) return cached.radius;
+  } else {
+    // Save the outgoing key before looking for the incoming one. In an
+    // A/B/A oscillation both measured shapes then survive the handoff.
+    if (cached?.radius != null) rememberRadius(data, cached);
     const lru = data.drawnCullRadiusLru;
-    if (lru) for (const value of lru.values()) { if (value > known) known = value; }
-    // Same over-serve bias as the cadence branch — a never-measured-larger
-    // composition must not under-cull for the deferred pass.
-    // Stale-serve is conservative only against measured history: a fresh key
-    // whose true envelope is LARGER than every remembered one under-culls on
-    // the stale envelope — a pop-out, the illegal direction. Bound the streak
-    // so a sustained over-budget window can't serve a wrong envelope forever.
-    // The cap jitters by mesh id so streaks minted in one burst exhaust across
-    // different passes — a synchronized cliff would re-stack every forced walk
-    // into a single presented pass.
-    const defers = (data.drawnCullDefers = (data.drawnCullDefers || 0) + 1);
-    if (known > 0 && defers <= (2 + (mesh.id & 3))) return known * DRAWN_CULL_STALE_SERVE_BIAS;
-    // Past the cap: queue the forced walk on the per-pass FIFO and keep serving
-    // the stale envelope while it waits — the jittered cap used to hand every
-    // exhausted cohort straight to setFromObject, re-stacking ~N/4 unbudgeted
-    // walks inside each jitter group's pass. A never-measured row has nothing
-    // honest to serve: it still pays the walk inline.
+    if (lru?.size) {
+      const key = (data.authoredAssetState || '') + '|' + (data.authoredCompositionId || '')
+        + '|' + (data.wholeShipLodActiveLevel || '') + '|' + (mesh.children?.length || 0);
+      const hit = lru.get(key);
+      if (hit != null) {
+        lru.delete(key);
+        lru.set(key, hit);
+        return stampDrawnRadius(mesh, data, hit, DRAWN_CULL_REMEASURE_CALLS >> 1);
+      }
+    }
+  }
+
+  if (_passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
+    // A cadence expiry can use the current shape. During a refit defer
+    // against the largest known envelope until the queued measure lands.
+    let known = cached?.radius || 0;
+    if (!retained && data.drawnCullRadiusLru) {
+      for (const value of data.drawnCullRadiusLru.values()) if (value > known) known = value;
+    }
+    const defers = data.drawnCullDefers = (data.drawnCullDefers || 0) + 1;
+    if (defers <= 2 + (mesh.id & 3)) {
+      if (retained) cached.calls -= 8;
+      if (retained || known > 0) return known * DRAWN_CULL_STALE_SERVE_BIAS;
+    }
     if (known > 0) {
       if (data.drawnCullForceQueued !== true) {
         data.drawnCullForceQueued = true;
@@ -598,50 +555,10 @@ function drawnCullRadiusForMesh(mesh) {
       return known * DRAWN_CULL_STALE_SERVE_BIAS;
     }
   }
-  // Cadence-expiry re-measures defer past the pass budget (a key-moved row
-  // still pays — its incoming key owns no stale radius to serve).
-  if (!keyMoved && cached && _passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
-    const defers = (data.drawnCullDefers = (data.drawnCullDefers || 0) + 1);
-    if (defers <= (2 + (mesh.id & 3))) {
-      cached.calls -= 8;
-      return cached.radius * DRAWN_CULL_STALE_SERVE_BIAS;
-    }
-    // Same jittered streak cap — past it the row still owns an honest stale
-    // envelope, so queue the re-measure and keep serving (a zero/never-measured
-    // radius can't over-serve: it walks).
-    if (cached.radius > 0) {
-      if (data.drawnCullForceQueued !== true) {
-        data.drawnCullForceQueued = true;
-        _drawnCullForceRemeasure.push(mesh);
-      }
-      return cached.radius * DRAWN_CULL_STALE_SERVE_BIAS;
-    }
-  }
-  _passRemeasureCount += 1;
-  _drawnCullBox.setFromObject(mesh);
-  let radius = 0;
-  if (!_drawnCullBox.isEmpty()) {
-    const b = _drawnCullBox;
-    const px = mesh.position ? mesh.position.x : 0;
-    const pz = mesh.position ? mesh.position.z : 0;
-    // Farthest XZ corner from the root's own position — the body may sit off-centre.
-    radius = Math.max(
-      Math.hypot(b.min.x - px, b.min.z - pz),
-      Math.hypot(b.min.x - px, b.max.z - pz),
-      Math.hypot(b.max.x - px, b.min.z - pz),
-      Math.hypot(b.max.x - px, b.max.z - pz),
-    );
-  }
-  const rec = cached || (data.drawnCullRadius = {});
-  rec.assetState = assetState;
-  rec.compositionId = compositionId;
-  rec.lodLevel = lodLevel;
-  rec.childCount = childCount;
-  rec.calls = 0;
-  rec.radius = radius;
-  data.drawnCullDefers = 0;
-  data.drawnCullForceQueued = false;
-  return radius;
+
+  // A new body with no measured envelope must always get its first fit.
+  _passRemeasureCount++;
+  return measureDrawnRadius(mesh, data);
 }
 
 /**
@@ -661,28 +578,7 @@ export function primeDrawnCullStamps(mesh) {
   motionTravelPadFor(mesh);
   const hull = data.hull;
   if ((hull && hull.userData && hull.userData.visualBounds) || data.visualBounds) return;
-  _drawnCullBox.setFromObject(mesh);
-  let radius = 0;
-  if (!_drawnCullBox.isEmpty()) {
-    const b = _drawnCullBox;
-    const px = mesh.position ? mesh.position.x : 0;
-    const pz = mesh.position ? mesh.position.z : 0;
-    radius = Math.max(
-      Math.hypot(b.min.x - px, b.min.z - pz),
-      Math.hypot(b.min.x - px, b.max.z - pz),
-      Math.hypot(b.max.x - px, b.min.z - pz),
-      Math.hypot(b.max.x - px, b.max.z - pz),
-    );
-  }
-  const rec = data.drawnCullRadius || (data.drawnCullRadius = {});
-  rec.assetState = data.authoredAssetState || '';
-  rec.compositionId = data.authoredCompositionId || '';
-  rec.lodLevel = data.wholeShipLodActiveLevel || '';
-  rec.childCount = mesh.children ? mesh.children.length : 0;
-  rec.calls = 0;
-  rec.radius = radius;
-  data.drawnCullDefers = 0;
-  data.drawnCullForceQueued = false;
+  measureDrawnRadius(mesh, data);
 }
 
 /** Use authored XZ bounds for view culling without changing gameplay/collision radius. */
