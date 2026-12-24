@@ -117,9 +117,9 @@ export class StationOperationVfx {
     s.origin.x=s.sx;s.origin.z=s.sz;s.receiver.x=s.x;s.receiver.z=s.z;return true;
   }
   _visible(s,state){
-    const player=state.entities?.get?.(state.playerId);if(!point(player?.pos))return true;
-    tableLookAtDelta(state,player.pos,s,this.look);
-    return shouldDrawTableVfx(this.look.x,this.look.z,tableVfxDrawWuFromState(state));
+    if(!this.playerPos)return true;
+    tableLookAtDelta(state,this.playerPos,s,this.look);
+    return shouldDrawTableVfx(this.look.x,this.look.z,this.drawWu);
   }
   _connection(s,x,z,tx,tz,width,alpha,feed,cutoff,heat=1){
     const len=Math.hypot(tx-x,tz-z);if(len<.2)return;
@@ -265,7 +265,7 @@ export class StationOperationVfx {
     if(s.profile.id==='transfer')p._matter(s,age,reduced,'transfer',a,Math.hypot(s.x-s.sx,s.z-s.sz),s.sx,s.sz);
     else if(s.profile.id==='ore-cut')p._matter(s,age,reduced,'heat',a,s.radius*1.7);
   }
-  update(state){
+  update(state,drawWu){
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
@@ -273,6 +273,9 @@ export class StationOperationVfx {
     const flash=!!(video?.flashReduce||a11y?.reducedFlash||a11y?.flashReduce);
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.particleOptions);
+    const pos=state.entities?.get?.(state.playerId)?.pos;
+    this.playerPos=point(pos)?pos:null;
+    this.drawWu=drawWu??tableVfxDrawWuFromState(state);
     this.batch.begin(now,reduced,flash);this.live=0;
     for(const s of this.slots){
       if(!s.alive)continue;const n=s.native,key=s.type==='station'?(n?.eventId??n):n?.receiptId;

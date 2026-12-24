@@ -118,7 +118,6 @@ import {
   tableLookAtDelta,
   tableNpcTrailTier,
   tableVfxDrawWuFromState,
-  projectileOnReadableFrame,
 } from './tabletopPolicy.js';
 import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, createFlashBudget, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
@@ -280,7 +279,6 @@ import {
   DistortionField,
   HullScorchPool,
   recipeUsesSweptMuzzle,
-  recipeUsesRibbonWake,
   resolveWeaponRecipe,
   WEAPON_SOCKET_NAME,
   visiblePointLightBudget as weaponVisiblePointLightBudget,
@@ -1801,8 +1799,10 @@ export const vfx = {
     this._spawnLocalXZ = { x: 0, z: 0 };
     this._combatBeamLocalizer = (x, z, out) => this._toLocalXZ(x, z, out);
     this._weaponPresenterLocalizer = (x, z, out) => this._toLocalXZ(x, z, out);
+    this._projectileBodies = createProjectileBodies();
     this._weaponPresenterContext = {
       state: ctx.state,
+      tableDrawWu: undefined,
       helpers: ctx.helpers,
       toLocalXZ: this._weaponPresenterLocalizer,
       camera: null,
@@ -2291,6 +2291,7 @@ export const vfx = {
     // cannot prevent the remaining VFX roots from being detached.
     invokeVfxDisposer(this._weaponPresenter, 'weapon presenter');
     this._weaponPresenter = null;
+    this._projectileBodies = null;
     invokeVfxDisposer(this._combatBeams, 'combat beams');
     this._combatBeams = null;
     invokeVfxCall(this._unbindArcadeContextLoss, this, 'arcade context loss unbind');
@@ -4049,12 +4050,6 @@ export const vfx = {
     return presenter && presenter.projectileSample ? presenter.projectileSample.count : 0;
   },
 
-  _projectileSampleRows() {
-    const presenter = this._weaponPresenter;
-    const sample = presenter && presenter.projectileSample;
-    return sample && sample.count > 0 ? sample.rows : EMPTY_TRAIL_SOCKETS;
-  },
-
   _invalidateTrailSocket(id) {
     const clearView = (e) => {
       if (!e) return;
@@ -4530,6 +4525,7 @@ export const vfx = {
   _initWeaponPresenter() {
     if (!this._scene || this._weaponPresenter) return;
     this._weaponPresenter = createWeaponVfxPresenter({
+      projectileBodies: this._projectileBodies,
       state: this.state,
       scene: this._scene,
       helpers: this.helpers,
@@ -4572,7 +4568,7 @@ export const vfx = {
 
   _onProjectileHit(p) {
     if (this._contactReceipt(p)?.bouncePictured && !(p.hullDamage > 0 || p.armorDamage > 0)) {
-      if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
+      stopProjectileBody(this._projectileBodies, p.projectileId);
       return;
     }
     // A shield-intercepted bolt has a structural remainder, not a second
@@ -4585,7 +4581,7 @@ export const vfx = {
       try { return weaponImpacts._onProjectileHit.call(this, p); }
       finally { this._fanLightOpacity = previous; }
     }
-    if (this._projectileBodies) stopProjectileBody(this._projectileBodies, p.projectileId);
+    stopProjectileBody(this._projectileBodies, p.projectileId);
     if (!this._scene) return;
     const target = this._ent(p.targetId);
     const hit = this._weaponContact = readWeaponContact(p, target, this._weaponContact);
@@ -5803,11 +5799,6 @@ export const vfx = {
     });
   },
 
-  _stepShotBody(entity, dt) {
-    if (!this._projectileBodies) this._projectileBodies = createProjectileBodies();
-    return stepProjectileBody(this._projectileBodies, entity, dt);
-  },
-
   // FLOOR-GRAVITY-1: a landing is a contact with the deck: the same pooled contact matter as a
   // terrain graze, its severity from the body's real momentum into the floor.
   _onFloorLanding(p) {
@@ -6975,7 +6966,7 @@ export const vfx = {
   },
 
   _updateStationOperationVfx() {
-    return this._stationOperationVfx?.update(this.state) || 0;
+    return this._stationOperationVfx?.update(this.state, this._inVfxFrame ? this._tableVfxDrawWu : undefined) || 0;
   },
 
   // The released station owns these emissive window and navigation surfaces.
@@ -11855,6 +11846,7 @@ export const vfx = {
       context.depthHeight = 0;
       context.exceptionalSpeed = this._exceptionalSpeed;
       context.heldShots = this._heldShots;
+      context.tableDrawWu = this._tableVfxDrawWu;
       this._weaponPresenter.update(dt, context);
     }
     // One shared socket table per presented frame, built after the renderer posed the hulls and
@@ -15391,20 +15383,6 @@ export const vfx = {
     return false;
   },
 
-  _projectileTrailOnFrame(entity) {
-    const state = this.state;
-    const player = state && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId)
-      : null;
-    return projectileOnReadableFrame(
-      state,
-      entity && entity.pos,
-      player && player.pos,
-      this._tableVfxDrawWu || tableVfxDrawWuFromState(state),
-      this._projectileFrameLook || (this._projectileFrameLook = { x: 0, z: 0 }),
-    );
-  },
-
   // Seeker tell (inf-seeker-tell): a guided round (data.kind 'missile' — stamped iff
   // tracking 'homing' — with turnRate > 0) carries a hard pursuit blinker, red-orange when it
   // hunts the pilot, amber when it hunts anyone else; dumb tracers stay cold. The decision is
@@ -15596,10 +15574,11 @@ export const vfx = {
   _emitProjectileTrails(dt) {
     if (!this._scene) return false;
     resetProjectileTrailDiag(this._projectileTrailDiag);
-    const list = this._projectileSampleRows();
+    const frame = this._weaponPresenter?.projectileSample;
     const diag = this._projectileTrailDiag;
-    diag.candidates = list.length;
-    if (!list.length) return false;
+    diag.candidates = frame?.count ?? 0;
+    const list = frame?.trails;
+    if (!list?.length) return false;
 
     const video = this.state.settings && this.state.settings.video;
     const q = (video && video.particleQuality) || 'high';
@@ -15608,22 +15587,15 @@ export const vfx = {
     const burst = (this._burst || 1) * qualityMul * motionMul;
     const exceptionalSpeed = this._exceptionalSpeed
       ?? ((video && video.motionReduce) ? 0 : readOwnedExceptionalSpeed(this.state));
-    this._projectileTrailFrameIndex = ((this._projectileTrailFrameIndex || 0) + 1) >>> 0;
 
     let anySpawned = false;
     for (let i = 0; i < list.length; i++) {
       const sample = list[i];
-      const e = sample && sample.entity;
-      const recipe = sample && sample.recipe;
-      if (!e || !recipe || !e.alive || e.type !== 'projectile') continue;
-      const bodyRec = this._stepShotBody(e, dt);
-      if (bodyRec && (bodyRec.reset || bodyRec.stopped)) continue;
-      if (recipeUsesRibbonWake(recipe) || sample.ribbon) continue;
-      const plan = buildProjectileTrailSpawnPlan(recipe.trail, e, burst, this._projectileTrailPlanScratch);
+      const e = sample.entity;
+      const bodyRec = stepProjectileBody(frame.bodies, e, dt);
+      if (!sample.onFrame || bodyRec.reset || bodyRec.stopped) continue;
+      const plan = buildProjectileTrailSpawnPlan(sample.recipe.trail, e, burst, this._projectileTrailPlanScratch);
       if (plan.skip) continue;
-      // Trails are frame dressing. The round keeps flying; the wake is only
-      // painted while the body is on the glass.
-      if (!sample.onFrame) continue;
       if (plan.mode === 'propelled') {
         // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve
         // the wake density. The accumulator rides the projectile body record, so it dies with

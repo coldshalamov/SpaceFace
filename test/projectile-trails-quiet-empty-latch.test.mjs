@@ -106,3 +106,32 @@ for (const source of ['index', 'picture']) {
     assert.equal(walks, retired, 'the empty sample sleeps again after trails fade');
   });
 }
+
+test('only particle trails track shot positions and drop them at retirement or id reuse', t => {
+  const { system, state } = makeHarness();
+  t.after(() => system.destroy());
+  const body = { id: 18, type: 'projectile', ownerId: 1, occupantGeneration: 1, alive: true,
+    pos: { x: 10, z: 0 }, vel: { x: 200, z: 0 }, data: { weaponId: 'wpn_flak_turret_s' } };
+  const pulse = { ...body, id: 20, data: { weaponId: 'wpn_pulse_laser_m' } };
+  state.weaponVfxProjectiles = [pulse, body];
+  const advance = () => {
+    state.tick++;
+    state.simTime += DT;
+    system.update(DT);
+  };
+  advance();
+  const sample = system._weaponPresenter.projectileSample;
+  assert.equal(system._projectileTrailDiag.candidates, 2);
+  assert.equal(sample.trails.length, 1);
+  assert.equal(sample.trails[0].id, body.id);
+  assert.equal(sample.bodies.size, 1);
+  assert.equal(sample.bodies.get(body.id).x, 10);
+  body.occupantGeneration++;
+  body.pos = { x: 300, z: 0 };
+  advance();
+  assert.equal(sample.bodies.get(body.id).reset, false, 'another life must not bridge the old position');
+  state.weaponVfxProjectiles.length = 1;
+  advance();
+  assert.equal(sample.bodies.size, 0, 'misses expire without an impact event');
+  assert.equal(sample.trails.length, 0);
+});

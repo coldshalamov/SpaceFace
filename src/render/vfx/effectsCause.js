@@ -499,8 +499,24 @@ export function duplicateBombDropsFlash(gate) {
   return !!(gate && gate.drawSprites === false && gate.shape === true);
 }
 
+// The presenter retires natural expirations by id. Impacts can precede their
+// first draw sample, so keep a bounded index of stops awaiting retirement.
+class ProjectileBodies extends Map {
+  stoppedIds = new Set();
+
+  delete(id) {
+    this.stoppedIds.delete(id);
+    return super.delete(id);
+  }
+
+  clear() {
+    this.stoppedIds.clear();
+    super.clear();
+  }
+}
+
 export function createProjectileBodies() {
-  return new Map();
+  return new ProjectileBodies();
 }
 
 export function stepProjectileBody(book, entity, dt) {
@@ -517,9 +533,7 @@ export function stepProjectileBody(book, entity, dt) {
     return rec;
   }
   if (rec.stopped || entity.alive === false) {
-    rec.stopped = true;
-    rec.span = 0;
-    forgetDeadShots(book);
+    if (!rec.stopped) stopProjectileBody(book, entity.id);
     return rec;
   }
   const jump = Math.hypot(x - rec.x, z - rec.z);
@@ -535,16 +549,14 @@ export function stepProjectileBody(book, entity, dt) {
   }
   rec.x = x;
   rec.z = z;
-  forgetDeadShots(book);
   return rec;
 }
 
 /** Over the cap, drop stopped shots only. A live trail is not a free slot. */
 function forgetDeadShots(book) {
-  if (!book || book.size <= 256) return;
-  for (const [id, row] of book) {
-    if (row && row.stopped) book.delete(id);
-  }
+  if (book.size <= 256 || !book.stoppedIds?.size) return;
+  for (const id of book.stoppedIds) book.delete(id);
+  book.stoppedIds.clear();
 }
 
 export function stopProjectileBody(book, id) {
@@ -553,6 +565,7 @@ export function stopProjectileBody(book, id) {
   rec.stopped = true;
   rec.span = 0;
   book.set(id, rec);
+  (book.stoppedIds ??= new Set()).add(id);
   forgetDeadShots(book);
 }
 
