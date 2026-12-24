@@ -48,7 +48,7 @@ function watch(node) {
 const POSE_NUMBERS = 10;
 
 function partsMoved(state) {
-  const { nodes, sealed, poses } = state;
+  const { nodes, sealed, poses, partStart } = state;
   let moved = false;
   for (let i = 0, at = 0; i < nodes.length; i++, at += POSE_NUMBERS) {
     const node = nodes[i], s = node.scale;
@@ -67,6 +67,8 @@ function partsMoved(state) {
       return true;
     }
     writePose(node, poses, at);
+    // A parent moving leaves every child's parent-space box intact.
+    for (let j = partStart[i]; j < partStart[i + 1]; j++) fitPart(state, j);
   }
   return moved;
 }
@@ -83,7 +85,7 @@ function localMatrix(node) {
     : node.matrix.clone();
 }
 
-const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4(), _part = new THREE.Matrix4();
+const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4();
 const _box = new THREE.Box3(), _sphere = new THREE.Sphere();
 const _point = new THREE.Vector3();
 
@@ -118,7 +120,7 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   const box = new THREE.Box3();
   const scratch = new THREE.Box3();
   collectCount++;
-  const parts = [];
+  const parts = [], partStart = [0];
   const specs = new Set();
   const live = [], nodes = [], sealed = [];
   let found = false, missing = false;
@@ -144,7 +146,7 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
         found = true;
         scratch.setFromCenterAndSize(new THREE.Vector3().fromArray(bounds.center),
           new THREE.Vector3().fromArray(bounds.size));
-        parts.push({ node, box: scratch.clone() });
+        parts.push(makePart(node, scratch));
         box.union(scratch.applyMatrix4(matrix));
         covered = !modifiedPackages.has(node) && !data.mirroredPackage;
       }
@@ -153,10 +155,11 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
       const source = node.isInstancedMesh ? node : node.geometry;
       if (!source.boundingBox) source.computeBoundingBox?.();
       if (source.boundingBox && !source.boundingBox.isEmpty()) {
-        parts.push({ node, box: source.boundingBox.clone() });
+        parts.push(makePart(node, source.boundingBox));
         box.union(scratch.copy(source.boundingBox).applyMatrix4(matrix));
       }
     }
+    partStart.push(parts.length);
     for (const child of node.children) {
       // A sealed package already encloses its leaves. Only discover
       // subscriptions and motion owners below it, without multiplying a
@@ -174,7 +177,9 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   for (const node of nodes) watch(node);
   const poses = new Float64Array(nodes.length * POSE_NUMBERS);
   for (let i = 0; i < nodes.length; i++) writePose(nodes[i], poses, i * POSE_NUMBERS);
-  const state = { root, parts, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
+  const axes = new Float64Array(parts.length * 12);
+  const state = { root, parts, partStart, axes, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
+  for (let i = 0; i < parts.length; i++) fitPart(state, i);
   updateEnvelope(state, box);
   return state;
 }
@@ -187,36 +192,56 @@ function updateEnvelope(state, box) {
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
 }
 
-// Grow _box by a part's box in this pose: its middle moves, its half sizes add along each axis.
-function addPart(box, m) {
-  if (box.isEmpty()) return;
+// The box in the part's parent space, kept as a centre and three half-axes.
+// Folding the part's own pose into these once lets a swaying hull refit all
+// its siblings without recomposing or multiplying a matrix for each one.
+function makePart(node, box) {
   const { min, max } = box;
-  const x = (min.x + max.x) / 2, y = (min.y + max.y) / 2, z = (min.z + max.z) / 2;
-  const a = max.x - x, b = max.y - y, c = max.z - z;
-  const lo = _box.min, hi = _box.max;
-  let at = m[0] * x + m[4] * y + m[8] * z + m[12], half = Math.abs(m[0]) * a + Math.abs(m[4]) * b + Math.abs(m[8]) * c;
-  if (at - half < lo.x) lo.x = at - half;
-  if (at + half > hi.x) hi.x = at + half;
-  at = m[1] * x + m[5] * y + m[9] * z + m[13]; half = Math.abs(m[1]) * a + Math.abs(m[5]) * b + Math.abs(m[9]) * c;
-  if (at - half < lo.y) lo.y = at - half;
-  if (at + half > hi.y) hi.y = at + half;
-  at = m[2] * x + m[6] * y + m[10] * z + m[14]; half = Math.abs(m[2]) * a + Math.abs(m[6]) * b + Math.abs(m[10]) * c;
-  if (at - half < lo.z) lo.z = at - half;
-  if (at + half > hi.z) hi.z = at + half;
+  return {
+    node,
+    x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2,
+    hx: (max.x - min.x) / 2, hy: (max.y - min.y) / 2, hz: (max.z - min.z) / 2,
+  };
+}
+
+function fitPart({ root, parts, axes }, index) {
+  const { node, x, y, z, hx, hy, hz } = parts[index];
+  const m = node === root ? _step.identity().elements : localStep(node).elements;
+  const k = index * 12;
+  axes[k] = m[0] * hx; axes[k + 1] = m[1] * hx; axes[k + 2] = m[2] * hx;
+  axes[k + 3] = m[4] * hy; axes[k + 4] = m[5] * hy; axes[k + 5] = m[6] * hy;
+  axes[k + 6] = m[8] * hz; axes[k + 7] = m[9] * hz; axes[k + 8] = m[10] * hz;
+  axes[k + 9] = m[0] * x + m[4] * y + m[8] * z + m[12];
+  axes[k + 10] = m[1] * x + m[5] * y + m[9] * z + m[13];
+  axes[k + 11] = m[2] * x + m[6] * y + m[10] * z + m[14];
+}
+
+function halfExtent(a, k, x, y, z) {
+  return Math.abs(a[k] * x + a[k + 1] * y + a[k + 2] * z)
+       + Math.abs(a[k + 3] * x + a[k + 4] * y + a[k + 5] * z)
+       + Math.abs(a[k + 6] * x + a[k + 7] * y + a[k + 8] * z);
 }
 
 function recomputeCheap(state) {
-  const { root } = state;
-  _box.makeEmpty();
-  // A hull's parts sit side by side under one swaying group: walk up from that group once.
-  let parent, fitted;
-  for (const { node, box } of state.parts) {
-    if (node === root) _part.copy(fittedMatrix(root, node));
-    else {
-      if (node.parent !== parent) fitted = fittedMatrix(root, parent = node.parent);
-      _part.multiplyMatrices(fitted, localStep(node));
-    }
-    addPart(box, _part.elements);
+  const { root, parts, axes: a } = state;
+  const { min, max } = _box.makeEmpty();
+  let parent, m;
+  for (let i = 0, k = 0; i < parts.length; i++, k += 12) {
+    const part = parts[i];
+    const owner = part.node === root ? root : part.node.parent;
+    if (owner !== parent) m = fittedMatrix(root, parent = owner).elements;
+    // A matrix-authored leaf can move independently of its TRS fields.
+    if (!part.node.matrixAutoUpdate && part.node !== root) fitPart(state, i);
+    const x = a[k + 9], y = a[k + 10], z = a[k + 11];
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12], hx = halfExtent(a, k, m[0], m[4], m[8]);
+    const cy = m[1] * x + m[5] * y + m[9] * z + m[13], hy = halfExtent(a, k, m[1], m[5], m[9]);
+    const cz = m[2] * x + m[6] * y + m[10] * z + m[14], hz = halfExtent(a, k, m[2], m[6], m[10]);
+    if (cx - hx < min.x) min.x = cx - hx;
+    if (cx + hx > max.x) max.x = cx + hx;
+    if (cy - hy < min.y) min.y = cy - hy;
+    if (cy + hy > max.y) max.y = cy + hy;
+    if (cz - hz < min.z) min.z = cz - hz;
+    if (cz + hz > max.z) max.z = cz + hz;
   }
   updateEnvelope(state, _box);
   root.userData.visualBounds = state.bounds;
