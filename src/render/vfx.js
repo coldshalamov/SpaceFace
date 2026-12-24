@@ -15066,16 +15066,11 @@ export const vfx = {
     return batch ? batch.acquire(this._engineColor(entity), width) : null;
   },
 
-  _retireRibbonTrail(entityId, dispose = false) {
-    if (!this._ribbonTrails) return;
-    const trail = this._ribbonTrails.get(entityId);
+  _retireRibbonTrail(entityId) {
+    const trail = this._ribbonTrails?.get(entityId);
     if (!trail) return;
-    if (dispose) {
-      trail.dispose();
-      this._ribbonTrails.delete(entityId);
-    } else {
-      trail.clear();
-    }
+    trail.dispose();
+    this._ribbonTrails.delete(entityId);
   },
 
   _resetRibbonTrails(entityId = null) {
@@ -15114,28 +15109,25 @@ export const vfx = {
     const reserveTargetOwner = !!(targetEntity && targetEntity.alive
       && (targetEntity.type === 'ship' || targetEntity.type === 'drone')
       && (targetEntity.radius || 0) >= 22);
+    const ordinaryCap = RIBBON_NPC_OWNER_CAP - (reserveTargetOwner ? 1 : 0);
+    const scroll = (this._t * (flashReduce ? 0.18 : 0.34)) % 1;
+    const frameSeconds = Math.max(1 / 60, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
     const rows = table.rows;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       const e = row && row.entity;
       if (!e || !row.alive || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+      // The player's wake is the plasma stream. Only large NPCs own strips.
       if (e.id !== state.playerId && (e.radius || 0) < 22) continue;
-      const isPlayer = e.id === state.playerId;
-      // Player history wake is the unified plasma stream — never the solid ribbon snake.
-      if (isPlayer) {
-        this._retireRibbonTrail(e.id, true);
-        continue;
-      }
-      if (e.flags && e.flags.docked) {
-        this._retireRibbonTrail(e.id, !isPlayer);
+      if (e.id === state.playerId || e.flags?.docked) {
+        this._retireRibbonTrail(e.id);
         continue;
       }
       const tier = this._resolveTrailTier(e, ctx, screenChecks, row);
-      if (tier === TRAIL_TIER.SKIP) {
-        this._retireRibbonTrail(e.id, !isPlayer);
+      if (tier === TRAIL_TIER.SKIP || isCeresWorkfleetPropulsion(e)) {
+        this._retireRibbonTrail(e.id);
         continue;
       }
-      if (isCeresWorkfleetPropulsion(e)) {this._retireRibbonTrail(e.id, true);continue;}
       const driveInfo = row.drive;
       const speed = Math.hypot((e.vel && e.vel.x) || 0, (e.vel && e.vel.z) || 0);
       if (speed < 4 && driveInfo.drive < 0.04) {
@@ -15143,26 +15135,21 @@ export const vfx = {
         // was laid and fades by age alone (trail.retire), never wiped because the speed
         // read zero. Only the age factor changes its visibility.
         const retiring = this._ribbonTrails.get(e.id);
-        if (retiring && typeof retiring.retire === 'function' && typeof retiring.rebuild === 'function') {
+        if (retiring) {
           retiring.retire(this._t);
-          retiring.rebuild(0.6, (this._t * (flashReduce ? 0.18 : 0.34)) % 1, this._t, 1.5);
-          if (retiring.inspect().visiblePointCount > 0) active = true;
-        } else {
-          this._retireRibbonTrail(e.id, !isPlayer);
+          retiring.rebuild(0.6, scroll, this._t, 1.5);
+          if (retiring.hasLive) active = true;
         }
         continue;
       }
-      if (!isPlayer) {
-        const isPriorityTarget = reserveTargetOwner && e.id === ctx.targetId;
-        const ordinaryCap = RIBBON_NPC_OWNER_CAP - (reserveTargetOwner ? 1 : 0);
-        if ((!isPriorityTarget && ordinaryNpcOwners >= ordinaryCap)
-          || (isPriorityTarget && npcOwners >= RIBBON_NPC_OWNER_CAP)) {
-          this._retireRibbonTrail(e.id, true);
-          continue;
-        }
-        if (!isPriorityTarget) ordinaryNpcOwners++;
-        npcOwners++;
+      const isPriorityTarget = reserveTargetOwner && e.id === ctx.targetId;
+      if ((!isPriorityTarget && ordinaryNpcOwners >= ordinaryCap)
+        || (isPriorityTarget && npcOwners >= RIBBON_NPC_OWNER_CAP)) {
+        this._retireRibbonTrail(e.id);
+        continue;
       }
+      if (!isPriorityTarget) ordinaryNpcOwners++;
+      npcOwners++;
       let trail = this._ribbonTrails.get(e.id);
       if (!trail) {
         const w = Math.max(1.45, (e.radius || 14) * 0.095);
@@ -15172,21 +15159,23 @@ export const vfx = {
         if (!trail) continue;
         this._ribbonTrails.set(e.id, trail);
       }
-      // sample from engine nozzle (rear of ship); socket/entity XZ are galactic-global → frame-local.
-      // Socket-less fallback presents at the drawn hull's moment — the raw sim pose sits up to one
-      // tick of travel ahead of the fence-blended hull and sawtooths against it every tick.
-      const anchorAlpha = this._renderInterpolationAlpha();
-      const anchorRot = presentedAnchorRot(e, anchorAlpha, -1, this.state);
-      const cf = Math.cos(anchorRot), sf = Math.sin(anchorRot);
-      const back = (e.radius || 14) * 0.88;
       const sock = row.wake.present ? row.wake : null;
-      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch(), -1, this.state);
-      const txG = sock ? sock.x : anchor.x - cf * back;
-      const tzG = sock ? sock.z : anchor.z - sf * back;
+      let txG, tzG;
+      if (sock) {
+        txG = sock.x;
+        tzG = sock.z;
+      } else {
+        // Socket-less hulls still need the displayed pose, not the next sim tick.
+        const alpha = this._renderInterpolationAlpha();
+        const rot = presentedAnchorRot(e, alpha, -1, state);
+        const anchor = presentedAnchorXZ(e, alpha, this._presentedAnchorXZScratch(), -1, state);
+        const back = (e.radius || 14) * 0.88;
+        txG = anchor.x - Math.cos(rot) * back;
+        tzG = anchor.z - Math.sin(rot) * back;
+      }
       const local = this._toLocalXZ(txG, tzG, this._spawnLocalXZ);
       const radius = Math.max(4, e.radius || 14);
       const spacing = Math.max(RIBBON_MIN_SAMPLE_SPACING_WU, radius * 0.12);
-      const frameSeconds = Math.max(1 / 60, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
       const expectedTravel = speed * frameSeconds;
       const discontinuity = Math.min(
         RIBBON_DISCONTINUITY_MAX_WU,
@@ -15212,11 +15201,10 @@ export const vfx = {
           + Math.min(1, speedRatio / 2) * 0.10) * (flashReduce ? 0.58 : 1);
       const radiance = (1.5 + driveInfo.boost * 0.28 + Math.min(1, speedRatio / 2) * 0.22)
         * (flashReduce ? 0.72 : 1);
-      const scroll = (this._t * (flashReduce ? 0.18 : 0.34)) % 1;
       const cadenceAllows = tier === TRAIL_TIER.REDUCED && this._trailCadenceAllows(e, tier);
       const cadenceFresh = !cadenceAllows || typeof trail.claimCadence !== 'function'
         || trail.claimCadence(this._trailFrameIndex);
-      const fullGeometryUpdate = isPlayer || tier !== TRAIL_TIER.REDUCED
+      const fullGeometryUpdate = tier !== TRAIL_TIER.REDUCED
         || (cadenceAllows && cadenceFresh);
       if (fullGeometryUpdate || typeof trail.syncHead !== 'function') {
         trail.rebuild(opacity, scroll, this._t, radiance);

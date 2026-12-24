@@ -102,6 +102,34 @@ test('a rebuilt lane publishes only its own slice as the dirty range', () => {
   batch.dispose();
 });
 
+test('between history samples only the nozzle and its neighbour need new geometry', () => {
+  const batch = createRibbonTrailBatch(new THREE.Scene(), { capacity: 1, nSeg: NSEG });
+  const lane = batch.acquire('#7fe0ff', 2);
+  const hull = { id: 1 };
+  for (let i = 0; i < NSEG; i++) lane.follow(i, i / 2, 0, 1 / 30, hull, 3, 640, 1 / 30);
+  lane.rebuild(0.8, 0, 1, 1.6);
+  const geo = batch.mesh.geometry;
+  const { position, aTrailNormal, aTrailShade } = geo.attributes;
+  const tail = position.array.slice(12);
+  clearRanges(geo);
+  lane.follow(7.4, 3, 0.5, 1 / 120, hull, 3, 640, 1 / 30);
+  lane.rebuild(0.8, 0.1, 1.01, 1.6);
+  assert.deepEqual(position.array.slice(12), tail);
+  for (const attribute of [position, aTrailNormal]) {
+    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: 12 }]);
+  }
+  assert.equal(aTrailShade.updateRanges.length, 0);
+  clearRanges(geo);
+  lane.retire(1.01);
+  lane.rebuild(0.8, 0.15, 1.05, 1.6);
+  assert.equal(position.updateRanges.length + aTrailNormal.updateRanges.length, 0);
+  assert.equal(aTrailShade.updateRanges.length, 1, 'the committed wake still fades');
+  lane.reproject(-25, 50);
+  lane.rebuild(0.8, 0.16, 1.06, 1.6);
+  assert.equal(position.updateRanges[0].count, VPL * 3);
+  batch.dispose();
+});
+
 test('a cadence head sync uploads only its two head vertices', () => {
   const scene = new THREE.Scene();
   const batch = createRibbonTrailBatch(scene, { capacity: 2, nSeg: 10 });
