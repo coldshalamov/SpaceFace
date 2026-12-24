@@ -3,7 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
-import { getPaletteClassName } from './audioSystem.js';
+import { getPaletteClassName } from './bedMixPolicy.js';
 import { isPriorityDuckTarget } from './cuePriorityBus.js';
 
 export function updatePriorityDuckGains(host) {

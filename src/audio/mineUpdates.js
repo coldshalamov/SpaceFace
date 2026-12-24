@@ -4,7 +4,11 @@
 // table below is what those delegations call.
 
 import { clamp } from '../core/math.js';
-import { MINE_BUS_PEAK, MINE_BED_FADE_IN_S, MINE_BED_PEAK, mineGrindLayers, MINE_HEAT_CRITICAL, MINE_HEAT_RELIEF, drillGrindMix, DRILL_GRIND_LOOP_ID, MINE_GRIND_PEAK, MINE_GRIND_LAYERS, MINE_BED_FADE_OUT_S } from './audioSystem.js';
+import {
+  MINE_BUS_PEAK, MINE_BED_FADE_IN_S, MINE_BED_PEAK, mineGrindLayers, MINE_HEAT_CRITICAL,
+  MINE_HEAT_RELIEF, drillGrindMix, DRILL_GRIND_LOOP_ID, MINE_GRIND_PEAK,
+  MINE_GRIND_LAYERS, MINE_BED_FADE_OUT_S,
+} from './bedMixPolicy.js';
 import { getNoiseBuffer } from './synth.js';
 
 export function updateMine(host, dt, now) {

@@ -4,7 +4,13 @@
 // table below is what those delegations call.
 
 import { clamp } from '../../core/math.js';
-import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId, MINE_OWNED_PRESENTATION_CUES, resolveFirstHourAudioSignature, MOMENT_CUE_GATES, momentCueMemory, momentCueAllowed, keyedIntervalRate, momentCueRecord, arbitrateCommsLine, INSTRUCTOR_REPEAT_WINDOW_S, BARK_PUNCT, INSTRUCTOR_BUFFER_WAIT_MS, COMMS_DUCK, admitStuntHush, BARK_CHATTER, BARK_BUFFER_WAIT_MS } from '../audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../recipeIndex.js';
+import {
+  MINE_OWNED_PRESENTATION_CUES, resolveFirstHourAudioSignature, MOMENT_CUE_GATES,
+  momentCueMemory, momentCueAllowed, keyedIntervalRate, momentCueRecord,
+  arbitrateCommsLine, INSTRUCTOR_REPEAT_WINDOW_S, BARK_PUNCT, INSTRUCTOR_BUFFER_WAIT_MS,
+  COMMS_DUCK, admitStuntHush, BARK_CHATTER, BARK_BUFFER_WAIT_MS,
+} from '../messageVoicePolicy.js';
 import { barkPlaybackRate, requestBarkBufferWithin, cachedBarkBuffer } from '../barkPcmCache.js';
 import { resolveBarkVoice, resolveInstructorVoice, withRadioBand } from '../barkVoice.js';
 import { isBombFieldLoopCue, startBombFieldLoop, isBombStatusLoopCue } from '../bombAudio.js';

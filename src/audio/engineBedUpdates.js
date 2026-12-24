@@ -4,7 +4,10 @@
 // table below is what those delegations call.
 
 import { clamp } from '../core/math.js';
-import { combatPressureThreat, pressureBedGainForThreat, PRESSURE_MIX, resolveBreachState, HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE } from './audioSystem.js';
+import {
+  combatPressureThreat, pressureBedGainForThreat, PRESSURE_MIX, resolveBreachState,
+  HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE,
+} from './bedMixPolicy.js';
 import { captionRefusal } from './combatVerbCues.js';
 import { readPublishedThrottle } from './elementaryVoices.js';
 import { getNoiseBuffer } from './synth.js';

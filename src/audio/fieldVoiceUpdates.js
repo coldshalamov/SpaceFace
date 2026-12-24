@@ -5,7 +5,8 @@
 
 import { clamp } from '../core/math.js';
 import { entityNeedsExactAudio } from './audioActiveSet.js';
-import { originShiftReset, AUDIO_RECIPE_BY_ID, resolveAnomalyEvidenceCue, voiceInheritsOwner } from './audioSystem.js';
+import { originShiftReset, resolveAnomalyEvidenceCue, voiceInheritsOwner } from './bedMixPolicy.js';
+import { AUDIO_RECIPE_BY_ID } from './recipeIndex.js';
 import { planGateThroat, admitGateThroatCaption, GATE_THROAT_GAIN_FLOOR, GATE_THROAT_PEAK } from './gateThroatVoice.js';
 import { D_FAR } from './handlers/combat.js';
 import { cameraFramePan } from './handlers/ui.js';

@@ -3,7 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
-import { anchorSnareCaption, fieldDeployRecipe } from '../audioSystem.js';
+import { anchorSnareCaption, fieldDeployRecipe } from '../combatVoicePolicy.js';
 
 export function onMagnetCaptured(host, p) {
     if (!p || p.podId == null) return;
