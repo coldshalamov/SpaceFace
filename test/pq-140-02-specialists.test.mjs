@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAttachmentService } from '../src/combat/attachments.js';
-import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
@@ -15,6 +13,7 @@ import {
 import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { activeFieldSnapshot, fields } from '../src/systems/fields.js';
+import { liveLine } from './helpers/tacticalLine.mjs';
 
 function enemy(id) {
   return ENEMY_TYPES.find((row) => row.id === id);
@@ -215,60 +214,6 @@ test('PQ-140.02 cargo-protector screens a packmate, not a hunt', () => {
   assert.ok(hold.flightPoint.x > wardX, 'the point sits on the ward→threat side');
   assert.ok(hold.flightPoint.x < threatX, 'the point is not the hunt — it is short of the threat');
 });
-
-function liveLine() {
-  const player = body('player', 'ship', 0, 0, { radius: 8, mass: 40 });
-  const rock = body('rock', 'asteroid', 120, 0, { radius: 16, mass: 640 });
-  const entities = new Map([[player.id, player], [rock.id, rock]]);
-  const state = {
-    mode: 'flight',
-    tick: 100,
-    simTime: 5,
-    playerId: player.id,
-    player: {},
-    entities,
-    entityList: [...entities.values()],
-    world: { currentSectorId: 'test-sector' },
-  };
-  ensureCombatState(state);
-  const catalog = createCombatCatalog();
-  const physics = {
-    createAttachment(spec) { return { id: `joint:${spec.attachmentId}` }; },
-    cutAttachment() { return true; },
-  };
-  const attachments = createAttachmentService({
-    state,
-    catalog,
-    helpers: { combatPhysics: physics },
-    bus: createBus(),
-  });
-  const created = attachments.create({
-    defId: 'tether_standard',
-    ownerId: player.id,
-    targetId: rock.id,
-    sourceWorld: { x: 0, z: 0 },
-    targetWorld: { x: 120, z: 0 },
-  });
-  assert.equal(created.ok, true, created.reason || 'line must exist');
-  return { state, player, rock, line: created.attachment, attachments };
-}
-
-function body(id, type, x, z, extra = {}) {
-  return {
-    id,
-    type,
-    alive: true,
-    collides: true,
-    team: type === 'ship' ? 0 : null,
-    pos: { x, z },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    hull: 100,
-    hullMax: 100,
-    data: {},
-    ...extra,
-  };
-}
 
 function escortPerception() {
   return {

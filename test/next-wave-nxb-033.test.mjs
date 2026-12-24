@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { claims as claimsBase, SPEC_UPKEEP_EVERY_S } from '../src/systems/claims.js';
 import { BODY_SPECIALIZATION_BY_ID } from '../src/data/claimableBodies.js';
-import { COMMODITIES } from '../src/data/commodities.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const LAWFUL = 'sector_helios_prime';
 const ORE = 'cmdty_ore_iron';
@@ -16,23 +16,6 @@ const REFINED = 'cmdty_refined_metals';
 const RATIO = 2; // the authored recipe: 2u of one ore -> 1u refined (REFINE_RATIO)
 const FULL_LINE = 'Output store full — collect refined goods';
 const STARVED_LINE = 'Awaiting ore — next batch consumes 2u of one refinable ore';
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function boot({ seed = 33 } = {}) {
   const state = {

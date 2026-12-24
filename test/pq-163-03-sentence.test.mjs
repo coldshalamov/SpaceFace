@@ -8,54 +8,11 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { makeEntity } from '../src/core/entity.js';
-import {
-  RESCUE_PROOF_SEED,
-  rescuePodAtBeacon,
-  rescueRockHitDerelict,
-  rescueScoutAtAsteroid,
-} from '../src/onboarding/rescueOpening.js';
-import {
-  STORE_CLAUSES,
-  STORE_SENTENCE,
-  STORE_FLIGHT_SENTENCE,
-  STORE_SENTENCE_WINDOW_S,
-  STORE_CLAUSE_READBACK,
-  allStoreClausesPerformedBefore,
-  buildFirstHourSentenceEvent,
-  freshStoreSentenceState,
-  stampStoreClause,
-  storeSentenceLine,
-  strangerReadback,
-} from '../src/onboarding/storeSentence.js';
+import { RESCUE_PROOF_SEED, rescueRockHitDerelict } from '../src/onboarding/rescueOpening.js';
+import { STORE_CLAUSES, STORE_SENTENCE, STORE_FLIGHT_SENTENCE, STORE_SENTENCE_WINDOW_S, allStoreClausesPerformedBefore, buildFirstHourSentenceEvent, freshStoreSentenceState, stampStoreClause, storeSentenceLine, strangerReadback } from '../src/onboarding/storeSentence.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
-
-function stubElement() {
-  return {
-    children: [],
-    style: {},
-    dataset: {},
-    textContent: '',
-    innerHTML: '',
-    classList: {
-      contains: () => false,
-      add: () => {},
-      remove: () => {},
-      toggle: () => {},
-    },
-    appendChild() {},
-    prepend() {},
-    remove() {},
-    setAttribute() {},
-    getAttribute: () => null,
-    hasAttribute: () => false,
-    removeAttribute() {},
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector: () => null,
-    getBoundingClientRect: () => ({ width: 100, height: 20 }),
-  };
-}
+import { stubElement } from './helpers/onboardingElement.mjs';
 
 globalThis.document = {
   getElementById: () => null,

@@ -14,6 +14,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { newGameScreen } from '../src/ui/screens/newGame.js';
 import { installDom } from './helpers/mini-dom.mjs';
+import { deferred } from './helpers/deferred.mjs';
 
 const dom = installDom();
 const document = dom.document;
@@ -55,13 +56,6 @@ const CANDIDATE = {
   leadScarPhrase: '',
   leadTitleName: '',
 };
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));

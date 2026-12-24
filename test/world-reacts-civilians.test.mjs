@@ -10,29 +10,10 @@ import assert from 'node:assert/strict';
 import { traffic } from '../src/systems/traffic.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { NPC_JOB_KIND, NPC_JOB_PHASE } from '../src/systems/npcJobs.js';
+import { freightLogBus as eventBus } from './helpers/eventBuses.mjs';
 
 const DT = 1 / 60;
 const VISION = 'The civilian hauler panics.';
-
-function eventBus() {
-  const listeners = new Map();
-  const log = [];
-  return {
-    log,
-    on(event, handler) {
-      const handlers = listeners.get(event) || [];
-      handlers.push(handler);
-      listeners.set(event, handlers);
-    },
-    off(event, handler) {
-      listeners.set(event, (listeners.get(event) || []).filter((candidate) => candidate !== handler));
-    },
-    emit(event, payload) {
-      log.push({ event, payload });
-      for (const handler of listeners.get(event) || []) handler(payload);
-    },
-  };
-}
 
 function wrapDelta(a, b) {
   return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));

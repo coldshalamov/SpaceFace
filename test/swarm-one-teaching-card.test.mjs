@@ -40,26 +40,12 @@ import { tickSelection } from '../src/combat/targetSelect.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { createRunState } from '../src/core/runState.js';
 import { installDom } from './helpers/swarmTeachingDom.mjs';
+import { stageBus as createBus } from './helpers/eventBuses.mjs';
 
 // A doc shaped for the lane's host: documentElement > body > #ui-root, the same parent
 // index.html uses, so the lane host resolves to a real container.
 
 // A synchronous bus with the same on/emit contract the real one has.
-function createBus() {
-  const handlers = new Map();
-  return {
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {
-        const list = handlers.get(name);
-        const at = list.indexOf(fn);
-        if (at >= 0) list.splice(at, 1);
-      };
-    },
-    emit(name, payload) { for (const fn of handlers.get(name) || []) fn(payload); },
-  };
-}
 
 // A state carrying the entities the latch events name. `wasp` is a taught hull; `rock` is not.
 function createState() {

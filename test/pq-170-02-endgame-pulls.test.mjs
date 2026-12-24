@@ -2,19 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import {
-  AUTHORED_SET_PIECES,
-  CAPITAL_BOSS,
-  CAPITAL_BOSS_ALA,
-  CAPITAL_BOSS_SOURCE,
-  CAPITAL_BOSS_TOLLMAN,
-  CAPITAL_BOSS_TYPE,
-  MEGA_HEIST_SOURCE,
-  MEGA_HEISTS,
-  validateAuthoredSetPieceCatalog,
-  validateCapitalBossCatalog,
-  validateEndgamePullCatalog,
-} from '../src/data/missions.js';
+import { AUTHORED_SET_PIECES, CAPITAL_BOSS, CAPITAL_BOSS_ALA, CAPITAL_BOSS_TOLLMAN, CAPITAL_BOSS_TYPE, MEGA_HEIST_SOURCE, MEGA_HEISTS, validateAuthoredSetPieceCatalog, validateCapitalBossCatalog, validateEndgamePullCatalog } from '../src/data/missions.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from '../src/data/encounters/capital-boss.js';
 import { MEGA_HEIST_ENCOUNTERS } from '../src/data/encounters/mega-heist.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -26,6 +14,7 @@ import { claims as claimsBase } from '../src/systems/claims.js';
 import { factions as factionsBase } from '../src/systems/factions.js';
 import { combat } from '../src/systems/combat.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 17002;
 const REPLAY_CHAIN = 'replay_auxiliary_watch';
@@ -111,23 +100,6 @@ function targetsByRole(h, mission, role) {
   return (mission.targetEntityIds || []).map((id) => h.state.entities.get(id)).filter((e) => (
     e && roleOf(e) === role
   ));
-}
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
 }
 
 function bootClaims() {

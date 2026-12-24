@@ -15,13 +15,7 @@ import { createTimeEffects } from '../src/core/timeEffects.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
+import { deferred } from './helpers/deferred.mjs';
 
 async function settlePromises() {
   await Promise.resolve();

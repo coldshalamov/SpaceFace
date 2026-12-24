@@ -11,6 +11,7 @@ import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
 import { WORKS_PARTS, createWorksPartLoader } from '../src/ui/asteroid/worksPartLoader.js';
 import { sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
+import { deferred } from './helpers/deferred.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const require = createRequire(import.meta.url);
@@ -81,13 +82,6 @@ function productionFunctionSource(name) {
 const LOAD_AUTHORED_ROVER = productionFunctionSource('loadAuthoredRover');
 const ADMIT_TERRAIN = productionFunctionSource('admitTerrain');
 const QUEUE_WORKS_PIPELINES = productionFunctionSource('queueWorksPipelines');
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 test('rover admission waits for the exact presented draw and rejects incomplete shader links', async () => {
   const exact = deferred();

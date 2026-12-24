@@ -11,17 +11,12 @@ import {
   
   warmScenePipelinesForRenderTarget,
 } from '../src/render/pipelineReadiness.js';
-import {
-  createGpuResidencyAdmissionTracker,
-} from '../src/render/pipelineReadiness.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
-import {
-  POST_PROCESS_ROUTE,
-  render as renderSystem,
-} from '../src/render/renderer.js';
+import { render as renderSystem } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { deferred } from './helpers/deferred.mjs';
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()
   .filter((resource) => resource?.isWebGLRenderTarget);
@@ -251,12 +246,6 @@ test('covered graph warm-up keeps native visibility and off-camera casters on th
   }
 });
 
-
-
-
-
-
-
 test('render graph exposes every off-scene target to context-loss cleanup', () => {
   const renderer = {
     isWebGLRenderer: true,
@@ -396,16 +385,6 @@ test('render graph owns one clamped scene scale and reallocates when only that s
   assert.equal(graph.diagnostics().sceneTargetHeight, 600);
   graph.dispose();
 });
-
-
-
-
-
-
-
-
-
-
 
 test('AO and zero/off bloom skip their pass families without skipping presentation', () => {
   let activeTarget = null;
@@ -639,15 +618,6 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
     /renderWorkEnabled[\s\S]*?recordRenderWork\(\s*(?:slice\.)?kind\s*,\s*durationMs\s*\)/,
     'render-work attribution must stay behind the existing default-off contract');
 });
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
-
-
 
 test('owned readiness polling reads handle validity from COMPLETION_STATUS, never a synchronous isProgram (#169)', async () => {
   const material = {};

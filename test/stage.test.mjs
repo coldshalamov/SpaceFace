@@ -12,24 +12,10 @@ import { createToasts } from '../src/ui/toasts.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { RECEIPT_MAX } from '../src/ui/hudAttention.js';
+import { stageBus as createBus } from './helpers/eventBuses.mjs';
 
 // A tiny synchronous bus: emit() runs this event's listeners in subscription order, matching the
 // fields the real emitters send (PROTOCOL — tests use the game's real payload shapes).
-function createBus() {
-  const handlers = new Map();
-  return {
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {
-        const list = handlers.get(name);
-        const at = list.indexOf(fn);
-        if (at >= 0) list.splice(at, 1);
-      };
-    },
-    emit(name, payload) { for (const fn of handlers.get(name) || []) fn(payload); },
-  };
-}
 
 function installDom() {
   class FakeClassList {

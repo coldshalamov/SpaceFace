@@ -7,7 +7,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
-import { getCombatKernel } from '../src/combat/kernel.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { runSession as runSessionProto } from '../src/systems/runSession.js';
@@ -25,6 +24,7 @@ import {
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { swarmChain } from '../src/systems/swarmChain.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
 // The four law-only rooms stay in the catalogue so old profiles and share codes can still name
@@ -153,17 +153,6 @@ test('the Foundry installs a kinetic turret through the first gun pad and keeps 
 });
 
 // ---- live arming harness (same owner stack as swarm-floor.test.mjs) -------------------------
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 function bootArena({ seed = 7, arenaId, wave = 3 } = {}) {
   const state = createGameState(seed);

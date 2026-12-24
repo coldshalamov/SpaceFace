@@ -26,20 +26,10 @@ import {
   survivalRun,
 } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
-import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
-import {
-  SWARM_BREATH_TICKS,
-  SWARM_CLEAR_KILLS,
-  SWARM_REINFORCE_BATCH,
-  SWARM_REINFORCE_SURGE_MAX,
-  SWARM_RULESET,
-  bindSwarmPressureContext,
-  resetSwarmPressureState,
-  swarmPressureAt,
-} from '../src/data/swarmMode.js';
+import { SWARM_BREATH_TICKS, SWARM_CLEAR_KILLS, SWARM_REINFORCE_SURGE_MAX, SWARM_RULESET, bindSwarmPressureContext, resetSwarmPressureState, swarmPressureAt } from '../src/data/swarmMode.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
+import { DT, liveHostiles, killOne } from './helpers/swarmHostiles.mjs';
 
-const DT = 1 / 60;
 const ARENA = 'helios_core';
 
 function boot(seed = 4242) {
@@ -91,28 +81,6 @@ function tick(h, n = 1) {
     survivalWave.update(DT);
     survivalRun.update(DT);
   }
-}
-
-function liveHostiles(h) {
-  const out = [];
-  for (const entity of h.state.entities.values()) {
-    if (entity.id === h.player.id) continue;
-    if (entity.alive === false) continue;
-    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-    if (!(entity.data && entity.data.runCohort === SURVIVAL_COHORT_TAG)) continue;
-    out.push(entity);
-  }
-  return out;
-}
-
-function killOne(h) {
-  const live = liveHostiles(h);
-  if (live.length === 0) return false;
-  const victim = live[0];
-  victim.alive = false;
-  h.state.entities.delete(victim.id);
-  h.bus.emit('entity:destroyed', { id: victim.id });
-  return true;
 }
 
 function killMany(h, n) {

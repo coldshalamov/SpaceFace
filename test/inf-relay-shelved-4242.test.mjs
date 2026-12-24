@@ -3,26 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { claims as claimsBase } from '../src/systems/claims.js';
+import { claimLogBus as busHarness } from './helpers/eventBuses.mjs';
 
 const QTY = 60;
 const PRICE = 64;
-
-function busHarness() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    log,
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off() {},
-    emit(name, payload) {
-      log.push({ name, payload });
-      for (const fn of (handlers.get(name) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function boot({ manifested, present }) {
   const entityId = 77;

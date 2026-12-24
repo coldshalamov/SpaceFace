@@ -4,13 +4,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { loadMotionBank } from '../src/render/motionBank.js';
+import { deferred } from './helpers/deferred.mjs';
 
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 const encode = (text) => new TextEncoder().encode(text);
 const bufferOf = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 const shaOf = (bytes) => createHash('sha256').update(bytes).digest('hex');

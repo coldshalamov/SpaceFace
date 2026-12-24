@@ -15,6 +15,7 @@ import test from 'node:test';
 import { mulberry32 } from '../src/core/rng.js';
 import { countermeasures, countermeasureReadiness } from '../src/systems/countermeasures.js';
 import { countermeasureSlotState, createThreatHalo } from '../src/ui/threatHalo.js';
+import { mockDocument } from './helpers/threatDocument.mjs';
 
 const DT = 1 / 60;
 const CHAFF = { durationS: 3.5, cooldownS: 8 };
@@ -207,37 +208,6 @@ test('seed 4242: effectT reaches 0 exactly durationS after deploy and the slot-s
 // ── Record side: the real createThreatHalo publishes the read on the missile record ──────────
 // The mock document only backs the layer div and its visually-hidden sr span; every number the
 // marker canvas paints (drawHaloMissileRecord) is the record's own, so the record is asserted here.
-
-function mockDocument() {
-  const elements = [];
-  const fakeElement = (tag) => {
-    const el = {
-      tagName: String(tag || 'div').toUpperCase(),
-      className: '',
-      attributes: {},
-      style: {},
-      children: [],
-      innerHTML: '',
-      parentNode: null,
-      setAttribute(k, v) { this.attributes[k] = String(v); },
-      removeAttribute(k) { delete this.attributes[k]; },
-      getAttribute(k) { return this.attributes[k]; },
-      appendChild(child) {
-        this.children.push(child);
-        child.parentNode = this;
-        return child;
-      },
-      removeChild(child) {
-        const idx = this.children.indexOf(child);
-        if (idx >= 0) this.children.splice(idx, 1);
-        child.parentNode = null;
-      },
-    };
-    elements.push(el);
-    return el;
-  };
-  return { elements, document: { createElement: fakeElement } };
-}
 
 function busOf() {
   const listeners = new Map();

@@ -7,7 +7,7 @@ import { pl37SlippingLoad, PL37_HAILED_EVENT, PL37_HELPED_EVENT, PL37_TUNING as 
 import { pl38TugOfWar, PL38_ROPE_CUT_EVENT, PL38_THIRD_ROPE_EVENT, PL38_TUNING as T38 } from '../src/systems/plants/pl38TugOfWar.js';
 import { pl39HoldThis, PL39_TOSSED_EVENT, PL39_KEPT_EVENT, PL39_HANDED_EVENT, PL39_THROWN_BACK_EVENT, PL39_TUNING as T39 } from '../src/systems/plants/pl39HoldThis.js';
 import { pl40TailInRock, PL40_FREED_EVENT, PL40_TUNING as T40 } from '../src/systems/plants/pl40TailInRock.js';
-import { pl41GateRacer, PL41_CHALLENGED_EVENT, PL41_PLAYER_WON_EVENT, PL41_RACER_WON_EVENT, PL41_SLUNG_EVENT, PL41_TUNING as T41 } from '../src/systems/plants/pl41GateRacer.js';
+import { pl41GateRacer, PL41_CHALLENGED_EVENT, PL41_PLAYER_WON_EVENT, PL41_SLUNG_EVENT, PL41_TUNING as T41 } from '../src/systems/plants/pl41GateRacer.js';
 import { pl42TolliverTow, PL42_TOLLIVER_EVENT, PL42_PILOT_EVENT, PL42_TUNING as T42 } from '../src/systems/plants/pl42TolliverTow.js';
 import { pl43JunoHeavyLoad, PL43_SPLIT_EVENT, PL43_SOLO_EVENT, PL43_TUNING as T43 } from '../src/systems/plants/pl43JunoHeavyLoad.js';
 import { pl44HeavyTrapPod, PL44_REVERSED_EVENT, PL44_SPRUNG_EVENT, PL44_TUNING as T44 } from '../src/systems/plants/pl44HeavyTrapPod.js';
@@ -20,33 +20,11 @@ import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T5
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
 // game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
 const lastImpulse = (entity) => consumePhysicsCommand(entity)?.impulses.at(-1);
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
 
 function boot(plant, sectorId) {
   const state = {

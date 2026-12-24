@@ -7,20 +7,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import {
-  IMPOUND_WORK_S,
-  custodyConsequences,
-  applyImpoundWork,
-  impoundBillFor,
-  quoteImpoundBill,
-} from '../src/systems/custodyConsequences.js';
+import { IMPOUND_WORK_S, custodyConsequences, applyImpoundWork, impoundBillFor } from '../src/systems/custodyConsequences.js';
 import { economy } from '../src/systems/economy.js';
-import { heat, wantedTierFor, WANTED_TIER } from '../src/systems/heat.js';
-import { lawSecurity, wantedImpoundFor } from '../src/systems/lawSecurity.js';
+import { heat, WANTED_TIER } from '../src/systems/heat.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { SECTOR, killLawman } from './helpers/impoundCrime.mjs';
 
 const SEED = 15300;
-const SECTOR = 'sector_helios_prime';
 const START_CREDITS = 5000;
 
 function boot(seed = SEED, extra = {}) {
@@ -45,28 +39,6 @@ function boot(seed = SEED, extra = {}) {
   bus.on('law:impoundRecovered', (p) => recovered.push(p));
   bus.on('credits:changed', (p) => charges.push(p));
   return { sim, state, bus, player, recovered, charges };
-}
-
-function killLawman(sim, state, id) {
-  const player = state.entities && state.entities.get(state.playerId);
-  const pos = player && player.pos ? player.pos : { x: 0, z: 0 };
-  const eye = sim.spawn({
-    type: 'ship', team: 2, factionId: 'faction_scn',
-    pos: { x: pos.x + 30, z: pos.z },
-    hull: 80, hullMax: 80, radius: 8,
-    data: { ai: { lawful: true }, witnessEye: true },
-  });
-  sim.bus.emit('entity:killed', {
-    id,
-    killerId: state.playerId,
-    type: 'ship',
-    victimClass: 'ship',
-    factionId: 'faction_scn',
-    factionLawful: true,
-    targetHostileToPlayer: false,
-  });
-  eye.alive = false;
-  eye.hull = 0;
 }
 
 function raiseToImpound(sim, state) {

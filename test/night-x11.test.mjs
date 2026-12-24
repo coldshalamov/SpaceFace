@@ -19,13 +19,7 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installStartupJournal } from '../src/core/startupJournal.js';
 import { save } from '../src/save/saveSystem.js';
 import { campaignFlight } from './helpers/campaignStore.mjs';
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
+import { deferred } from './helpers/deferred.mjs';
 
 function journalFixture() {
   const listeners = new Map();

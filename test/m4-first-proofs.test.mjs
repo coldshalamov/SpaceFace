@@ -25,75 +25,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
-import { core } from '../src/core/coreSystem.js';
-import { world as worldSystem } from '../src/systems/world.js';
-import { asteroidSites } from '../src/systems/asteroidSites.js';
-import { ships } from '../src/systems/ships.js';
-import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { MACHINE_SITES } from '../src/data/precursorMachines.js';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { DT, CHARON, NURSERY_SITE, NURSERY_WORLD_SITE, bootGame, tick, siteGlobal, saveWorld, restoreGame } from './helpers/nurseryFlight.mjs';
 
-const SEED = 4242;
-const DT = 1 / 60;
-const CHARON = 'sector_charon_expanse';
 const IO_REACH = 'sector_io_reach';
-const NURSERY_SITE = 'cinder_nursery';
-const NURSERY_WORLD_SITE = 'world_site_charon_cinder_nursery';
 const IO_SITE = 'io_listening_field';
 const TOKEN_CMDTY = 'cmdty_gate_handshake';
 const SEVERED_PALETTE = new Set(['dead_crown', 'silt_root', 'mineral_root', 'calcified_collar']);
-
-function bootGame(seed = SEED) {
-  const state = createGameState(seed);
-  state.mode = 'flight';
-  state.meta.seed = seed;
-  const bus = createBus();
-  const events = [];
-  const rawEmit = bus.emit.bind(bus);
-  bus.emit = (type, payload) => {
-    events.push({ type, payload });
-    return rawEmit(type, payload);
-  };
-  const helpers = {};
-  const systems = {};
-  const registry = { get: (name) => systems[name] || null };
-  const ctx = { state, bus, helpers, registry };
-  core.init(ctx);
-  const player = helpers.spawnEntity({
-    type: 'ship', pos: { x: 0, z: 0 }, radius: 8, mass: 12,
-    hull: 100, hullMax: 100, collides: true,
-  });
-  state.playerId = player.id;
-  player.isPlayer = true;
-  player.vel = player.vel || { x: 0, z: 0 };
-  const world = Object.assign(Object.create(worldSystem), {});
-  world.init(ctx);
-  systems.world = world;
-  const sites = Object.assign(Object.create(asteroidSites), {});
-  sites.init(ctx);
-  systems.asteroidSites = sites;
-  const shipsSys = Object.assign(Object.create(ships), {});
-  shipsSys.init(ctx);
-  systems.ships = shipsSys;
-  return { state, bus, events, helpers, registry, world, sites, ships: shipsSys, player };
-}
-
-function tick(h, seconds) {
-  const steps = Math.ceil(seconds / DT);
-  for (let i = 0; i < steps; i += 1) {
-    h.state.tick += 1;
-    h.state.simTime += DT;
-    h.world.update(DT, h.state);
-  }
-}
-
-function siteGlobal(sectorId, local) {
-  return sectorLocalToGlobalForSector({ x: local.x, z: local.z }, sectorId);
-}
 
 function nurseryFauna(state) {
   return state.entityList.filter((e) => e && e.alive !== false && e.type === 'fauna'
@@ -133,20 +74,6 @@ function beamWork(h, { siteId, componentId, verb }, amountPerTick, maxTicks = 40
     if (!result.ok || (result.receipt && result.receipt.complete)) break;
   }
   return result;
-}
-
-function saveWorld(h) {
-  return JSON.parse(JSON.stringify({
-    world: h.world.serialize(),
-    sites: h.sites.serialize(),
-  }));
-}
-
-function restoreGame(wire, seed = SEED) {
-  const h = bootGame(seed);
-  h.world.deserialize(wire.world);
-  h.sites.deserialize(wire.sites);
-  return h;
 }
 
 // ── Proof A1: severing the nursery relay on the ordinary route ───────────────────────────

@@ -13,32 +13,11 @@ import {
 import {
   snaggedPodPlant, PLANTS_SNAGGED_POD_EVENT, SNAGGED_TUNING,
 } from '../src/systems/plants/snaggedPod.js';
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // Harness copied from test/inference-plants-batch9.test.mjs: a numeric-id flight state, a
 // recording bus, and a spawnEntity helper. The plant instance is a copy so the module singleton
 // is never left holding this test's state.
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
 
 function boot(plant, { registryGet = null } = {}) {
   const state = {

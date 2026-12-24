@@ -12,27 +12,7 @@ import { heat } from '../src/systems/heat.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { isPlayerWanted } from '../src/systems/heat.js';
 import { lawResponseBarkFor } from '../src/data/barks.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    emitLog: log,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      handlers.set(evt, list.filter((h) => h !== fn));
-    },
-    emit(evt, payload) {
-      log.push({ evt, payload });
-      for (const fn of handlers.get(evt) || []) fn(payload);
-      return true;
-    },
-  };
-}
+import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function makeState({ heatValue = 0, simTime = 1000 } = {}) {
   return {

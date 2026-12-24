@@ -33,6 +33,7 @@ import {
   DRAWER_TABS, drawerClock, ledgerDrawerRows, helpDrawerRows, machineModeLabel,
   transferRefusalText, siteDrawerModel, createSessionMutationGate,
 } from '../src/ui/asteroid/asteroidScreen.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 const SCREEN_SRC = readFileSync(new URL('../src/ui/asteroid/asteroidScreen.js', import.meta.url), 'utf8');
 const CSS_SRC = readFileSync(new URL('../styles/asteroid-ops.css', import.meta.url), 'utf8');
@@ -49,25 +50,8 @@ function slice(src, startNeedle, endNeedle) {
 
 // ---------------------------------------------------------------- live-system harness
 
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const GAS = () => ({ type: 'gas', hp: 1, maxHp: 1, ore: null, hazard: true, tierReq: 1, hardness: 0.5 });
 const POCKET = [[14, 2], [14, 0], [14, 1], [13, 2], [15, 2], [13, 1], [15, 1], [13, 3], [14, 3]];
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness() {
   const bus = makeBus();

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { MAIL_LETTERS, MAIL_EVENT_NAMES } from '../src/data/mail.js';
 import { mail, mailLetterDue } from '../src/systems/mail.js';
 import { isRacingCorridorSession } from '../src/world/racingCorridor.js';
+import { mailLogBus as fakeBus } from './helpers/eventBuses.mjs';
 
 const LETTER_ID = 'mail_hale_special500_weighslip';
 const WEIGHSLIP_FLAG = 'weighslip_intent';
@@ -30,27 +31,6 @@ function baseState(over = {}) {
     story: { beatIndex: 0, flags: {} },
     world: { currentSectorId: 'sector_tethys_junction' },
     ...over,
-  };
-}
-
-function fakeBus() {
-  const handlers = new Map();
-  return {
-    emitted: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {
-        const list = handlers.get(name) || [];
-        const i = list.indexOf(fn);
-        if (i >= 0) list.splice(i, 1);
-      };
-    },
-    emit(name, payload) {
-      this.emitted.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-    off() {},
   };
 }
 

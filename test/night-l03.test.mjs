@@ -19,15 +19,9 @@ import test from 'node:test';
 
 import { createCrucibleWarmPackageResidency } from '../src/render/crucibleWarmPackageResidency.js';
 import { registerTitleWarmLanes } from '../src/render/titlePipelineWarm.js';
+import { deferred } from './helpers/deferred.mjs';
 
 const flush = async () => { await new Promise(setImmediate); await new Promise(setImmediate); };
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 function warmRig() {
   const released = [];

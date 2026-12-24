@@ -26,6 +26,7 @@ import {
   observePipelineAdmission,
 } from '../src/render/pipelineReadiness.js';
 import { getLoadSession } from '../src/core/loadSession.js';
+import { deferred } from './helpers/deferred.mjs';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -88,13 +89,6 @@ function stationJob(scene, id, run, options = {}) {
     run,
     options,
   };
-}
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
 }
 
 test('a wedged station admission releases its occupied slot at the stall bound', { timeout: 10_000 }, async () => {

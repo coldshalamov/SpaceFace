@@ -9,6 +9,7 @@ import { readBootCapability, probeBootEnvironment } from '../src/core/bootCapabi
 import { prepareSimLaneHost } from '../src/core/simLaneMain.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
+import { enhanceNode, withDocument } from './helpers/bootDocument.mjs';
 
 const FULL_ENV = Object.freeze({
   crossOriginIsolated: true,
@@ -132,38 +133,6 @@ test('the capability failure names graphics or shared memory, offers Quit, and h
   assert.doesNotMatch(all.detail, /network|connection|scenario/i, 'a broken browser is not blamed on the network');
 });
 
-function enhanceNode(node, focused) {
-  node.hasAttribute = (name) => Object.prototype.hasOwnProperty.call(node.attributes, name);
-  node.removeAttribute = (name) => { delete node.attributes[name]; };
-  node.removeChild = (child) => {
-    const index = node.children.indexOf(child);
-    if (index >= 0) node.children.splice(index, 1);
-    child.parentNode = null;
-    return child;
-  };
-  node.contains = (other) => {
-    for (let cur = other; cur; cur = cur.parentNode) {
-      if (cur === node) return true;
-    }
-    return false;
-  };
-  const matches = (n, selector) => {
-    if (selector.startsWith('.')) return n.className.split(/\s+/).includes(selector.slice(1));
-    return n.tagName === selector;
-  };
-  const visit = (n, selector, out) => {
-    for (const child of n.children || []) {
-      if (matches(child, selector)) out.push(child);
-      visit(child, selector, out);
-    }
-    return out;
-  };
-  node.querySelectorAll = (selector) => visit(node, selector, []);
-  node.querySelector = (selector) => visit(node, selector, [])[0] || null;
-  node.focus = () => { focused.push(node); };
-  return node;
-}
-
 function createBootFixture() {
   const doc = fakeDom();
   const focused = [];
@@ -196,16 +165,6 @@ function createBootFixture() {
   doc.head.appendChild(screens);
   doc.head.appendChild(overlay);
   return { doc, host, overlay, lockup, hud, screens, focused };
-}
-
-function withDocument(doc, fn) {
-  const previous = globalThis.document;
-  globalThis.document = doc;
-  try {
-    return fn();
-  } finally {
-    globalThis.document = previous;
-  }
 }
 
 // canQuit() reads the GLOBAL window (the desktop shell's hooks), not the presenter host.

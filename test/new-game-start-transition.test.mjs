@@ -7,6 +7,7 @@ import {
   runNewGameStartTransition,
 } from '../src/core/newGameStartTransition.js';
 import { waitForOpeningFirstPictureWithSingleOwnerRetry } from '../src/render/pipelineReadiness.js';
+import { deferred } from './helpers/deferred.mjs';
 
 test('fresh New Game prepares the player and world before waiting for authored assets', async () => {
   const guard = createRunTransitionGuard();
@@ -318,13 +319,6 @@ test('render-pipeline failure cannot publish flight after authored visuals load'
   );
   assert.equal(flights, 0);
 });
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 async function settle() {
   await Promise.resolve();

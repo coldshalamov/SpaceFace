@@ -7,25 +7,9 @@ import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { SITE_BALANCE } from '../src/data/sites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { machineStatusRow, tileLensModel } from '../src/ui/asteroid/inspector.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const POCKET = [[14, 2], [14, 0], [14, 1], [13, 2], [15, 2], [13, 1], [15, 1], [13, 3], [14, 3]];
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness() {
   const bus = makeBus();

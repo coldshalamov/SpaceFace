@@ -22,23 +22,9 @@ import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { createRunState } from '../src/core/runState.js';
 import { createBus as createRealBus } from '../src/core/eventBus.js';
 import { installDom } from './helpers/swarmTeachingDom.mjs';
+import { stageBus as createBus } from './helpers/eventBuses.mjs';
 
 // A synchronous bus with the same on/emit contract the real one has.
-function createBus() {
-  const handlers = new Map();
-  return {
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {
-        const list = handlers.get(name);
-        const at = list.indexOf(fn);
-        if (at >= 0) list.splice(at, 1);
-      };
-    },
-    emit(name, payload) { for (const fn of handlers.get(name) || []) fn(payload); },
-  };
-}
 
 function createSwarmState(wave = 1) {
   const player = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 }, radius: 12, data: {} };

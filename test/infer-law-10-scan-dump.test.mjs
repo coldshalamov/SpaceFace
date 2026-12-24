@@ -20,33 +20,13 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { cargo } from '../src/systems/cargo.js';
 import { customsPrompt } from '../src/ui/customsPrompt.js';
 import { COMMODITIES } from '../src/data/commodities.js';
+import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 4242;
 const CONTRABAND_ID = 'cmdty_narcotics';
 const LEGAL_ID = 'cmdty_food';
 
 const LEGALITY = new Map(COMMODITIES.map((c) => [c.id, c.legality || 'legal']));
-
-function makeBus() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    emitLog: log,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      handlers.set(evt, list.filter((h) => h !== fn));
-    },
-    emit(evt, payload) {
-      log.push({ evt, payload });
-      for (const fn of handlers.get(evt) || []) fn(payload);
-      return true;
-    },
-  };
-}
 
 function events(bus, name) {
   return bus.emitLog.filter((row) => row.evt === name);

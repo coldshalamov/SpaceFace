@@ -18,11 +18,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createRunState } from '../src/core/runState.js';
-import { makeBudgetApi } from '../src/systems/spawnBudget.js';
-import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryPressApproachPoint } from '../src/systems/foundryGate.js';
@@ -33,70 +28,12 @@ import {
   swarmCourseCastIssues,
 } from '../src/data/swarmCourseCast.js';
 import { swarmCharacterFor } from '../src/data/swarmCharacter.js';
-import {
-  bossPackagesFor,
-  isSwarmBossWave,
-  resetSwarmPressureState,
-  SWARM_DEBUT_TICKS,
-  swarmBossFor,
-  swarmCastPackages,
-  swarmCastQuota,
-  swarmPressureAt,
-  swarmRosterFor,
-} from '../src/data/swarmMode.js';
+import { bossPackagesFor, isSwarmBossWave, SWARM_DEBUT_TICKS, swarmBossFor, swarmCastPackages, swarmCastQuota, swarmPressureAt, swarmRosterFor } from '../src/data/swarmMode.js';
 import { SWARM_COURSE } from '../src/data/swarmCourse.js';
-
-const DT = 1 / 60;
-const ARENA = 'helios_core';
-const SEED = 7;
+import { ARENA, SEED, room, tick, liveHostiles, kill } from './helpers/swarmCourse.mjs';
 
 // One wave's live room: a real swarm run state, the real wave owner, real spawn
 // plumbing — the same fixture swarm-round-shape drives, so both suites read alike.
-function room(seed = SEED, wave = 1) {
-  resetSwarmPressureState();
-  const state = createGameState(seed);
-  state.run = Object.assign(
-    createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
-    { arenaId: ARENA, wave, phase: 'active' },
-  );
-  state.mode = 'flight';
-  const bus = createBus();
-  const events = [];
-  const emit = bus.emit.bind(bus);
-  bus.emit = (event, payload) => { events.push({ event, payload }); emit(event, payload); };
-  const player = {
-    id: state.nextEntityId++, type: 'ship', alive: true,
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 400, data: {},
-  };
-  state.playerId = player.id;
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  const budget = makeBudgetApi(state);
-  bus.on('entity:destroyed', (p) => budget.releaseEntity(p.id, p.entity));
-  const helpers = {
-    spawnBudget: budget,
-    spawnEntity(spec) {
-      const e = {
-        ...spec, id: state.nextEntityId++, alive: true,
-        pos: { ...spec.pos }, vel: { ...(spec.vel || { x: 0, z: 0 }) },
-      };
-      state.entities.set(e.id, e);
-      state.entityList.push(e);
-      return e;
-    },
-    removeEntity(id) {
-      const entity = state.entities.get(id);
-      if (!entity) return;
-      entity.alive = false;
-      state.entities.delete(id);
-      state.entityList = state.entityList.filter((e) => e !== entity);
-      bus.emit('entity:destroyed', { id, entity });
-    },
-  };
-  const sys = Object.create(survivalWave);
-  sys.init({ state, bus, helpers });
-  return { state, bus, helpers, events, budget, player, sys };
-}
 
 function beginWave(h, wave = h.state.run.wave, seed = SEED) {
   const plan = planWave({ seed, arenaId: ARENA, wave, ruleset: 'swarm' });
@@ -106,27 +43,8 @@ function beginWave(h, wave = h.state.run.wave, seed = SEED) {
   return plan;
 }
 
-function tick(h, n = 1) {
-  for (let i = 0; i < n; i++) {
-    h.state.simTime += DT;
-    h.state.tick += 1;
-    h.sys.update();
-  }
-}
-
-function liveHostiles(h) {
-  return h.state.entityList.filter((e) => e
-    && e.alive !== false && e.data && e.data.runCohort === 'survival'
-    && e.data.swarmGateFlare !== true && e.type !== 'beacon');
-}
-
 // The kill path the real emitters use, minus combat: the receipt releases the
 // spawn-budget slot and feeds the stream's read of the room.
-function kill(h, entity) {
-  entity.alive = false;
-  h.bus.emit('entity:killed', { id: entity.id, tick: h.state.tick });
-  h.helpers.removeEntity(entity.id);
-}
 
 function materialized(h) {
   return h.events.filter((e) => e.event === 'run:waveMaterialized'

@@ -10,7 +10,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { observeBridgeTraffic, projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { ASTEROIDS } from '../src/data/mining.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
 import {
   starterJobForShip, nextStarterStep, starterJobStepsDone, starterEpisodeOfferReady,
 } from '../src/data/starterJobs.js';
@@ -21,16 +20,7 @@ import { cargo, addCargo, removeCargo, unitsPerSlotFor } from '../src/systems/ca
 import { mining } from '../src/systems/mining.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { starterWorkSite } from '../src/missions/starterWorkday.js';
-
-const SEED = 4242;
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
 function boot({ mine = false } = {}) {
   const starter = NEW_GAME_STARTERS.find((row) => row.id === 'starter_hitch');

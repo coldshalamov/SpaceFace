@@ -27,33 +27,11 @@ import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/syste
 import { radioObserverPlant as radioObserver, RADIO_CERES_BELL_TWICE_EVENT } from '../src/systems/plants/radioObserver.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function swarmRun(wave) {
   const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
   return Object.assign(run, { arenaId: 'helios_core', phase: 'active', wave });
-}
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
 }
 
 // The sector a scene lives in comes from the catalog, never from the scene's own constant: a test

@@ -25,10 +25,9 @@ import { SITE_MACHINE_BY_ID, SITE_BALANCE, CONTACT_YIELD } from '../src/data/sit
 import { COMMODITIES } from '../src/data/commodities.js';
 import { findStarterBay, miningNextStep } from '../src/ui/asteroid/progressionGuide.js';
 import { findFactoryRoute } from '../src/ui/asteroid/networkRoute.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 const { COLS, ROWS } = DRILL_CONST;
-
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 
 function makeField(fill = 'dirt') {
   const field = [];
@@ -211,22 +210,6 @@ test('pod loss and fleet estimate math', () => {
 });
 
 // ------------------------------------------------------------------ system
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness({ credits = true } = {}) {
   const bus = makeBus();

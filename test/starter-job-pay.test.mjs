@@ -9,12 +9,10 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
 import { starterJobForShip } from '../src/data/starterJobs.js';
 import { missions } from '../src/systems/missions.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
-
-const SEED = 4242;
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
 // The board pays these rows, step by step, in chain order.
 const EXPECTED_BOARD_PAYS = {
@@ -23,14 +21,6 @@ const EXPECTED_BOARD_PAYS = {
   starter_mule: [560, 800, 1000],
   starter_wasp: [480, 720, 920],
 };
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
 
 function boot(starter) {
   const sim = createSimulation({ seed: SEED, systems: [missions], updateOrder: [] });

@@ -7,33 +7,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { CONTRACT_47A_B0_TAG } from '../src/systems/missionShared.js';
 import { configureRacingCorridorSession } from '../src/world/racingCorridor.js';
-
-function stubElement() {
-  return {
-    children: [],
-    style: {},
-    dataset: {},
-    textContent: '',
-    innerHTML: '',
-    classList: {
-      contains: () => false,
-      add: () => {},
-      remove: () => {},
-      toggle: () => {},
-    },
-    appendChild() {},
-    prepend() {},
-    remove() {},
-    setAttribute() {},
-    getAttribute: () => null,
-    hasAttribute: () => false,
-    removeAttribute() {},
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector: () => null,
-    getBoundingClientRect: () => ({ width: 100, height: 20 }),
-  };
-}
+import { stubElement } from './helpers/onboardingElement.mjs';
 
 // The onboarding presenters reach for `document`; the stub lives only inside each test here so
 // a shared-process run (--test-isolation=none) never inherits it in another file.

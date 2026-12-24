@@ -28,19 +28,9 @@ import {
   FREIGHT_HOLD_TICKS,
 } from '../src/systems/freightLane.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 function boot({ wave = FREIGHT_DEBUT_WAVE, published = false, beforeUpdate = null } = {}) {
   const state = createGameState(7);

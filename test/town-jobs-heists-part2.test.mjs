@@ -12,29 +12,7 @@ import { heistWarshipPourPlate, J13_WARSHIP_TUNING as WARSHIP } from '../src/sys
 import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/plants/jobSecondOwnerHull.js';
 import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/systems/plants/heistVanesOwnHull.js';
 import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, sectorId) {
   const state = {

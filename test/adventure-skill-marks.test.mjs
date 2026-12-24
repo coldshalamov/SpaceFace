@@ -3,10 +3,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
-import {
-  starterJobForShip, nextStarterStep, starterJobStepsDone, starterEpisodeOfferReady,
-} from '../src/data/starterJobs.js';
 import { HITCH_CLAIM_STAGE } from '../src/data/claimableBodies.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { installAchievements, resetAchievementsForTests, readAdventureSkillMarks } from '../src/systems/achievements.js';
@@ -16,17 +12,7 @@ import { pl38TugOfWar, PL38_TUNING } from '../src/systems/plants/pl38TugOfWar.js
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { missions } from '../src/systems/missions.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
-import { starterWorkSite } from '../src/missions/starterWorkday.js';
-
-const SEED = 4242;
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
 function boot() {
   const starter = NEW_GAME_STARTERS.find((row) => row.id === 'starter_hitch');
@@ -75,7 +61,6 @@ function acceptRopeStep(h) {
   const hopper = sectorLocalToGlobalForSector(HITCH_CLAIM_STAGE.hopperLocal, HITCH_CLAIM_STAGE.sectorId);
   return { rope, core, hopper };
 }
-
 
 function storage() {
   const m = new Map();

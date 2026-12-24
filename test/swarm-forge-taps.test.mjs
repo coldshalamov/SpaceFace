@@ -50,22 +50,12 @@ import {
   swarmWeaponImpulseScale,
   swarmWeaponPierceRank,
 } from '../src/systems/playerModifiers.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 const HORNET = SHIPS.find((s) => s.id === 'ship_hornet');
 const HORNET_SLOTS = buildSlotList(HORNET);
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 function starterShip() {
   const fittings = Array(HORNET_SLOTS.length).fill(null);

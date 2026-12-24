@@ -59,6 +59,7 @@ import { ensureCombatant } from '../src/combat/runtime.js';
 import {
   FRAGILE_CARGO_HARD_DELTA_V, applyFragileCargoImpact, fragileImpactLossFraction,
 } from '../src/systems/fragileCargo.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 const EXPLOSIVE_ID = 'cmdty_fuel_cells';
@@ -66,17 +67,6 @@ const INERT_ID = 'cmdty_ore_iron';
 const FRAGILE_ID = 'cmdty_crystal_silica';
 
 // ── Part A boot: cloned from test/freight-lane.test.mjs (proven harness) ─────
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 function bootFreight({ published = true } = {}) {
   const state = createGameState(7);

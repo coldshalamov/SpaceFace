@@ -26,8 +26,7 @@ import { aiPorts } from '../src/systems/aiPorts.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-
-const DT = 1 / 60;
+import { DT, makeShipSpec, step, eventsOf } from './helpers/tacticalIngress.mjs';
 
 function makeHarness(seed = 0x4706e010) {
   const state = createGameState(seed);
@@ -64,43 +63,6 @@ function makeHarness(seed = 0x4706e010) {
   state.playerId = player.id;
   buildStepSpatialQuery(state);
   return h;
-}
-
-function makeShipSpec({ team, x, z, role }) {
-  return {
-    type: 'ship',
-    alive: true,
-    collides: true,
-    radius: 12,
-    mass: 32,
-    pos: { x, z },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    team,
-    factionId: team === 0 ? 'faction_free' : 'faction_vael',
-    hull: 150,
-    hullMax: 150,
-    armorHp: 40,
-    armorMax: 40,
-    armorFlat: 2,
-    shield: 60,
-    shieldMax: 60,
-    cap: 100,
-    capMax: 100,
-    capRegen: 8,
-    data: { role, combatProfileId: 'combat_profile_standard_ship' },
-  };
-}
-
-function step(h, ticks = 1) {
-  for (let i = 0; i < ticks; i++) {
-    h.core.preStep(DT, h.state);
-    h.aiEncounter.update(DT, h.state);
-  }
-}
-
-function eventsOf(h, name) {
-  return h.busEvents.filter((e) => e.event === name);
 }
 
 test('the scheduled event names its caller, so the dead reinforce bark speaks again', () => {

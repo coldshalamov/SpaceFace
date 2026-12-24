@@ -1,62 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
-import { hash32, mulberry32 } from '../src/core/rng.js';
-import { missions as missionsProto } from '../src/systems/missions.js';
-
-const CONTRACT_47A_B2_TAG = 'campaign47a:b2:elroy';
-
-function harness() {
-  const state = createGameState(472);
-  state.mode = 'flight';
-  state.simTime = 30;
-  state.playerId = 1;
-  state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 40, capMass: 200 };
-  state.player.targetId = null;
-  state.settings.gameplay.tutorialHints = false;
-  state.onboarding = { active: false, finished: true };
-  state.world.currentSectorId = 'sector_tethys_junction';
-  state.factions.faction_scn = { ...(state.factions.faction_scn || {}), rep: 100 };
-
-  let nextId = 10;
-  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
-  state.entities.set(player.id, player);
-  const bus = createBus();
-  const credits = [];
-  const resolved = [];
-  bus.on('economy:grantCredits', (payload) => credits.push(payload));
-  bus.on('story:elroyResolved', (payload) => resolved.push(payload));
-  const helpers = {
-    hash32,
-    mulberry32,
-    player: () => player,
-    voice: { say: () => true },
-    spawnEntity: (spec) => {
-      const entity = { ...spec, id: nextId++, alive: true, pos: { ...spec.pos }, vel: spec.vel || { x: 0, z: 0 } };
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      return entity;
-    },
-  };
-  const missions = Object.assign({}, missionsProto);
-  missions.init({ state, bus, helpers, registry: { get: () => null } });
-  missions.newGame();
-  state.missions.active = [];
-  state.ui.trackedMissionId = null;
-  state.story.beatIndex = 2;
-  missions._syncCampaignSidecarAfterAdvance();
-  // W-BOOKS-0-2 (§34.7): the register contract posts only after the cinder board, the
-  // Compost Run, and the Nest are done — stamp those steps so the departure dispatches
-  // the named writ, exactly as a save resuming late in Book 2 would.
-  state.story.campaign47a.stepProgress = state.story.campaign47a.stepProgress || {};
-  state.story.campaign47a.stepProgress['2'] = {
-    completed: ['cinder_board', 'compost', 'nest'], updatedAtS: 30,
-  };
-
-  return { state, bus, missions, player, credits, resolved };
-}
+import { CONTRACT_47A_B2_TAG, harness } from './helpers/contract47a.mjs';
 
 function departForElroy(h) {
   // The authored writ only dispatches when the pilot actually leaves the station that owns the

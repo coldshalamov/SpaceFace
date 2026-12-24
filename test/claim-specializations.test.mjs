@@ -8,27 +8,8 @@ import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
-import {
-  claims as claimsBase,
-  raidTripChance,
-  repelChance,
-  claimDefenseRating,
-  REFINABLE_ORE_IDS,
-  SPEC_UPKEEP_EVERY_S,
-  SPEC_RAID_EVERY_S,
-  RAID_SECURITY_FLOOR,
-  SPEC_RAID_LOSS_FRAC,
-  SPEC_RAID_COOLDOWN_S,
-  SPEC_DETERRENCE_S,
-  CLAIM_DEFENSE_WARNING_S,
-} from '../src/systems/claims.js';
-import {
-  BODY_SPECIALIZATIONS,
-  BODY_SPECIALIZATION_BY_ID,
-  BODY_MODULES,
-  BODY_MODULE_BY_ID,
-  CLAIMABLE_BODY_SITES,
-} from '../src/data/claimableBodies.js';
+import { claims as claimsBase, raidTripChance, repelChance, claimDefenseRating, REFINABLE_ORE_IDS, SPEC_UPKEEP_EVERY_S, SPEC_RAID_EVERY_S, RAID_SECURITY_FLOOR, SPEC_RAID_COOLDOWN_S, CLAIM_DEFENSE_WARNING_S } from '../src/systems/claims.js';
+import { BODY_SPECIALIZATIONS, BODY_SPECIALIZATION_BY_ID, BODY_MODULE_BY_ID, CLAIMABLE_BODY_SITES } from '../src/data/claimableBodies.js';
 import { describeSpecializationAction } from '../src/ui/screens/base.js';
 import {
   buildLocalModel,
@@ -48,8 +29,7 @@ import {
 } from '../src/data/sectorCoordinates.js';
 import { MAP_FOCUS, openGalaxyMap, peekMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { automation } from '../src/systems/automation.js';
-import { OUTPOSTS } from '../src/data/automation.js';
-import { SECTORS, dangerIndex } from '../src/data/sectors.js';
+import { SECTORS } from '../src/data/sectors.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { addCargo } from '../src/systems/cargo.js';
@@ -59,6 +39,7 @@ import {
   recordBeatStep,
 } from '../src/story/campaign47a/index.js';
 import { fileURLToPath } from 'node:url';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const TECH_IDS = new Set(TECH_NODES.map((t) => t.id));
@@ -71,23 +52,6 @@ const FRONTIER = 'sector_io_reach';
 const LAWFUL = 'sector_helios_prime';
 
 // ── harness ──────────────────────────────────────────────────────────────────────────────────
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeState({ seed = 47, sectorId = FRONTIER, credits = 200000, researched = true } = {}) {
   return {

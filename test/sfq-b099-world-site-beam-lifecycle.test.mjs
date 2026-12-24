@@ -7,26 +7,11 @@ import { mulberry32 } from '../src/core/rng.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { mining } from '../src/systems/mining.js';
 import { CERES_SHIPBREAK_MANIFEST, CERES_SHIPBREAK_SITE_ID as SITE_ID } from '../src/data/ceresShipbreak.js';
+import { routeLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 4242;
 const DT = 1 / 60;
 const BEAM = { dps: 18, range: 180, directToCargo: false };
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload || {});
-    },
-  };
-}
 
 function harness() {
   const bus = makeBus();

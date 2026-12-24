@@ -29,33 +29,13 @@ import {
   ensureFieldContractState,
 } from '../src/systems/economyContracts.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { economyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const HOME = SECTORS.find((s) => (s.stations || []).length > 0);
 assert.ok(HOME, 'catalog has a sector with stations');
 const STATION = HOME.stations[0];
 
 // ── fixtures ───────────────────────────────────────────────────────────────────────────────────
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      const i = list.indexOf(fn);
-      if (i >= 0) list.splice(i, 1);
-    },
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeBroadcastCtx({ onboarding = null } = {}) {
   const bus = makeBus();

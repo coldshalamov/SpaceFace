@@ -13,6 +13,7 @@ import { feel as feelDefinition, screenShakeScale } from '../src/render/feel.js'
 import { registerTimeBeats } from '../src/render/timeBeats.js';
 import { shakeRow } from '../src/ui/screens/settings.js';
 import { resolveAggregateCommand } from '../scripts/lib/ciGateGraph.mjs';
+import { deferred } from './helpers/deferred.mjs';
 
 const timeEffectsModule = await import('../src/core/timeEffects.js').catch(() => null);
 const runTransitionModule = await import('../src/core/runTransitionGuard.js').catch(() => null);
@@ -1175,13 +1176,6 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
   assert.match(probe, /probe:performance-profile/);
   assert.doesNotMatch(probe, /VARIANT_RESTORE__\.timeScale/,
     'performance probe must not snapshot or restore the scalar directly');
-}
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
 }
 
 async function settlePromises() {

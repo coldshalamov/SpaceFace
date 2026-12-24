@@ -10,29 +10,7 @@ import { jobWrongAddress, J13_WRONG_TUNING as WRONG } from '../src/systems/plant
 import { jobFreeLunch, J13_LUNCH_TUNING as LUNCH } from '../src/systems/plants/jobFreeLunch.js';
 import { heistWholeString, J13_STRING_TUNING as HEIST } from '../src/systems/plants/heistWholeString.js';
 import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, sectorId) {
   const state = {

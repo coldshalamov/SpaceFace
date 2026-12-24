@@ -11,11 +11,7 @@ import {
   MAIL_KINDS,
   MAIL_LETTERS,
 } from '../src/data/mail.js';
-import {
-  mail,
-  mailLetterDue,
-  mailTriggerSatisfied,
-} from '../src/systems/mail.js';
+import { mail, mailTriggerSatisfied } from '../src/systems/mail.js';
 import { recordDeed } from '../src/systems/deedRecord.js';
 import { DEED_KINDS } from '../src/systems/deedRecord.js';
 import { COMMODITIES } from '../src/data/commodities.js';
@@ -27,7 +23,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { configureRacingCorridorSession, isRacingCorridorSession } from '../src/world/racingCorridor.js';
 import { MAIL_DAY_S } from '../src/data/mail.js';
-
+import { mailLogBus as fakeBus } from './helpers/eventBuses.mjs';
 
 const CMDTY = new Set(COMMODITIES.map((c) => c.id));
 const FACTION = new Set(Object.values(FACTION_KITS).map((k) => k.id));
@@ -61,27 +57,6 @@ function baseState(over = {}) {
     story: { beatIndex: 0, flags: {}, record: null },
     world: { currentSectorId: 'sector_helios_prime' },
     ...over,
-  };
-}
-
-function fakeBus() {
-  const handlers = new Map();
-  return {
-    emitted: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {
-        const list = handlers.get(name) || [];
-        const i = list.indexOf(fn);
-        if (i >= 0) list.splice(i, 1);
-      };
-    },
-    emit(name, payload) {
-      this.emitted.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-    off() {},
   };
 }
 
@@ -259,7 +234,6 @@ test('cast letters address real named figures', () => {
   assert.ok(realSenders.length >= 15,
     `most cast letters should come from named figures (${realSenders.length})`);
 });
-
 
 // The real run owner and borrowed-course registration, not legacy mode booleans.
 function campaignMailbox(t) {

@@ -36,6 +36,7 @@ import { stationFrameHtml } from '../src/ui/views/stationFrames.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { openRichSeamOpportunity } from '../src/systems/fieldDepletion.js';
+import { freightLogBus as eventBus } from './helpers/eventBuses.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -51,26 +52,6 @@ const MANIFEST = Object.freeze({
   lines: Object.freeze([{ commodityId: COMMODITY_ID, qty: 160 }]),
   totalQty: 160,
 });
-
-function eventBus() {
-  const listeners = new Map();
-  const log = [];
-  return {
-    log,
-    on(event, handler) {
-      const handlers = listeners.get(event) || [];
-      handlers.push(handler);
-      listeners.set(event, handlers);
-    },
-    off(event, handler) {
-      listeners.set(event, (listeners.get(event) || []).filter((candidate) => candidate !== handler));
-    },
-    emit(event, payload) {
-      log.push({ event, payload });
-      for (const handler of listeners.get(event) || []) handler(payload);
-    },
-  };
-}
 
 function refineryOrigin() {
   return sectorLocalToGlobalForSector({ x: -1100, z: 620 }, SECTOR_ID);

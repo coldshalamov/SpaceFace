@@ -25,34 +25,9 @@ import {
 } from '../src/onboarding/rescueOpening.js';
 import { BEATS, onboarding, taughtVerbLine } from '../src/systems/onboarding.js';
 import { claimJumperSpec } from '../src/onboarding/claimJumper.js';
+import { stubElement } from './helpers/onboardingElement.mjs';
 
 // ── Minimal DOM stub: the system builds its status panel on the presentation route. ──────
-function stubElement() {
-  return {
-    children: [],
-    style: {},
-    dataset: {},
-    textContent: '',
-    innerHTML: '',
-    classList: {
-      contains: () => false,
-      add: () => {},
-      remove: () => {},
-      toggle: () => {},
-    },
-    appendChild() {},
-    prepend() {},
-    remove() {},
-    setAttribute() {},
-    getAttribute: () => null,
-    hasAttribute: () => false,
-    removeAttribute() {},
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector: () => null,
-    getBoundingClientRect: () => ({ width: 100, height: 20 }),
-  };
-}
 
 globalThis.document = {
   getElementById: () => null,

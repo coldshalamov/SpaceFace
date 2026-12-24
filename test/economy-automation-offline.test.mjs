@@ -17,6 +17,7 @@ import {
 } from '../src/systems/automation.js';
 import { AUTO_BALANCE, DRONES, TRADERS, OUTPOSTS } from '../src/data/automation.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // ── pure helpers ─────────────────────────────────────────────────────────────────────────────
 
@@ -91,23 +92,6 @@ test('buildOfflineReceipt is JSON-serializable and schema-tagged', () => {
 });
 
 // ── integration fixtures ─────────────────────────────────────────────────────────────────────
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeState(seed = 47) {
   return {

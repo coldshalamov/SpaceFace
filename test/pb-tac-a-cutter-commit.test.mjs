@@ -17,6 +17,7 @@ import { SPECIALIST_PLANS, specialistPlanByEnemyId } from '../src/ai/specialistP
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { fields } from '../src/systems/fields.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
+import { liveLine } from './helpers/tacticalLine.mjs';
 
 function callCut(state, specialist, phase, tick, attachments) {
   return applySpecialistCounterplay({
@@ -300,57 +301,3 @@ test('PB-TAC-A the composed pincer encounter guarantees both specialists on sepa
   assert.ok(SPECIALIST_PLANS.find((row) => row.id === 'tether_cutter').commitTicks > 0,
     'the committed-pass contract is plan data, not a hidden constant');
 });
-
-function liveLine() {
-  const player = body('player', 'ship', 0, 0, { radius: 8, mass: 40 });
-  const rock = body('rock', 'asteroid', 120, 0, { radius: 16, mass: 640 });
-  const entities = new Map([[player.id, player], [rock.id, rock]]);
-  const state = {
-    mode: 'flight',
-    tick: 100,
-    simTime: 5,
-    playerId: player.id,
-    player: {},
-    entities,
-    entityList: [...entities.values()],
-    world: { currentSectorId: 'test-sector' },
-  };
-  ensureCombatState(state);
-  const catalog = createCombatCatalog();
-  const physics = {
-    createAttachment(spec) { return { id: `joint:${spec.attachmentId}` }; },
-    cutAttachment() { return true; },
-  };
-  const attachments = createAttachmentService({
-    state,
-    catalog,
-    helpers: { combatPhysics: physics },
-    bus: createBus(),
-  });
-  const created = attachments.create({
-    defId: 'tether_standard',
-    ownerId: player.id,
-    targetId: rock.id,
-    sourceWorld: { x: 0, z: 0 },
-    targetWorld: { x: 120, z: 0 },
-  });
-  assert.equal(created.ok, true, created.reason || 'line must exist');
-  return { state, player, rock, line: created.attachment, attachments };
-}
-
-function body(id, type, x, z, extra = {}) {
-  return {
-    id,
-    type,
-    alive: true,
-    collides: true,
-    team: type === 'ship' ? 0 : null,
-    pos: { x, z },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    hull: 100,
-    hullMax: 100,
-    data: {},
-    ...extra,
-  };
-}

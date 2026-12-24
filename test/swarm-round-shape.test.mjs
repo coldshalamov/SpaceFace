@@ -10,14 +10,9 @@ import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { shouldSyncPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
-import { makeBudgetApi } from '../src/systems/spawnBudget.js';
-import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
@@ -26,68 +21,12 @@ import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { combat } from '../src/systems/combat.js';
-import {
-  SWARM_GATE_FLARE_S,
-  SWARM_LAST_THREE_DOCTRINE,
-  SWARM_LAST_THREE_MAX,
-  SWARM_LAST_THREE_OFFSCREEN_WU,
-  SWARM_MIN_ARRIVAL_WU,
-  SWARM_SPAWN_DISTANCE,
-  resetSwarmPressureState,
-} from '../src/data/swarmMode.js';
+import { SWARM_GATE_FLARE_S, SWARM_LAST_THREE_DOCTRINE, SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
 import { swarmRoundBudget } from '../src/data/swarmCourseCast.js';
-
-const DT = 1 / 60;
-const ARENA = 'helios_core';
-const SEED = 7;
+import { DT, ARENA, SEED, room, tick, liveHostiles, kill } from './helpers/swarmCourse.mjs';
 
 // One wave's live room: a real swarm run state, the real wave owner, real spawn plumbing.
 // Mirrors swarm-runtime-maturity's room() so the two suites read the same way.
-function room(seed = SEED, wave = 1) {
-  resetSwarmPressureState();
-  const state = createGameState(seed);
-  state.run = Object.assign(
-    createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
-    { arenaId: ARENA, wave, phase: 'active' },
-  );
-  state.mode = 'flight';
-  const bus = createBus();
-  const events = [];
-  const emit = bus.emit.bind(bus);
-  bus.emit = (event, payload) => { events.push({ event, payload }); emit(event, payload); };
-  const player = {
-    id: state.nextEntityId++, type: 'ship', alive: true,
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 400, data: {},
-  };
-  state.playerId = player.id;
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  const budget = makeBudgetApi(state);
-  bus.on('entity:destroyed', (p) => budget.releaseEntity(p.id, p.entity));
-  const helpers = {
-    spawnBudget: budget,
-    spawnEntity(spec) {
-      const e = {
-        ...spec, id: state.nextEntityId++, alive: true,
-        pos: { ...spec.pos }, vel: { ...(spec.vel || { x: 0, z: 0 }) },
-      };
-      state.entities.set(e.id, e);
-      state.entityList.push(e);
-      return e;
-    },
-    removeEntity(id) {
-      const entity = state.entities.get(id);
-      if (!entity) return;
-      entity.alive = false;
-      state.entities.delete(id);
-      state.entityList = state.entityList.filter((e) => e !== entity);
-      bus.emit('entity:destroyed', { id, entity });
-    },
-  };
-  const sys = Object.create(survivalWave);
-  sys.init({ state, bus, helpers });
-  return { state, bus, helpers, events, budget, player, sys };
-}
 
 function beginWave(h, wave = h.state.run.wave, seed = SEED) {
   const plan = planWave({ seed, arenaId: ARENA, wave, ruleset: 'swarm' });
@@ -97,28 +36,9 @@ function beginWave(h, wave = h.state.run.wave, seed = SEED) {
   return plan;
 }
 
-function tick(h, n = 1) {
-  for (let i = 0; i < n; i++) {
-    h.state.simTime += DT;
-    h.state.tick += 1;
-    h.sys.update();
-  }
-}
-
-function liveHostiles(h) {
-  return h.state.entityList.filter((e) => e
-    && e.alive !== false && e.data && e.data.runCohort === 'survival'
-    && e.data.swarmGateFlare !== true && e.type !== 'beacon');
-}
-
 // The kill path the real emitters use: the body is dead before the receipt lands
 // (SF-069), and its despawn then releases the spawn-budget slot it held — skipping
 // the destroyed receipt would strand reservations and starve the arrival stream.
-function kill(h, entity) {
-  entity.alive = false;
-  h.bus.emit('entity:killed', { id: entity.id, tick: h.state.tick });
-  h.helpers.removeEntity(entity.id);
-}
 
 test('arrivals: every hostile materialises at or beyond the 1.3-screen line', () => {
   for (const wave of [1, 2, 3, 5]) {
