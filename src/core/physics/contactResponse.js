@@ -4,7 +4,7 @@ import {
 } from '../physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
-  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, querySolverPair, bodyTranslation, setBodyTranslation, setBodyYaw, setBodyLinvel, setBodyAngvel,
+  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, querySolverPair, bodyTranslation, setBodyTranslationXYZ, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
 import { PHYSICS_MATERIALS } from '../../data/physicsMaterials.js';
@@ -13,7 +13,7 @@ import { frameToGlobal } from '../coordinates.js';
 import { resolveGovernedCombatSpeed } from '../flight/propulsionCatalog.js';
 import {
   STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, effectiveMass, yawFromRow,
-  positive, clamp, finite, SANE_MAX_YAW_RATE, _vecWriteScratch,
+  positive, clamp, finite, SANE_MAX_YAW_RATE, _vecReadScratch, _vecWriteScratch,
   invalidatePreStepYaw, vector3, compareIds, wrapAngle, floorBodyInertia,
 } from './bodyRecord.js';
 
@@ -637,10 +637,7 @@ export class ContactResponse {
     if (rec._createdCanSleep === false && rec._sleepAllowed === false && rec._postStepReadTick === this.owner.tick
         && Object.is(post[o + PLANAR_VX], Math.fround(x)) && Object.is(post[o + PLANAR_VY], y)
         && Object.is(post[o + PLANAR_VZ], Math.fround(z))) return;
-    _vecWriteScratch.x = x;
-    _vecWriteScratch.y = y;
-    _vecWriteScratch.z = z;
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
+    setBodyLinvelXYZ(rec.body, x, y, z);
     table.markPostDirty(row, POST_V_DIRTY);
   }
 
@@ -649,10 +646,7 @@ export class ContactResponse {
     if (rec._createdCanSleep === false && rec._sleepAllowed === false && rec._postStepReadTick === this.owner.tick
         && (table.postFlags[row] & POST_Q_READ) && Object.is(post[o + PLANAR_WX], 0) && Object.is(post[o + PLANAR_WY], Math.fround(-wy))
         && Object.is(post[o + PLANAR_WZ], 0)) return;
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -wy;
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    setBodyAngvelXYZ(rec.body, 0, -wy, 0);
     table.markPostDirty(row, POST_W_DIRTY);
   }
 
@@ -813,11 +807,11 @@ export class ContactResponse {
           ? e.x : finite(this.owner._bodyPose(rec).x) + e.vx * this.owner.fixedDt;
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
-        _vecWriteScratch.x = predictedX + (acceptedVx - e.vx) * this.owner.fixedDt;
-        _vecWriteScratch.y = rec.depthBox != null ? finite(post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
-        _vecWriteScratch.z = predictedZ + (acceptedVz - e.vz) * this.owner.fixedDt;
-        setBodyTranslation(rec.body, _vecWriteScratch, true);
-        this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
+        const nextX = predictedX + (acceptedVx - e.vx) * this.owner.fixedDt;
+        const nextY = rec.depthBox != null ? finite(post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
+        const nextZ = predictedZ + (acceptedVz - e.vz) * this.owner.fixedDt;
+        setBodyTranslationXYZ(rec.body, nextX, nextY, nextZ);
+        this.owner._setBodyPose(rec, nextX, nextZ);
         table.markPostDirty(row, POST_P_DIRTY);
       } else {
         // The episode ceiling bounds the kick, never the wall: the budgeted branch keeps the
@@ -924,10 +918,7 @@ export class ContactResponse {
     const jx = Number.isFinite(px) ? px - e.x : SANE_MAX_SOLVER_POSE_JUMP * 2;
     const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
     if (jx * jx + jz * jz <= SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP) return;
-    _vecWriteScratch.x = e.x;
-    _vecWriteScratch.y = rec.depthBox != null ? finite(this.owner._bodyTable.post[op + PLANAR_TY]) : 0;
-    _vecWriteScratch.z = e.z;
-    setBodyTranslation(rec.body, _vecWriteScratch, true);
+    setBodyTranslationXYZ(rec.body, e.x, rec.depthBox != null ? finite(this.owner._bodyTable.post[op + PLANAR_TY]) : 0, e.z);
     this.owner._setBodyPose(rec, e.x, e.z);
     this.owner._bodyTable.markPostDirty(row, POST_P_DIRTY);
   }
@@ -973,11 +964,11 @@ export class ContactResponse {
           ? e.x : finite(this.owner._bodyPose(rec).x) + e.vx * this.owner.fixedDt;
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
-        _vecWriteScratch.x = predictedX + acceptedDvx * this.owner.fixedDt;
-        _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
-        _vecWriteScratch.z = predictedZ + acceptedDvz * this.owner.fixedDt;
-        setBodyTranslation(rec.body, _vecWriteScratch, true);
-        this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
+        const nextX = predictedX + acceptedDvx * this.owner.fixedDt;
+        const nextY = rec.depthBox != null ? finite(table.post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
+        const nextZ = predictedZ + acceptedDvz * this.owner.fixedDt;
+        setBodyTranslationXYZ(rec.body, nextX, nextY, nextZ);
+        this.owner._setBodyPose(rec, nextX, nextZ);
         table.markPostDirty(row, POST_P_DIRTY);
         if (!rawDvFinite) {
           vx = e.vx;
@@ -1313,8 +1304,8 @@ export class ContactResponse {
     // A solver point normally supplies both coordinates. For a missing coordinate only,
     // fall back to the midpoint of the native body centers.
     if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) {
-      const a = ownedA.rec.mount || bodyTranslation(ownedA.rec.body);
-      const b = ownedB.rec.mount || bodyTranslation(ownedB.rec.body);
+      const a = ownedA.rec.mount || bodyTranslation(ownedA.rec.body, _vecReadScratch);
+      const b = ownedB.rec.mount || bodyTranslation(ownedB.rec.body, _vecWriteScratch);
       point.x = finite(point.x, (finite(a.x) + finite(b.x)) * 0.5);
       point.z = finite(point.z, (finite(a.z) + finite(b.z)) * 0.5);
     }

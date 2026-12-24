@@ -3,7 +3,7 @@ import { frameToGlobal } from '../coordinates.js';
 import { bodyTranslation, bodyRotation, bodyLinvel, applyBodyImpulse } from '../rapierBodyIO.js';
 import { resolvePhysicsBodySpec, consumePhysicsCommand, consumeProjectileContinuation } from '../physicsAuthority.js';
 import { stableEntityKeyOf } from '../stableEntityIdentity.js';
-import { observeAppliedImpulse, observeConstraint, observeRelease, journalFor } from '../../combat/stuntEvidence.js';
+import { observeAppliedImpulse, constraintJournal, observeConstraint, observeRelease, journalFor } from '../../combat/stuntEvidence.js';
 import { flyLevelOnRelease } from './floorLaw.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
@@ -90,7 +90,9 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
   }
   if (!target || target.entity.physicsBody === false
     || recordBelongsToPriorLife(owner, owner.entity) || recordBelongsToPriorLife(target, target.entity)) return false;
-  const sourcePos = bodyTranslation(owner.body), targetPos = bodyTranslation(target.body);
+  const springScratch = createSpringScratch();
+  const sourcePos = bodyTranslation(owner.body, springScratch.source);
+  const targetPos = bodyTranslation(target.body, springScratch.target);
   const sourceWorld = bodyOwner._globalPointToFrameLocal(input.sourceWorld, sourcePos);
   const targetWorld = bodyOwner._globalPointToFrameLocal(input.targetWorld, targetPos);
   const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
@@ -117,7 +119,7 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     forceScale: clamp(finite(input.forceScale, 1), 0, 4),
     reelRevision: Math.max(0, Math.trunc(finite(input.reelRevision))),
     springState: cloneSpringState(input.springState),
-    springScratch: createSpringScratch(),
+    springScratch,
     createdTick: Math.max(0, Math.trunc(finite(input.tick))),
   };
   linkAttachment(bodyOwner, attachment);
@@ -178,9 +180,9 @@ export function cutAttachment(bodyOwner, input = {}) {
 export function getAttachmentTelemetry(bodyOwner, input = {}) {
   const attachment = findAttachment(bodyOwner, input);
   if (!attachment) return null;
-  const { source: sourceLocal, target: targetLocal, distance, nx, nz } = lineGeometry(attachment);
-  const ownerVelocity = bodyLinvel(attachment.owner.body);
-  const targetVelocity = bodyLinvel(attachment.target.body);
+  const { source: sourceLocal, target: targetLocal, distance, nx, nz, velocityA, velocityB } = lineGeometry(attachment);
+  const ownerVelocity = bodyLinvel(attachment.owner.body, velocityA);
+  const targetVelocity = bodyLinvel(attachment.target.body, velocityB);
   const relativeVelocityX = targetVelocity.x - ownerVelocity.x;
   const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
   const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
@@ -384,8 +386,8 @@ function findAttachment(bodyOwner, input = {}) {
 
 export function applyAttachmentSprings(bodyOwner) {
   if (!bodyOwner.attachments.size) return;
-  const observing = !!journalFor();
   for (const attachment of bodyOwner.attachments.values()) {
+    const observing = !!constraintJournal(attachment);
     const before = applyAttachmentSpring(bodyOwner, attachment, observing);
     // Slack still resets the streak. Only positive tension needs velocity samples.
     if (observing) observeConstraint(attachment, before, before ? bodyLinvel(attachment.target.body) : null, bodyOwner.tick);
@@ -439,8 +441,8 @@ function applyAttachmentSpring(bodyOwner, attachment, observing) {
   let rvx, rvz, before = null;
   if (coupler) {
     // The hitch damps separation of the centers. Reuse the target sample for the journal.
-    const velocityA = bodyLinvel(attachment.owner.body);
-    before = bodyLinvel(attachment.target.body);
+    const velocityA = bodyLinvel(attachment.owner.body, scratch.velocityA);
+    before = bodyLinvel(attachment.target.body, observing ? undefined : scratch.velocityB);
     rvx = finite(before.x) - finite(velocityA.x);
     rvz = finite(before.z) - finite(velocityA.z);
   } else {
@@ -563,8 +565,9 @@ function spendElasticWhipStoredEnergy(attachment) {
   return energy;
 }
 
+const _anchorRotation = { x: 0, y: 0, z: 0, w: 1 };
 export function localAnchorFromWorld(rec, world, p = bodyTranslation(rec.body)) {
-  const yaw = yawFromQuat(bodyRotation(rec.body));
+  const yaw = yawFromQuat(bodyRotation(rec.body, _anchorRotation));
   const dx = finite(world.x) - p.x;
   const dz = finite(world.z) - p.z;
   const c = Math.cos(yaw);
@@ -750,21 +753,16 @@ function applyLineImpulse(attachment, impulse) {
 }
 
 function worldAnchorInto(out, rec, local) {
-  const p = bodyTranslation(rec.body);
+  bodyTranslation(rec.body, out);
+  if (!rec.floorBody) out.y = 0;
   // A centered socket needs no rotation. Keep the full expression on
   // the axes so a signed zero follows the same arithmetic as before.
-  if (local.x === 0 && local.z === 0 && p.x !== 0 && p.z !== 0) {
-    out.x = p.x;
-    out.y = rec.floorBody ? p.y : 0;
-    out.z = p.z;
-    return out;
-  }
-  const yaw = yawFromQuat(bodyRotation(rec.body));
+  if (local.x === 0 && local.z === 0 && out.x !== 0 && out.z !== 0) return out;
+  const yaw = yawFromQuat(bodyRotation(rec.body, _anchorRotation));
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
-  out.x = p.x + c * local.x - s * local.z;
-  out.y = rec.floorBody ? p.y : 0;
-  out.z = p.z + s * local.x + c * local.z;
+  out.x = out.x + c * local.x - s * local.z;
+  out.z = out.z + s * local.x + c * local.z;
   return out;
 }
 

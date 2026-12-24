@@ -3,7 +3,7 @@ import { POST_HAS, POST_P_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from 
 import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, writeRow,
-  bodyTranslation, bodyLinvel, bodyAngvel, setBodyTranslation, setBodyLinvel, setBodyAngvel,
+  bodyTranslation, bodyLinvel, bodyAngvel, setBodyTranslationXYZ, setBodyLinvelXYZ, setBodyAngvelXYZ,
   applyBodyImpulse, castProjectileBall,
 } from '../rapierBodyIO.js';
 import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
@@ -13,7 +13,7 @@ import { globalToFrame } from '../coordinates.js';
 import { invalidateColliderRadius } from '../articulatedColliderBounds.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
-  yawFromRow, stageYaw, positive, finite, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
+  yawFromRow, stageYaw, positive, finite, _vecReadScratch, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
   markPreStepYawAuthoritative, quatFromYaw, wrapAngle, coincidentSpineForCollider, floorBodyHalfExtents,
 } from './bodyRecord.js';
 import {
@@ -78,10 +78,10 @@ export class FloorLaw {
       rec.depthBox = box.id;
       rec._depthBounds = box;
       body.setEnabledTranslations(true, true, true, true);
-      const p = bodyTranslation(body);
-      setBodyTranslation(body, { x: p.x, y, z: p.z }, true);
-      const v = bodyLinvel(body);
-      setBodyLinvel(body, { x: v.x, y: finite(entity.vel?.y), z: v.z }, true);
+      const p = bodyTranslation(body, _vecReadScratch);
+      setBodyTranslationXYZ(body, p.x, y, p.z);
+      const v = bodyLinvel(body, _vecReadScratch);
+      setBodyLinvelXYZ(body, v.x, finite(entity.vel?.y), v.z);
       wakeSleepingBody(this.owner, rec);
     }
     // Select once per solve. Open lanes never look up a box per body.
@@ -268,7 +268,7 @@ export class FloorLaw {
     const floor = this.owner._floorStatic;
     if (!law || !floor) return;
     const local = globalToFrame(law.at, this.owner._frameOrigin, this.owner._frameScratch);
-    setBodyTranslation(floor.body, { x: local.x, y: 0, z: local.z }, true);
+    setBodyTranslationXYZ(floor.body, local.x, 0, local.z);
   }
 
   removeFloorStatic() {
@@ -286,13 +286,10 @@ export class FloorLaw {
    */
   dropOntoLine(rec) {
     const law = this.owner._floorLaw;
-    const drop = finite(bodyTranslation(rec.body).y) - floorCarryY(rec, law);
+    const drop = finite(bodyTranslation(rec.body, _vecReadScratch).y) - floorCarryY(rec, law);
     if (!(drop > 0)) return;
-    const v = bodyLinvel(rec.body);
-    _vecWriteScratch.x = finite(v.x);
-    _vecWriteScratch.y = -FLOOR_CARRY_RATE * drop;
-    _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
+    const v = bodyLinvel(rec.body, _vecReadScratch);
+    setBodyLinvelXYZ(rec.body, finite(v.x), -FLOOR_CARRY_RATE * drop, finite(v.z));
   }
 
   /**
@@ -336,14 +333,12 @@ export class FloorLaw {
       const vy = finite(pred[o + PLANAR_VY]);
       const ay = Math.max(-positive(law.gravity, 0),
         -FLOOR_CARRY_STIFFNESS * (finite(pred[o + PLANAR_TY]) - floorCarryY(rec, law)) - FLOOR_CARRY_DAMPING * vy);
-      _vecWriteScratch.x = finite(pred[o + PLANAR_VX]);
-      _vecWriteScratch.y = vy + ay * dt;
-      _vecWriteScratch.z = finite(pred[o + PLANAR_VZ]);
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
+      const liftVy = vy + ay * dt;
+      setBodyLinvelXYZ(rec.body, finite(pred[o + PLANAR_VX]), liftVy, finite(pred[o + PLANAR_VZ]));
       // Retain the exact native f32 result, including constrained bodies.
       owner._batchIO.readRow(owner.world, table.handle, row, pred, BODY_LINVEL);
       // The line's lift is gameplay-owned: it may rise faster than a contact squeeze.
-      rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(_vecWriteScratch.y));
+      rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(liftVy));
     }
     if (rec._floorThrow) {
       rec._floorThrow.x = px;
@@ -389,16 +384,15 @@ export class FloorLaw {
     let vy = finite(post[o + PLANAR_VY]);
     let vz = finite(post[o + PLANAR_VZ]);
     let py = finite(pY);
-    if (law && py < law.floorTopY - FLOOR_OUT_OF_WORLD_DEPTH) {
+    const rescued = law && py < law.floorTopY - FLOOR_OUT_OF_WORLD_DEPTH;
+    if (rescued) {
       // A body below the deck has left the world (a solver fault or a place the floor does not
       // reach). It never falls forever: it is put back on the deck where it is, at rest, and
       // counted, so a rescue that ever fires shows in the physics diagnostics.
       py = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + 0.01;
-      _vecWriteScratch.x = finite(pX); _vecWriteScratch.y = py; _vecWriteScratch.z = finite(pZ);
-      setBodyTranslation(rec.body, _vecWriteScratch, true);
-      _vecWriteScratch.x = 0; _vecWriteScratch.y = 0; _vecWriteScratch.z = 0;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
-      setBodyAngvel(rec.body, _vecWriteScratch, true);
+      setBodyTranslationXYZ(rec.body, finite(pX), py, finite(pZ));
+      setBodyLinvelXYZ(rec.body, 0, 0, 0);
+      setBodyAngvelXYZ(rec.body, 0, 0, 0);
       vx = 0; vy = 0; vz = 0;
       rec._floorPrevVy = 0;
       this.owner._diagnostics.floorRescues = (this.owner._diagnostics.floorRescues | 0) + 1;
@@ -411,14 +405,14 @@ export class FloorLaw {
     if (speed > ceiling) {
       const k = ceiling / speed;
       vx *= k; vy *= k; vz *= k;
-      _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
-      setBodyLinvel(rec.body, _vecWriteScratch, true);
+      setBodyLinvelXYZ(rec.body, vx, vy, vz);
     }
-    const riseMax = Math.min(FLOOR_RISE_MAX,
-      Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
-    if (law && (vy > riseMax || (!(wX * wX + wY * wY + wZ * wZ < FLOOR_SPIN_MAX * FLOOR_SPIN_MAX * 0.999999)
-      && Math.hypot(finite(wX), finite(wY), finite(wZ)) > FLOOR_SPIN_MAX))) {
-      boundFloorBodyMotion(rec, riseMax);
+    // The post row already holds both native vectors. A rescue zeroed both,
+    // and only a speed correction can have changed the linear sample.
+    if (law && !rescued) {
+      const riseMax = Math.min(FLOOR_RISE_MAX,
+        Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
+      boundMotion(rec.body, riseMax, vx, vy, vz, wX, wY, wZ, speed > ceiling);
       if (vy > riseMax) vy = riseMax;
     }
     if (rec._floorRiseAllow > 0) {
@@ -696,15 +690,15 @@ function startFloorFlight(rec, range, seconds, dt, released) {
 // band once, keeping oversized loads off the deck. Measure actual travel in
 // each solve's local frame so damping and frame shifts cannot change range.
 export function launchFloorThrow(rec, law, aim, dt) {
-  const p = bodyTranslation(rec.body);
-  const v = bodyLinvel(rec.body);
+  const p = bodyTranslation(rec.body, _vecReadScratch);
+  const v = bodyLinvel(rec.body, _vecWriteScratch);
   const origin = rec.entity.pos;
   // A short flick or stick release can point just past the cleared launch position.
   const range = aim ? Math.hypot(aim.x - origin.x, aim.z - origin.z) : 0;
   startFloorFlight(rec, range, FLOOR_THROW_MAX_S, dt, false);
   rec._floorPrevVy = 0;
-  setBodyTranslation(rec.body, { x: p.x, y: floorCarryY(rec, law), z: p.z }, true);
-  setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
+  setBodyTranslationXYZ(rec.body, p.x, floorCarryY(rec, law), p.z);
+  setBodyLinvelXYZ(rec.body, v.x, 0, v.z);
 }
 
 /**
@@ -736,20 +730,28 @@ const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100)
 const FLOOR_CONTACT_RISE_MAX = 80;
 const FLOOR_SPIN_MAX = 24;    // rad/s, about four turns a second
 
-export function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
-  if (!rec || !rec.body) return;
-  const v = bodyLinvel(rec.body);
-  if (finite(v.y) > riseMax) {
-    _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = riseMax; _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
+function boundMotion(body, riseMax, vx, vy, vz, wx, wy, wz, speedClamped) {
+  const spin = wx * wx + wy * wy + wz * wz < FLOOR_SPIN_MAX * FLOOR_SPIN_MAX * 0.999999
+    ? 0 : Math.hypot(finite(wx), finite(wy), finite(wz));
+  if (!(vy > riseMax || spin > FLOOR_SPIN_MAX)) return;
+  if (speedClamped) {
+    const v = bodyLinvel(body, _vecReadScratch);
+    vx = v.x; vy = v.y; vz = v.z;
   }
-  const w = bodyAngvel(rec.body);
-  const spin = Math.hypot(finite(w.x), finite(w.y), finite(w.z));
+  if (vy > riseMax) {
+    setBodyLinvelXYZ(body, finite(vx), riseMax, finite(vz));
+  }
   if (spin > FLOOR_SPIN_MAX) {
     const k = FLOOR_SPIN_MAX / spin;
-    _vecWriteScratch.x = finite(w.x) * k; _vecWriteScratch.y = finite(w.y) * k; _vecWriteScratch.z = finite(w.z) * k;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    setBodyAngvelXYZ(body, finite(wx) * k, finite(wy) * k, finite(wz) * k);
   }
+}
+
+export function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
+  if (!rec || !rec.body) return;
+  const v = bodyLinvel(rec.body, _vecReadScratch);
+  const w = bodyAngvel(rec.body, _vecWriteScratch);
+  boundMotion(rec.body, riseMax, v.x, finite(v.y), v.z, w.x, w.y, w.z, false);
 }
 
 // A body off its line flies on through hits that change its speed by less than this. On a crate a gun's
@@ -766,13 +768,13 @@ export function applyFloorLift(rec, impulse, law) {
     endFloorThrow(rec);
   }
   if (!(kick > 1)) return;
-  const v = bodyLinvel(rec.body);
+  const vy = finite(bodyLinvel(rec.body, _vecReadScratch).y);
   const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);
-  if (finite(v.y) >= lift) return;
+  if (vy >= lift) return;
   // A gameplay hit's lift is allowed past the contact bound; the allowance decays with gravity.
   rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), lift);
   _vecWriteScratch.x = 0;
-  _vecWriteScratch.y = (lift - Math.max(0, finite(v.y))) * mass;
+  _vecWriteScratch.y = (lift - Math.max(0, vy)) * mass;
   _vecWriteScratch.z = 0;
   applyBodyImpulse(rec.body, _vecWriteScratch, true);
 }

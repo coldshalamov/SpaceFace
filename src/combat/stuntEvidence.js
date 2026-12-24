@@ -208,9 +208,14 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   return delivered(root);
 }
 
+// The solver can skip both native velocity samples for non-player lines.
+export function constraintJournal(attachment, state = activeState) {
+  return state && attachment.ownerId === state.playerId ? journalFor(state) : null;
+}
+
 export function observeConstraint(attachment, before, after, tick, state = activeState) {
-  const j = journalFor(state);
-  if (!j || attachment.ownerId !== state.playerId) return;
+  const j = constraintJournal(attachment, state);
+  if (!j) return;
   tick=state.tick;
   const source = attachment.owner.entity, target = attachment.target.entity;
   const life = bodyLife(target, state);

@@ -395,8 +395,8 @@ function createBatchIO(X) {
     }
   }
 
-  function setVelocity(world, handle, v, wake, angular) {
-    setScratch(v.x, v.y, v.z);
+  function setVelocity(world, handle, x, y, z, wake, angular) {
+    setScratch(x, y, z);
     const set = rawBodySetPtr(world);
     if (angular) rbSetAngvel(set, handle, scratch, wake);
     else rbSetLinvel(set, handle, scratch, wake);
@@ -434,32 +434,39 @@ function singleIO(body) {
   if (!binding) throw new Error('rapierBodyIO: body has no registered world');
   return binding;
 }
-function singleRead(body, mask, offset, rotation = false) {
+// Solver temporaries can borrow a destination. Omit it for evidence, saves
+// and any value that leaves the immediate caller.
+function singleRead(body, mask, offset, value = {}, rotation = false) {
   const { world, io } = singleIO(body);
   io.readBodyAt(rawBodySetPtr(world), body.handle, singleData, 0, mask);
-  const value = { x: singleData[offset], y: singleData[offset + 1], z: singleData[offset + 2] };
+  value.x = singleData[offset];
+  value.y = singleData[offset + 1];
+  value.z = singleData[offset + 2];
   if (rotation) value.w = singleData[offset + 3];
   return value;
 }
-export function bodyTranslation(body) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX); }
-export function bodyRotation(body) { return singleRead(body, BODY_ROTATION, PLANAR_QX, true); }
-export function bodyLinvel(body) { return singleRead(body, BODY_LINVEL, PLANAR_VX); }
-export function bodyAngvel(body) { return singleRead(body, BODY_ANGVEL, PLANAR_WX); }
+export function bodyTranslation(body, out) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX, out); }
+export function bodyRotation(body, out) { return singleRead(body, BODY_ROTATION, PLANAR_QX, out, true); }
+export function bodyLinvel(body, out) { return singleRead(body, BODY_LINVEL, PLANAR_VX, out); }
+export function bodyAngvel(body, out) { return singleRead(body, BODY_ANGVEL, PLANAR_WX, out); }
 // Pose setters take scalars already. Velocity setters borrow the same
 // scratch vector as batch writes. Neither needs a synthetic one-row batch.
-export function setBodyTranslation(body, v, wake = true) { body.rawSet.rbSetTranslation(body.handle, v.x, v.y, v.z, wake); }
+export function setBodyTranslationXYZ(body, x, y, z, wake = true) { body.rawSet.rbSetTranslation(body.handle, x, y, z, wake); }
+export function setBodyTranslation(body, v, wake) { setBodyTranslationXYZ(body, v.x, v.y, v.z, wake); }
 export function setBodyRotation(body, q, wake = true) { body.rawSet.rbSetRotation(body.handle, q.x, q.y, q.z, q.w, wake); }
 export function setBodyYaw(body, yaw) {
   body.rawSet.rbSetRotation(body.handle, 0, -Math.sin(yaw / 2), 0, Math.cos(yaw / 2), true);
 }
-export function setBodyLinvel(body, v, wake = true) {
+export function setBodyLinvelXYZ(body, x, y, z, wake = true) {
   const { world, io } = singleIO(body);
-  io.setVelocity(world, body.handle, v, wake, false);
+  io.setVelocity(world, body.handle, x, y, z, wake, false);
 }
-export function setBodyAngvel(body, v, wake = true) {
+export function setBodyLinvel(body, v, wake) { setBodyLinvelXYZ(body, v.x, v.y, v.z, wake); }
+export function setBodyAngvelXYZ(body, x, y, z, wake = true) {
   const { world, io } = singleIO(body);
-  io.setVelocity(world, body.handle, v, wake, true);
+  io.setVelocity(world, body.handle, x, y, z, wake, true);
 }
+export function setBodyAngvel(body, v, wake) { setBodyAngvelXYZ(body, v.x, v.y, v.z, wake); }
 export function applyBodyImpulse(body, impulse, wake, point = null) {
   const binding = BODY_SET.get(body.rawSet);
   if (binding) binding.io.impulse(binding.world, body.handle, impulse, wake, point);

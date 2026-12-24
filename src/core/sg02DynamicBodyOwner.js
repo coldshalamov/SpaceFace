@@ -21,7 +21,7 @@ import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyYaw, setBodyLinvel, setBodyAngvel,
+  setBodyTranslationXYZ, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ,
   applyBodyImpulse, setBodyNextKinematicTranslation, setBodyType,
   wakeBody, sleepBody, writeRow, querySolverPair,
 } from './rapierBodyIO.js';
@@ -68,7 +68,7 @@ import {
   STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, stampBodySnapshot, boundedYawRate,
   recordBelongsToPriorLife, CONTROL_FORCE, CONTROL_TORQUE, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, yawFromRow, zero3, positive, clamp, finite,
-  SANE_MAX_YAW_RATE, _vecWriteScratch, stageYaw, cachePreStepAngular,
+  SANE_MAX_YAW_RATE, _vecReadScratch, _vecWriteScratch, stageYaw, cachePreStepAngular,
   openPreStepSamples, closePreStepSamples, invalidatePreStepYaw, vector3,
   quatFromYaw, compareIds, wrapAngle, coincidentSpineForCollider, spineFromShape, floorBodyInertia,
 } from './physics/bodyRecord.js';
@@ -266,11 +266,11 @@ export class Sg02DynamicBodyOwner {
       // A current sleep skip can stand in for readback only while Rapier still reports sleep.
       if (rec.spec.dynamic && rec._postStepReadTick !== this.tick
         && !(rec._postStepSleepSkip && body.isSleeping())) return null;
-      const p = rec.mount || bodyTranslation(body);
-      const v = bodyLinvel(body);
+      const p = rec.mount || bodyTranslation(body, _vecReadScratch);
+      const v = bodyLinvel(body, _vecWriteScratch);
       const rot = rec.mount ? rec.mount.yaw : yawFromQuat(bodyRotation(body));
       const x = p.x + this._frameOrigin.x, z = p.z + this._frameOrigin.z;
-      if (![x, z, v.x, v.z, rot].every(Number.isFinite)) return null;
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(v.x) || !Number.isFinite(v.z) || !Number.isFinite(rot)) return null;
       return { pos: { x, z }, vel: { x: v.x, z: v.z }, rot };
     } catch {
       return null;
@@ -969,7 +969,7 @@ export class Sg02DynamicBodyOwner {
       // only to cap its lever arm, set a floor height or fill a missing point.
       const point = input.point;
       const trans = maxTorque != null || rec.floorBody || typeof point !== 'object' || (point.x == null && point.z == null)
-        ? bodyTranslation(rec.body) : null;
+        ? bodyTranslation(rec.body, _vecReadScratch) : null;
       const localPoint = floorBodyPointAtHeight(rec, this._globalPointToFrameLocal(point, trans, _vecWriteScratch), trans?.y);
       if (maxTorque != null) {
         const rx = localPoint.x - trans.x;
@@ -1023,7 +1023,7 @@ export class Sg02DynamicBodyOwner {
       rec = this._syncRecord(entity, spec);
     }
     if (!rec?.spec.dynamic) return false;
-    const velocity = bodyLinvel(rec.body);
+    const velocity = bodyLinvel(rec.body, _vecReadScratch);
     if (Math.hypot(velocity.x, velocity.z) < minSpeed) return false;
     const mass = rec.body.mass();
     if (!(Number.isFinite(mass) && mass > 0)) return false;
@@ -1270,8 +1270,8 @@ export class Sg02DynamicBodyOwner {
         }
         const pierce = rec._pendingPierceScale != null && rec._pierceSource === carry;
         if (pierce) {
-          const v = bodyLinvel(rec.body), scale = rec._pendingPierceScale;
-          setBodyLinvel(rec.body, { x: v.x * scale, y: v.y * scale, z: v.z * scale }, true);
+          const v = bodyLinvel(rec.body, _vecWriteScratch), scale = rec._pendingPierceScale;
+          setBodyLinvelXYZ(rec.body, v.x * scale, v.y * scale, v.z * scale);
         }
         if (rec._pendingPierceScale != null) {
           rec._pendingPierceScale = null;
@@ -1309,9 +1309,10 @@ export class Sg02DynamicBodyOwner {
         const rec = table.records[row];
         const command = (table.stepFlags[row] & STEP_SAUCER) ? consumeSaucerVelocity(rec.entity, this._simTick) : null;
         if (command) {
-          setBodyLinvel(rec.body, { x: command.x, y: rec.depthBox != null ? bodyLinvel(rec.body).y : 0, z: command.z }, true);
+          const y = rec.depthBox != null ? bodyLinvel(rec.body, _vecReadScratch).y : 0;
+          setBodyLinvelXYZ(rec.body, command.x, y, command.z);
           if (command.haltYaw) {
-            setBodyAngvel(rec.body, { x: 0, y: 0, z: 0 }, true);
+            setBodyAngvelXYZ(rec.body, 0, 0, 0);
             cachePreStepAngular(rec, 0, 0, 0);
           }
         }
@@ -1376,7 +1377,7 @@ export class Sg02DynamicBodyOwner {
       const impact = receipt.preSolveClosingSpeed > TUMBLE_RICOCHET_MIN_CLOSING;
       let bank = impact && (!a.spec.dynamic || !b.spec.dynamic);
       if (impact && !bank) {
-        const av = bodyLinvel(a.body), bv = bodyLinvel(b.body);
+        const av = bodyLinvel(a.body, _vecReadScratch), bv = bodyLinvel(b.body, _vecWriteScratch);
         bank = (bv.x - av.x) * receipt.normal.x + (bv.z - av.z) * receipt.normal.z > 0;
       }
       if (a._carryBounceMaterial) this._spendBank(a.entity.carry, b.entity, bank);
@@ -1617,8 +1618,8 @@ export class Sg02DynamicBodyOwner {
       if (!a || !b) continue;
       const i = table.owns(a._row, a) ? a._row * POST_STRIDE : -1;
       const j = table.owns(b._row, b) ? b._row * POST_STRIDE : -1;
-      const pa = a.mount || (i < 0 ? bodyTranslation(a.body) : null);
-      const pb = b.mount || (j < 0 ? bodyTranslation(b.body) : null);
+      const pa = a.mount || (i < 0 ? bodyTranslation(a.body, _vecReadScratch) : null);
+      const pb = b.mount || (j < 0 ? bodyTranslation(b.body, _vecWriteScratch) : null);
       recordOwnedContact(a.entity, b.entity, {
         ...receipt,
         positionA: { x: (pa ? pa.x : post[i + PLANAR_TX]) + x, z: (pa ? pa.z : post[i + PLANAR_TZ]) + z },
@@ -1692,9 +1693,8 @@ export class Sg02DynamicBodyOwner {
           const rest = globalToFrame(recoil.rest, this._frameOrigin, _vecWriteScratch);
           rest.y = 0;
           this._sweepPosesCurrent = false;
-          setBodyTranslation(rec.body, rest, true);
-          rest.x = rest.z = 0;
-          setBodyLinvel(rec.body, rest, true);
+          setBodyTranslationXYZ(rec.body, rest.x, rest.y, rest.z);
+          setBodyLinvelXYZ(rec.body, 0, rest.y, 0);
         }
         if (rec.entity.pos) { rec.entity.pos.x = recoil.rest.x; rec.entity.pos.z = recoil.rest.z; }
         if (rec.entity.vel) { rec.entity.vel.x = 0; rec.entity.vel.z = 0; }
@@ -1750,22 +1750,13 @@ export class Sg02DynamicBodyOwner {
     const vx = quantize(table.kinVx[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
     const vz = quantize(table.kinVz[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
     const wy = quantize(table.kinWy[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    _vecWriteScratch.x = x;
-    _vecWriteScratch.y = rec.depthBox != null ? rec.entity.pos.y : 0;
-    _vecWriteScratch.z = z;
-    setBodyTranslation(rec.body, _vecWriteScratch, true);
+    setBodyTranslationXYZ(rec.body, x, rec.depthBox != null ? rec.entity.pos.y : 0, z);
     this._setBodyPose(rec, x, z);
     table.markPostDirty(row, POST_P_DIRTY);
     setBodyYaw(rec.body, yaw);
     invalidatePreStepYaw(rec);
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = rec.depthBox != null ? rec.entity.vel.y : 0;
-    _vecWriteScratch.z = vz;
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = -wy;
-    _vecWriteScratch.z = 0;
-    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    setBodyLinvelXYZ(rec.body, vx, rec.depthBox != null ? rec.entity.vel.y : 0, vz);
+    setBodyAngvelXYZ(rec.body, 0, -wy, 0);
     table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
@@ -1800,11 +1791,8 @@ export class Sg02DynamicBodyOwner {
     const yawClampedByWrite = !(Math.abs(wy) <= SANE_MAX_YAW_RATE);
     const wyBody = yawClampedByWrite ? boundedYawRate(wy) : wy;
     if (yawClampedByWrite || !(Math.abs(wx) <= 1e-9 && Math.abs(wz) <= 1e-9)) {
-      _vecWriteScratch.x = 0;
-      _vecWriteScratch.y = wyBody + 0;
-      _vecWriteScratch.z = 0;
-      setBodyAngvel(rec.body, _vecWriteScratch, true);
-      cachePreStepAngular(rec, 0, _vecWriteScratch.y, 0);
+      setBodyAngvelXYZ(rec.body, 0, wyBody + 0, 0);
+      cachePreStepAngular(rec, 0, wyBody + 0, 0);
     }
     // The controls and the spring ledger are reset together. A neutral helm
     // and an impulse-only command already have the complete native velocities.
@@ -1998,10 +1986,10 @@ export class Sg02DynamicBodyOwner {
       if (pooled) {
         body = pooled.body;
         colliders = pooled.colliders;
-        setBodyTranslation(body, { x: posX, y: 0, z: posZ }, true);
+        setBodyTranslationXYZ(body, posX, 0, posZ);
         setBodyYaw(body, finite(entity.rot));
-        setBodyLinvel(body, { x: vel.x, y: 0, z: vel.z }, true);
-        setBodyAngvel(body, { x: 0, y: -yawRate, z: 0 }, true);
+        setBodyLinvelXYZ(body, vel.x, 0, vel.z);
+        setBodyAngvelXYZ(body, 0, -yawRate, 0);
         body.setEnabled(true);
         this._conformPooledBody(pooled, poolGeo);
       } else {
@@ -2442,10 +2430,7 @@ export class Sg02DynamicBodyOwner {
   // later flies through that spot is stopped by something nobody can see and no contact reports.
   _parkBody(body) {
     this._parkedPlace = (this._parkedPlace + 1) % PARKED_PLACES;
-    _vecWriteScratch.x = 0;
-    _vecWriteScratch.y = PARKED_BASE_Y + PARKED_SPACING * this._parkedPlace;
-    _vecWriteScratch.z = 0;
-    setBodyTranslation(body, _vecWriteScratch, false);
+    setBodyTranslationXYZ(body, 0, PARKED_BASE_Y + PARKED_SPACING * this._parkedPlace, 0, false);
     body.setEnabled(false);
   }
 
@@ -2907,7 +2892,7 @@ export class Sg02DynamicBodyOwner {
       _bodyPoseScratch.z = table.poseZ[row];
       return _bodyPoseScratch;
     }
-    const p = rec.mount || bodyTranslation(rec.body);
+    const p = rec.mount || bodyTranslation(rec.body, _vecReadScratch);
     _bodyPoseScratch.x = p.x;
     _bodyPoseScratch.z = p.z;
     if (row >= 0) table.setPose(row, p.x, p.z);
@@ -2949,7 +2934,7 @@ export class Sg02DynamicBodyOwner {
     }
     const local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
     if (!known) {
-      const p = bodyTranslation(rec.body);
+      const p = bodyTranslation(rec.body, _vecReadScratch);
       const px = p.x;
       const pz = p.z;
       if (row >= 0) table.setPose(row, px, pz);
@@ -3030,19 +3015,17 @@ export class Sg02DynamicBodyOwner {
     this._reprojectTick = this.tick;
     const room = this._fixedRoom;
     room?.bands.clear();
-    if (room) setBodyTranslation(room.body, {
-      x: room.x - this._frameOrigin.x, y: 0, z: room.z - this._frameOrigin.z,
-    }, false);
+    if (room) setBodyTranslationXYZ(room.body, room.x - this._frameOrigin.x, 0, room.z - this._frameOrigin.z, false);
     for (const rec of this.records.values()) {
       if (!rec.entity || !rec.body) continue;
       const local = globalToFrame(rec.entity.pos, this._frameOrigin, this._frameScratch);
-      _vecWriteScratch.x = local.x;
-      _vecWriteScratch.y = rec.floorBody || rec.depthBox != null ? finite(bodyTranslation(rec.body).y) : 0;
-      _vecWriteScratch.z = local.z;
       if (rec.mount) {
         rec.mount.x = local.x;
         rec.mount.z = local.z;
-      } else setBodyTranslation(rec.body, _vecWriteScratch, !this._bodyTable.resting(rec._row));
+      } else {
+        const y = rec.floorBody || rec.depthBox != null ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
+        setBodyTranslationXYZ(rec.body, local.x, y, local.z, !this._bodyTable.resting(rec._row));
+      }
       this._setBodyPose(rec, local.x, local.z);
       if (rec.mount) this._indexFixedWall(rec);
       this._markPostDirty(rec, POST_P_DIRTY);
@@ -3156,7 +3139,7 @@ export class Sg02DynamicBodyOwner {
       const before = journalFor() ? motion || bodyLinvel(rec.body) : null;
       const push = planeForceInto(impulse, _planeForceScratch);
       if (impulse.launch) {
-        const v = before || bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
+        const v = before || bodyLinvel(rec.body, _vecReadScratch), m = positive(rec.effectiveMass, rec.spec.mass);
         if (impulse.launch.shove > 0) this._charge = { rec, shove: impulse.launch.shove, until: this.tick + CHARGE_SHOVE_TICKS };
         push.x = (push.x - finite(v.x)) * m;
         push.z = (push.z - finite(v.z)) * m;
@@ -3215,22 +3198,16 @@ export class Sg02DynamicBodyOwner {
     } else {
       const ox = finite(continuation.offset && continuation.offset.x);
       const oz = finite(continuation.offset && continuation.offset.z);
-      const pose = bodyTranslation(rec.body);
+      const pose = bodyTranslation(rec.body, _vecReadScratch);
       px = finite(pose.x) + ox;
       pz = finite(pose.z) + oz;
     }
-    _vecWriteScratch.x = px;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = pz;
-    setBodyTranslation(rec.body, _vecWriteScratch, true);
+    setBodyTranslationXYZ(rec.body, px, 0, pz);
     this._setBodyPose(rec, px, pz);
     this._markPostDirty(rec, POST_P_DIRTY);
     setBodyYaw(rec.body, yaw);
     invalidatePreStepYaw(rec);
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = vz;
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
+    setBodyLinvelXYZ(rec.body, vx, 0, vz);
     wakeSleepingBody(this, rec);
     const kinRow = this._kinRow(rec);
     const table = this._bodyTable;
@@ -3311,7 +3288,7 @@ function planeForceInto(value, out) {
   return out;
 }
 
-function readGameYawRate(body) { return -bodyAngvel(body).y; }
+function readGameYawRate(body) { return -bodyAngvel(body, _vecReadScratch).y; }
 
 function applyYawTorqueImpulse(rec, value, evidence = null) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body || typeof rec.body.setAngvel !== 'function') return false;
@@ -3325,7 +3302,7 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
     // and update it below instead of allocating another Rapier vector wrapper.
     current = finite(rec._preStepAngvelY);
   } else {
-    angular = rec.body.angvel && bodyAngvel(rec.body);
+    angular = rec.body.angvel && bodyAngvel(rec.body, _vecReadScratch);
     current = finite(angular && angular.y);
   }
   // Rapier's applyTorqueImpulse currently produces zero yaw on our Y-only rotation-constrained
@@ -3336,15 +3313,12 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   let keepX = 0;
   let keepZ = 0;
   if (rec.floorBody === true) {
-    angular ??= bodyAngvel(rec.body);
+    angular ??= bodyAngvel(rec.body, _vecReadScratch);
     keepX = finite(angular.x);
     keepZ = finite(angular.z);
   }
-  _vecWriteScratch.x = keepX;
   const nextY = current - impulseY / inertiaY;
-  _vecWriteScratch.y = nextY;
-  _vecWriteScratch.z = keepZ;
-  setBodyAngvel(rec.body, _vecWriteScratch, true);
+  setBodyAngvelXYZ(rec.body, keepX, nextY, keepZ);
   cachePreStepAngular(rec, keepX, nextY, keepZ);
   observeAppliedSurfaceTorque(rec.entity, -current, rec.body, evidence, readGameYawRate);
   return true;

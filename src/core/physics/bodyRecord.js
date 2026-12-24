@@ -62,7 +62,7 @@ export function effectiveMass(rec) {
 
 export function velocityAtPointInto(out, rec, point) {
   const v = typeof rec.body?.velocityAtPoint === 'function'
-    ? bodyVelocityAtPoint(rec.body, point, out) : bodyLinvel(rec.body);
+    ? bodyVelocityAtPoint(rec.body, point, out) : bodyLinvel(rec.body, out);
   out.x = finite(v.x);
   out.y = rec.floorBody ? finite(v.y) : 0;
   out.z = finite(v.z);
@@ -71,7 +71,7 @@ export function velocityAtPointInto(out, rec, point) {
 
 export function writeEntityVelFromBody(rec) {
   if (!rec || !rec.body || !rec.entity) return;
-  const v = bodyLinvel(rec.body);
+  const v = bodyLinvel(rec.body, _vecReadScratch);
   const vel = rec.entity.vel || (rec.entity.vel = { x: 0, z: 0 });
   vel.x = finite(v.x);
   vel.z = finite(v.z);
@@ -97,7 +97,7 @@ const _floorPointScratch = { x: 0, y: 0, z: 0 };
 export function floorBodyPointAtHeight(rec, point, height) {
   if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
   _floorPointScratch.x = finite(point.x);
-  _floorPointScratch.y = finite(height ?? bodyTranslation(rec.body).y);
+  _floorPointScratch.y = finite(height ?? bodyTranslation(rec.body, _vecReadScratch).y);
   _floorPointScratch.z = finite(point.z);
   return _floorPointScratch;
 }
@@ -132,6 +132,9 @@ export function finite(value, fallback = 0) {
 
 export const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
 
+// Keep the read source distinct from any write or hit point being staged.
+// Neither vector can cross a gameplay callback or escape as an observation.
+export const _vecReadScratch = { x: 0, y: 0, z: 0 };
 export const _vecWriteScratch = { x: 0, y: 0, z: 0 };
 
 export function cachePreStepAngular(rec, x, y, z) {
