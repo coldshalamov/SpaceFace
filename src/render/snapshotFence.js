@@ -141,7 +141,7 @@ export function applyPlanarBodyTurn(mesh, rot, bank, pitch) {
   if (ud?.freeAttitude === true) {
     setTilt(mesh.rotation, 0, yaw, 0);
     ud.freeAttitude = false;
-  } else if (mesh.rotation.y !== yaw) mesh.rotation.y = yaw;
+  } else if (!Object.is(mesh.rotation.y, yaw)) mesh.rotation.y = yaw;
   if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
   const hull = ud?.hull;
   if (!hull) return;
