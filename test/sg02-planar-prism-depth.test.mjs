@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { createSg02DynamicBodyOwner, planarProxyPrismHalfHeight, SG02_BODY_RECORDS_SCHEMA_VERSION } from '../src/core/sg02DynamicBodyOwner.js';
 import { loadRapierCompatRuntime } from '../src/core/rapierCompatRuntime.js';
+import { modelTruthRow } from '../src/data/modelTruth.js';
 const R=await loadRapierCompatRuntime();
 const square=[{x:-1,z:-1},{x:1,z:-1},{x:1,z:1},{x:-1,z:1}];
 const quat=y=>({x:0,y:Math.sin(y/2),z:0,w:Math.cos(y/2)});
@@ -74,10 +75,26 @@ test('retired snapshot-era payloads load by rebuilding the current skin and neve
  owner.dispose();
 });
 
-test('new Hornet extrusion preserves every projected vertex of the pinned old native skin',async()=>{
+test('Hornet extrusion preserves every current outline vertex and legacy native body properties',async()=>{
  const payload=JSON.parse(readFileSync(new URL('./fixtures/planar-prism/legacy-base-snapshot.json',import.meta.url)));const old=R.World.restoreSnapshot(Buffer.from(payload.snapshot,'base64')),owner=await createSg02DynamicBodyOwner();owner.syncFromEntities([hornet()]);const previous=old.getRigidBody(Number(payload.bodies['1'])),current=owner.records.get(1);assert.ok(current.colliders.length<previous.numColliders(),'shared internal fan edges are merged');
  const projected=colliders=>[...new Set(colliders.flatMap(c=>{const points=[];for(let j=0;j<c.shape.vertices.length;j+=3)points.push(`${c.shape.vertices[j]}:${c.shape.vertices[j+2]}`);return points;}))].sort();
- const oldColliders=Array.from({length:previous.numColliders()},(_,i)=>previous.collider(i));assert.deepEqual(projected(current.colliders),projected(oldColliders),'all original projected vertices remain');
+ const oldColliders=Array.from({length:previous.numColliders()},(_,i)=>previous.collider(i));
+ // The legacy snapshot predates the current mesh measurements. Reconstruct
+ // the polar samples from the authored census independently of proxy/fan code.
+ const row = modelTruthRow('ship_hornet');
+ const outline = row.collider.outline;
+ const reference = row.gameplay.entityRadius;
+ const hornetRadius = hornet().radius;
+ const coordinate = component => Math.fround(Math.round(component / reference * 1e6) / 1e6 * hornetRadius);
+ const expected = ['0:0']; // fan center
+ for (let i = 0; i < outline.length; i++) {
+   const theta = (2 * i + 1 - outline.length) * Math.PI / outline.length;
+   const x = coordinate(outline[i] * Math.cos(theta));
+   const z = coordinate(outline[i] * Math.sin(theta));
+   expected.push(`${x}:${z}`);
+ }
+ assert.equal(expected.length, projected(oldColliders).length, 'same number of distinct projected vertices');
+ assert.deepEqual(projected(current.colliders), expected.sort(), 'every authored projected point survives merging');
  for(const b of current.colliders){const a=oldColliders[0];assert.equal(a.shapeType(),b.shapeType());assert.equal(a.collisionGroups(),b.collisionGroups());assert.equal(a.solverGroups(),b.solverGroups());assert.equal(a.density(),b.density());assert.deepEqual(a.translationWrtParent(),b.translationWrtParent());assert.deepEqual(a.rotationWrtParent(),b.rotationWrtParent());}
  assert.equal(previous.mass(),current.body.mass());assert.deepEqual(previous.principalInertia(),current.body.principalInertia());old.free();owner.dispose();
 });
