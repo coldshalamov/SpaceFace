@@ -480,7 +480,6 @@ export function createBroodEngine(deps = {}) {
   // field sampling scratch — reused for every body, every tick
   const accel = { ax: 0, az: 0 };
   const fieldParts = { entries: [], count: 0 };
-  const creditAccel = { ax: 0, az: 0 };
   // the Machine's steering scratch — formation/linker/salvager targets ride it
   const machineAccel = { ax: 0, az: 0 };
   // segment scratch for the beam sweep and the link-break tests — retained, never newed
@@ -492,6 +491,7 @@ export function createBroodEngine(deps = {}) {
   const coverR = [];
   let coverCount = 0;
   const playerFields = [];
+  const creditAccel = { fields: playerFields, ax: 0, az: 0 };
   const posScratch = { x: 0, z: 0 };
   const velScratch = { x: 0, z: 0 };
   // Field ID filters address entities. Brood lives have independent serials
@@ -1878,7 +1878,7 @@ export function createBroodEngine(deps = {}) {
             && !(def?.births && dp > 1e-4) && (fieldContacts?.length ?? 0) < 24;
           const report = cast && !(def?.births && dp > 1e-4);
           sampleFieldAcceleration(posScratch, velScratch, fields, simTime, fieldProfileScratch, accel,
-            showLoad || report ? fieldParts : null);
+            showLoad || report ? fieldParts : null, playerFields.length ? creditAccel : null);
           // Brood serials overlap entity ids. Carry the surface at the instant of transfer.
           if ((showLoad || report) && (accel.ax || accel.az)) {
             for (let j = 0; j < fieldParts.count; j++) {
@@ -1896,7 +1896,6 @@ export function createBroodEngine(deps = {}) {
           ax += accel.ax;
           az += accel.az;
           if (playerFields.length) {
-            sampleFieldAcceleration(posScratch, velScratch, playerFields, simTime, fieldProfileScratch, creditAccel);
             if (Math.abs(creditAccel.ax) + Math.abs(creditAccel.az) > 1e-6) creditUntil[i] = simTime + BROOD_CREDIT_WINDOW_S;
           }
         }

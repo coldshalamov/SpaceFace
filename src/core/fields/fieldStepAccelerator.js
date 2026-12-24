@@ -3,8 +3,8 @@
 
 import { finite, positive } from '../math.js';
 import { gatherStepRadius, orderStepBodies, queryStepRadius } from '../spatialQuery.js';
-import { FIELD_KINDS, FIELD_MAX_ACCEL } from '../../data/fields.js';
-import { couplingScale, fieldAffectsBody, fieldContainsPoint, sampleFieldAcceleration } from './fieldKernel.js';
+import { FIELD_KINDS } from '../../data/fields.js';
+import { clampFieldSum, couplingScale, fieldAffectsBody, fieldContainsPoint, radialAccelerationInto, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE, fieldBodyOwnerId, fieldChargePrimed, readMaterialCategory } from './fieldReadModel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../physicsAuthority.js';
@@ -161,12 +161,11 @@ function createFieldMeta() {
     cz: 0,
     R: 0,
     R2: 0,
-    sign: -1,
+    kind: null,
     strength: 0,
     damping: 0,
     falloff: 1.5,
-    frameX: 0,
-    frameZ: 0,
+    frame: { x: 0, z: 0 },
     lockStrength: 0,
     maxAffected: Infinity,
     isRadialSimple: false,
@@ -225,55 +224,22 @@ function sampleSimpleRadialInto(fm, posX, posZ, velSample, couple, out, receipts
       const clamped = t < 0 ? 0 : (t > 1 ? 1 : t);
       const fall = Math.pow(clamped, fm.falloff);
       if (fall > 0) {
-        let rawAx = 0;
-        let rawAz = 0;
-        if (r < 1e-4) {
-          if (fm.damping > 0 && velSample) {
-            const ux = finite(velSample.x) - fm.frameX;
-            const uz = finite(velSample.z) - fm.frameZ;
-            rawAx = -ux * fm.damping * fall;
-            rawAz = -uz * fm.damping * fall;
-          }
-        } else {
-          const inv = 1 / r;
-          const ux = dx * inv;
-          const uz = dz * inv;
-          const a = fm.strength * fall;
-          rawAx = ux * a * fm.sign;
-          rawAz = uz * a * fm.sign;
-          if (fm.damping > 0 && velSample) {
-            const rvx = finite(velSample.x) - fm.frameX;
-            const rvz = finite(velSample.z) - fm.frameZ;
-            rawAx += -rvx * fm.damping * fall;
-            rawAz += -rvz * fm.damping * fall;
-          }
-        }
-        // Preserve +0 (0 + (-0) === +0) matching sampleFieldAcceleration's accumulator.
-        sx = 0 + rawAx * couple;
-        sz = 0 + rawAz * couple;
+        radialAccelerationInto(fm, dx, dz, r, fall, velSample, out);
+        // Preserve +0 matching the full field accumulator.
+        sx = 0 + out.ax * couple;
+        sz = 0 + out.az * couple;
       }
     }
   }
-  // Only strong samples can need normalization. Keep the original hypot
-  // at the cap, including a margin for the squared comparison's rounding.
-  if (sx * sx + sz * sz >= FIELD_MAX_ACCEL * FIELD_MAX_ACCEL * 0.999999) {
-    const mag = Math.hypot(sx, sz);
-    if (mag > FIELD_MAX_ACCEL) {
-      const k = FIELD_MAX_ACCEL / mag;
-      sx *= k;
-      sz *= k;
-    }
-  }
+  clampFieldSum(out, sx, sz);
   if (receipts) {
     const row = receipts.entries[0] || (receipts.entries[0] = {});
     row.field = fm.field;
-    row.ax = sx;
-    row.az = sz;
+    row.ax = out.ax;
+    row.az = out.az;
     receipts.count = 1;
     receipts.entries.length = 1;
   }
-  out.ax = sx;
-  out.az = sz;
 }
 
 export function createFieldStepAccelerator() {
@@ -561,12 +527,12 @@ export function createFieldStepAccelerator() {
       fm.cz = cz;
       fm.R = r;
       fm.R2 = r * r;
-      fm.sign = kind === FIELD_KINDS.WELL ? -1 : 1;
+      fm.kind = kind;
       fm.strength = f.strength;
       fm.damping = f.damping;
       fm.falloff = f.falloff;
-      fm.frameX = f.frame ? finite(f.frame.x, 0) : 0;
-      fm.frameZ = f.frame ? finite(f.frame.z, 0) : 0;
+      fm.frame.x = f.frame ? finite(f.frame.x, 0) : 0;
+      fm.frame.z = f.frame ? finite(f.frame.z, 0) : 0;
       fm.lockStrength = f.lockStrength || 0;
       fm.maxAffected = Number.isFinite(f.maxAffected) ? f.maxAffected : Infinity;
       const innerR = f.innerRadius || 0;
