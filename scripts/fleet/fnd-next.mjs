@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { deferredJob as deferred, dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations } from '../../plans/first-hour/fh2-status.mjs';
+import { deferredJob as deferred, dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations, serialResources } from '../../plans/first-hour/fh2-status.mjs';
 import { parseDelete } from '../lib/landingDeletes.mjs';
 
 const fleet = '.devshots/fleet';
@@ -24,7 +24,7 @@ export function writePaths(job, packet = []) {
 // A replay-moving job holds "replays" from claim to release. One claimed with --turns does not: it is built
 // beside the others and takes replay-turn.mjs to land, which waits for any job still holding the old way.
 function resources(job, files, turns = false) {
-  const serial = [...(job.serialOn || []), ...(job.movesReplays ? ['replays'] : [])];
+  const serial = serialResources(job);
   return list([...files, ...(turns ? serial.filter(name => name !== 'replays') : serial)]);
 }
 function overlaps(a, b) {
@@ -121,10 +121,10 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
   // equals, the one more open jobs are waiting on goes first.
   // Later assignments, sales (97) and holds (100+) stay searchable, never promote their
   // prerequisites and cannot fill spare seats. An explicit --only still names a real job.
-  const current = jobs.filter(job => !deferred(job));
+  const current = only.length ? [] : jobs.filter(job => !deferred(job) && !landed.has(job.id));
   const downstream = unlockCounts(current, landed), urgency = inheritedPriority(current, landed);
   const candidates = only.length ? only.map(id => byId.get(id)) :
-    current.filter(j => !landed.has(j.id)).sort((a, b) => urgency.get(a.id) - urgency.get(b.id)
+    current.sort((a, b) => urgency.get(a.id) - urgency.get(b.id)
       || downstream.get(b.id) - downstream.get(a.id));
   for (const job of candidates) {
     const { id } = job;
@@ -153,6 +153,7 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     const lane = deliveryBoard(job, files);
     if (lane === 'director' && board !== 'director' && !only.includes(id)) { reject('director'); continue; }
     if (board && lane !== board && !(board === 'ember' && lane === 'inference')) { reject('board', lane); continue; }
+    if (picks.length >= width && hurdle('capacity')) continue;
     // Unsaved edits, claims and busy neighbours are notes for the builder. They never hold a job back (owner, 22 Dec):
     // one finished camera job once hid some 500 others here. Only a missing prerequisite changes the order.
     const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
@@ -161,7 +162,6 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     const keys = resources(job, files, turns);
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
     if (clash) notes.push({ reason: 'shared', detail: clash });
-    if (picks.length >= width && hurdle('capacity')) continue;
     const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
     const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
     if (worker && role !== worker) { reject('owner', role); continue; }

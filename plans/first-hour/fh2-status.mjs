@@ -273,6 +273,12 @@ function linkedPacketStems(tracked) {
   return [...linked];
 }
 
+// Replay writers share a resource even when a packet omits the redundant serialOn entry.
+export function serialResources(job) {
+  const names = job?.serialOn || [];
+  return job?.movesReplays && !names.includes('replays') ? [...names, 'replays'] : names;
+}
+
 // One writer per leased path. options.packetPaths unions the dispatch packet's Changes: paths in
 // (caller files the row omits). options.narrowFolders is for a RUNNING job's lease: a folder entry
 // then holds only the dirty files under it plus the packet's exact named files, instead of blocking
@@ -294,7 +300,7 @@ export function reservations(job, options = {}) {
   };
   for (const p of job?.files || []) addEntry(p);
   for (const p of packetPaths) addEntry(p);
-  for (const s of job?.serialOn || []) add(s);
+  for (const s of serialResources(job)) add(s);
   return out;
 }
 
