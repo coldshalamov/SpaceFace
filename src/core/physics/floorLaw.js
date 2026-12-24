@@ -1,5 +1,5 @@
 // Arena floor, loose-body motion and the planar publication pass share the native body table.
-import { POST_HAS, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
+import { POST_HAS, POST_P_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
 import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, writeRow,
@@ -93,8 +93,7 @@ export class FloorLaw {
     if (rec.depthBox == null) return this.stagePlaneRow(rec, row);
     const owner = this.owner;
     const post = owner._bodyTable.post;
-    const o = owner._postPose(rec, row);
-    owner._postLinvel(row);
+    const o = owner._postFields(rec, row, BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL);
     const x = post[o + PLANAR_TX] + owner._frameOrigin.x;
     const z = post[o + PLANAR_TZ] + owner._frameOrigin.z;
     let y = finite(post[o + PLANAR_TY]);
@@ -121,7 +120,9 @@ export class FloorLaw {
     }
     rec.entity.pos.y = y;
     rec.entity.vel.y = vy;
-    return this.stagePlaneRow(rec, row, y, vy);
+    // Unlocking or locking the axis can change velocity. Only reuse the
+    // sample while the box is still active and no native write intervened.
+    return this.stagePlaneRow(rec, row, y, vy, rec.depthBox == null ? undefined : o);
   }
 
   // ---- FLOOR-GRAVITY-1: the arena floor law -------------------------------------------------
@@ -376,7 +377,9 @@ export class FloorLaw {
     const law = this.owner._floorLaw;
     const table = this.owner._bodyTable;
     const post = table.post;
-    const o = this.owner._postPose(rec, row);
+    // Recoil-only rows can miss solver readback and need a live attitude.
+    const flags = table.postFlags[row] | (rec._postStepReadTick === this.owner.tick ? 0 : POST_Q_DIRTY);
+    const o = this.owner._postFields(rec, row, BODY_ALL, flags);
     const pX = post[o + PLANAR_TX];
     const pY = post[o + PLANAR_TY];
     const pZ = post[o + PLANAR_TZ];
@@ -388,12 +391,6 @@ export class FloorLaw {
       const struck = !flight.released && rec._hadContactTick === this.owner.tick;
       if (struck || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
     }
-    this.owner._postLinvel(row);
-    this.owner._postAngvel(row);
-    // A solver read includes the attitude. Recoil-only rows outside
-    // that pass and any native correction still require a live value.
-    if (rec._postStepReadTick === this.owner.tick) this.owner._postRotation(row);
-    else this.owner._readBodyRow(row, BODY_ROTATION);
     const q = _quatReadScratch;
     q.x = post[o + PLANAR_QX];
     q.y = post[o + PLANAR_QY];
@@ -490,22 +487,15 @@ export class FloorLaw {
   // the row's readback where it is still the body's value: a give pass that rewrote a part marks
   // it dirty and it is read live (Rapier stores f32 and normalizes rotations, so a written value
   // is never mirrored).
-  stagePlaneRow(rec, row, y = 0, vy = 0) {
+  stagePlaneRow(rec, row, y = 0, vy = 0, sampledOffset) {
     const table = this.owner._bodyTable;
     const post = table.post;
     const staged = table.staged;
-    const o = row * PLANAR_STRIDE;
-    // Ordinary rows still contain the complete solver read. A give or a tow
-    // can dirty several fields. Refresh only those fields in one trip.
     const flags = table.postFlags[row];
     const current = rec._postStepReadTick === this.owner.tick;
-    if (!current || (flags & (POST_HAS | POST_P_DIRTY | POST_V_DIRTY | POST_W_DIRTY)) !== POST_HAS) {
-      const mask = !(flags & POST_HAS) ? BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL
-        : (!current || (flags & POST_P_DIRTY) ? BODY_TRANSLATION : 0)
-          | (flags & POST_V_DIRTY ? BODY_LINVEL : 0)
-          | (flags & POST_W_DIRTY ? BODY_ANGVEL : 0);
-      this.owner._readBodyRow(row, mask);
-    }
+    const o = sampledOffset ?? (current && (flags & ~POST_Q_READ) === POST_HAS
+      ? row * PLANAR_STRIDE
+      : this.owner._postFields(rec, row, BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL, flags));
     const pX = post[o + PLANAR_TX];
     const pY = post[o + PLANAR_TY];
     const pZ = post[o + PLANAR_TZ];

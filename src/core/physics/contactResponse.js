@@ -3,7 +3,7 @@ import {
   POST_STRIDE, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ, ROSTER_CCD,
 } from '../physicsBodyTable.js';
 import {
-  BODY_LINVEL, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
+  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
   PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
@@ -482,7 +482,7 @@ export class ContactResponse {
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
     const row = this.owner._ensureRow(rec);
-    const ov = this.owner._postLinvel(row);
+    const ov = this.owner._postFields(rec, row, BODY_LINVEL);
     const postVx = finite(this.owner._bodyTable.post[ov + PLANAR_VX]);
     const postVz = finite(this.owner._bodyTable.post[ov + PLANAR_VZ]);
     for (let i = 0; i < receipts.length; i++) {
@@ -664,7 +664,7 @@ export class ContactResponse {
     const table = this.owner._bodyTable;
     const post = table.post;
     const row = this.owner._ensureRow(rec);
-    const ov = this.owner._postLinvel(row);
+    const ov = this.owner._postFields(rec, row, BODY_LINVEL | BODY_ANGVEL | BODY_ROTATION);
     const vRawX = post[ov + PLANAR_VX];
     const vRawZ = post[ov + PLANAR_VZ];
     const vx = finite(vRawX);
@@ -675,12 +675,11 @@ export class ContactResponse {
     // receipt can show both "what a rock tried to do to my nose" and "what I let through" instead
     // of only the second. Measured here and nowhere else: after the yaw restore below the evidence
     // is gone. Nothing on this path changes what the rule does.
-    const wRawY = post[this.owner._postAngvel(row) + PLANAR_WY];
-    const oq = this.owner._postRotation(row);
-    _quatReadScratch.x = post[oq + PLANAR_QX];
-    _quatReadScratch.y = post[oq + PLANAR_QY];
-    _quatReadScratch.z = post[oq + PLANAR_QZ];
-    _quatReadScratch.w = post[oq + PLANAR_QW];
+    const wRawY = post[ov + PLANAR_WY];
+    _quatReadScratch.x = post[ov + PLANAR_QX];
+    _quatReadScratch.y = post[ov + PLANAR_QY];
+    _quatReadScratch.z = post[ov + PLANAR_QZ];
+    _quatReadScratch.w = post[ov + PLANAR_QW];
     const solverYaw = wrapAngle(yawFromQuat(_quatReadScratch));
     const solverHeadingKickRad = Number.isFinite(e.yaw) ? wrapAngle(solverYaw - e.yaw) : 0;
     const solverYawRateKick = -finite(wRawY) - finite(e.wy);
@@ -817,7 +816,7 @@ export class ContactResponse {
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
         _vecWriteScratch.x = predictedX + (acceptedVx - e.vx) * this.owner.fixedDt;
-        _vecWriteScratch.y = rec.depthBox != null ? finite(post[this.owner._postPose(rec, row) + PLANAR_TY]) : 0;
+        _vecWriteScratch.y = rec.depthBox != null ? finite(post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
         _vecWriteScratch.z = predictedZ + (acceptedVz - e.vz) * this.owner.fixedDt;
         setBodyTranslation(rec.body, _vecWriteScratch, true);
         this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
@@ -826,7 +825,7 @@ export class ContactResponse {
         // The episode ceiling bounds the kick, never the wall: the budgeted branch keeps the
         // solver's post-solve translation so contact de-penetration still carries the hull out
         // of solids — rewriting it to predicted + accepted·dt made ordinary contact tunnel.
-        const op = this.owner._postPose(rec, row);
+        const op = this.owner._postFields(rec, row, BODY_TRANSLATION);
         this.owner._setBodyPose(rec, finite(post[op + PLANAR_TX]), finite(post[op + PLANAR_TZ]));
       }
     }
@@ -920,7 +919,7 @@ export class ContactResponse {
   repairSolverPoseJump(rec, e) {
     if (!rec.body || typeof rec.body.translation !== 'function') return;
     const row = this.owner._ensureRow(rec);
-    const op = this.owner._postPose(rec, row);
+    const op = this.owner._postFields(rec, row, BODY_TRANSLATION);
     const px = Number(this.owner._bodyTable.post[op + PLANAR_TX]);
     const pz = Number(this.owner._bodyTable.post[op + PLANAR_TZ]);
     if (!Number.isFinite(e.x) || !Number.isFinite(e.z)) return;
@@ -943,10 +942,10 @@ export class ContactResponse {
       this.applyPlayerStructuralGive(rec);
       return;
     }
-    const ov = this.owner._postLinvel(row);
+    const ov = this.owner._postFields(rec, row, BODY_LINVEL | BODY_ANGVEL);
     const vRawX = table.post[ov + PLANAR_VX];
     const vRawZ = table.post[ov + PLANAR_VZ];
-    const wRawY = table.post[this.owner._postAngvel(row) + PLANAR_WY];
+    const wRawY = table.post[ov + PLANAR_WY];
     let vx = finite(vRawX);
     let vz = finite(vRawZ);
     let wy = -finite(wRawY) || 0;
@@ -977,7 +976,7 @@ export class ContactResponse {
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
         _vecWriteScratch.x = predictedX + acceptedDvx * this.owner.fixedDt;
-        _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[this.owner._postPose(rec, row) + PLANAR_TY]) : 0;
+        _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
         _vecWriteScratch.z = predictedZ + acceptedDvz * this.owner.fixedDt;
         setBodyTranslation(rec.body, _vecWriteScratch, true);
         this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);

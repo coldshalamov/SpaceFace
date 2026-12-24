@@ -1622,12 +1622,8 @@ export class Sg02DynamicBodyOwner {
       if (!table.owns(row, rec)) continue;
       const flags = postFlags[row];
       const current = rec._postStepReadTick === this.tick && (flags & POST_HAS);
-      const mask = (!current || (flags & POST_V_DIRTY) ? BODY_LINVEL : 0)
-        | (!rec.mount && (!current || (flags & POST_P_DIRTY)) ? BODY_TRANSLATION : 0);
-      if (mask) {
-        this._readBodyRow(row, mask);
-        if (current) postFlags[row] &= ~(POST_P_DIRTY | POST_V_DIRTY);
-      }
+      this._postFields(rec, row, rec.mount ? BODY_LINVEL : BODY_LINVEL | BODY_TRANSLATION, current ? flags : 0);
+      if (current && !rec.mount) postFlags[row] &= ~(POST_P_DIRTY | POST_V_DIRTY);
     }
     const { x, z } = this._frameOrigin;
     for (const receipt of receipts) {
@@ -2839,33 +2835,18 @@ export class Sg02DynamicBodyOwner {
     if (row >= 0) this._bodyTable.markPostDirty(row, bits);
   }
 
-  // Offsets into table.post with the named part current. A part is used from the readback while
-  // the readback holds it unwritten (translation: only within the tick it was read); otherwise it
-  // is read live into the column, leaving the flags as they were (the old per-record scratch read
-  // a dirty or absent part live every time).
-  _postPose(rec, row) {
-    const table = this._bodyTable;
-    if ((table.postFlags[row] & (POST_HAS | POST_P_DIRTY)) !== POST_HAS
-      || rec._postStepReadTick !== this.tick) this._readBodyRow(row, BODY_TRANSLATION);
-    return row * POST_STRIDE;
-  }
-
-  _postLinvel(row) {
-    const table = this._bodyTable;
-    if ((table.postFlags[row] & (POST_HAS | POST_V_DIRTY)) !== POST_HAS) this._readBodyRow(row, BODY_LINVEL);
-    return row * POST_STRIDE;
-  }
-
-  _postAngvel(row) {
-    const table = this._bodyTable;
-    if ((table.postFlags[row] & (POST_HAS | POST_W_DIRTY)) !== POST_HAS) this._readBodyRow(row, BODY_ANGVEL);
-    return row * POST_STRIDE;
-  }
-
-  _postRotation(row) {
-    const table = this._bodyTable;
-    if ((table.postFlags[row] & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
-      this._readBodyRow(row, BODY_ROTATION);
+  // Read all missing fields in one call. Native writes during contact
+  // resolution invalidate individual fields. Only the caller knows when
+  // a refreshed value can safely stay valid through the rest of the step.
+  _postFields(rec, row, fields, flags = this._bodyTable.postFlags[row]) {
+    const current = rec._postStepReadTick === this.tick;
+    if (!current || flags !== (POST_HAS | POST_Q_READ)) {
+      const dirty = !(flags & POST_HAS) ? fields
+        : (!current || (flags & POST_P_DIRTY) ? BODY_TRANSLATION : 0)
+          | (flags & POST_V_DIRTY ? BODY_LINVEL : 0)
+          | (flags & POST_W_DIRTY ? BODY_ANGVEL : 0)
+          | ((flags & (POST_Q_READ | POST_Q_DIRTY)) !== POST_Q_READ ? BODY_ROTATION : 0);
+      if (dirty & fields) this._readBodyRow(row, dirty & fields);
     }
     return row * POST_STRIDE;
   }
