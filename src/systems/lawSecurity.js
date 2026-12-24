@@ -4617,7 +4617,6 @@ export const lawSecurity = {
 
     const shipViews = this._coneScratchShipViews || (this._coneScratchShipViews = []);
     shipViews.length = 0;
-    for (let o = 0; o < occluders.length; o++) shipViews.push(lawWitnessOccluderView(occluders[o]));
     const podIgnore = this._coneScratchPodIgnore || (this._coneScratchPodIgnore = new Set());
     const seen = this._coneScratchSeen || (this._coneScratchSeen = new Set());
     seen.clear();
@@ -4644,6 +4643,11 @@ export const lawSecurity = {
         if (legality !== 'contraband') {
           dwell.delete(key);
           continue;
+        }
+        // Only a contraband pod inside a live cone needs a sight line.
+        // Take the shared hull snapshot before the first possible scan event.
+        if (!shipViews.length) {
+          for (let o = 0; o < occluders.length; o++) shipViews.push(lawWitnessOccluderView(occluders[o]));
         }
         podIgnore.clear();
         podIgnore.add(pod.id);

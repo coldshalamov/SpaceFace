@@ -34,6 +34,7 @@ import {
   measureCorridorGapWidth,
   measureSilhouetteBound,
   proxyScaleFor,
+  borrowProxyWorldPrimitives,
   proxyWorldPrimitives,
   resolveBerthWorld,
   resolveCollisionProxyManifest,
@@ -67,6 +68,26 @@ function heliosStation(overrides = {}) {
 function clone(doc) {
   return JSON.parse(JSON.stringify(doc));
 }
+
+test('moving queries reuse primitive storage until a public observer retains it', () => {
+  const station = heliosStation();
+  const first = borrowProxyWorldPrimitives(station, HELIOS);
+  const primitive = first[0];
+  station.pos.x -= 30;
+  station.rot += 0.2;
+  const moved = borrowProxyWorldPrimitives(station, HELIOS);
+  assert.equal(moved, first);
+  assert.equal(moved[0], primitive);
+  assert.deepEqual(moved, proxyWorldPrimitives(clone(station), HELIOS));
+  const published = proxyWorldPrimitives(station, HELIOS);
+  const prior = structuredClone(published);
+  station.pos.z += 96;
+  station.data.dockRadius += 12;
+  const next = borrowProxyWorldPrimitives(station, HELIOS);
+  assert.notEqual(next, published);
+  assert.deepEqual(next, proxyWorldPrimitives(clone(station), HELIOS));
+  assert.deepEqual(published, prior);
+});
 
 // ---------------------------------------------------------------------------------------------
 // schema + flag contract

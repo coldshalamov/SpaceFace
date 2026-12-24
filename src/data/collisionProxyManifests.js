@@ -733,80 +733,54 @@ function rotateProxyPrimitives(primitives, rad) {
 
 /** World-space primitives for an entity (registration + debug publication). Entity rotation is
  * applied to local offsets; primitive-local orientations become world orientations. */
-// Per-body memo of the last world primitive set (ENGINE spikes): line-of-sight, sweeps and law
-// witnesses re-ask for the same static bodies many times per tick, and each answer used to mint a
-// fresh array of fresh objects. The key is the full input space of the expansion (manifest, scale,
-// corridor bearing, approach bearing, pose); a Ceres slide pose reads live slide state, so those
-// bodies are never memoized. Callers treat the result as read-only.
-const _worldPrimitiveMemo = new WeakMap();
+// Published views may outlive the current pose (dock guides, witnesses and
+// debug snapshots). Synchronous collision queries borrow until their return.
+// Both share one local expansion, and only an unpublished buffer can be reused.
 export function proxyWorldPrimitives(entity, manifest) {
-  const scale = proxyScaleFor(entity, manifest);
-  const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const memoable = entity && typeof entity === 'object' && !ceresWorkfleetSlideRole(entity, manifest);
-  const rot0 = finite(entity && entity.rot);
-  const px0 = finite(entity && entity.pos && entity.pos.x);
-  const pz0 = finite(entity && entity.pos && entity.pos.z);
-  const approach = entity && entity.data ? entity.data.corridorBearingDeg : undefined;
-  if (memoable) {
-    const hit = _worldPrimitiveMemo.get(entity);
-    if (hit && hit.manifest === manifest && hit.scale === scale && hit.corridorDeg === corridorDeg
-      && hit.approach === approach && hit.rot === rot0 && hit.px === px0 && hit.pz === pz0) return hit.result;
-    const result = buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg);
-    _worldPrimitiveMemo.set(entity, { manifest, scale, corridorDeg, approach, rot: rot0, px: px0, pz: pz0, result });
-    return result;
-  }
-  return buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg);
+  return worldGeometry(entity, manifest, true);
 }
 
-function buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg) {
-  // Pass the entity through: 'approach'-framed manifests (gates) rotate by the stamped bearing,
-  // and a debug/test path that omits it would silently publish unrotated primitives.
-  const local = expandProxyPrimitives(manifest, { corridorBearingDeg: corridorDeg, entity });
-  const rot = finite(entity && entity.rot);
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  const px = finite(entity && entity.pos && entity.pos.x);
-  const pz = finite(entity && entity.pos && entity.pos.z);
-  return local.map((primitive) => {
-    if (primitive.kind === 'circle') {
-      const x = primitive.x * scale;
-      const z = primitive.z * scale;
-      return {
-        kind: 'circle',
-        id: primitive.id || null,
-        x: px + c * x - s * z,
-        z: pz + s * x + c * z,
-        r: primitive.r * scale,
-      };
+export function borrowProxyWorldPrimitives(entity, manifest) {
+  return worldGeometry(entity, manifest, false);
+}
+
+function worldGeometry(entity, manifest, retain) {
+  if (!manifest) return [];
+  const g = localProxyGeometry(manifest, entity, effectiveCorridorBearingDeg(manifest, entity));
+  const scale = proxyScaleFor(entity, manifest);
+  const rot = finite(entity?.rot), px = finite(entity?.pos?.x), pz = finite(entity?.pos?.z);
+  if (g.world && g.scale === scale && g.rot === rot && g.px === px && g.pz === pz) {
+    if (retain) g.retained = true;
+    return g.world;
+  }
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const world = g.world && !g.retained ? g.world : [];
+  const primitives = g.primitives;
+  for (let i = 0; i < primitives.length; i++) {
+    const p = primitives[i];
+    const out = world[i] ??= { kind: p.kind, id: p.id || null };
+    if (p.kind === 'capsule') {
+      const ax = p.ax * scale, az = p.az * scale, bx = p.bx * scale, bz = p.bz * scale;
+      out.ax = px + c * ax - s * az;
+      out.az = pz + s * ax + c * az;
+      out.bx = px + c * bx - s * bz;
+      out.bz = pz + s * bx + c * bz;
+      out.r = p.r * scale;
+    } else {
+      const x = p.x * scale, z = p.z * scale;
+      out.x = px + c * x - s * z;
+      out.z = pz + s * x + c * z;
+      if (p.kind === 'circle') out.r = p.r * scale;
+      else {
+        out.hx = p.hx * scale;
+        out.hz = p.hz * scale;
+        out.rot = rot + finite(p.angleDeg) * DEG;
+      }
     }
-    if (primitive.kind === 'capsule') {
-      const ax = primitive.ax * scale;
-      const az = primitive.az * scale;
-      const bx = primitive.bx * scale;
-      const bz = primitive.bz * scale;
-      return {
-        kind: 'capsule',
-        id: primitive.id || null,
-        ax: px + c * ax - s * az,
-        az: pz + s * ax + c * az,
-        bx: px + c * bx - s * bz,
-        bz: pz + s * bx + c * bz,
-        r: primitive.r * scale,
-      };
-    }
-    // obb
-    const x = primitive.x * scale;
-    const z = primitive.z * scale;
-    return {
-      kind: 'obb',
-      id: primitive.id || null,
-      x: px + c * x - s * z,
-      z: pz + s * x + c * z,
-      hx: primitive.hx * scale,
-      hz: primitive.hz * scale,
-      rot: rot + finite(primitive.angleDeg) * DEG,
-    };
-  });
+  }
+  g.retained = retain;
+  g.scale = scale; g.rot = rot; g.px = px; g.pz = pz;
+  return g.world = world;
 }
 
 /** World-space berth point for a manifest station. */
@@ -869,7 +843,7 @@ function proxyPrimitiveRadialExtent(primitive) {
 export function proxyOuterRadiusWu(manifest, entity) {
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const geometry = localDockGeometry(manifest, entity, corridorDeg);
+  const geometry = localProxyGeometry(manifest, entity, corridorDeg);
   if (geometry.outer === undefined) {
     let outer = 0;
     for (const primitive of geometry.primitives) {
@@ -889,7 +863,7 @@ export function berthClearanceWu(manifest, entity) {
   if (!docking || !docking.berth) return Infinity;
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const geometry = localDockGeometry(manifest, entity, corridorDeg);
+  const geometry = localProxyGeometry(manifest, entity, corridorDeg);
   const r = positive(docking.berth.radius, 0);
   if (geometry.berthRadius !== r) {
     const a = corridorDeg * DEG;
@@ -1390,18 +1364,19 @@ function distanceToSegment(p, a, b) {
 
 // Many stations share a manifest. Keep normalized geometry per station so
 // successive visits do not evict one another. Scale and world pose are live.
-const LOCAL_DOCK_GEOMETRY = new WeakMap();
+const LOCAL_PROXY_GEOMETRY = new WeakMap();
 
-function localDockGeometry(manifest, entity, corridorDeg) {
+function localProxyGeometry(manifest, entity, corridorDeg) {
   const key = entity && typeof entity === 'object' ? entity : manifest;
-  const cached = LOCAL_DOCK_GEOMETRY.get(key);
-  const poseAngle = ceresWorkfleetSlideRole(entity, manifest) ? ceresWorkfleetSlide(entity) : 0;
-  const approach = manifest.frame === 'approach' ? entity?.data?.corridorBearingDeg : 0;
+  const cached = LOCAL_PROXY_GEOMETRY.get(key);
+  const role = ceresWorkfleetSlideRole(entity, manifest);
+  const poseAngle = role ? ceresWorkfleetSlide(entity) : 0;
+  const approach = entity?.data?.corridorBearingDeg;
   if (cached && cached.manifest === manifest && cached.corridorDeg === corridorDeg
-      && cached.poseAngle === poseAngle && cached.approach === approach) return cached;
+      && cached.role === role && cached.poseAngle === poseAngle && cached.approach === approach) return cached;
   const primitives = expandProxyPrimitives(manifest, { corridorBearingDeg: corridorDeg, entity });
-  const geometry = { manifest, corridorDeg, poseAngle, approach, primitives };
-  LOCAL_DOCK_GEOMETRY.set(key, geometry);
+  const geometry = { manifest, corridorDeg, role, poseAngle, approach, primitives };
+  LOCAL_PROXY_GEOMETRY.set(key, geometry);
   return geometry;
 }
 
@@ -1422,7 +1397,7 @@ function berthLineBlocked(manifest, entity, pos, berth) {
   const a = toLocal(pos && pos.x, pos && pos.z);
   const b = toLocal(berth && berth.x, berth && berth.z);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const { primitives } = localDockGeometry(manifest, entity, corridorDeg);
+  const { primitives } = localProxyGeometry(manifest, entity, corridorDeg);
   for (const primitive of primitives) {
     if (segmentBlockedByPrimitive(a, b, primitive)) return true;
   }

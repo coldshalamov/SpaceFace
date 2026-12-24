@@ -4,7 +4,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 // Segment-vs-body line-of-sight primitives shared by the PQ-146 observers. Leaf module: reads
 // entity geometry and collision proxy manifests only; no journal, physics or state writes.
-import { resolveCollisionProxyManifest, proxyWorldPrimitives, proxyScaleFor, expandProxyPrimitives } from '../data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest, borrowProxyWorldPrimitives, proxyScaleFor, expandProxyPrimitives } from '../data/collisionProxyManifests.js';
 import { modelTruthProxyRowForEntity } from '../data/modelTruth.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
@@ -67,7 +67,7 @@ export function segmentHitsProxy(entity, a, b) {
   const compact = sweepCompactHullInto({}, entity, manifest, a, b);
   if (compact !== null) return compact;
   const primitives = manifest
-    ? proxyWorldPrimitives(entity, manifest)
+    ? borrowProxyWorldPrimitives(entity, manifest)
     : [{ kind: 'circle', x: entity.pos.x, z: entity.pos.z, r: entity.physicsBody?.radius ?? entity.radius ?? entity.r ?? 0 }];
   for (const primitive of primitives) {
     if (primitiveBlocksSegment(a, b, primitive)) return true;

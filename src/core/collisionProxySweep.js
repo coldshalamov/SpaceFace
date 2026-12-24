@@ -3,7 +3,7 @@ import { queryStepCandidates, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
 import { sweepConvexHullInto } from './convexHullQuery.js';
-import { proxyScaleFor, proxyWorldPrimitives } from '../data/collisionProxyManifests.js';
+import { proxyScaleFor, borrowProxyWorldPrimitives } from '../data/collisionProxyManifests.js';
 
 // Bound the whole flight segment, including the measured hull overhang. The
 // projectile owner still selects the earliest exact contact and resolves ties.
@@ -116,7 +116,7 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   let t = Infinity, solid = null;
   const dx = end.x - start.x, dz = end.z - start.z;
   const r = Math.max(0, radius);
-  for (const p of proxyWorldPrimitives(entity, manifest)) {
+  for (const p of borrowProxyWorldPrimitives(entity, manifest)) {
     const entry = primitiveEntry(p, start, r, dx, dz);
     if (entry < t) { t = entry; solid = p; if (t === 0) break; }
   }
