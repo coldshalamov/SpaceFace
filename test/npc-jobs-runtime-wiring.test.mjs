@@ -17,6 +17,9 @@ import { createSimulation } from '../src/core/sim.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
+import { readFileSync } from 'node:fs';
+import { OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/saveVersionWindow.js';
+import { fnv1a } from '../src/save/checksum.js';
 import { save } from '../src/save/saveSystem.js';
 import { NPC_JOB_PHASE, NPC_JOB_KIND } from '../src/systems/npcJobs.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
@@ -745,24 +748,23 @@ test('job-owned persistence: the sweep still drops the mark once the virtual job
     'no live entry owns the worldRecordId — the mark is dead weight and drops');
 });
 
-test('migration v11→v12 (real load): a pre-v12 envelope with no npcJobs loads to an empty bag (fail closed, no crash)', () => {
-  const sim = createSimulation({ seed: 7, systems: [npcJobsRuntime, save] });
-  sim.state.mode = 'flight';
-  sim.state.world = sim.state.world || {};
-  sim.state.world.currentSectorId = 'sector_a';
-  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 6, flags: { persistent: true } });
-  sim.state.playerId = player.id;
-  const saveSys = sim.registry.get('save');
-  const envelope = saveSys.serialize('test-slot');
-  // Downgrade to a v11 save: strip the new key + set version 11; drop the checksum so the pre-migration
-  // validator does not reject our synthetic old envelope (checksum is over the stored data shape).
-  delete envelope.data.npcJobs;
-  envelope.version = 11;
-  delete envelope.checksum;
-  const loaded = saveSys.loadEnvelope(envelope, 'test-old-save');
-  assert.equal(loaded, true, 'an old (v11) save loads through the v11→v12 migration');
+test('Continue rejects retired v11 and loads an empty job bag from a supported save without one', () => {
+  const sim = boot(7, [world, npcJobsRuntime, save]);
   const jobs = sim.registry.get('npcJobsRuntime');
-  assert.deepEqual(jobs._byId(), {}, 'old save → empty job bag (migration seeded {byId:{}}, runtime deserialized cleanly)');
+  const id = sim.helpers.npcJobs.assign(hull(sim, 'outgoing'), minerSpec());
+  assert.ok(jobs._byId()[id]);
+  const file = new URL(`./fixtures/save-migrations/v${OLDEST_SUPPORTED_SAVE_VERSION}.json`, import.meta.url);
+  const envelope = JSON.parse(readFileSync(file, 'utf8'));
+  delete envelope.data.npcJobs;
+  envelope.checksum = fnv1a(JSON.stringify(envelope.data));
+  const saveSys = sim.registry.get('save');
+  const failures = [];
+  sim.bus.on('save:error', error => failures.push(error.reason));
+  assert.equal(saveSys.loadEnvelope({ ...envelope, version: 11 }, 'retired'), false);
+  assert.deepEqual(failures, ['older_version']);
+  assert.ok(jobs._byId()[id], 'rejected save leaves outgoing job active');
+  assert.equal(saveSys.loadEnvelope(envelope, 'oldest-supported'), true);
+  assert.deepEqual(jobs._byId(), {}, 'an absent job bag clears the outgoing job');
 });
 
 test('id list: update reuses one job-id list while the bag is settled', () => {
