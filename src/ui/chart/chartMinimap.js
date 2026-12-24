@@ -1276,6 +1276,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   }
 
   const liveRockScratch = [];
+  const rockPoint = { x: 0, y: 0 };
   const hostileOrderScratch = [];
   const hostileCellScratch = new Map();
   const neutralCellScratch = new Map();
@@ -1323,15 +1324,21 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
    */
   function drawLiveRocks(rocks, project, scale, cut, cx, cy) {
     const picks = liveRockScratch;
-    picks.length = 0;
+    let count = 0;
     for (let i = 0; i < rocks.length; i += 1) {
       const rock = rocks[i];
       if (!isRockRecord(rock)) continue;
-      const at = project(rock.pos.x, rock.pos.z);
+      const at = project(rock.pos.x, rock.pos.z, rockPoint);
       if (!pointInsideChamfer(at.x, at.y, width, height, 6, cut)) continue;
-      picks.push({ rock, x: at.x, y: at.y, d2: (at.x - cx) ** 2 + (at.y - cy) ** 2 });
-      if (picks.length > MAX_ROCK_MARKS * 4) break;
+      const pick = picks[count++] ??= {};
+      pick.rock = rock;
+      pick.x = at.x;
+      pick.y = at.y;
+      pick.d2 = (at.x - cx) ** 2 + (at.y - cy) ** 2;
+      pick.monolith = isMonolithRock(rock);
+      if (count > MAX_ROCK_MARKS * 4) break;
     }
+    picks.length = count;
     if (!picks.length) return;
     if (picks.length > MAX_ROCK_MARKS) picks.sort((a, b) => a.d2 - b.d2);
     const n = Math.min(picks.length, MAX_ROCK_MARKS);
@@ -1345,7 +1352,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     for (let i = 0; i < n; i += 1) {
       const p = picks[i];
       const r = Number(p.rock.radius) || 12;
-      if (!isMonolithRock(p.rock)) continue;
+      if (!p.monolith) continue;
       any = true;
       drawDeterministicRockPolygon(ctx, p.x, p.y, clamp(r * scale, 3.4, 13), p.rock.id, 6);
     }
@@ -1358,7 +1365,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     any = false;
     for (let i = 0; i < n; i += 1) {
       const p = picks[i];
-      if (isMonolithRock(p.rock)) continue;
+      if (p.monolith) continue;
       any = true;
       drawDeterministicRockPolygon(ctx, p.x, p.y, clamp((Number(p.rock.radius) || 12) * scale, 1.9, 3.6), p.rock.id, 5);
     }
@@ -1381,9 +1388,42 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     ctx.restore();
   }
 
-  function paintRoomLayer({
-    project, scale, rotation, roomWalls,
-  }) {
+  // Keep the room's rounded pose directly instead of formatting every wall
+  // into a cache key. Split out live hazards in the same pass.
+  const wallPoses = [];
+  const thermalWalls = [];
+  function sampleRoomWalls(walls) {
+    thermalWalls.length = 0;
+    let count = 0;
+    let changed = false;
+    for (let i = 0; i < walls.length; i++) {
+      const wall = walls[i];
+      if (!wall?.pos || wall.alive === false) continue;
+      const kind = wall.data?.roomKind;
+      if (kind === 'furnace' || kind === 'crusher') {
+        thermalWalls.push(wall);
+        continue;
+      }
+      const id = wall.id ?? i;
+      const x = Math.round(wall.pos.x);
+      const z = Math.round(wall.pos.z);
+      const rotation = Math.round((Number(wall.rot) || 0) * 20);
+      const pose = wallPoses[count++] ??= {};
+      if (pose.id !== id || pose.x !== x || pose.z !== z || pose.rotation !== rotation) {
+        pose.id = id;
+        pose.x = x;
+        pose.z = z;
+        pose.rotation = rotation;
+        changed = true;
+      }
+      pose.wall = wall;
+    }
+    if (wallPoses.length !== count) changed = true;
+    wallPoses.length = count;
+    return changed;
+  }
+
+  function paintRoomLayer({ project, scale, rotation }) {
     const g = roomCtx;
     if (!g) return;
     const rw = width + ROOM_SCROLL_PAD * 2;
@@ -1393,31 +1433,27 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // Solid arena walls / reflective bank plates / gates (crisp architectural lines).
     // Moving rocks draw live in drawLiveRocks so the cached room layer stays static.
-    if (Array.isArray(roomWalls)) {
-      for (let i = 0; i < roomWalls.length; i += 1) {
-        const wall = roomWalls[i];
-        if (!wall || !wall.pos || wall.alive === false) continue;
-        const kind = wall.data?.roomKind;
-        if (kind === 'furnace' || kind === 'crusher') continue; // drawn as dynamic hatched hazard
-        const at = project(wall.pos.x, wall.pos.z);
-        if (at.x < -40 || at.x > rw + 40 || at.y < -40 || at.y > rh + 40) continue;
-        if (wall.data?.foundryPlate || kind === 'plate' || kind === 'shutter') {
-          drawArenaPlate(g, wall, at, scale, rotation);
+    for (let i = 0; i < wallPoses.length; i++) {
+      const wall = wallPoses[i].wall;
+      const kind = wall.data?.roomKind;
+      const at = project(wall.pos.x, wall.pos.z);
+      if (at.x < -40 || at.x > rw + 40 || at.y < -40 || at.y > rh + 40) continue;
+      if (wall.data?.foundryPlate || kind === 'plate' || kind === 'shutter') {
+        drawArenaPlate(g, wall, at, scale, rotation);
+      } else {
+        const manifest = resolveCollisionProxyManifest(wall);
+        const primitives = manifest ? proxyWorldPrimitives(wall, manifest) : null;
+        if (primitives && primitives.length) {
+          traceFootprint(g, primitives, project, scale, rotation);
         } else {
-          const manifest = resolveCollisionProxyManifest(wall);
-          const primitives = manifest ? proxyWorldPrimitives(wall, manifest) : null;
-          if (primitives && primitives.length) {
-            traceFootprint(g, primitives, project, scale, rotation);
-          } else {
-            const rPx = clamp((wall.radius || 18) * scale, 3, 18);
-            g.fillStyle = COLOR_WALL_FILL;
-            g.strokeStyle = COLOR_WALL_STROKE;
-            g.lineWidth = 1.5;
-            g.beginPath();
-            g.arc(at.x, at.y, rPx, 0, TAU);
-            g.fill();
-            g.stroke();
-          }
+          const rPx = clamp((wall.radius || 18) * scale, 3, 18);
+          g.fillStyle = COLOR_WALL_FILL;
+          g.strokeStyle = COLOR_WALL_STROKE;
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.arc(at.x, at.y, rPx, 0, TAU);
+          g.fill();
+          g.stroke();
         }
       }
     }
@@ -1467,7 +1503,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     roomWalls = [],
     mines = [],
     activeFields = [],
-    staticHazards = [],
+    staticHazards,
+    staticHazardCount = staticHazards?.length ?? 0,
     heatZone = null,
     targetId = null,
     leadAimPos = null,
@@ -1505,10 +1542,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const cy = height * 0.5;
     const originX = player.pos.x;
     const originZ = player.pos.z;
-    const project = (x, z) => ({
-      x: cx - (x - originX) * scale,
-      y: cy - (z - originZ) * scale,
-    });
+    const project = (x, z, out = {}) => {
+      out.x = cx - (x - originX) * scale;
+      out.y = cy - (z - originZ) * scale;
+      return out;
+    };
     projection = project;
 
     // 1. Static Layer (well + rings + N + range) — quantized to displayed resolution (100m at km scale, 25m below)
@@ -1525,23 +1563,13 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // 2. Oversized world-anchored scrolling & softly-scalable Room Layer (arena walls and shutters).
     // Rebuilt on sector/wall/shutter motion, >10% zoom shift, or flying past the ±42px scroll pad.
     // Moving and retiring rocks never invalidate this cached wall layer.
-    let wallSig = '0';
-    if (roomWalls.length) {
-      wallSig = `${roomWalls.length}`;
-      for (let i = 0; i < roomWalls.length; i += 1) {
-        const w = roomWalls[i];
-        if (!w || !w.pos || w.alive === false) continue;
-        const kind = w.data?.roomKind;
-        if (kind === 'furnace' || kind === 'crusher') continue;
-        wallSig += `|${w.id ?? i}:${Math.round(w.pos.x)}:${Math.round(w.pos.z)}:${Math.round((Number(w.rot) || 0) * 20)}`;
-      }
-    }
-    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${wallSig}|${staticHazards.length}`;
+    const wallsChanged = sampleRoomWalls(roomWalls);
+    const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${roomWalls.length}|${staticHazardCount}`;
     const zoomRatio = Number.isFinite(roomScale) && roomScale > 0 ? scale / roomScale : Infinity;
     const driftPx = Number.isFinite(roomAnchorX) ? Math.abs((originX - roomAnchorX) * scale) : Infinity;
     const driftPy = Number.isFinite(roomAnchorZ) ? Math.abs((originZ - roomAnchorZ) * scale) : Infinity;
     const zoomDirty = !(zoomRatio > 0.90 && zoomRatio < 1.11);
-    if (nextRoomBaseKey !== roomBaseKey || zoomDirty || driftPx > ROOM_SCROLL_PAD - 6 || driftPy > ROOM_SCROLL_PAD - 6) {
+    if (wallsChanged || nextRoomBaseKey !== roomBaseKey || zoomDirty || driftPx > ROOM_SCROLL_PAD - 6 || driftPy > ROOM_SCROLL_PAD - 6) {
       roomAnchorX = originX;
       roomAnchorZ = originZ;
       roomScale = scale;
@@ -1551,7 +1579,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         x: roomCx - (x - roomAnchorX) * roomScale,
         y: roomCy - (z - roomAnchorZ) * roomScale,
       });
-      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, roomWalls });
+      paintRoomLayer({ project: roomProject, scale: roomScale, rotation });
       roomBaseKey = nextRoomBaseKey;
       roomRebuilds += 1;
     }
@@ -1608,35 +1636,29 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       });
     }
 
-    // Furnaces & crushers from roomWalls
-    if (roomWalls.length) {
-      for (let i = 0; i < roomWalls.length; i += 1) {
-        const wall = roomWalls[i];
-        if (!wall || !wall.pos || wall.alive === false) continue;
-        const kind = wall.data?.roomKind;
-        if (kind !== 'furnace' && kind !== 'crusher') continue;
-        const at = project(wall.pos.x, wall.pos.z);
-        const rPx = clamp((wall.radius || 28) * scale, 7, 26);
-        if (at.x + rPx < -8 || at.x - rPx > width + 8 || at.y + rPx < -8 || at.y - rPx > height + 8) continue;
-        drawSoftDisc(ctx, at.x, at.y, rPx, {
-          center: 'rgba(255, 128, 72, 0.34)',
-          mid: 'rgba(255, 104, 56, 0.16)',
-          edge: 'rgba(255, 125, 71, 0.24)',
-          stroke: 'rgba(255, 134, 82, 0.76)',
-          lineWidth: 1.15,
-        });
-        // Tiny thermal core diamond
-        ctx.save();
-        ctx.fillStyle = '#ffd18a';
-        ctx.beginPath();
-        ctx.moveTo(at.x, at.y - 3);
-        ctx.lineTo(at.x + 3, at.y);
-        ctx.lineTo(at.x, at.y + 3);
-        ctx.lineTo(at.x - 3, at.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+    for (let i = 0; i < thermalWalls.length; i++) {
+      const wall = thermalWalls[i];
+      const at = project(wall.pos.x, wall.pos.z);
+      const rPx = clamp((wall.radius || 28) * scale, 7, 26);
+      if (at.x + rPx < -8 || at.x - rPx > width + 8 || at.y + rPx < -8 || at.y - rPx > height + 8) continue;
+      drawSoftDisc(ctx, at.x, at.y, rPx, {
+        center: 'rgba(255, 128, 72, 0.34)',
+        mid: 'rgba(255, 104, 56, 0.16)',
+        edge: 'rgba(255, 125, 71, 0.24)',
+        stroke: 'rgba(255, 134, 82, 0.76)',
+        lineWidth: 1.15,
+      });
+      // Tiny thermal core diamond
+      ctx.save();
+      ctx.fillStyle = '#ffd18a';
+      ctx.beginPath();
+      ctx.moveTo(at.x, at.y - 3);
+      ctx.lineTo(at.x + 3, at.y);
+      ctx.lineTo(at.x, at.y + 3);
+      ctx.lineTo(at.x - 3, at.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
 
     // Active fields (snare wells, currents, player/environmental fields)
@@ -1971,7 +1993,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     let looseRockRank = Infinity;
     for (let i = 0; i < liveRockScratch.length; i += 1) {
       const pick = liveRockScratch[i];
-      if (isMonolithRock(pick.rock)) continue;
+      if (pick.monolith) continue;
       const rank = pick.rock.id === ropedId ? -2 : pick.rock.id === targetId ? -1 : pick.d2;
       if (rank < looseRockRank) { looseRock = pick; looseRockRank = rank; }
     }
@@ -3038,22 +3060,14 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   dial.addEventListener('click', onDialClick);
   dial.addEventListener('keydown', onDialKeydown);
 
-  let contactList = [];
-  let asteroidList = [];
+  const contactList = [];
+  const asteroidList = [];
   let contactsDirty = true;
   let cachedEntityList = null;
   let cachedLength = -1;
   let cachedPlayerId = null;
-  let contactRefreshGen = 0;
-  let mergedAsteroids = null;
-  let cachedFieldVersion = -1;
-  let cachedLiveAsteroids = null;
-  let cachedLiveLen = -1;
-  let cachedLiveVersion = NaN;
-  let lastDormantRockCount = 0;
   const asteroidQueryScratch = [];
   const census = createMinimapCensus();
-  const staticHazardScratch = [];
   // One stance verdict per contact per paint: the census and the painter's colour and stance reads
   // ask for the same entities. The memo is cleared each paint, so stance stays live.
   const stanceMemo = new Map();
@@ -3166,8 +3180,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     if (!Array.isArray(list)) return;
     if (!contactsDirty && cachedEntityList === list && cachedLength === list.length
       && cachedPlayerId === state.playerId) return;
-    contactList = [];
-    asteroidList = [];
+    contactList.length = asteroidList.length = 0;
     for (let i = 0; i < list.length; i += 1) {
       const entity = list[i];
       if (!entity || entity === player || entity.type === 'projectile' || entity.type === 'fx') continue;
@@ -3178,69 +3191,30 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     cachedLength = list.length;
     cachedPlayerId = state.playerId;
     contactsDirty = false;
-    contactRefreshGen += 1;
   }
 
-  function contactsFor(player) {
-    const index = indexedContacts();
-    if (index) return index.radarContacts;
-    refreshContacts(player);
-    return contactList;
-  }
-
-  function asteroidsFor(player) {
-    const index = indexedContacts();
-    const live = index ? index.radarAsteroids : (refreshContacts(player), asteroidList);
-    const field = state.world && state.world.asteroidField;
-    const rocks = field && Array.isArray(field.rocks) ? field.rocks : null;
-    if (!rocks || rocks.length === 0) return live;
-    const liveVersion = index
-      ? ((index.laneEpoch || 0) * 1e9 + (index.laneVersions
-        ? (Number(index.laneVersions.asteroids) || 0)
-        : (Number.isFinite(index.version) ? index.version : -1)))
-      : contactRefreshGen;
-    if (mergedAsteroids && cachedFieldVersion === field.version
-      && cachedLiveAsteroids === live && cachedLiveLen === live.length
-      && cachedLiveVersion === liveVersion) return mergedAsteroids;
-    mergedAsteroids = live.slice();
+  // Live first, then dormant, in source order. Check map identity only for rocks
+  // within the scope bounds. Ground refresh also tracks *all* dormant members.
+  function collectRocks(rocks, fromField, playerX, playerZ, queryRadius) {
+    if (!Array.isArray(rocks)) return 0;
+    const entities = typeof state.entities?.get === 'function' ? state.entities : null;
+    let dormant = 0;
     for (let i = 0; i < rocks.length; i++) {
-      const rec = rocks[i];
-      if (!rec || rec.alive === false || rec.liveEntityId != null) continue;
-      mergedAsteroids.push(rec);
-    }
-    cachedFieldVersion = field.version;
-    cachedLiveAsteroids = live;
-    cachedLiveLen = live.length;
-    cachedLiveVersion = liveVersion;
-    return mergedAsteroids;
-  }
-
-  function isLiveAsteroidCandidate(rock) {
-    if (!isRockRecord(rock)) return false;
-    if (rock.fieldResident === true) return rock.liveEntityId == null;
-    if (state.entities && typeof state.entities.get === 'function' && rock.id != null) {
-      return state.entities.get(rock.id) === rock;
-    }
-    return true;
-  }
-
-  function nearbyAsteroidCandidates(playerX, playerZ, range, asteroids) {
-    asteroidQueryScratch.length = 0;
-    lastDormantRockCount = 0;
-    if (!Array.isArray(asteroids) || asteroids.length === 0) return asteroidQueryScratch;
-    const queryRadius = range + ASTEROID_QUERY_RADIUS_PAD;
-    for (let i = 0; i < asteroids.length; i += 1) {
-      const rock = asteroids[i];
-      if (!isLiveAsteroidCandidate(rock)) continue;
-      if (rock.fieldResident === true) lastDormantRockCount += 1;
+      const rock = rocks[i];
+      if (!rock || (fromField && rock.liveEntityId != null) || !isRockRecord(rock)) continue;
+      if (rock.fieldResident === true) {
+        if (rock.liveEntityId != null) continue;
+        dormant++;
+      }
       const bound = queryRadius + (Number(rock.radius) || 0);
       const dx = rock.pos.x - playerX;
       if (dx < -bound || dx > bound) continue;
       const dz = rock.pos.z - playerZ;
       if (dz < -bound || dz > bound) continue;
+      if (rock.fieldResident !== true && entities && rock.id != null && entities.get(rock.id) !== rock) continue;
       asteroidQueryScratch.push(rock);
     }
-    return asteroidQueryScratch;
+    return dormant;
   }
 
   let lastGuidanceKey = null;
@@ -3258,7 +3232,6 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   }
 
   function draw(force = false) {
-    stanceMemo.clear();
     if (state.mode !== 'flight') clearHostileCourse();
     syncFooter();
     const nowMs = (Number.isFinite(state.simTime) ? state.simTime : 0) * 1000;
@@ -3309,7 +3282,9 @@ export function createFlightMinimap(ctx, readGuidance = null) {
 
     const censusRange = Math.round(range * CENSUS_RANGE_FACTOR);
     const censusBucket = Math.round(censusRange / 25);
-    const contacts = contactsFor(player);
+    const index = indexedContacts();
+    if (!index) refreshContacts(player);
+    stanceMemo.clear();
     const reuseCensus = lastCensusSimS != null && simS >= lastCensusSimS && simS - lastCensusSimS < CENSUS_REUSE_S
       && lastCensusTarget === targetId && lastCensusBucket === censusBucket;
     if (!reuseCensus) {
@@ -3317,7 +3292,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
       lastCensusTarget = targetId;
       lastCensusBucket = censusBucket;
       censusMinimapContacts(census, {
-        contacts, player, state, range: censusRange, targetId, hostileOf, veil: nebulaVeilActive(state),
+        contacts: index ? index.radarContacts : contactList, player, state, range: censusRange, targetId, hostileOf, veil: nebulaVeilActive(state),
       });
     }
 
@@ -3328,21 +3303,19 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     const sectorId = String((state.world && state.world.currentSectorId) || '');
 
     // Rocks (cover monoliths and throwable boulders) from the page's retained indexed view.
-    const asteroidFallback = asteroidsFor(player);
-    const rocks = nearbyAsteroidCandidates(playerX, playerZ, censusRange, asteroidFallback);
-    const field = state.world && state.world.asteroidField;
+    const field = state.world?.asteroidField;
+    const rocks = asteroidQueryScratch;
+    rocks.length = 0;
+    const queryRadius = censusRange + ASTEROID_QUERY_RADIUS_PAD;
+    const lastDormantRockCount = collectRocks(index ? index.radarAsteroids : asteroidList, false, playerX, playerZ, queryRadius)
+      + collectRocks(field?.rocks, true, playerX, playerZ, queryRadius);
     const fieldVer = field && Number.isFinite(field.version) ? field.version : 0;
     const asteroidVersion = `${fieldVer}|${lastDormantRockCount}`;
 
-    // Static sector hazards and the Ceres furnace intake.
-    staticHazardScratch.length = 0;
-    const sectorHazards = state.world && state.world.activeSector && state.world.activeSector.hazards;
-    if (Array.isArray(sectorHazards)) {
-      for (let i = 0; i < sectorHazards.length; i += 1) staticHazardScratch.push(sectorHazards[i]);
-    }
-    if (sectorId === FURNACE_INTAKE.sectorId) {
-      staticHazardScratch.push({ type: 'furnace', center: FURNACE_INTAKE.mouth, radius: FURNACE_INTAKE.mouthRadius });
-    }
+    // Only the count participates in invalidation. The chart paints the sector terrain.
+    const sectorHazards = state.world?.activeSector?.hazards;
+    const staticHazardCount = (Array.isArray(sectorHazards) ? sectorHazards.length : 0)
+      + (sectorId === FURNACE_INTAKE.sectorId ? 1 : 0);
 
     let leadAimPos = null;
     if (targetId != null && !blind) {
@@ -3390,7 +3363,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
       roomWalls: census.roomWalls,
       mines: census.mines,
       activeFields: activeFieldSnapshot(state),
-      staticHazards: staticHazardScratch,
+      staticHazardCount,
       heatZone: heatZoneInCurrentSector(state),
       targetId,
       leadAimPos,

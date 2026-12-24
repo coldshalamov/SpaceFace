@@ -14,22 +14,17 @@ import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 
-const censuses = new WeakMap(); // state -> { key, player, census }
+const censuses = new WeakMap();
 
-function censusEpoch(state) {
-  // Integer sim ticks are the epoch when they exist; worker-mirrored states may carry only
-  // the float clock. A state with neither (partial test doubles) is never cached.
-  if (Number.isInteger(state && state.tick)) return `t${state.tick}`;
-  if (Number.isFinite(state && state.simTime)) return `s${state.simTime}`;
-  return null;
+function contactPosition(e, player) {
+  return e && e !== player && !(player && e.id != null && e.id === player.id)
+    && e.alive !== false && e.pos;
 }
 
-function membershipEpoch(state, index) {
-  if (entityIndexReady(state) && Number.isFinite(index.version)) {
-    return index.version;
-  }
-  const list = state && state.entityList;
-  return list && typeof list.length === 'number' ? `l${list.length}` : 0;
+function locate(row, pos, px, pz) {
+  row.dx = pos.x - px;
+  row.dz = pos.z - pz;
+  row.distSq = row.dx * row.dx + row.dz * row.dz;
 }
 
 /**
@@ -40,68 +35,64 @@ function membershipEpoch(state, index) {
  * on every call, membership and hostility once per epoch.
  */
 export function contactCensus(state, playerRef) {
-  const entities = state && state.entities;
-  const player = playerRef !== undefined ? playerRef
-    : (entities && typeof entities.get === 'function' ? entities.get(state.playerId) : null);
-  const index = state && state.entityIndex;
-  // `indexed` means the row list came from the index bucket (indexedShipLikeScan's gate), so
-  // hint-resolution semantics match the bucket walks this replaces.
-  const indexed = entityIndexReady(state) && Array.isArray(index.shipLike);
-  const epoch = censusEpoch(state);
-  const playerTeam = player ? player.team : 0;
-  const key = epoch === null ? null
-    : `${epoch}|v${membershipEpoch(state, index)}|t${playerTeam}`;
+  return readContacts(state, playerRef, true);
+}
 
-  let slot = censuses.get(state);
-  const hit = !!(slot && key !== null && slot.key === key && slot.player === player
-    && slot.census && slot.census.indexed === indexed);
-  let census = slot && slot.census;
-  if (!census) census = { player: null, indexed: false, rows: [] };
+// Sense pips need only e and hostile. Geometry may be stale until the next contactCensus call.
+export function contactMembership(state, playerRef) {
+  return readContacts(state, playerRef, false).rows;
+}
+
+function readContacts(state, playerRef, geometry) {
+  const entities = state?.entities;
+  const player = playerRef !== undefined ? playerRef
+    : (typeof entities?.get === 'function' ? entities.get(state.playerId) : null);
+  const index = state?.entityIndex;
+  const ready = entityIndexReady(state);
+  const indexed = ready && Array.isArray(index.shipLike);
+  const version = ready && Number.isFinite(index.version) ? index.version : null;
+  const count = version === null ? state?.entityList?.length : null;
+  const tick = Number.isInteger(state?.tick) ? state.tick : null;
+  const time = tick === null && Number.isFinite(state?.simTime) ? state.simTime : null;
+  const team = player ? player.team : 0;
+  const slot = censuses.get(state);
+  const census = slot?.census ?? { player, indexed, rows: [] };
+  const rows = census.rows;
+  const px = geometry && player?.pos ? player.pos.x : 0;
+  const pz = geometry && player?.pos ? player.pos.z : 0;
+  if (slot && slot.tick === tick && slot.time === time && slot.version === version
+    && slot.count === count && slot.team === team && census.player === player && census.indexed === indexed) {
+    if (geometry) {
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        // A contact can disappear between paints without another sim step.
+        const pos = contactPosition(row.e, player);
+        if (pos) locate(row, pos, px, pz);
+        else {
+          row.dx = row.dz = 0;
+          row.distSq = Infinity;
+        }
+      }
+    }
+    return census;
+  }
+
   census.player = player;
   census.indexed = indexed;
-  const rows = census.rows;
-
-  if (!hit) {
-    // Membership + hostility: the per-entity predicates every consumer used to re-run.
-    const source = indexedShipLikeScan(state);
-    let n = 0;
-    for (let i = 0; i < source.length; i++) {
-      const e = source[i];
-      // Player exclusion matches by identity AND id: an index hint carrying the player's id
-      // resolves to the same body and must never row up as a contact.
-      if (!e || e === player || (player && e.id != null && e.id === player.id)
-        || e.alive === false || !e.pos) continue;
-      let row = rows[n];
-      if (!row) row = rows[n] = { e: null, dx: 0, dz: 0, distSq: 0, hostile: false };
-      row.e = e;
-      row.hostile = isHostileToPlayer(e, playerTeam, state);
-      n += 1;
-    }
-    rows.length = n;
-    // A clockless state (partial test doubles) gets a fresh census every call rather than a
-    // forever-stale cached one — identical to the per-call walks it replaces.
-    if (key !== null) censuses.set(state, { key, player, census });
-    else censuses.delete(state);
+  const source = indexedShipLikeScan(state);
+  let n = 0;
+  for (let i = 0; i < source.length; i++) {
+    const e = source[i];
+    const pos = contactPosition(e, player);
+    if (!pos) continue;
+    const row = rows[n++] ??= { e: null, dx: 0, dz: 0, distSq: 0, hostile: false };
+    row.e = e;
+    row.hostile = isHostileToPlayer(e, team, state);
+    if (geometry) locate(row, pos, px, pz);
   }
-
-  // Volatile geometry: recompute against the live positions every call. An entity that died or
-  // lost its position inside the tick reads as infinitely far — the old per-call guards'
-  // equivalent for every consumer's range check.
-  const px = player && player.pos ? player.pos.x : 0;
-  const pz = player && player.pos ? player.pos.z : 0;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const e = row.e;
-    if (!e || e === player || (player && e.id != null && e.id === player.id)
-      || e.alive === false || !e.pos) {
-      row.dx = 0;
-      row.dz = 0;
-      row.distSq = Infinity;
-      continue;
-    }
-    row.dx = e.pos.x - px;
-    row.dz = e.pos.z - pz;
-    row.distSq = row.dx * row.dx + row.dz * row.dz;
-  }
+  rows.length = n;
+  // Clockless mirrors must always rebuild. Keep clock and version domains separate.
+  if (tick === null && time === null) censuses.delete(state);
+  else censuses.set(state, { tick, time, version, count, team, census });
   return census;
 }

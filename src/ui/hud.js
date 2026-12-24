@@ -94,7 +94,7 @@ import { liveFlightStopDistance } from './panels/massDelta.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { contactCensus } from './contactCensus.js';
+import { contactCensus, contactMembership } from './contactCensus.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { objectiveText } from './sim/missionRecap.js';
@@ -3235,7 +3235,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
     if (simT - sensePipSweepAtS < SENSE_PIP_SWEEP_S && simT >= sensePipSweepAtS) return;
     sensePipSweepAtS = simT;
-    for (const { e, hostile } of contactCensus(state, player).rows) {
+    for (const { e, hostile } of contactMembership(state, player)) {
       if (hostile && e && e.id != null && !sensePipCandidates.has(e.id) && senseWearsPip(adventureSenseFor(state, e))) {
         sensePipCandidates.add(e.id);
       }

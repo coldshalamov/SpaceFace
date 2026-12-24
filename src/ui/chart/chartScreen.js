@@ -2312,73 +2312,77 @@ export function buildSystemModel(state, sectorId, options = {}) {
  * entity frame the contacts use.
  */
 export function ghostChartMarks(state, sectorId, overrideMarks = null) {
-  const ghost = state && state.bandRadio && state.bandRadio.ghost;
-  let rows = null;
-  if (Array.isArray(overrideMarks) && overrideMarks.length) {
-    rows = overrideMarks.map((m) => (m && typeof m === 'object' ? {
-      packId: m.packId,
-      destX: Number.isFinite(m.destX) ? m.destX : m.x,
-      destZ: Number.isFinite(m.destZ) ? m.destZ : m.z,
-      label: m.label || 'the far lane',
-      holding: m.holding === true,
-      spoofed: m.spoofed === true,
-      spent: m.spent === true,
-      memberIds: Array.isArray(m.memberIds) ? m.memberIds : [],
-    } : null)).filter(Boolean);
-  } else if (ghost && ghost.overheard && typeof ghost.overheard === 'object') {
-    rows = Object.values(ghost.overheard).filter((row) => row && row.packId).map((row) => {
-      const spoof = ghost.spoofed && ghost.spoofed[row.packId];
-      return {
-        packId: row.packId,
-        destX: spoof && Number.isFinite(spoof.x) ? spoof.x : row.x,
-        destZ: spoof && Number.isFinite(spoof.z) ? spoof.z : row.z,
-        label: row.label || 'the far lane',
-        holding: row.holding === true,
-        spoofed: !!spoof,
-        spent: !!(ghost.spent && ghost.spent[row.packId]),
-        memberIds: Array.isArray(row.memberIds) ? row.memberIds : [],
-      };
-    });
-  }
-  if (!rows || !rows.length) return [];
-  const origin = sectorGlobalOrigin(sectorId) || { x: 0, z: 0 };
-  const entities = [];
-  const seen = new Set();
-  const visit = (e) => {
-    if (!e || e.id == null || seen.has(e.id)) return;
-    seen.add(e.id);
-    entities.push(e);
-  };
-  if (state && state.entities && typeof state.entities.values === 'function') {
-    for (const e of state.entities.values()) visit(e);
-  }
-  if (Array.isArray(state && state.entityList)) for (const e of state.entityList) visit(e);
+  const ghost = state?.bandRadio?.ghost;
+  const override = Array.isArray(overrideMarks) && overrideMarks.length > 0;
+  const rows = override ? overrideMarks : ghost?.overheard && Object.values(ghost.overheard);
+  if (!rows?.length) return [];
+
+  // Route each ship once to all the marks it contributes to. Explicit membership
+  // survives squad changes but must not double-count a ship still in the pack.
+  const byPack = new Map();
+  const byMember = new Map();
   const marks = [];
+  function enlist(index, key, mark) {
+    const bucket = index.get(key);
+    if (bucket) bucket.push(mark);
+    else index.set(key, [mark]);
+  }
   for (const row of rows) {
-    if (!row.packId || row.spent) continue;
-    if (!Number.isFinite(row.destX) || !Number.isFinite(row.destZ)) continue;
-    const memberSet = new Set((row.memberIds || []).map(String));
-    let x = 0; let z = 0; let n = 0;
-    for (const e of entities) {
-      if (!e || e.alive === false || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
-      if (e.type !== 'ship' && e.type !== 'drone') continue;
-      const ai = e.data && e.data.ai;
-      const packId = ai && (ai.wingId != null && ai.wingId !== '' ? String(ai.wingId) : (ai.squadId != null && ai.squadId !== '' ? String(ai.squadId) : null));
-      if ((!packId || packId !== String(row.packId)) && !memberSet.has(String(e.id))) continue;
-      x += e.pos.x; z += e.pos.z; n += 1;
+    if (!row?.packId || (override ? row.spent === true : ghost.spent?.[row.packId])) continue;
+    const spoof = override ? null : ghost.spoofed?.[row.packId];
+    const x = override ? row.destX : spoof?.x;
+    const z = override ? row.destZ : spoof?.z;
+    const destX = Number.isFinite(x) ? x : row.x;
+    const destZ = Number.isFinite(z) ? z : row.z;
+    if (!Number.isFinite(destX) || !Number.isFinite(destZ)) continue;
+    const pack = String(row.packId);
+    const mark = { row, pack, destX, destZ, spoofed: override ? row.spoofed === true : !!spoof, x: 0, z: 0, n: 0 };
+    marks.push(mark);
+    enlist(byPack, pack, mark);
+    if (Array.isArray(row.memberIds)) {
+      for (const id of new Set(row.memberIds.map(String))) enlist(byMember, id, mark);
     }
-    if (!n) continue; // the pack is gone: its mark is cleared with it
-    marks.push({
+  }
+  if (!marks.length) return [];
+  const seen = new Set();
+  function add(mark, pos) {
+    mark.x += pos.x;
+    mark.z += pos.z;
+    mark.n++;
+  }
+  function visit(e) {
+    if (e?.id == null || seen.has(e.id)) return;
+    seen.add(e.id);
+    if ((e.type !== 'ship' && e.type !== 'drone') || e.alive === false
+      || !Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) return;
+    const ai = e.data?.ai;
+    const id = ai?.wingId != null && ai.wingId !== '' ? ai.wingId : ai?.squadId;
+    const pack = id == null ? '' : String(id);
+    const wing = pack && byPack.get(pack);
+    if (wing) for (const mark of wing) add(mark, e.pos);
+    const members = byMember.size && byMember.get(String(e.id));
+    if (members) for (const mark of members) {
+      if (!pack || mark.pack !== pack) add(mark, e.pos);
+    }
+  }
+  if (typeof state?.entities?.values === 'function') for (const e of state.entities.values()) visit(e);
+  if (Array.isArray(state?.entityList)) for (const e of state.entityList) visit(e);
+
+  const origin = sectorGlobalOrigin(sectorId) || { x: 0, z: 0 };
+  const result = [];
+  for (const { n, row, x, z, destX, destZ, spoofed } of marks) {
+    if (!n) continue;
+    result.push({
       id: `ghost:${row.packId}`,
       packId: row.packId,
       x: x / n, z: z / n,
-      destX: origin.x + row.destX, destZ: origin.z + row.destZ,
-      label: row.label,
+      destX: origin.x + destX, destZ: origin.z + destZ,
+      label: row.label || 'the far lane',
       holding: row.holding === true,
-      spoofed: row.spoofed === true,
+      spoofed,
     });
   }
-  return marks;
+  return result;
 }
 
 function liveLocalContacts(state, isHostile, player, sectorId, sensorRead) {
