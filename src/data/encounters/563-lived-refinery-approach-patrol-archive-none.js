@@ -1,8 +1,9 @@
 // SHADE ON THE REFINERY APPROACH — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_refinery_approach_patrol_archive_none",
   "title": "SHADE ON THE REFINERY APPROACH",
   "factionId": "faction_archive",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "ARCHIVIST: Hold at refinery approach. The shade is not on your manifest.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "ring",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The patrol has one working lamp and no spare explanation.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "ARCHIVIST marks the stop before the scanner warms.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The shade has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "The refinery approach hums at one level. Your throttle is not it.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "ring",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "ARCHIVIST: We hold. Quiet engines, patient hands.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "ring",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Scan complete. The shade remains in the same place.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_refinery_approach_patrol_archive_none",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": 2,
-      "reason": "lived_refinery_approach_patrol_archive_none",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Question filed. ARCHIVIST has to answer it next shift.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": 2,
-      "reason": "lived_refinery_approach_patrol_archive_none",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left. The patrol kept its route through refinery approach.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": -1,
-      "reason": "lived_refinery_approach_patrol_archive_none",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "ring",
+    "toll": false,
+    "hail": "ARCHIVIST: Hold at refinery approach. The shade is not on your manifest.",
+    "lines": [
+      "The patrol has one working lamp and no spare explanation.",
+      "ARCHIVIST marks the stop before the scanner warms.",
+      "The shade has a serial someone still loves.",
+      "The refinery approach hums at one level. Your throttle is not it."
+    ],
+    "work": "ARCHIVIST: We hold. Quiet engines, patient hands.",
+    "spoken": {
+      "a": "Scan complete. The shade remains in the same place.",
+      "b": "Question filed. ARCHIVIST has to answer it next shift.",
+      "c": "You left. The patrol kept its route through refinery approach."
     }
-  ]
-};
-
-export const encounterOrder = 563;
-export const trigger = deepFreeze({
-  "id": "lived_refinery_approach_patrol_archive_none",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "refinery_approach"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 563;
+export const trigger = deepFreeze(livedTrigger(spec.id, "refinery_approach"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

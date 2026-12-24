@@ -1,8 +1,9 @@
 // SKIFF SATURDAY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "skiff_saturday",
   "title": "SKIFF SATURDAY",
   "factionId": "faction_free",
@@ -51,169 +52,25 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "HOLLIS: No adults in the loop. Hold the outside.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "orbit",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "Three kid skiffs. One water-can buoy. No guns.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "Adults in the loop become the hazard.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 6,
-      "motion": "orbit",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "HOLLIS: No hurry in this berth. Hold.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "orbit",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "A can changes hands. Nobody files a kill.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "skiff_saturday",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": 2,
-      "reason": "skiff_saturday",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "You timed it. The winner already knew.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": 2,
-      "reason": "skiff_saturday",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You ordered it stopped. They will do it tomorrow, wider.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": -1,
-      "reason": "skiff_saturday",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "orbit",
+    "toll": false,
+    "hail": "HOLLIS: No adults in the loop. Hold the outside.",
+    "lines": [
+      "Three kid skiffs. One water-can buoy. No guns.",
+      "Adults in the loop become the hazard."
+    ],
+    "work": "HOLLIS: No hurry in this berth. Hold.",
+    "spoken": {
+      "a": "A can changes hands. Nobody files a kill.",
+      "b": "You timed it. The winner already knew.",
+      "c": "You ordered it stopped. They will do it tomorrow, wider."
     }
-  ]
-};
-
-export const encounterOrder = 382;
-export const trigger = deepFreeze({
-  "id": "skiff_saturday",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "colony"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 382;
+export const trigger = deepFreeze(livedTrigger(spec.id, "colony"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

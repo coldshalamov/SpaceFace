@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { livedSpec } from '../src/data/livedVignette.js';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,9 +13,9 @@ const DIR = join(ROOT, 'src/data/encounters');
 const AUTHORED_ORDERS = [391, 433, 448, 466, 495, 511, 540, 555, 566];
 
 function specFromModule(source) {
-  const match = source.match(/(?:export )?const spec = ([\s\S]*?);\s*export const encounterOrder/);
-  assert.ok(match, 'generated encounter exposes the compiled JSON specification');
-  return JSON.parse(match[1]);
+  const match = source.match(/(?:export )?const spec = livedSpec\(([\s\S]*?)\);\s*export const encounterOrder/);
+  assert.ok(match, 'generated encounter exposes its story inputs');
+  return livedSpec(JSON.parse(match[1]));
 }
 
 function generateWithoutDiskWrites() {

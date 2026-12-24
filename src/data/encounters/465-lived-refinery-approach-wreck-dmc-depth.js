@@ -2,9 +2,10 @@
 // DUST P1d voice pass: Ceres Refinery card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 import { stationLine } from '../communityPersonality.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_refinery_approach_wreck_dmc_depth",
   "title": "CRADLE ON THE REFINERY APPROACH",
   "factionId": "faction_dmc",
@@ -45,197 +46,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "FOREMAN: Wreck on the approach carries a cradle stamp. Registry grades before torches.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "ring",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The hull number stops mid-digit, the way shift one stopped mid-shift.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "FOREMAN keeps the torch pointed at the deck. A cut here is a moral act.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The cradle has two prior owners. Both are listed; neither complained.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": stationLine('station_ceres', 1) || 'Pre-owned, barely sank, the registry says, with a straight face.',
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "ring",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "ring",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "FOREMAN: Holding. Tragedy keeps hours; the scale keeps tonnage.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "ring",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Plate read. The registry lists a grade, a shift, and no final owner.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_refinery_approach_wreck_dmc_depth",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": 2,
-      "reason": "lived_refinery_approach_wreck_dmc_depth",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Wreck held. The registry passed it twice; nothing drifted but its price.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": 2,
-      "reason": "lived_refinery_approach_wreck_dmc_depth",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left it. The cradle keeps its slow turn, third owner pending.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": -1,
-      "reason": "lived_refinery_approach_wreck_dmc_depth",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "ring",
+    "toll": false,
+    "hail": "FOREMAN: Wreck on the approach carries a cradle stamp. Registry grades before torches.",
+    "lines": [
+      "The hull number stops mid-digit, the way shift one stopped mid-shift.",
+      "FOREMAN keeps the torch pointed at the deck. A cut here is a moral act.",
+      "The cradle has two prior owners. Both are listed; neither complained.",
+      stationLine('station_ceres', 1) || 'Pre-owned, barely sank, the registry says, with a straight face.'
+    ],
+    "work": "FOREMAN: Holding. Tragedy keeps hours; the scale keeps tonnage.",
+    "spoken": {
+      "a": "Plate read. The registry lists a grade, a shift, and no final owner.",
+      "b": "Wreck held. The registry passed it twice; nothing drifted but its price.",
+      "c": "You left it. The cradle keeps its slow turn, third owner pending."
     }
-  ]
-};
-
-export const encounterOrder = 465;
-export const trigger = deepFreeze({
-  "id": "lived_refinery_approach_wreck_dmc_depth",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "refinery_approach"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 465;
+export const trigger = deepFreeze(livedTrigger(spec.id, "refinery_approach"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

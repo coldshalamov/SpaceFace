@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Writes externalOnly lived-vignette encounter modules (orders 372+).
+// Edit story inputs here. Shared timing, branch ids and settlements live in
+// src/data/livedVignette.js and expand only when a scene is first used.
 // A plain run is a dry run: it reports drift and writes nothing. Pass --write to
 // regenerate, then run scripts/build-encounter-index.mjs.
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -798,15 +800,6 @@ function moreScenes(startOrder, usedKeys) {
   return out;
 }
 
-// RC-16 — the pre-offer beat used to run 25–35 s of silent motion before the choice
-// appeared. Cap the total timed orbit before 'offer' at ten seconds: a short move,
-// one-beat pauses between color lines, and the work beat takes whatever is left.
-const PRE_OFFER_BUDGET_S = 10;
-const MOVE_S = 2;
-const COLOR_PAUSE_S = 1;
-// RC-14 — a toll is a debit: "Pay the count" charges the count instead of granting it.
-const TOLL_CR = 36;
-
 // SEED-PC-08 — one generated choice opens only when the hull has the named hardware.
 // The interpreter hides it; this stamp is what a regen writes onto that scene.
 const HARDWARE_CHOICE = Object.freeze({
@@ -1109,7 +1102,7 @@ function curatedReceipts(row, recipe) {
   };
 }
 
-function curatedPhases(row, recipe) {
+function physicalStory(row, recipe) {
   const motion = MOTION[row.verb];
   const isToll = recipe.kind === 'toll';
   const copy = RC459_COPY[recipe.kind];
@@ -1120,97 +1113,26 @@ function curatedPhases(row, recipe) {
   // Once-ever scenes never repeat a transmitted line: every spoken string carries the
   // scene's own place so two curated vignettes can never read the same words.
   const tail = ` — ${row.title}.`;
-  const phases = [
-    { id: 'spawn', verb: 'spawn', next: recipe.prop ? 'prop' : 'hail' },
-  ];
-  if (recipe.prop) {
-    const off = RC459_PROP_OFFSETS[recipe.kind] || PROP_TOW_OFFSET;
-    phases.push({
-      id: 'prop', verb: 'prop',
-      scanLabel: row.prop || (row.title || 'canister').split(' ')[0],
-      dx: off.dx, dz: off.dz, radius: 9, mass: 48, next: 'hail',
-    });
-  } else if (row.prop) {
-    // Baseline phase ID retained as a dormant noop (compatibility): the old module ran a
-    // real prop phase here; the curated recipe does not need it, but the ID survives.
-    phases.push({ id: 'prop', verb: 'noop' });
-  }
-  phases.push({ id: 'hail', verb: 'say', line: curatedHail(row) + tail, channel: 'info', primary: true, next: 'move' });
-  phases.push({ id: 'move', verb: 'motion', seconds: MOVE_S, motion, next: 'a0' });
-  row.color.forEach((line, index) => {
-    const sayId = `a${index}`;
-    const pauseId = `p${index}`;
-    const next = index === row.color.length - 1 ? 'work' : `a${index + 1}`;
-    // The stock color lines were filler; the phase IDs stay as dormant no-ops and the
-    // pauses keep the authored pre-offer budget. Only factual copy transmits now.
-    phases.push({ id: sayId, verb: 'noop', next: pauseId });
-    phases.push({ id: pauseId, verb: 'motion', seconds: COLOR_PAUSE_S, motion, next });
-  });
-  phases.push({
-    id: 'work',
-    verb: 'motion',
-    seconds: Math.max(2, PRE_OFFER_BUDGET_S - MOVE_S - COLOR_PAUSE_S * row.color.length),
-    motion,
-    next: 'work_line',
-  });
-  phases.push({
-    id: 'work_line',
-    verb: 'say',
-    line: fill(copy.instruction) + tail,
-    channel: 'info',
-    next: 'offer',
-  });
-  const onChoice = isToll
-    ? { a: 'charge_a', b: 'await_b', c: 'await_c' }
-    : { a: 'await_a', b: 'charge_b', c: 'await_c' };
-  phases.push({ id: 'offer', verb: 'offer', windowS: 56, motion, onChoice });
-
-  const aSteps = isToll ? RC459_STEPS.toll_pass : RC459_STEPS[recipe.kind];
-  const bSteps = isToll
-    ? RC459_STEPS.toll_weight
-    : [{ kind: 'meet', of: 'hull_0', dist: 60, maxSpeed: 5, holdS: 2 }];
-  if (isToll) {
-    phases.push({ id: 'charge_a', verb: 'charge', amount: 36, reason: row.id, next: 'await_a' });
-  } else {
-    phases.push({ id: 'charge_b', verb: 'charge', amount: chargeB, reason: `${row.id}:sponsor`, next: 'await_b' });
-  }
-  for (const [choiceId, stepsList, nextPhase] of [
-    ['a', aSteps, 'grant_a'],
-    ['b', bSteps, 'rep_b'],
-    ['c', [{ kind: 'depart', dist: 180, far: 1000 }], 'done_c'],
-  ]) {
-    phases.push({
-      id: `await_${choiceId}`,
-      verb: 'await',
-      timeoutS: 120,
-      // A lapsed branch speaks what the ledger actually holds: the paid toll and the
-      // funded relief both keep their debit and say so; unpaid asks owe nothing.
-      timeoutLine: isToll && choiceId === 'a'
-        ? `${row.voice}: Count paid, no pass. The lane reopens when the hull crosses — or the count stands and we log the stop at ${placeLabel}.`
-        : !isToll && choiceId === 'b'
-          ? `${row.voice}: The ${chargeB} cr stays spent — the relief still runs on your credit at ${placeLabel}; the close-in just never came — ${row.title}.`
-          : `${row.voice}: Time ran out on the ${String(row.prop || 'work').toLowerCase()} ask — ${row.title}. Nothing owed either way — the lane forgets it.`,
-      // Relief meets a stopped player under five WU/s for two continuous seconds.
-      // Brake at the captured berth for that handoff; the escort and departure
-      // branches still retain their authored procession.
-      keepMotion: recipe.keepMotion === true && (isToll || choiceId !== 'b'),
-      steps: stepsList,
-      next: nextPhase,
-    });
-  }
-  phases.push({ id: 'grant_a', verb: 'grant', amount: isToll ? 0 : grantA, reason: row.id, next: 'rep_a' });
-  phases.push({ id: 'rep_a', verb: 'rep', factionId: row.factionId, delta: 2, reason: row.id, next: 'done_a' });
-  phases.push({ id: 'rep_b', verb: 'rep', factionId: row.factionId, delta: isToll ? 1 : 3, reason: `${row.id}:sponsor`, next: 'done_b' });
-  // Legacy phase IDs stay (dormant no-ops) so compiled references and phase-ID sets survive;
-  // the receipts ride d.resolve alone — say_* must not repeat them.
-  for (const choiceId of ['a', 'b', 'c']) {
-    phases.push({ id: `say_${choiceId}`, verb: 'noop' });
-    phases.push({ id: `done_${choiceId}`, verb: 'resolve', outcome: choiceId });
-  }
-  phases.push({ id: 'cost_a', verb: 'noop' });
-  phases.push({ id: 'rep_c', verb: 'noop' });
-  phases.push({ id: 'grant_b', verb: 'noop' });
-  return phases;
+  const off = RC459_PROP_OFFSETS[recipe.kind] || PROP_TOW_OFFSET;
+  const prop = recipe.prop ? {
+    id: 'prop', verb: 'prop', scanLabel: row.prop || (row.title || 'canister').split(' ')[0],
+    dx: off.dx, dz: off.dz, radius: 9, mass: 48, next: 'hail',
+  } : row.prop ? { id: 'prop', verb: 'noop' } : undefined;
+  const unpaid = `${row.voice}: Time ran out on the ${String(row.prop || 'work').toLowerCase()} ask — ${row.title}. Nothing owed either way — the lane forgets it.`;
+  return {
+    motion, prop, hail: curatedHail(row) + tail, silentBeats: row.color.length,
+    work: fill(copy.instruction) + tail,
+    physical: {
+      isToll, grantA, chargeB, keepMotion: recipe.keepMotion === true,
+      aSteps: isToll ? RC459_STEPS.toll_pass : RC459_STEPS[recipe.kind],
+      bSteps: isToll ? RC459_STEPS.toll_weight : [{ kind: 'meet', of: 'hull_0', dist: 60, maxSpeed: 5, holdS: 2 }],
+      timeout: {
+        a: isToll ? `${row.voice}: Count paid, no pass. The lane reopens when the hull crosses — or the count stands and we log the stop at ${placeLabel}.` : unpaid,
+        b: isToll ? unpaid : `${row.voice}: The ${chargeB} cr stays spent — the relief still runs on your credit at ${placeLabel}; the close-in just never came — ${row.title}.`,
+        c: unpaid,
+      },
+    },
+  };
 }
 
 function stampHardwareChoice(row) {
@@ -1235,64 +1157,15 @@ const AUTHORED_COLOR_INTERSTITIALS = {
   566: 'DISPATCH counts the hulks aloud, and skips the same one every time.',
 };
 
-function phasesFor(row) {
-  const recipe = RC459_RECIPES[row.order];
-  if (recipe) return curatedPhases(row, recipe);
-  const motion = MOTION[row.verb];
-  const phases = [
-    { id: 'spawn', verb: 'spawn', next: row.prop ? 'prop' : 'hail' },
-  ];
-  if (row.prop) {
-    phases.push({
-      id: 'prop', verb: 'prop', scanLabel: row.prop, dx: 54, dz: -28, radius: 9, mass: 48, next: 'hail',
-    });
-  }
-  phases.push({ id: 'hail', verb: 'say', line: row.hail, channel: 'info', primary: true, next: 'move' });
-  phases.push({ id: 'move', verb: 'motion', seconds: MOVE_S, motion, next: 'a0' });
-  row.color.forEach((line, index) => {
-    const sayId = `a${index}`;
-    const pauseId = `p${index}`;
-    const next = index === row.color.length - 1 ? 'work' : `a${index + 1}`;
-    const interstitial = index === 2 ? AUTHORED_COLOR_INTERSTITIALS[row.order] : null;
-    phases.push({ id: sayId, verb: 'say', line, channel: 'info', next: interstitial ? 'a2x' : pauseId });
-    if (interstitial) {
-      phases.push({ id: 'a2x', verb: 'say', line: interstitial, channel: 'info', next: pauseId });
-    }
-    phases.push({ id: pauseId, verb: 'motion', seconds: COLOR_PAUSE_S, motion, next });
-  });
-  phases.push({
-    id: 'work',
-    verb: 'motion',
-    seconds: Math.max(2, PRE_OFFER_BUDGET_S - MOVE_S - COLOR_PAUSE_S * row.color.length),
-    motion,
-    next: 'work_line',
-  });
-  phases.push({
-    id: 'work_line',
-    verb: 'say',
-    line: VOICE_PASS[row.order]?.work || `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
-    channel: 'info',
-    next: 'offer',
-  });
-  const onChoice = {};
-  for (const choice of row.choices) onChoice[choice.id] = `say_${choice.id}`;
-  phases.push({ id: 'offer', verb: 'offer', windowS: 56, motion, onChoice });
-  for (const choice of row.choices) {
-    const isTollPay = row.situation === 'toll' && choice.id === 'a';
-    const grant = choice.id === 'a' && !isTollPay ? 36 : 0;
-    const rep = choice.id === 'c' ? -1 : 2;
-    const next = isTollPay ? `cost_${choice.id}` : grant ? `grant_${choice.id}` : `rep_${choice.id}`;
-    // The voice pass edited the spoken say_* lines only; the body receipts keep the
-    // templated text the shipped modules carry.
-    phases.push({ id: `say_${choice.id}`, verb: 'say', line: VOICE_PASS[row.order]?.receipts?.[choice.id] ?? row.receipts[choice.id], channel: 'info', next });
-    if (isTollPay) phases.push({ id: `cost_${choice.id}`, verb: 'cost', amount: TOLL_CR, reason: row.id, next: `grant_${choice.id}` });
-    // The grant phase stays (the interpreter skips amount ≤ 0) — a paid toll just no
-    // longer pays the player; the debit already happened on the cost phase.
-    if (grant || isTollPay) phases.push({ id: `grant_${choice.id}`, verb: 'grant', amount: grant, reason: row.id, next: `rep_${choice.id}` });
-    phases.push({ id: `rep_${choice.id}`, verb: 'rep', factionId: row.factionId, delta: rep, reason: row.id, next: `done_${choice.id}` });
-    phases.push({ id: `done_${choice.id}`, verb: 'resolve', outcome: choice.id });
-  }
-  return phases;
+function storyFor(row) {
+  const voice = VOICE_PASS[row.order];
+  return {
+    motion: MOTION[row.verb], toll: row.situation === 'toll',
+    prop: row.prop ? { id: 'prop', verb: 'prop', scanLabel: row.prop, dx: 54, dz: -28, radius: 9, mass: 48, next: 'hail' } : undefined,
+    hail: row.hail, lines: row.color, interstitial: AUTHORED_COLOR_INTERSTITIALS[row.order],
+    work: voice?.work || `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
+    spoken: { ...row.receipts, ...voice?.receipts },
+  };
 }
 
 // DUST P1d voice pass: eight generated scenes were hand-edited after generation (their
@@ -1506,21 +1379,7 @@ function rowText(row) {
     cast,
     choices,
     timeoutChoice: choices[choices.length - 1].id,
-    phases: phasesFor(row),
-  };
-  const trigger = {
-    id: row.id,
-    tier: 'ambient',
-    deck: 'civilian',
-    weight: 1,
-    zoneTypes: [row.place],
-    script: 'selfRegistered',
-    fallbackScript: 'whisper',
-    pressureCost: 6,
-    cooldownS: 900,
-    proximity: true,
-    rare: true,
-    gates: { externalOnly: true },
+    story: recipe ? physicalStory(row, recipe) : storyFor(row),
   };
   const body = {
     shape: {
@@ -1562,14 +1421,15 @@ function rowText(row) {
     + voiceNote
     + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
     + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n`
+    + `import { livedSpec, livedTrigger } from '../livedVignette.js';\n`
     + voiceImport + `\n`
-    + `${specLine}${JSON.stringify(spec, null, 2)};\n\n`
+    + `${specLine}livedSpec(${JSON.stringify(spec, null, 2)});\n\n`
     + `export const encounterOrder = ${row.order};\n`
-    + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
+    + `export const trigger = deepFreeze(livedTrigger(spec.id, ${JSON.stringify(row.place)}));\n`
     + `export const runtime = lazyVignette(spec);\n`
     + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
   return voicePass?.expr
-    ? text.replace(`"line": "__VOICE_PASS_EXPR_${row.order}__"`, `"line": ${voicePass.expr}`)
+    ? text.replace(`"__VOICE_PASS_EXPR_${row.order}__"`, () => voicePass.expr)
     : text;
 }
 

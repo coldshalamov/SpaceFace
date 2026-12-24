@@ -1,8 +1,9 @@
 // VISOR ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_outlaw_zone_salvage_scn_named",
   "title": "VISOR ON THE OUTLAW ZONE",
   "factionId": "faction_scn",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "CLERK: The visor came loose at outlaw zone. We have not called it scrap.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "weave",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "Their salvage clamp has one tooth bent toward the wreck.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "weave",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "CLERK tags loose mass before anyone brings a torch.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "weave",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The visor has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "weave",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "The outlaw zone hums at one level. Your throttle is not it.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "weave",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "weave",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "CLERK: We hold. Quiet engines, patient hands.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "weave",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Piece secured. The cut starts after the ownership mark.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_outlaw_zone_salvage_scn_named",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": 2,
-      "reason": "lived_outlaw_zone_salvage_scn_named",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Owner marked. CLERK kept the saws cold for one shift.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": 2,
-      "reason": "lived_outlaw_zone_salvage_scn_named",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left it. The visor remains loose at outlaw zone.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": -1,
-      "reason": "lived_outlaw_zone_salvage_scn_named",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "weave",
+    "toll": false,
+    "hail": "CLERK: The visor came loose at outlaw zone. We have not called it scrap.",
+    "lines": [
+      "Their salvage clamp has one tooth bent toward the wreck.",
+      "CLERK tags loose mass before anyone brings a torch.",
+      "The visor has a serial someone still loves.",
+      "The outlaw zone hums at one level. Your throttle is not it."
+    ],
+    "work": "CLERK: We hold. Quiet engines, patient hands.",
+    "spoken": {
+      "a": "Piece secured. The cut starts after the ownership mark.",
+      "b": "Owner marked. CLERK kept the saws cold for one shift.",
+      "c": "You left it. The visor remains loose at outlaw zone."
     }
-  ]
-};
-
-export const encounterOrder = 553;
-export const trigger = deepFreeze({
-  "id": "lived_outlaw_zone_salvage_scn_named",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "outlaw_zone"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 553;
+export const trigger = deepFreeze(livedTrigger(spec.id, "outlaw_zone"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

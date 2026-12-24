@@ -1,8 +1,9 @@
 // SATCHEL ON THE RADIATION FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-export const spec = {
+export const spec = livedSpec({
   "id": "lived_radiation_field_archive_pitborn_depth",
   "title": "SATCHEL ON THE RADIATION FIELD",
   "factionId": "faction_pitborn",
@@ -43,240 +44,45 @@ export const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "PIT: The satchel carries a name at Radiation Field. Read it without adding one. — SATCHEL ON THE RADIATION FIELD.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "orbit",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "noop",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "noop",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "noop",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "noop",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "orbit",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "PIT: Bring your hull inside sixty of us and hold under five for a two-count — the scan needs a clean read. — SATCHEL ON THE RADIATION FIELD.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "orbit",
-      "onChoice": {
-        "a": "await_a",
-        "b": "charge_b",
-        "c": "await_c"
+  "story": {
+    "motion": "orbit",
+    "hail": "PIT: The satchel carries a name at Radiation Field. Read it without adding one. — SATCHEL ON THE RADIATION FIELD.",
+    "silentBeats": 4,
+    "work": "PIT: Bring your hull inside sixty of us and hold under five for a two-count — the scan needs a clean read. — SATCHEL ON THE RADIATION FIELD.",
+    "physical": {
+      "isToll": false,
+      "grantA": 24,
+      "chargeB": 18,
+      "keepMotion": false,
+      "aSteps": [
+        {
+          "kind": "meet",
+          "of": "hull_0",
+          "dist": 60,
+          "maxSpeed": 5,
+          "holdS": 2
+        }
+      ],
+      "bSteps": [
+        {
+          "kind": "meet",
+          "of": "hull_0",
+          "dist": 60,
+          "maxSpeed": 5,
+          "holdS": 2
+        }
+      ],
+      "timeout": {
+        "a": "PIT: Time ran out on the work ask — SATCHEL ON THE RADIATION FIELD. Nothing owed either way — the lane forgets it.",
+        "b": "PIT: The 18 cr stays spent — the relief still runs on your credit at Radiation Field; the close-in just never came — SATCHEL ON THE RADIATION FIELD.",
+        "c": "PIT: Time ran out on the work ask — SATCHEL ON THE RADIATION FIELD. Nothing owed either way — the lane forgets it."
       }
-    },
-    {
-      "id": "charge_b",
-      "verb": "charge",
-      "amount": 18,
-      "reason": "lived_radiation_field_archive_pitborn_depth:sponsor",
-      "next": "await_b"
-    },
-    {
-      "id": "await_a",
-      "verb": "await",
-      "timeoutS": 120,
-      "timeoutLine": "PIT: Time ran out on the work ask — SATCHEL ON THE RADIATION FIELD. Nothing owed either way — the lane forgets it.",
-      "keepMotion": false,
-      "steps": [
-        {
-          "kind": "meet",
-          "of": "hull_0",
-          "dist": 60,
-          "maxSpeed": 5,
-          "holdS": 2
-        }
-      ],
-      "next": "grant_a"
-    },
-    {
-      "id": "await_b",
-      "verb": "await",
-      "timeoutS": 120,
-      "timeoutLine": "PIT: The 18 cr stays spent — the relief still runs on your credit at Radiation Field; the close-in just never came — SATCHEL ON THE RADIATION FIELD.",
-      "keepMotion": false,
-      "steps": [
-        {
-          "kind": "meet",
-          "of": "hull_0",
-          "dist": 60,
-          "maxSpeed": 5,
-          "holdS": 2
-        }
-      ],
-      "next": "rep_b"
-    },
-    {
-      "id": "await_c",
-      "verb": "await",
-      "timeoutS": 120,
-      "timeoutLine": "PIT: Time ran out on the work ask — SATCHEL ON THE RADIATION FIELD. Nothing owed either way — the lane forgets it.",
-      "keepMotion": false,
-      "steps": [
-        {
-          "kind": "depart",
-          "dist": 180,
-          "far": 1000
-        }
-      ],
-      "next": "done_c"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 24,
-      "reason": "lived_radiation_field_archive_pitborn_depth",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_pitborn",
-      "delta": 2,
-      "reason": "lived_radiation_field_archive_pitborn_depth",
-      "next": "done_a"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_pitborn",
-      "delta": 3,
-      "reason": "lived_radiation_field_archive_pitborn_depth:sponsor",
-      "next": "done_b"
-    },
-    {
-      "id": "say_a",
-      "verb": "noop"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "noop"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "noop"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
-    },
-    {
-      "id": "cost_a",
-      "verb": "noop"
-    },
-    {
-      "id": "rep_c",
-      "verb": "noop"
-    },
-    {
-      "id": "grant_b",
-      "verb": "noop"
     }
-  ]
-};
-
-export const encounterOrder = 428;
-export const trigger = deepFreeze({
-  "id": "lived_radiation_field_archive_pitborn_depth",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "radiation_field"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 428;
+export const trigger = deepFreeze(livedTrigger(spec.id, "radiation_field"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

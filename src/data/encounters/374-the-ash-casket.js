@@ -1,8 +1,9 @@
 // ASH CASKET — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "ash_casket",
   "title": "ASH CASKET",
   "factionId": "faction_choir",
@@ -51,13 +52,10 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "prop"
-    },
-    {
+  "story": {
+    "motion": "creep",
+    "toll": false,
+    "prop": {
       "id": "prop",
       "verb": "prop",
       "scanLabel": "ASH CASKET",
@@ -67,163 +65,22 @@ const spec = {
       "mass": 48,
       "next": "hail"
     },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "CANTOR: No drive. Match burn. Do not pass inside the ash.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "creep",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The casket has no transponder, only a name tape.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "Half burn is the whole courtesy.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 6,
-      "motion": "creep",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "CANTOR: Holding. The lane keeps its own clock.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "creep",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Ash arrives whole. You were the outside station.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "ash_casket",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_choir",
-      "delta": 2,
-      "reason": "ash_casket",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "You matched. The lane did not inhale it.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_choir",
-      "delta": 2,
-      "reason": "ash_casket",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You passed wide. The casket kept its pace.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_choir",
-      "delta": -1,
-      "reason": "ash_casket",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+    "hail": "CANTOR: No drive. Match burn. Do not pass inside the ash.",
+    "lines": [
+      "The casket has no transponder, only a name tape.",
+      "Half burn is the whole courtesy."
+    ],
+    "work": "CANTOR: Holding. The lane keeps its own clock.",
+    "spoken": {
+      "a": "Ash arrives whole. You were the outside station.",
+      "b": "You matched. The lane did not inhale it.",
+      "c": "You passed wide. The casket kept its pace."
     }
-  ]
-};
-
-export const encounterOrder = 374;
-export const trigger = deepFreeze({
-  "id": "ash_casket",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "civilian_core"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 374;
+export const trigger = deepFreeze(livedTrigger(spec.id, "civilian_core"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

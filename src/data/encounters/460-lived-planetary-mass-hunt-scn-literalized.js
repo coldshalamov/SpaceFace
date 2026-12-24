@@ -1,8 +1,9 @@
 // PLAQUE ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_planetary_mass_hunt_scn_literalized",
   "title": "PLAQUE ON THE PLANETARY MASS",
   "factionId": "faction_scn",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "CLERK: We found the plaque trail crossing planetary mass. Stay outside it.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "face",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The search grid has a gap where the old beacon failed.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "face",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "CLERK reads each empty square before moving the scope.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "face",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The plaque has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "face",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "Nobody in planetary mass looks up for engine noise.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "face",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "face",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "CLERK: No hurry in this berth. Hold.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "face",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "The mark held. Your bearing put the trail back together.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_planetary_mass_hunt_scn_literalized",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": 2,
-      "reason": "lived_planetary_mass_hunt_scn_literalized",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Bearing shared. CLERK kept the original search lead.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": 2,
-      "reason": "lived_planetary_mass_hunt_scn_literalized",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left. The plaque trail kept crossing planetary mass.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_scn",
-      "delta": -1,
-      "reason": "lived_planetary_mass_hunt_scn_literalized",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "face",
+    "toll": false,
+    "hail": "CLERK: We found the plaque trail crossing planetary mass. Stay outside it.",
+    "lines": [
+      "The search grid has a gap where the old beacon failed.",
+      "CLERK reads each empty square before moving the scope.",
+      "The plaque has a serial someone still loves.",
+      "Nobody in planetary mass looks up for engine noise."
+    ],
+    "work": "CLERK: No hurry in this berth. Hold.",
+    "spoken": {
+      "a": "The mark held. Your bearing put the trail back together.",
+      "b": "Bearing shared. CLERK kept the original search lead.",
+      "c": "You left. The plaque trail kept crossing planetary mass."
     }
-  ]
-};
-
-export const encounterOrder = 460;
-export const trigger = deepFreeze({
-  "id": "lived_planetary_mass_hunt_scn_literalized",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "planetary_mass"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 460;
+export const trigger = deepFreeze(livedTrigger(spec.id, "planetary_mass"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

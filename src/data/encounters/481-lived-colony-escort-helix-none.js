@@ -1,8 +1,9 @@
 // CASKET ON THE COLONY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_colony_escort_helix_none",
   "title": "CASKET ON THE COLONY",
   "factionId": "faction_helix",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "HX-12 — VARIANCE FILE OPEN. CASKET IS IN THE LANE. NO ACTION REQUIRED.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "creep",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The escort beacon has been taped over at the wrong end.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "HX-12 checks the trailing lamp before calling the lead clear.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The casket has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "Boost all you like; colony keeps its own volume.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "creep",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "creep",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "HX-12: Holding. The lane keeps its own clock.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "creep",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Lead taken. The escorted hull kept its lamps behind yours.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_colony_escort_helix_none",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_helix",
-      "delta": 2,
-      "reason": "lived_colony_escort_helix_none",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Flank clear. No second signal followed the crossing.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_helix",
-      "delta": 2,
-      "reason": "lived_colony_escort_helix_none",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left. HX-12 kept the casket on the marked course.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_helix",
-      "delta": -1,
-      "reason": "lived_colony_escort_helix_none",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "creep",
+    "toll": false,
+    "hail": "HX-12 — VARIANCE FILE OPEN. CASKET IS IN THE LANE. NO ACTION REQUIRED.",
+    "lines": [
+      "The escort beacon has been taped over at the wrong end.",
+      "HX-12 checks the trailing lamp before calling the lead clear.",
+      "The casket has a serial someone still loves.",
+      "Boost all you like; colony keeps its own volume."
+    ],
+    "work": "HX-12: Holding. The lane keeps its own clock.",
+    "spoken": {
+      "a": "Lead taken. The escorted hull kept its lamps behind yours.",
+      "b": "Flank clear. No second signal followed the crossing.",
+      "c": "You left. HX-12 kept the casket on the marked course."
     }
-  ]
-};
-
-export const encounterOrder = 481;
-export const trigger = deepFreeze({
-  "id": "lived_colony_escort_helix_none",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "colony"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 481;
+export const trigger = deepFreeze(livedTrigger(spec.id, "colony"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

@@ -1,8 +1,9 @@
 // RELIEF LAMP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "relief_lamp",
   "title": "RELIEF LAMP",
   "factionId": "faction_dmc",
@@ -43,169 +44,25 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "FOREMAN: Lamp's yours. Cone stays red till you say. I ain't staying for pretty.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "depart",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The offgoing hull is already unlatched.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "depart",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "Pretty is not a shift change.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "depart",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 6,
-      "motion": "depart",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "FOREMAN: Holding. The count finishes when it finishes.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "depart",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Relief owns the face. The red cone finally dies.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "relief_lamp",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": 2,
-      "reason": "relief_lamp",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "They waited. The cone stayed honest.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": 2,
-      "reason": "relief_lamp",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You flew it. The cone belongs to a stranger again.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_dmc",
-      "delta": -1,
-      "reason": "relief_lamp",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "depart",
+    "toll": false,
+    "hail": "FOREMAN: Lamp's yours. Cone stays red till you say. I ain't staying for pretty.",
+    "lines": [
+      "The offgoing hull is already unlatched.",
+      "Pretty is not a shift change."
+    ],
+    "work": "FOREMAN: Holding. The count finishes when it finishes.",
+    "spoken": {
+      "a": "Relief owns the face. The red cone finally dies.",
+      "b": "They waited. The cone stayed honest.",
+      "c": "You flew it. The cone belongs to a stranger again."
     }
-  ]
-};
-
-export const encounterOrder = 376;
-export const trigger = deepFreeze({
-  "id": "relief_lamp",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "refinery_approach"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 376;
+export const trigger = deepFreeze(livedTrigger(spec.id, "refinery_approach"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

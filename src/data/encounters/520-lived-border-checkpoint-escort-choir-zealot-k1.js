@@ -1,8 +1,9 @@
 // PLAQUE ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_border_checkpoint_escort_choir_zealot_k1",
   "title": "PLAQUE ON THE BORDER CHECKPOINT",
   "factionId": "faction_free",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "CANTOR: Keep the plaque behind your drive through border checkpoint. No passing.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "orbit",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The escort beacon has been taped over at the wrong end.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "CANTOR checks the trailing lamp before calling the lead clear.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The plaque has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "Boost all you like; border checkpoint keeps its own volume.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "orbit",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "CANTOR: Holding. The lane keeps its own clock.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "orbit",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Lead taken. The escorted hull kept its lamps behind yours.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_border_checkpoint_escort_choir_zealot_k1",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": 2,
-      "reason": "lived_border_checkpoint_escort_choir_zealot_k1",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Flank clear. No second signal followed the crossing.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": 2,
-      "reason": "lived_border_checkpoint_escort_choir_zealot_k1",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left. CANTOR kept the plaque on the marked course.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_free",
-      "delta": -1,
-      "reason": "lived_border_checkpoint_escort_choir_zealot_k1",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "orbit",
+    "toll": false,
+    "hail": "CANTOR: Keep the plaque behind your drive through border checkpoint. No passing.",
+    "lines": [
+      "The escort beacon has been taped over at the wrong end.",
+      "CANTOR checks the trailing lamp before calling the lead clear.",
+      "The plaque has a serial someone still loves.",
+      "Boost all you like; border checkpoint keeps its own volume."
+    ],
+    "work": "CANTOR: Holding. The lane keeps its own clock.",
+    "spoken": {
+      "a": "Lead taken. The escorted hull kept its lamps behind yours.",
+      "b": "Flank clear. No second signal followed the crossing.",
+      "c": "You left. CANTOR kept the plaque on the marked course."
     }
-  ]
-};
-
-export const encounterOrder = 520;
-export const trigger = deepFreeze({
-  "id": "lived_border_checkpoint_escort_choir_zealot_k1",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "border_checkpoint"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 520;
+export const trigger = deepFreeze(livedTrigger(spec.id, "border_checkpoint"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

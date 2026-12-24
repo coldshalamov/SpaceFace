@@ -1,8 +1,9 @@
 // GASKET ON THE RADIATION FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_radiation_field_toll_vael_follow_on",
   "title": "GASKET ON THE RADIATION FIELD",
   "factionId": "faction_vael",
@@ -43,204 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "VAEL: The gasket is due at radiation field. Pay, dispute, or keep moving.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "orbit",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The toll board has one number and three kinds of handwriting.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "VAEL counts the queue by hull, not by promise.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The gasket has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "Full burn changes the distance, not how radiation field sounds.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "orbit",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "VAEL: Holding. The count finishes when it finishes.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "orbit",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Count cleared. The gasket crossed radiation field under your name.",
-      "channel": "info",
-      "next": "cost_a"
-    },
-    {
-      "id": "cost_a",
-      "verb": "cost",
-      "amount": 36,
-      "reason": "lived_radiation_field_toll_vael_follow_on",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 0,
-      "reason": "lived_radiation_field_toll_vael_follow_on",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_vael",
-      "delta": 2,
-      "reason": "lived_radiation_field_toll_vael_follow_on",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Dispute logged. VAEL kept the original count intact.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_vael",
-      "delta": 2,
-      "reason": "lived_radiation_field_toll_vael_follow_on",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "Declined. The gasket stays on their side of radiation field.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_vael",
-      "delta": -1,
-      "reason": "lived_radiation_field_toll_vael_follow_on",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "orbit",
+    "toll": true,
+    "hail": "VAEL: The gasket is due at radiation field. Pay, dispute, or keep moving.",
+    "lines": [
+      "The toll board has one number and three kinds of handwriting.",
+      "VAEL counts the queue by hull, not by promise.",
+      "The gasket has a serial someone still loves.",
+      "Full burn changes the distance, not how radiation field sounds."
+    ],
+    "work": "VAEL: Holding. The count finishes when it finishes.",
+    "spoken": {
+      "a": "Count cleared. The gasket crossed radiation field under your name.",
+      "b": "Dispute logged. VAEL kept the original count intact.",
+      "c": "Declined. The gasket stays on their side of radiation field."
     }
-  ]
-};
-
-export const encounterOrder = 484;
-export const trigger = deepFreeze({
-  "id": "lived_radiation_field_toll_vael_follow_on",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "radiation_field"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 484;
+export const trigger = deepFreeze(livedTrigger(spec.id, "radiation_field"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {

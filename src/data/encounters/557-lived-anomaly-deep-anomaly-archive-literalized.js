@@ -1,8 +1,9 @@
 // PUCK ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { lazyVignette } from '../../systems/vignetteInterpreter.js';
+import { livedSpec, livedTrigger } from '../livedVignette.js';
 
-const spec = {
+const spec = livedSpec({
   "id": "lived_anomaly_deep_anomaly_archive_literalized",
   "title": "PUCK ON THE ANOMALY DEEP",
   "factionId": "faction_archive",
@@ -43,197 +44,27 @@ const spec = {
     }
   ],
   "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "ARCHIVIST: The puck signal repeats from anomaly deep. Do not answer its second voice.",
-      "channel": "info",
-      "primary": true,
-      "next": "move"
-    },
-    {
-      "id": "move",
-      "verb": "motion",
-      "seconds": 2,
-      "motion": "orbit",
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The instrument needle returns to zero one beat too late.",
-      "channel": "info",
-      "next": "p0"
-    },
-    {
-      "id": "p0",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a1"
-    },
-    {
-      "id": "a1",
-      "verb": "say",
-      "line": "ARCHIVIST keeps the receiver muted between each pass.",
-      "channel": "info",
-      "next": "p1"
-    },
-    {
-      "id": "p1",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a2"
-    },
-    {
-      "id": "a2",
-      "verb": "say",
-      "line": "The puck has a serial someone still loves.",
-      "channel": "info",
-      "next": "p2"
-    },
-    {
-      "id": "p2",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "a3"
-    },
-    {
-      "id": "a3",
-      "verb": "say",
-      "line": "The noise in anomaly deep was running before your drive.",
-      "channel": "info",
-      "next": "p3"
-    },
-    {
-      "id": "p3",
-      "verb": "motion",
-      "seconds": 1,
-      "motion": "orbit",
-      "next": "work"
-    },
-    {
-      "id": "work",
-      "verb": "motion",
-      "seconds": 4,
-      "motion": "orbit",
-      "next": "work_line"
-    },
-    {
-      "id": "work_line",
-      "verb": "say",
-      "line": "ARCHIVIST: Holding. The work decides when it is done.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "windowS": 56,
-      "motion": "orbit",
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Return recorded. The second voice arrived on the old timestamp.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 36,
-      "reason": "lived_anomaly_deep_anomaly_archive_literalized",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": 2,
-      "reason": "lived_anomaly_deep_anomaly_archive_literalized",
-      "next": "done_a"
-    },
-    {
-      "id": "done_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "Traces aligned. ARCHIVIST found the same missing interval.",
-      "channel": "info",
-      "next": "rep_b"
-    },
-    {
-      "id": "rep_b",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": 2,
-      "reason": "lived_anomaly_deep_anomaly_archive_literalized",
-      "next": "done_b"
-    },
-    {
-      "id": "done_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left it unread. The signal stayed at anomaly deep.",
-      "channel": "info",
-      "next": "rep_c"
-    },
-    {
-      "id": "rep_c",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": -1,
-      "reason": "lived_anomaly_deep_anomaly_archive_literalized",
-      "next": "done_c"
-    },
-    {
-      "id": "done_c",
-      "verb": "resolve",
-      "outcome": "c"
+  "story": {
+    "motion": "orbit",
+    "toll": false,
+    "hail": "ARCHIVIST: The puck signal repeats from anomaly deep. Do not answer its second voice.",
+    "lines": [
+      "The instrument needle returns to zero one beat too late.",
+      "ARCHIVIST keeps the receiver muted between each pass.",
+      "The puck has a serial someone still loves.",
+      "The noise in anomaly deep was running before your drive."
+    ],
+    "work": "ARCHIVIST: Holding. The work decides when it is done.",
+    "spoken": {
+      "a": "Return recorded. The second voice arrived on the old timestamp.",
+      "b": "Traces aligned. ARCHIVIST found the same missing interval.",
+      "c": "You left it unread. The signal stayed at anomaly deep."
     }
-  ]
-};
-
-export const encounterOrder = 557;
-export const trigger = deepFreeze({
-  "id": "lived_anomaly_deep_anomaly_archive_literalized",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "anomaly_deep"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 900,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
   }
 });
+
+export const encounterOrder = 557;
+export const trigger = deepFreeze(livedTrigger(spec.id, "anomaly_deep"));
 export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
