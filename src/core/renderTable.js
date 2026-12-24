@@ -498,28 +498,33 @@ export function createRenderTableWriter(descriptor, options = {}) {
   }
 
   function fillRow(rows, o, state, e, generation, archetype) {
-    const pos = e.pos;
-    const vel = e.vel;
-    const quat = e.quat;
+    // A roster mixes many different entity shapes. Read each optional dial
+    // once for both the numeric column and its presence bit.
+    const {
+      hull, hullMax, shield, shieldMax, fuel, fuelMax, heat, heatMax, cap, capMax,
+      mass, ttl, radius, team, scale, boost, pos, vel, quat, physicsBody, collides,
+      isPlayer, physicsSleeping, occupantGeneration, flags: bodyFlags,
+    } = e;
+    const energy = boost?.energy, maxBoost = boost?.max;
     const free = !!quat;
     let flags = 0;
     if (e.alive !== false) flags |= RENDER_FLAG.ALIVE;
-    if (e.flags && e.flags.docked) flags |= RENDER_FLAG.DOCKED;
+    if (bodyFlags?.docked) flags |= RENDER_FLAG.DOCKED;
     if (isDying(state, e)) flags |= RENDER_FLAG.DYING;
     if (isCloaked(state, e)) flags |= RENDER_FLAG.CLOAKED;
-    if (e.physicsSleeping === true) flags |= RENDER_FLAG.SLEEPING;
+    if (physicsSleeping === true) flags |= RENDER_FLAG.SLEEPING;
     if (free) flags |= RENDER_FLAG.FREE_ATTITUDE;
-    if (e.physicsBody?.dynamic === false) flags |= RENDER_FLAG.FIXED;
-    if (e.collides) flags |= RENDER_FLAG.COLLIDES;
-    if (e.isPlayer) flags |= RENDER_FLAG.PLAYER;
-    if (e.flags?.noInterp) flags |= RENDER_FLAG.NO_INTERPOLATION;
+    if (physicsBody?.dynamic === false) flags |= RENDER_FLAG.FIXED;
+    if (collides) flags |= RENDER_FLAG.COLLIDES;
+    if (isPlayer) flags |= RENDER_FLAG.PLAYER;
+    if (bodyFlags?.noInterp) flags |= RENDER_FLAG.NO_INTERPOLATION;
     if (typeof e.activity?.pinnedExact === 'boolean') {
       flags |= RENDER_FLAG.CLASSIFIED;
       if (e.activity.pinnedExact) flags |= RENDER_FLAG.PINNED_EXACT;
     }
     rows[o] = e.id;
     rows[o + RENDER_ROW.GENERATION] = generation;
-    rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(e.occupantGeneration) ? e.occupantGeneration : 0;
+    rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(occupantGeneration) ? occupantGeneration : 0;
     rows[o + RENDER_ROW.FLAGS] = flags;
     rows[o + RENDER_ROW.X] = pos ? finiteOr(pos.x) : 0;
     rows[o + RENDER_ROW.Y] = pos ? finiteOr(pos.y) : 0;
@@ -537,77 +542,68 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.ROT] = finiteOr(e.rot);
     rows[o + RENDER_ROW.BANK] = finiteOr(e.bank);
     rows[o + RENDER_ROW.PITCH] = finiteOr(e.pitch);
-    rows[o + RENDER_ROW.SCALE] = Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
+    rows[o + RENDER_ROW.SCALE] = Number.isFinite(scale) && scale > 0 ? scale : 1;
     rows[o + RENDER_ROW.VX] = vel ? finiteOr(vel.x) : 0;
     rows[o + RENDER_ROW.VZ] = vel ? finiteOr(vel.z) : 0;
     rows[o + RENDER_ROW.ANG] = finiteOr(e.angVel);
-    const hullMax = e.hullMax;
-    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(finiteOr(e.hull) / hullMax) : 1;
-    const shieldMax = e.shieldMax;
-    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(finiteOr(e.shield) / shieldMax) : 0;
+    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(finiteOr(hull) / hullMax) : 1;
+    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(finiteOr(shield) / shieldMax) : 0;
     // Drive state from the reads the renderer already makes (vfx _engineDriveFor / _actuatorsFor):
     // kernel throttle telemetry, the boosting flag, and the applied reverse actuator.
     // Kernel-flown craft carry no throttle on their frame; their slewed command rides
     // data.propulsionRuntime.cmdThrottle (the same source the remote-engine audio reads),
     // so it publishes here or a facade row would read a burning ship as coasting.
     const frame = e._flightFrame;
-    let throttle = 0;
-    let frameThrottle = false;
-    if (frame) {
-      if (Number.isFinite(frame.throttle)) { throttle = frame.throttle; frameThrottle = true; }
-      else if (Number.isFinite(frame.commandedThrottle)) { throttle = frame.commandedThrottle; frameThrottle = true; }
-    }
-    if (!frameThrottle) {
-      const cmd = e.data && e.data.propulsionRuntime && e.data.propulsionRuntime.cmdThrottle;
-      if (Number.isFinite(cmd)) throttle = cmd;
-    }
+    const cmd = Number.isFinite(frame?.throttle) ? frame.throttle
+      : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
+      : e.data?.propulsionRuntime?.cmdThrottle;
+    const throttle = finiteOr(cmd);
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
-    rows[o + RENDER_ROW.BOOST] = e.flags && e.flags.boosting ? 1 : 0;
+    rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
     rows[o + RENDER_ROW.REVERSE] = reverseActuator(state, e, frame);
-    rows[o + RENDER_ROW.TEAM] = finiteOr(e.team);
+    rows[o + RENDER_ROW.TEAM] = finiteOr(team);
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
     rows[o + RENDER_ROW.VY] = finiteOr(vel?.y);
-    rows[o + RENDER_ROW.HULL_VALUE] = finiteOr(e.hull);
+    rows[o + RENDER_ROW.HULL_VALUE] = finiteOr(hull);
     rows[o + RENDER_ROW.HULL_MAX] = finiteOr(hullMax);
-    rows[o + RENDER_ROW.SHIELD_VALUE] = finiteOr(e.shield);
+    rows[o + RENDER_ROW.SHIELD_VALUE] = finiteOr(shield);
     rows[o + RENDER_ROW.SHIELD_MAX] = finiteOr(shieldMax);
-    rows[o + RENDER_ROW.RADIUS] = finiteOr(e.radius);
+    rows[o + RENDER_ROW.RADIUS] = finiteOr(radius);
     rows[o + RENDER_ROW.VISUAL_KEY] = 0;
-    const boost = e.boost;
-    rows[o + RENDER_ROW.CAP] = finiteOr(e.cap);
-    rows[o + RENDER_ROW.CAP_MAX] = finiteOr(e.capMax);
-    rows[o + RENDER_ROW.FUEL] = finiteOr(e.fuel);
-    rows[o + RENDER_ROW.FUEL_MAX] = finiteOr(e.fuelMax);
-    rows[o + RENDER_ROW.HEAT] = finiteOr(e.heat);
-    rows[o + RENDER_ROW.HEAT_MAX] = finiteOr(e.heatMax);
-    rows[o + RENDER_ROW.MASS] = finiteOr(e.mass);
-    rows[o + RENDER_ROW.TTL] = finiteOr(e.ttl);
-    rows[o + RENDER_ROW.BOOST_ENERGY] = finiteOr(boost?.energy);
-    rows[o + RENDER_ROW.BOOST_MAX] = finiteOr(boost?.max);
-    const nativeMass = e.physicsBody?.mass;
-    rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== e.mass ? finiteOr(nativeMass) : 0;
+    rows[o + RENDER_ROW.CAP] = finiteOr(cap);
+    rows[o + RENDER_ROW.CAP_MAX] = finiteOr(capMax);
+    rows[o + RENDER_ROW.FUEL] = finiteOr(fuel);
+    rows[o + RENDER_ROW.FUEL_MAX] = finiteOr(fuelMax);
+    rows[o + RENDER_ROW.HEAT] = finiteOr(heat);
+    rows[o + RENDER_ROW.HEAT_MAX] = finiteOr(heatMax);
+    rows[o + RENDER_ROW.MASS] = finiteOr(mass);
+    rows[o + RENDER_ROW.TTL] = finiteOr(ttl);
+    rows[o + RENDER_ROW.BOOST_ENERGY] = finiteOr(energy);
+    rows[o + RENDER_ROW.BOOST_MAX] = finiteOr(maxBoost);
+    const nativeMass = physicsBody?.mass;
+    rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== mass ? finiteOr(nativeMass) : 0;
     const remote = options.vitals?.remoteThrottle(e, state);
     rows[o + RENDER_ROW.REMOTE_THROTTLE] = remote ?? -1;
     rows[o + RENDER_ROW.VITALS] =
-      (e.hull !== undefined ? PRESENT.HULL_VALUE : 0)
-      | (e.hullMax !== undefined ? PRESENT.HULL_MAX : 0)
-      | (e.shield !== undefined ? PRESENT.SHIELD_VALUE : 0)
-      | (e.shieldMax !== undefined ? PRESENT.SHIELD_MAX : 0)
-      | (e.radius !== undefined ? PRESENT.RADIUS : 0)
-      | (e.team !== undefined ? PRESENT.TEAM : 0)
-      | (e.cap !== undefined ? PRESENT.CAP : 0)
-      | (e.capMax !== undefined ? PRESENT.CAP_MAX : 0)
-      | (e.fuel !== undefined ? PRESENT.FUEL : 0)
-      | (e.fuelMax !== undefined ? PRESENT.FUEL_MAX : 0)
-      | (e.heat !== undefined ? PRESENT.HEAT : 0)
-      | (e.heatMax !== undefined ? PRESENT.HEAT_MAX : 0)
-      | (e.mass !== undefined ? PRESENT.MASS : 0)
-      | (e.ttl !== undefined ? PRESENT.TTL : 0)
-      | (boost?.energy !== undefined ? PRESENT.BOOST_ENERGY : 0)
-      | (boost?.max !== undefined ? PRESENT.BOOST_MAX : 0)
-      | (e.collides !== undefined ? PRESENT.COLLIDES : 0)
-      | (e.isPlayer !== undefined ? PRESENT.PLAYER : 0)
-      | (e.physicsSleeping !== undefined ? PRESENT.SLEEPING : 0)
+      (hull !== undefined ? PRESENT.HULL_VALUE : 0)
+      | (hullMax !== undefined ? PRESENT.HULL_MAX : 0)
+      | (shield !== undefined ? PRESENT.SHIELD_VALUE : 0)
+      | (shieldMax !== undefined ? PRESENT.SHIELD_MAX : 0)
+      | (radius !== undefined ? PRESENT.RADIUS : 0)
+      | (team !== undefined ? PRESENT.TEAM : 0)
+      | (cap !== undefined ? PRESENT.CAP : 0)
+      | (capMax !== undefined ? PRESENT.CAP_MAX : 0)
+      | (fuel !== undefined ? PRESENT.FUEL : 0)
+      | (fuelMax !== undefined ? PRESENT.FUEL_MAX : 0)
+      | (heat !== undefined ? PRESENT.HEAT : 0)
+      | (heatMax !== undefined ? PRESENT.HEAT_MAX : 0)
+      | (mass !== undefined ? PRESENT.MASS : 0)
+      | (ttl !== undefined ? PRESENT.TTL : 0)
+      | (energy !== undefined ? PRESENT.BOOST_ENERGY : 0)
+      | (maxBoost !== undefined ? PRESENT.BOOST_MAX : 0)
+      | (collides !== undefined ? PRESENT.COLLIDES : 0)
+      | (isPlayer !== undefined ? PRESENT.PLAYER : 0)
+      | (physicsSleeping !== undefined ? PRESENT.SLEEPING : 0)
       | (remote !== undefined ? PRESENT.REMOTE : 0);
   }
 
