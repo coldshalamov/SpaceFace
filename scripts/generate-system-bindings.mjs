@@ -37,15 +37,29 @@ function plantBindings(door) {
   ].join('\n');
 }
 
+// One static graph per door, shared by the async worker and synchronous Node.
+// Re-export under the schedule id so renamed factories need no runtime adapter.
+function doorBindings(door) {
+  const lines = [header];
+  for (const { lane, id, door: scope, binding } of SYSTEM_DECLARATIONS) {
+    if (lane !== 'worker' || scope !== door) continue;
+    const name = binding.exportName;
+    lines.push(`export { ${name === id ? id : name + ' as ' + id} } from '${binding.module}';`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 function bindings(lane) {
   const imports = [], entries = [];
   if (lane === 'node') {
-    const deferred = SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && (d.binding.kind === 'deferred' || d.door));
+    const deferred = SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && d.binding.kind === 'deferred');
     return [
       begin, header,
+      "import * as flight from './flightSystems.js';",
+      "import * as swarm from './swarmSystems.js';",
       ...deferred.map(({ binding }) => `import { ${binding.exportName} } from '${binding.module}';`), '',
       'export function getNodeSystemFactoryTable(options = {}) {',
-      '  return createSystemFactoryTable({ ...options,',
+      '  return createSystemFactoryTable({ ...options, ...flight, ...swarm,',
       ...deferred.map(({ id, binding }) => `    ${id}: ${binding.exportName},`),
       '  });', '}', end,
     ].join('\n');
@@ -54,16 +68,6 @@ function bindings(lane) {
   const ids = declarations.map(d => d.id);
   const aliases = SYSTEM_ALIASES.filter(([, id]) => ids.includes(id));
   validateSystemBindings(ids, aliases, declarations);
-  const loaders = [];
-  if (lane === 'worker') {
-    for (const door of ['flight', 'swarm']) {
-      loaders.push(`  ${door}: () => Promise.all([`);
-      for (const row of declarations.filter(d => d.door === door)) {
-        loaders.push(`    import('${row.binding.module}').then(m => ['${row.id}', m.${row.binding.exportName}]),`);
-      }
-      loaders.push('  ]),');
-    }
-  }
   for (const { id, cap, binding, platformRank, door } of declarations) {
     const { module, exportName, kind, args } = binding;
     if (kind === 'deferred') {
@@ -76,20 +80,21 @@ function bindings(lane) {
     if (kind === 'clone') value = `Object.create(${value})`;
     if (cap.slot) value = `options.${id} || ${value}`;
     const entry = `['${id}', ${value}]`;
-    entries.push(door ? `    ...(!options.door || options.door === '${door}' ? [${entry}] : []),` : `    ${entry},`);
+    entries.push(door ? `    ${door} && ${entry},` : `    ${entry},`);
   }
   return [
     begin, header,
     // Keep the render graph ahead of its HUD consumers, as in the player load waves.
     ...imports.sort((a, b) => a.rank - b.rank).map(entry => entry.line), '',
-    ...(loaders.length ? ['const doorImports = {', ...loaders, '};', ''] : []),
     `function createLookup(${lane === 'worker' ? 'options' : ''}) {`,
     ...(lane === 'worker' ? [
+      "  const flight = !options.door || options.door === 'flight';",
+      "  const swarm = !options.door || options.door === 'swarm';",
       '  const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };',
       '  const campaignOptions = { shouldObserve: state => !isRunSealed(state) };',
     ] : []),
     `  return bindSystemEntries('${lane}', [`, ...entries,
-    '  ], [', ...aliases.map(([name, id]) => `    ['${name}', '${id}'],`),
+    lane === 'worker' ? '  ].filter(Boolean), [' : '  ], [', ...aliases.map(([name, id]) => `    ['${name}', '${id}'],`),
     lane === 'worker' ? '  ], options);' : '  ]);', '}', end,
   ].join('\n');
 }
@@ -98,12 +103,14 @@ export function generateSystemBindings({ check = false } = {}) {
   const errors = [...validateSystemOrder(), ...validateSystemModeDeclarations(), ...validateSystemClockDeclarations()];
   if (errors.length) throw new Error(errors.join('\n'));
   for (const door of ['flight', 'swarm']) {
-    const file = door + 'Plants.js';
-    const path = new URL('../src/runtime/' + file, import.meta.url);
-    const next = plantBindings(door);
-    if (existsSync(path) && readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === next) continue;
-    if (check) throw new Error(file + ' is stale. Run node scripts/generate-system-bindings.mjs');
-    writeFileSync(path, next);
+    for (const [suffix, generate] of [['Plants', plantBindings], ['Systems', doorBindings]]) {
+      const file = door + suffix + '.js';
+      const path = new URL('../src/runtime/' + file, import.meta.url);
+      const next = generate(door);
+      if (existsSync(path) && readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === next) continue;
+      if (check) throw new Error(file + ' is stale. Run node scripts/generate-system-bindings.mjs');
+      writeFileSync(path, next);
+    }
   }
   for (const [lane, file] of [['worker', 'workerSystemFactoryTable.js'], ['node', 'nodeSystemFactoryTable.js'], ['presentation', 'presentationRegistry.js']]) {
     const path = new URL('../src/runtime/' + file, import.meta.url);

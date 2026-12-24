@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import test from 'node:test';
 import esbuild from 'esbuild';
 import { createDevSimWorkerBundleProvider } from '../scripts/lib/devSimWorkerBundle.mjs';
@@ -298,4 +298,10 @@ test('dev worker resolves retail door entries lazily and flight never imports Sw
     }
   }
   assert.deepEqual([...flight].filter(path => workerDoorEntries.get(path) === 'swarm'), []);
+  const { SYSTEM_DECLARATIONS } = await import('../src/sim/schedule.js');
+  for (const { id, lane, door, binding } of SYSTEM_DECLARATIONS) {
+    if (lane !== 'worker' || !door) continue;
+    const path = posix.join('src/runtime', binding.module);
+    assert.equal(flight.has(path), door === 'flight', id);
+  }
 });
