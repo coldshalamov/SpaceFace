@@ -70,14 +70,14 @@ import {
 import {
   commodityLegality,
   isCivilianManifestPayload,
-  isJettisonedCargoPod,
+  isJettisonedCargoPod, JETTISONED_POD_TAG,
 } from './lootShards.js';
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { KillCause, compactKillCausality, impactLinkFromPresentation } from '../combat/killCausality.js';
 import { isHostileToPlayer } from './scanner.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { patrolCanInitiateScan } from './encounterScripts.js';
-import { effectiveRegionalSecurity } from './regionalEcology.js';
+import { effectiveRegionalSecurity, ensureRegionalSector } from './regionalEcology.js';
 import {
   authorityOffenceLadder,
   authorityResponsePolicy,
@@ -114,7 +114,13 @@ import { queryLane, queryTagged, queryTypes, registerEntityTag } from '../core/e
 
 const lawSeatScratch = [];
 const lawWeirPodScratch = [];
-const lawConePodScratch = [];
+const gateGeometry = new WeakMap();
+
+function weirGeometry(weir) {
+  let segments = gateGeometry.get(weir);
+  if (!segments) gateGeometry.set(weir, segments = Object.freeze(customsWeirSegments(weir)));
+  return segments;
+}
 
 
 export const LAW_SECURITY_VERSION = 2;
@@ -402,13 +408,7 @@ export const lawSecurity = {
     this._onLadderFineOffer = (payload) => this._materializeLadderFineOffer(payload || {});
     this._onPlayerSurrender = () => this._beginPlayerSurrender({ asked: true });
     this._onRecordAudit = (payload) => this.auditBuiltRecord(payload || {});
-    this._onHeatChanged = () => {
-      this._syncWantedWarrant(this.state);
-      this._syncHighSecWarrant(this.state, 0);
-      this._syncWantedCheckpoint(this.state);
-      this._syncWantedImpound(this.state);
-      if (this._rcChaseEnabled) this._syncWantedSweep(this.state);
-    };
+    this._onHeatChanged = () => this._syncWantedResponses(this.state, 0);
     this._onImpoundPay = (payload) => this._payWantedImpound(this.state, payload || {});
     this._onSponsorPay = (payload) => this._payWantedSponsor(this.state, payload || {});
     this._onSponsorDocked = (payload) => this._offerSponsorPay(payload || {});
@@ -636,18 +636,12 @@ export const lawSecurity = {
     if (state.mode && state.mode !== 'flight') return;
     this._expireNpcGrudges(state);
     if (this._warrantWaves) this._warrantWaves.update(_dt, state);
-    this._syncWantedWarrant(state);
-    this._syncHighSecWarrant(state, _dt);
-    this._syncWantedCheckpoint(state);
-    this._syncWantedImpound(state);
-    if (this._rcChaseEnabled) {
-      this._syncWantedSweep(state);
-      this._updateWantedSweep(_dt, state);
-    }
+    this._syncWantedResponses(state, _dt);
+    if (this._rcChaseEnabled && state.lawSecurity?.wantedSweep) this._updateWantedSweep(_dt, state);
     // Witness couriers are ordinary traffic; their filing check runs on the flight tick, never
     // inside the 15-tick incident poll — a carrier crossing the 60-WU berth chord inside a poll
     // gap would silently miss its arrival.
-    if (this._rcChaseEnabled) this._updateWitnessReports(state);
+    if (this._rcChaseEnabled && state.lawSecurity?.witnessReports) this._updateWitnessReports(state);
     this._updateWantedCheckpoint(_dt, state);
     this._updateWantedImpound(_dt, state);
     this._updateHeatChallengeWatch(state);
@@ -4333,32 +4327,20 @@ export const lawSecurity = {
     const own = ensureState(state);
     const sectorId = state.world && state.world.currentSectorId;
     const weir = customsWeirForSector(sectorId);
-    if (!weir) {
-      if (own.customsWeir && own.customsWeir.seen === true) {
-        this._emit('customs:weirPresence', { weirId: own.customsWeir.id, inside: false });
-        // Leaving the sector is still leaving the gate: a hull that jumped out mid-visit
-        // unread bolts exactly like one that crossed the corridor's edge.
-        const priorWeir = customsWeirForSector(own.customsWeir.sectorId);
-        if (priorWeir && priorWeir.id === own.customsWeir.id) {
-          this._weirCrossedUnread(priorWeir, own.customsWeir, state);
-        }
-      }
-      own.customsWeir = null;
-      if (this._weirPodDwell) this._weirPodDwell.clear();
-      return;
-    }
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId)
-      : null;
-    const inside = !!(player && player.pos && pointInsideCustomsWeir(weir, player.pos));
-    // A stale record from a DIFFERENT weir (e.g. jumped Helios→Tethys mid-visit) is still a
-    // hull that left that gate — flag the old gate's booth before this sector's takes over.
-    if (own.customsWeir && own.customsWeir.id !== weir.id && own.customsWeir.seen === true) {
+    const player = weir && state.entities?.get?.(state.playerId);
+    const inside = !!(player?.pos && pointInsideCustomsWeir(weir, player.pos));
+    // A jump ends a visit even if the destination has a gate of its own.
+    if (own.customsWeir?.seen === true && (!weir || own.customsWeir.id !== weir.id)) {
       this._emit('customs:weirPresence', { weirId: own.customsWeir.id, inside: false });
       const priorWeir = customsWeirForSector(own.customsWeir.sectorId);
       if (priorWeir && priorWeir.id === own.customsWeir.id) {
         this._weirCrossedUnread(priorWeir, own.customsWeir, state);
       }
+    }
+    if (!weir) {
+      own.customsWeir = null;
+      this._weirPodDwell?.clear();
+      return;
     }
     const prior = own.customsWeir && own.customsWeir.id === weir.id ? own.customsWeir : null;
     const wasSeen = !!(prior && prior.seen === true);
@@ -4371,7 +4353,7 @@ export const lawSecurity = {
       id: weir.id,
       sectorId,
       shape: weir.shape,
-      segments: customsWeirSegments(weir),
+      segments: weirGeometry(weir),
       seen: inside,
       readT,
       readDone,
@@ -4464,25 +4446,14 @@ export const lawSecurity = {
   },
 
   _dwellWeirPods(step, state, weir) {
-    // A live inspection case or a live patrol intercept already owns the scan — same
-    // guard as _dwellWeirPlayer. Without it a dwelled pod's `customs_weir` emit can be
-    // adopted as the patrol's own result and resolve the case 'fined' at 0 credits (D179).
-    // The gate pauses accumulation, but housekeeping (exit-delete, non-contraband-clear,
-    // despawn prune) still runs underneath it — a pod that leaves mid-case must not keep
-    // stale dwell credit toward a scan on re-entry.
-    const gated = activeLawfulInspection(state) || hasLivePatrolScan(state);
     const dwell = this._weirPodDwell || (this._weirPodDwell = new Map());
-    // Same payload-bucket proof as the cone census: no payloads → the walk sees no pods, `seen`
-    // stays empty, and the prune below would drop every dwell row anyway.
-    const index = state && state.entityIndex;
-    const indexed = !!entityIndexLane(state, 'payloads');
-    if (indexed && index.payloads.length === 0) {
-      dwell.clear();
-      return;
-    }
-    // Pods are only ever payload-type rows — the ready index's payloads bucket carries them
-    // in spawn order (same order entityList walks), so the seen/dedupe ordering is identical.
-    const list = indexed ? queryLane(state, 'payloads', lawWeirPodScratch, 'list') : (state.entityList || []);
+    const indexed = entityIndexLane(state, 'payloads');
+    if (indexed && !indexed.length) { dwell.clear(); return; }
+    const list = indexed ? queryTagged(state, JETTISONED_POD_TAG, lawWeirPodScratch) : state.entityList || [];
+    if (!list.length) { dwell.clear(); return; }
+    // Patrol ownership pauses scan credit, but exit and despawn cleanup
+    // still run. A scan event can change the live ledger mid-loop.
+    const gated = activeLawfulInspection(state) || hasLivePatrolScan(state);
     const seen = new Set();
     for (let i = 0; i < list.length; i++) {
       const pod = list[i];
@@ -4531,89 +4502,36 @@ export const lawSecurity = {
       publishCustomsConesQuiet(state, true);
       return;
     }
-    // Empty-payloads early-out: pods are only ever `type === 'payload'` entities, so a live
-    // index with an empty payloads bucket proves pods.length would end 0 and the join below
-    // returns without writes. Same gate as _catchPodsInNets; fixtures without the index keep
-    // the full job-interactable census.
     const index = state.entityIndex;
     const dwell = this._podConeDwell || (this._podConeDwell = new Map());
-    // No live payloads → no pod keys can still accrue; drop the dwell rows outright so a
-    // long session can't leak one entry per pod ever scanned (same proof _weirPodDwell uses).
-    if (entityIndexMarked(index) && index.ready === true
-      && Array.isArray(index.payloads) && index.payloads.length === 0) {
+    if (entityIndexMarked(index) && index.ready === true && Array.isArray(index.payloads) && !index.payloads.length) {
       dwell.clear();
-      // Empty payloads proves pods.length would end 0 — the quiet outcome then hangs on
-      // whether any shipLike carries a scan cone (same test the census applies). Arm or
-      // clear the latch here so the early-skip above keeps meaning over empty worlds.
-      let scannerFound = false;
-      const ships = index.shipLike;
-      if (Array.isArray(ships)) {
-        for (let i = 0; i < ships.length; i += 1) {
-          if (customsScanConeOf(ships[i])) { scannerFound = true; break; }
-        }
-      }
-      if (!scannerFound) {
-        const membership = entityIndexVersion(state);
-        if (membership != null) {
-          this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
-          publishCustomsConesQuiet(state, true);
-        } else {
-          this._customsConesQuiet = null;
-          publishCustomsConesQuiet(state, false);
-        }
-      } else {
-        this._customsConesQuiet = null;
-        publishCustomsConesQuiet(state, false);
-      }
-      dwell.clear();
+      const scannerFound = Array.isArray(index.shipLike) && index.shipLike.some(customsScanConeOf);
+      const empty = quietMembership != null && !scannerFound;
+      this._customsConesQuiet = empty ? { membership: quietMembership, armedTick: quietTick } : null;
+      publishCustomsConesQuiet(state, empty);
       return;
     }
-    const pods = this._coneScratchPods || (this._coneScratchPods = []);
-    const occluders = this._coneScratchOccluders || (this._coneScratchOccluders = []);
-    const scanners = this._coneScratchScanners || (this._coneScratchScanners = []);
-    pods.length = 0;
-    occluders.length = 0;
-    scanners.length = 0;
-    // isJettisonedCargoPod requires type 'payload': visit only the payloads lane for pods so
-    // a pod-free tick never touches the other four lanes at all. Fixtures without a live
-    // index keep the full job-interactable census.
-    const indexLive = !!entityIndexLane(state, 'payloads');
-    if (indexLive) {
-      const conePods = queryLane(state, 'payloads', lawConePodScratch, 'list');
-      for (let i = 0; i < conePods.length; i++) {
-        const entity = conePods[i];
-        if (entity && entity.pos && isJettisonedCargoPod(entity)) pods.push(entity);
-      }
-      lawConePodScratch.length = 0;
-    } else {
-      forEachJobInteractable(state, (entity) => {
-        if (entity.pos && isJettisonedCargoPod(entity)) pods.push(entity);
-      });
-    }
-    if (pods.length === 0) {
-      for (const key of dwell.keys()) dwell.delete(key);
-      return;
-    }
-    // Scanners/occluders are only worth the lane sweep once pods exist.
+
+    // Only jettisoned cargo needs a scan. The lane keeps the same entity-list
+    // order as the old payload census and walks the roster on cold fixtures.
+    const pods = queryTagged(state, JETTISONED_POD_TAG, this._coneScratchPods ??= []);
+    let count = 0;
+    for (const pod of pods) if (pod.pos && isJettisonedCargoPod(pod)) pods[count++] = pod;
+    pods.length = count;
+    if (!count) { dwell.clear(); return; }
+
+    const occluders = this._coneScratchOccluders ??= [];
+    const scanners = this._coneScratchScanners ??= [];
+    occluders.length = scanners.length = 0;
     forEachJobInteractable(state, (entity) => {
       if (!entity.pos) return;
       if (customsScanConeOf(entity)) scanners.push(entity);
       if (entity.type === 'ship' && entity.collides !== false) occluders.push(entity);
     });
-    if (scanners.length === 0 || pods.length === 0) {
-      for (const key of dwell.keys()) dwell.delete(key);
-      const membership = entityIndexVersion(state);
-      if (membership != null && scanners.length === 0 && pods.length === 0) {
-        this._customsConesQuiet = { membership, armedTick: state.tick | 0 };
-        publishCustomsConesQuiet(state, true);
-      } else {
-        this._customsConesQuiet = null;
-        publishCustomsConesQuiet(state, false);
-      }
-      return;
-    }
     this._customsConesQuiet = null;
     publishCustomsConesQuiet(state, false);
+    if (!scanners.length) { dwell.clear(); return; }
 
     const shipViews = this._coneScratchShipViews || (this._coneScratchShipViews = []);
     shipViews.length = 0;
@@ -4719,9 +4637,29 @@ export const lawSecurity = {
   // point (never on the player). Scan-band crimes stay a search-zone slip. Nets post a
   // lane checkpoint instead of a hunter (see _syncWantedCheckpoint). Impound posts a yard
   // and a clerk from reserve (see _syncWantedImpound).
-  _syncWantedWarrant(state) {
+  // A heat edge and a simulation step must run the same ordered response.
+  // A clear sheet still has work when a previous response needs to stand
+  // down. Once active, each phase re-reads live heat after earlier events.
+  _syncWantedResponses(state, dt) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     const own = ensureState(state);
+    if (!own.wantedWarrant && !own.highSecWarrant && !own.wantedCheckpoint
+        && !own.wantedImpound && !(this._rcChaseEnabled && own.wantedSweep)
+        && !isPlayerWanted(state) && wantedTierFor(state.player?.heat) === WANTED_TIER.NONE) {
+      ensureRegionalSector(state, currentSectorId(state));
+      own.highSecWantedS = 0;
+      return;
+    }
+    this._syncWantedWarrant(state, own);
+    this._syncHighSecWarrant(state, dt);
+    this._syncWantedCheckpoint(state);
+    this._syncWantedImpound(state);
+    if (this._rcChaseEnabled) this._syncWantedSweep(state);
+  },
+
+  _syncWantedWarrant(state, prepared) {
+    if (!state || (state.mode && state.mode !== 'flight')) return;
+    const own = prepared || ensureState(state);
     const tier = wantedTierFor(state.player && state.player.heat);
     const warrant = own.wantedWarrant && typeof own.wantedWarrant === 'object'
       ? own.wantedWarrant
@@ -7760,8 +7698,12 @@ function lawfulInspectionSuspicion(state, economySystem) {
 function hasLivePatrolScan(state) {
   const live = state?.encounterDirector?.live;
   if (!live || typeof live !== 'object') return false;
-  return Object.values(live).some((entry) => entry
-    && (entry.script === 'patrolScan' || entry.shapeId === 'patrol_scan'));
+  for (const key in live) {
+    if (!Object.hasOwn(live, key)) continue;
+    const entry = live[key];
+    if (entry?.script === 'patrolScan' || entry?.shapeId === 'patrol_scan') return true;
+  }
+  return false;
 }
 
 function selectHeliosInspectionPatrol(state, player, alreadySettled = new Set()) {
@@ -9215,7 +9157,7 @@ function normalizeWitnessReports(raw) {
  * station hull within `radius` WU of the carrier. Mirrors ordinary traffic's docking chord
  * (traffic.js `dist < 60`); a dead or unlawful station accepts nothing.
  */
-function lawfulBerthNear(state, pos, radius) {
+function lawfulBerthNear(state, pos, radius, requirePublicId = false) {
   const anchor = finiteLawPoint(pos);
   if (!state || !anchor || !state.entities || typeof state.entities.values !== 'function') return null;
   const limitSq = Math.max(0, Number(radius) || 0) ** 2;
@@ -9226,6 +9168,7 @@ function lawfulBerthNear(state, pos, radius) {
     const entity = stations[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (entity.type !== 'station' || !isLawful(entity)) continue;
+    if (requirePublicId && (entity.data?.stationId || entity.data?.worldRecordId) == null) continue;
     const d2 = distance2(entity.pos, anchor);
     if (d2 <= limitSq && d2 < bestD2) { best = entity; bestD2 = d2; }
   }
@@ -9239,28 +9182,11 @@ function lawfulBerthNear(state, pos, radius) {
  * carries), never the session entity id.
  */
 function nearestLawfulStation(state, pos) {
-  const anchor = finiteLawPoint(pos);
-  if (!state || !anchor || !state.entities || typeof state.entities.values !== 'function') return null;
-  let best = null;
-  let bestD2 = Infinity;
-  const stations = queryLane(state, 'stations', lawSeatScratch, 'map');
-  for (let i = 0; i < stations.length; i++) {
-    const entity = stations[i];
-    if (!entity || entity.alive === false || !entity.pos) continue;
-    if (entity.type !== 'station' || !isLawful(entity)) continue;
-    const stationId = entity.data && (entity.data.stationId || entity.data.worldRecordId);
-    if (stationId == null) continue;
-    const d2 = distance2(entity.pos, anchor);
-    if (d2 < bestD2) {
-      best = {
-        stationId: String(stationId),
-        name: (entity.data && (entity.data.name || entity.data.label)) || entity.name || String(stationId),
-      };
-      bestD2 = d2;
-    }
-  }
-  lawSeatScratch.length = 0;
-  return best;
+  const station = lawfulBerthNear(state, pos, Infinity, true);
+  if (!station) return null;
+  const { stationId, worldRecordId, name, label } = station.data;
+  const id = String(stationId || worldRecordId);
+  return { stationId: id, name: name || label || station.name || id };
 }
 
 function memorialSiteId(entity, payload) {

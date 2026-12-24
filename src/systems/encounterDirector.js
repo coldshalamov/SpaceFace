@@ -102,7 +102,7 @@ import { removeCargo } from './cargo.js';
 import {
   effectiveRegionalSecurity,
   regionalEcologyReadout,
-  regionalEncounterWeight,
+  regionalEncounterPlan,
 } from './regionalEcology.js';
 import {
   DUST_FIRE_GAP_S,
@@ -4189,15 +4189,16 @@ function clearCeresActivityAmbushMarker(entity) {
  *                  levelBand }>
  */
 export function planEncounters(seed, sectorId, dayIndex, zones, ecologyState = null, encounterCatalog = ENCOUNTERS) {
-  const out = [];
-  if (!Array.isArray(zones) || !zones.length) return out;
+  const day = dayIndex | 0;
+  if (day < 0) return [];
+  const deck = prepareEncounterDeck(sectorId, zones, ecologyState, encounterCatalog);
+  if (!deck) return [];
   // PQ-171.01 shape budget: the meter buckets sightings by fixed sim hour
   // (floor(t / ENCOUNTER_SHAPE_HOUR_SECONDS)), and every planned delay stays inside its day, so
   // the budget window is the fixed hour the day falls in — SHAPE_BUCKET_DAYS sector-days. Plan
-  // the bucket's days in order, carry the grammar-key counts forward, and planEncountersDay's
+  // the bucket's days in order, carry the grammar-key counts forward, and drawEncountersDay's
   // retry skips any key already at ENCOUNTER_SHAPE_BUDGET_PER_HOUR. At most SHAPE_BUCKET_DAYS
   // day-plans per call — no recursion, no cache, and identical draws at any bucket position.
-  const day = dayIndex | 0;
   const bucketStart = Math.max(0, Math.floor(day / SHAPE_BUCKET_DAYS) * SHAPE_BUCKET_DAYS);
   const shapeCounts = new Map();
   // E6 variety floor: shapes already scheduled inside this hour bucket lose the unseen draw
@@ -4205,14 +4206,47 @@ export function planEncounters(seed, sectorId, dayIndex, zones, ecologyState = n
   // be the only offer when more eligible shapes exist. A Map, not a Set: the guarantee splice
   // path below can drop a placed item, and only a count can un-mark it.
   const seenShapes = new Map();
-  let items = out;
+  let items;
   for (let prior = bucketStart; prior <= day; prior++) {
-    items = planEncountersDay(seed, sectorId, prior, zones, ecologyState, encounterCatalog, shapeCounts, seenShapes);
+    items = drawEncountersDay(seed, sectorId, prior, deck, shapeCounts, seenShapes);
   }
   return items;
 }
 
 const SHAPE_BUCKET_DAYS = ENCOUNTER_SHAPE_HOUR_SECONDS / ENCOUNTER_REPETITION_DAY_SECONDS;
+
+function plannerZones(zones) {
+  const zonesByType = new Map();
+  for (const z of zones) {
+    if (!z || !z.type || !z.center) continue;
+    if (!zonesByType.has(z.type)) zonesByType.set(z.type, []);
+    zonesByType.get(z.type).push(z);
+  }
+  return zonesByType;
+}
+
+function passesSectorGates(g, sectorId, secDef, security) {
+  if (!g) return true;
+  if (Array.isArray(g.sectorIds) && !g.sectorIds.includes(sectorId)) return false;
+  if (Number.isFinite(g.minSectorTier) && (!secDef || (secDef.tier | 0) < g.minSectorTier)) return false;
+  if (Number.isFinite(g.maxSecurity) && security > g.maxSecurity) return false;
+  if (Number.isFinite(g.minSecurity) && security < g.minSecurity) return false;
+  return true;
+}
+
+// Both dust routes respect once-per-save consumption, home sectors and rotation.
+// Daily offers apply security gates. Live presentations match the occupied zone.
+function dustDraw(sectorId, { catalog, started, rotation }, rng, eligible) {
+  const candidates = Object.values(catalog || ENCOUNTERS).filter((e) => {
+    if (!isDustLaneEncounter(e) || started?.[e.id] != null) return false;
+    if (e.ambientScene === true && Array.isArray(e.sectorIds) && !e.sectorIds.includes(sectorId)) return false;
+    return eligible(e);
+  });
+  if (!candidates.length) return null;
+  return weightedDraw(candidates, rng, (e) => (
+    (e.weight || 1) * (rotation && !(rotation[e.id] > 0) ? DUST_UNSEEN_WEIGHT : 1)
+  ));
+}
 
 // ── DUST P1b: the additive dust lane (design/program/dust/EXPOSURE_AUDIT.md §5) ──────────────────
 // A parallel ambient lane that lights the audit's dark vignette families (the `externalOnly`
@@ -4228,19 +4262,10 @@ const SHAPE_BUCKET_DAYS = ENCOUNTER_SHAPE_HOUR_SECONDS / ENCOUNTER_REPETITION_DA
 export function planDustLaneDay(seed, sectorId, dayIndex, zones, options = {}) {
   const out = [];
   if (!Array.isArray(zones) || !zones.length) return out;
-  const catalog = options.catalog || ENCOUNTERS;
-  const started = options.started || null;      // once-ever: ids already fired this save
-  const rotation = options.rotation || null;    // unseen-bias input: ids already offered this save
   const rng = mulberry32(hash32(seed == null ? 0 : seed, String(sectorId), dayIndex | 0, DUST_LANE_STREAM_LABEL));
 
-  const zonesByType = new Map();
-  for (const z of zones) {
-    if (!z || !z.type || !z.center) continue;
-    if (!zonesByType.has(z.type)) zonesByType.set(z.type, []);
-    zonesByType.get(z.type).push(z);
-  }
+  const zonesByType = plannerZones(zones);
   if (!zonesByType.size) return out;
-  const presentTypes = new Set(zonesByType.keys());
 
   const secDef = SECTORS.find((s) => s.id === sectorId);
   const baselineSecurity = secDef && Number.isFinite(secDef.security) ? secDef.security : 0.5;
@@ -4248,22 +4273,9 @@ export function planDustLaneDay(seed, sectorId, dayIndex, zones, options = {}) {
     ? effectiveRegionalSecurity(options.ecologyState, sectorId, baselineSecurity)
     : baselineSecurity;
 
-  const candidates = Object.values(catalog).filter((e) => {
-    if (!isDustLaneEncounter(e)) return false;
-    if (started != null && started[e.id] != null) return false; // once-ever per save
-    if (!e.zoneTypes.some((zt) => presentTypes.has(zt))) return false;
-    // Ambient scenes keep their authored home sectors (body-level sectorIds — the same field
-    // pickLivedVignette's ambient bucket reads). The 4xx/5xx grid is sector-agnostic by
-    // design: its zone family binds it to exactly the sectors that host those zones.
-    if (e.ambientScene === true && Array.isArray(e.sectorIds) && !e.sectorIds.includes(sectorId)) return false;
-    const g = e.gates || {};
-    if (Array.isArray(g.sectorIds) && !g.sectorIds.includes(sectorId)) return false;
-    if (Number.isFinite(g.minSectorTier) && (!secDef || (secDef.tier | 0) < g.minSectorTier)) return false;
-    if (Number.isFinite(g.maxSecurity) && sectorSecurity > g.maxSecurity) return false;
-    if (Number.isFinite(g.minSecurity) && sectorSecurity < g.minSecurity) return false;
-    return true;
-  });
-  if (!candidates.length) return out;
+  const draw = dustDraw(sectorId, options, rng, (e) =>
+    e.zoneTypes.some((zt) => zonesByType.has(zt)) && passesSectorGates(e.gates, sectorId, secDef, sectorSecurity));
+  if (!draw) return out;
 
   const roll = rng();
   // Offer the full lane budget every sector-day (fire-time valves, once-ever rotation, and
@@ -4271,13 +4283,7 @@ export function planDustLaneDay(seed, sectorId, dayIndex, zones, options = {}) {
   // at ≤240 offers over a 20 h route against a 187-module cohort).
   const count = roll < 0.1 ? 0 : DUST_MAX_PER_DAY;
   for (let i = 0; i < count; i++) {
-    // Same variety floor as the legacy pool: a vignette not yet offered this save draws
-    // DUST_UNSEEN_WEIGHT× so the lane rotates through the cohort instead of repeating.
-    const weightOf = (candidate) => (
-      (candidate.weight || 1)
-      * (rotation && !(rotation[candidate.id] > 0) ? DUST_UNSEEN_WEIGHT : 1)
-    );
-    const enc = pickWeighted(candidates, rng, weightOf);
+    const enc = draw();
     if (!enc) break;
     const zone = pickZoneFor(enc, zonesByType, rng, sectorId);
     if (!zone) break;
@@ -4299,26 +4305,12 @@ export function planDustLaneDay(seed, sectorId, dayIndex, zones, options = {}) {
  * everything derives from mulberry32(hash32(seed, sectorId, day, zoneKey, scan, 'live')). */
 export function planDustLivePresentation(seed, sectorId, dayIndex, zone, now, options = {}) {
   if (!zone || !zone.type || !zone.center) return null;
-  const catalog = options.catalog || ENCOUNTERS;
-  const started = options.started || null;
-  const rotation = options.rotation || null;
   const rng = mulberry32(hash32(
     seed == null ? 0 : seed, String(sectorId), dayIndex | 0,
     String(zone.id || zone.type), Math.floor(now / DUST_SCAN_S), DUST_LIVE_STREAM_LABEL,
   ));
-  const candidates = Object.values(catalog).filter((e) => {
-    if (!isDustLaneEncounter(e)) return false;
-    if (started != null && started[e.id] != null) return false;
-    if (!e.zoneTypes.includes(zone.type)) return false;
-    if (e.ambientScene === true && Array.isArray(e.sectorIds) && !e.sectorIds.includes(sectorId)) return false;
-    return true;
-  });
-  if (!candidates.length) return null;
-  const weightOf = (candidate) => (
-    (candidate.weight || 1)
-    * (rotation && !(rotation[candidate.id] > 0) ? DUST_UNSEEN_WEIGHT : 1)
-  );
-  const enc = pickWeighted(candidates, rng, weightOf);
+  const draw = dustDraw(sectorId, options, rng, (e) => e.zoneTypes.includes(zone.type));
+  const enc = draw?.();
   if (!enc) return null;
   const item = resolveEncounter(enc, zone, sectorId, dayIndex, 0, rng);
   if (!item) return null;
@@ -4334,44 +4326,53 @@ export function planDustLivePresentation(seed, sectorId, dayIndex, zone, now, op
 // landed in b6ed59676, the E6 unseen-shape bias after that). Passing shapeCounts = null and
 // seenShapes = null gives exactly that per-day planner.
 export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState = null, encounterCatalog = ENCOUNTERS, shapeCounts = null, seenShapes = null) {
-  const out = [];
+  const deck = prepareEncounterDeck(sectorId, zones, ecologyState, encounterCatalog);
+  return deck ? drawEncountersDay(seed, sectorId, dayIndex, deck, shapeCounts, seenShapes) : [];
+}
 
-  if (!Array.isArray(zones) || !zones.length) return out;
-  const rng = mulberry32(hash32(seed == null ? 0 : seed, String(sectorId), dayIndex | 0));
-
-  const zonesByType = new Map();
-  for (const z of zones) {
-    if (!z || !z.type || !z.center) continue;
-    if (!zonesByType.has(z.type)) zonesByType.set(z.type, []);
-    zonesByType.get(z.type).push(z);
-  }
-  if (!zonesByType.size) return out;
-  const presentTypes = new Set(zonesByType.keys());
-
-  // Sector security for planner gates (e.g. pirate_toll.maxSecurity — no Reach tolls in Helios).
+// Gates, zone membership and regional prices are fixed for the entire bucket.
+// Keep catalog order in each tier and on guarantee days, including repeated IDs.
+function prepareEncounterDeck(sectorId, zones, ecologyState, catalog) {
+  if (!Array.isArray(zones) || !zones.length) return null;
+  const zonesByType = plannerZones(zones);
+  if (!zonesByType.size) return null;
   const secDef = SECTORS.find((s) => s.id === sectorId);
-  const baselineSecurity = secDef && Number.isFinite(secDef.security) ? secDef.security : 0.5;
-  const sectorSecurity = ecologyState
-    ? effectiveRegionalSecurity(ecologyState, sectorId, baselineSecurity)
-    : baselineSecurity;
+  const baseline = Number.isFinite(secDef?.security) ? secDef.security : 0.5;
+  const regional = ecologyState && regionalEncounterPlan(ecologyState, sectorId, baseline);
+  const tiers = { major: [], minor: [], ambient: [] };
+  const guarantees = new Map();
+  const encounterCatalog = catalog || ENCOUNTERS;
+  for (const enc of Object.values(encounterCatalog)) {
+    if (enc.gates?.externalOnly || !enc.zoneTypes) continue;
+    if (!passesSectorGates(enc.gates, sectorId, secDef, regional?.security ?? baseline)) continue;
+    const anchored = enc.anchorPoiId && Array.isArray(secDef?.pois)
+      && secDef.pois.some((poi) => poi.id === enc.anchorPoiId && poi.pos);
+    if (!anchored && !enc.zoneTypes.some((zt) => zonesByType.has(zt))) continue;
+    const row = { enc, weight: regional ? regional.weightOf(enc) : (enc.weight || 1) };
+    if (Object.hasOwn(tiers, enc.tier)) tiers[enc.tier].push(row);
+    const day = Number(enc.earlyWindowGuaranteeDay);
+    if (!Number.isNaN(day) && Array.isArray(enc.zoneTypes)) {
+      if (!guarantees.has(day)) guarantees.set(day, []);
+      guarantees.get(day).push(row);
+    }
+  }
+  return { encounterCatalog, zonesByType, tiers, guarantees };
+}
 
+function drawEncountersDay(seed, sectorId, dayIndex, deck, shapeCounts, seenShapes) {
+  const { encounterCatalog, zonesByType, tiers, guarantees } = deck;
+  const out = [];
+  const rng = mulberry32(hash32(seed == null ? 0 : seed, String(sectorId), dayIndex | 0));
+  // Authored teaching windows vary by day. Variety changes after each pick or eviction.
+  const weightOf = ({ enc, weight }) => {
+    const days = Number(enc.earlyWindowDays) || 0;
+    const early = days > 0 && dayIndex < days ? Math.max(1, Number(enc.earlyWindowWeight) || 1) : 1;
+    return weight * early * (seenShapes && !(seenShapes.get(enc.id) > 0) ? SHAPE_UNSEEN_WEIGHT : 1);
+  };
+  const weights = [];
   let seq = 0;
   const scheduleTier = (tier, maxCount, delayLo, delaySpan) => {
-    const candidates = Object.values(encounterCatalog || ENCOUNTERS).filter((e) => {
-      const anchoredHere = e.anchorPoiId && secDef && Array.isArray(secDef.pois)
-        && secDef.pois.some((poi) => poi.id === e.anchorPoiId && poi.pos);
-      if (e.tier !== tier || !e.zoneTypes
-        || (!anchoredHere && !e.zoneTypes.some((zt) => presentTypes.has(zt)))) return false;
-      const g = e.gates || {};
-      if (g.externalOnly) return false;
-      // These gates depend only on immutable sector data, so rejecting them here prevents an
-      // impossible authored shape from consuming the sector-day slot before the fire-time gate.
-      if (Array.isArray(g.sectorIds) && !g.sectorIds.includes(sectorId)) return false;
-      if (Number.isFinite(g.minSectorTier) && (!secDef || (secDef.tier | 0) < g.minSectorTier)) return false;
-      if (Number.isFinite(g.maxSecurity) && sectorSecurity > g.maxSecurity) return false;
-      if (Number.isFinite(g.minSecurity) && sectorSecurity < g.minSecurity) return false;
-      return true;
-    });
+    const candidates = tiers[tier];
     if (!candidates.length) return;
     const roll = rng();
     let count;
@@ -4381,33 +4382,15 @@ export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState 
     else count = Math.floor(roll * (maxCount + 1));
     count = Math.min(count, maxCount);
     for (let i = 0; i < count; i++) {
-      // Authored early-window bias: a shape may declare earlyWindowDays /
-      // earlyWindowWeight to schedule more densely inside a sector's first days —
-      // the counter-first law needs its teaching encounter before the toy unlocks
-      // (PQ-030.02, 2026-09-19 proportional-margin ruling). Scheduling only; the
-      // runtime fire-time gates still decide whether it actually happens.
-      const earlyFactor = (candidate) => {
-        const days = Number(candidate.earlyWindowDays) || 0;
-        if (!(days > 0) || !(dayIndex < days)) return 1;
-        return Math.max(1, Number(candidate.earlyWindowWeight) || 1);
-      };
-      const weightOf = (candidate) => (
-        (ecologyState ? regionalEncounterWeight(ecologyState, sectorId, candidate) : (candidate.weight || 1))
-        * earlyFactor(candidate)
-        // E6 variety floor: a shape not yet scheduled this bucket draws at SHAPE_UNSEEN_WEIGHT
-        // — a soft bias toward rotation so a thin sector's other combat shapes are offered
-        // inside the hour window instead of the same draw repeating for three hours.
-        * (seenShapes && !(seenShapes.get(candidate.id) > 0) ? SHAPE_UNSEEN_WEIGHT : 1)
-      );
       // A grammar key at its sim-hour budget is skipped and the draw retried, so the next
       // eligible candidate in the same weighted order takes the slot. Re-draws re-roll the zone
       // too — a shape locked out at one zone can still land where its key is cold.
+      const draw = weightedDraw(candidates, rng, weightOf, weights);
       let item = null;
-      let chosen = null;
       let placedKey = null;
       for (let attempt = 0; attempt < Math.max(1, candidates.length * 2); attempt++) {
-        const enc = pickWeighted(candidates, rng, weightOf);
-        if (!enc) break;
+        const picked = draw();
+        const enc = picked.enc;
         if (enc.rare && rng() < RARE_GATE) break;      // rare shapes need the extra gate
         const zone = pickZoneFor(enc, zonesByType, rng, sectorId);
         if (!zone) break;
@@ -4416,54 +4399,26 @@ export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState 
         const grammarKey = shapeCounts ? encounterGrammarKey(enc, resolved.zoneType) : null;
         if (grammarKey && (shapeCounts.get(grammarKey) || 0) >= ENCOUNTER_SHAPE_BUDGET_PER_HOUR) continue;
         item = resolved;
-        chosen = enc;
+        item.regionalWeight = picked.weight;
         placedKey = grammarKey;
         break;
       }
       if (!item) continue;
       if (placedKey) shapeCounts.set(placedKey, (shapeCounts.get(placedKey) || 0) + 1);
-      if (seenShapes) seenShapes.set(chosen.id, (seenShapes.get(chosen.id) || 0) + 1);
-      item.regionalWeight = ecologyState ? regionalEncounterWeight(ecologyState, sectorId, chosen) : (chosen.weight || 1);
+      if (seenShapes) seenShapes.set(item.shapeId, (seenShapes.get(item.shapeId) || 0) + 1);
       item.delay = delayLo + rng() * delaySpan;
       out.push(item);
     }
   };
 
-  // Authored teach-day guarantee: a shape may pin earlyWindowGuaranteeDay so the
-  // counter-first law's teaching encounter is SCHEDULED deterministically inside the
-  // sector's first days instead of left to weighted sampling (rare-gated specialist
-  // shapes can starve for dozens of days — the exact drift that broke PQ-030.02).
-  // Same eligibility filters as the tier decks; the runtime fire-time gates still
-  // decide whether it actually happens.
   scheduleTier('major', MAX_MAJOR_PER_DAY, 90, 360);
   scheduleTier('minor', MAX_MINOR_PER_DAY, 45, 480);
   scheduleTier('ambient', MAX_AMBIENT_PER_DAY, 30, 500);
 
-  // Authored teach-day guarantee: a shape may pin earlyWindowGuaranteeDay so the
-  // counter-first law's teaching encounter is SCHEDULED deterministically inside the
-  // sector's first days instead of left to weighted sampling (rare-gated specialist
-  // shapes can starve for dozens of days — the exact drift that broke PQ-030.02).
-  // Same eligibility filters as the tier decks; the runtime fire-time gates still
-  // decide whether it actually happens.
-  const guaranteed = Object.values(encounterCatalog || ENCOUNTERS).filter((e) => {
-    if (Number(e.earlyWindowGuaranteeDay) !== dayIndex || !Array.isArray(e.zoneTypes)) return false;
-    const anchoredHere = e.anchorPoiId && secDef && Array.isArray(secDef.pois)
-      && secDef.pois.some((poi) => poi.id === e.anchorPoiId && poi.pos);
-    if (!anchoredHere && !e.zoneTypes.some((zt) => presentTypes.has(zt))) return false;
-    const g = e.gates || {};
-    if (g.externalOnly) return false;
-    if (Array.isArray(g.sectorIds) && !g.sectorIds.includes(sectorId)) return false;
-    if (Number.isFinite(g.minSectorTier) && (!secDef || (secDef.tier | 0) < g.minSectorTier)) return false;
-    if (Number.isFinite(g.maxSecurity) && sectorSecurity > g.maxSecurity) return false;
-    if (Number.isFinite(g.minSecurity) && sectorSecurity < g.minSecurity) return false;
-    return true;
-  });
-
-  // Guaranteed beats are splice-immune: the cap budgets organic draws, not authored promises.
-  // Without the shield each new same-tier guarantee evicts the previously-placed guarantee —
-  // four day-0 ambient promises then collapse to whichever one pushes last.
-  const guaranteedIds = new Set(guaranteed.map((e) => e.id));
-  for (const enc of guaranteed) {
+  // Guaranteed beats cannot evict each other when the tier's organic slots fill up.
+  const guaranteed = guarantees.get(dayIndex) || [];
+  const guaranteedIds = new Set(guaranteed.map(({ enc }) => enc.id));
+  for (const { enc, weight } of guaranteed) {
     // An organic pick of the same shape already holds the beat — a second copy would fire two
     // copies of the same authored opening inside the rail (combat_busy is bypassed there). But
     // its sampled tier delay (up to ~480 s) can exceed the authored early window, so the
@@ -4478,7 +4433,7 @@ export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState 
     if (!zone) continue;
     const item = resolveEncounter(enc, zone, sectorId, dayIndex, seq++, rng);
     if (!item) continue;
-    item.regionalWeight = ecologyState ? regionalEncounterWeight(ecologyState, sectorId, enc) : (enc.weight || 1);
+    item.regionalWeight = weight;
     // Teaching beats land inside their authored window (default 1–6 minutes into their day;
     // a shape may pin earlyDelayS [lo, hi] — the opening raid must land within three minutes).
     const win = Array.isArray(enc.earlyDelayS) && enc.earlyDelayS.length === 2 ? enc.earlyDelayS : null;
@@ -4492,7 +4447,7 @@ export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState 
       for (let i = out.length - 1; i >= 0; i--) {
         if (out[i].tier === item.tier && !guaranteedIds.has(out[i].shapeId)) {
           if (shapeCounts) {
-            const dropEnc = (encounterCatalog || ENCOUNTERS)[out[i].shapeId];
+            const dropEnc = encounterCatalog[out[i].shapeId];
             if (dropEnc) {
               const dropKey = encounterGrammarKey(dropEnc, out[i].zoneType);
               shapeCounts.set(dropKey, Math.max(0, (shapeCounts.get(dropKey) || 0) - 1));
@@ -4521,7 +4476,7 @@ export function planEncountersDay(seed, sectorId, dayIndex, zones, ecologyState 
   // order and the ≥45 s gaps) so the authored onset stays inside its promised window rather
   // than silently landing <45 s behind another beat.
   const delayWindow = (it) => {
-    const enc = (encounterCatalog || ENCOUNTERS)[it.shapeId];
+    const enc = encounterCatalog[it.shapeId];
     return enc && Array.isArray(enc.earlyDelayS) && enc.earlyDelayS.length === 2 ? enc.earlyDelayS : null;
   };
   out.sort((a, b) => a.delay - b.delay || a.encounterId.localeCompare(b.encounterId));
@@ -4681,16 +4636,23 @@ function pickZoneFor(enc, zonesByType, rng, sectorId) {
 }
 
 // Weighted pick over encounter shapes using their `weight`.
-function pickWeighted(list, rng, weightOf = (entry) => entry.weight) {
+// A missed slot retries the same prices. Keep the original subtraction order
+// (not cumulative thresholds) so floating-point boundary draws stay identical.
+function weightedDraw(list, rng, weightOf, weights = []) {
   let total = 0;
-  for (const e of list) total += Math.max(0, Number(weightOf(e)) || 1);
-  if (total <= 0) return list[0] || null;
-  let r = rng() * total;
-  for (const e of list) {
-    r -= Math.max(0, Number(weightOf(e)) || 1);
-    if (r <= 0) return e;
+  for (let i = 0; i < list.length; i++) {
+    weights[i] = Math.max(0, Number(weightOf(list[i])) || 1);
+    total += weights[i];
   }
-  return list[list.length - 1];
+  return () => {
+    if (total <= 0) return list[0] || null;
+    let r = rng() * total;
+    for (let i = 0; i < list.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return list[i];
+    }
+    return list[list.length - 1];
+  };
 }
 
 function freightPickupPhysicalSpec(commodityId, qty) {

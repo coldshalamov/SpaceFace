@@ -155,6 +155,13 @@ function securityFor(profile, row, wound) {
   return clamp(profile.law.security + row.lawDelta - wound.law, 0, 1);
 }
 
+// A clear law sheet still admits the sector (including clamping a restored
+// record), but has no response to price against unresolved regional wounds.
+export function ensureRegionalSector(state, requestedSectorId) {
+  const id = sectorIdFor(state, requestedSectorId);
+  if (getRegionalEcologyProfile(id)) ensureSector(state, id);
+}
+
 // Only consumers of cause effects need this scan. Weights ask for a single effect
 // and leave the full encounter bias map to the public readout.
 function regionalEcologyLightCore(state, requestedSectorId = null) {
@@ -241,9 +248,24 @@ export function regionalResourceYieldMultiplier(state, sectorId) {
   return profile ? resourceYield(profile, ensureSector(state, id)) : 1;
 }
 
-export function effectiveRegionalSecurity(state, sectorId, fallback = 0.5) {
-  const core = regionalEcologyLightCore(state, sectorId);
+function securityFromCore(core, fallback) {
   return core ? securityFor(core.profile, core.row, woundPressureFor(core.openCauses)) : clamp(Number(fallback) || 0, 0, 1);
+}
+
+export function effectiveRegionalSecurity(state, sectorId, fallback = 0.5) {
+  return securityFromCore(regionalEcologyLightCore(state, sectorId), fallback);
+}
+
+// A seeded bucket is drawn synchronously, with no intervening events. Price
+// the whole deck against one reading of the sector and its unresolved causes.
+export function regionalEncounterPlan(state, sectorId, fallback) {
+  const core = regionalEcologyLightCore(state, sectorId);
+  const active = state?.regionalEcology?.activeSectorId === sectorId ? core : null;
+  const bias = active && counterBiasFor(active.openCauses);
+  return {
+    security: securityFromCore(core, fallback),
+    weightOf: (encounter) => weightFor(active, encounter, bias),
+  };
 }
 
 export function regionalTrafficDensityMultiplier(state, sectorId) {
@@ -268,14 +290,16 @@ export function regionalTrafficRoleWeights(state, sectorId, baseWeights = {}) {
 }
 
 export function regionalEncounterWeight(state, sectorId, encounter) {
+  const active = state?.regionalEcology && state.regionalEcology.activeSectorId === sectorId;
+  return weightFor(active ? regionalEcologyLightCore(state, sectorId) : null, encounter);
+}
+
+function weightFor(core, encounter, counters = null) {
   const base = Math.max(0, Number(encounter && encounter.weight) || 1);
-  // Isolated planner harnesses intentionally omit the regional system. Preserve their legacy
-  // contract; normal registry order activates ecology before encounterDirector plans the sector.
-  if (!state || !state.regionalEcology || state.regionalEcology.activeSectorId !== sectorId) return base;
-  const core = regionalEcologyLightCore(state, sectorId);
   if (!core || !encounter) return base;
   const shapeId = encounter.id || encounter.shapeId;
   const authored = Number(core.profile.encounters.shapeBias[shapeId]) || 1;
+  if (counters) return base * authored * (Object.hasOwn(counters, shapeId) ? counters[shapeId] : 1);
   let counter = 1;
   for (const cause of core.openCauses) {
     const bias = COUNTER_SHAPE_BIAS[cause.motiveId]?.[shapeId];
