@@ -181,8 +181,6 @@ export function removeEntityTypeMember(index, e, stampedType) {
 const TAGS = new Map();
 const TAGS_BY_KEY = new Map();
 const TAG_LIST = [];
-const ENTITY_TAG_MASK = new WeakMap();
-const MAX_TAGS = 30;
 
 /**
  * Register a tag lane. Idempotent for the same predicate; a second predicate under one name is a
@@ -196,8 +194,7 @@ export function registerEntityTag(tag, predicate) {
     if (prev.predicate === predicate) return tag;
     throw new Error(`registerEntityTag: tag '${tag}' is already registered with a different predicate`);
   }
-  if (TAG_LIST.length >= MAX_TAGS) throw new Error(`registerEntityTag: tag limit (${MAX_TAGS}) reached`);
-  const def = { tag, bit: 1 << TAG_LIST.length, predicate, key: tagVersionKey(tag) };
+  const def = { tag, predicate, key: tagVersionKey(tag) };
   TAGS.set(tag, def);
   TAGS_BY_KEY.set(def.key, def);
   TAG_LIST.push(def);
@@ -215,68 +212,59 @@ export function seedEntityTagSets(index) {
   for (let i = 0; i < TAG_LIST.length; i++) index.byTag.set(TAG_LIST[i].tag, new Set());
 }
 
-/** Called by coreSystem's appendEntityIndex (and so by every full rebuild). */
+// Record only matching definitions. Most entities have none, so plain rounds
+// pay no allocation. Removing a tagged body touches just its own lanes.
+const ENTITY_TAGS = new WeakMap();
+function rememberTag(e, def) {
+  const tags = ENTITY_TAGS.get(e);
+  if (!tags) ENTITY_TAGS.set(e, [def]);
+  else if (!tags.includes(def)) tags.push(def);
+}
+
 export function appendEntityTags(index, e) {
-  if (TAG_LIST.length === 0) return;
   const byTag = index.byTag;
   if (!(byTag instanceof Map)) return;
-  let mask = 0;
-  for (let i = 0; i < TAG_LIST.length; i++) {
-    const def = TAG_LIST[i];
+  for (const def of TAG_LIST) {
+    if (!def.predicate(e)) continue;
     const set = byTag.get(def.tag);
-    // No set yet: the tag was registered after this index was built; first use backfills it.
-    if (!set || !def.predicate(e)) continue;
+    if (!set) continue; // First use backfills a late registration.
     set.add(e);
-    mask |= def.bit;
+    rememberTag(e, def);
     bumpLane(index, def.key);
   }
-  // Untagged appends write nothing: a stale mask bit only costs a no-op Set.delete at removal.
-  if (mask) ENTITY_TAG_MASK.set(e, mask);
 }
 
-/** Tag membership mask stamped at append (0 = no tag lane holds this entity). */
-export function entityTagMaskOf(e) {
-  return (e && ENTITY_TAG_MASK.get(e)) | 0;
-}
-
-/** Called by coreSystem's single and batch removal paths. One lookup when the entity has no tag. */
 export function removeEntityTags(index, e) {
-  if (TAG_LIST.length === 0) return;
-  const mask = ENTITY_TAG_MASK.get(e);
-  if (!mask) return;
-  ENTITY_TAG_MASK.delete(e);
-  const byTag = index.byTag;
-  if (!(byTag instanceof Map)) return;
-  for (let i = 0; i < TAG_LIST.length; i++) {
-    const def = TAG_LIST[i];
-    if (!(mask & def.bit)) continue;
-    const set = byTag.get(def.tag);
-    if (set && set.delete(e)) bumpLane(index, def.key);
+  const tags = ENTITY_TAGS.get(e);
+  if (!tags) return;
+  ENTITY_TAGS.delete(e);
+  for (const def of tags) {
+    if (index.byTag?.get(def.tag)?.delete(e)) bumpLane(index, def.key);
   }
 }
 
-/** Re-evaluate every tag for one indexed entity against an index (type flips call this too). */
+/** Re-evaluate one body's memberships when its markers or type change. */
 export function syncEntityTagsInIndex(index, e) {
-  if (TAG_LIST.length === 0 || !entityIndexMarked(index)) return false;
-  const byTag = index.byTag;
-  if (!(byTag instanceof Map) || !e || typeof e !== 'object' || e.alive === false) return false;
-  const ids = index._indexedIds;
-  if (e.id == null || !(ids instanceof Set) || !ids.has(e.id)) return false;
-  let mask = ENTITY_TAG_MASK.get(e) | 0;
+  if (!entityIndexMarked(index) || !e || e.alive === false || e.id == null
+      || !(index.byTag instanceof Map) || !index._indexedIds?.has(e.id)) return false;
   let changed = false;
-  for (let i = 0; i < TAG_LIST.length; i++) {
-    const def = TAG_LIST[i];
-    const set = byTag.get(def.tag);
+  for (const def of TAG_LIST) {
+    const set = index.byTag.get(def.tag);
     if (!set) continue;
-    const want = !!def.predicate(e);
-    if (want === set.has(e)) continue;
-    if (want) { set.add(e); mask |= def.bit; }
-    else { set.delete(e); mask &= ~def.bit; }
+    if (def.predicate(e)) {
+      if (set.has(e)) continue;
+      set.add(e);
+      rememberTag(e, def);
+    } else {
+      if (!set.delete(e)) continue;
+      const tags = ENTITY_TAGS.get(e);
+      const at = tags?.indexOf(def);
+      if (at >= 0) tags.splice(at, 1);
+      if (!tags?.length) ENTITY_TAGS.delete(e);
+    }
     bumpLane(index, def.key);
     changed = true;
   }
-  if (mask) ENTITY_TAG_MASK.set(e, mask);
-  else ENTITY_TAG_MASK.delete(e);
   return changed;
 }
 
@@ -298,7 +286,7 @@ function ensureTagSet(state, index, def) {
     const e = list[i];
     if (!e || typeof e !== 'object' || e.alive === false || !ids.has(e.id) || !def.predicate(e)) continue;
     set.add(e);
-    ENTITY_TAG_MASK.set(e, (ENTITY_TAG_MASK.get(e) | 0) | def.bit);
+    rememberTag(e, def);
   }
   byTag.set(def.tag, set);
   bumpLane(index, def.key);

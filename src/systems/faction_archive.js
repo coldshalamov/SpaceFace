@@ -822,8 +822,7 @@ export const archiveRedaction = {
   // Redaction (E-29) — annotated pilots are pulsed faster and held darker
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickCensors(state) {
-    const a = ensureArchiveState(state);
+  _tickCensors(state, a = ensureArchiveState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false) return;
     const annotated = state.simTime < a.annotatedUntil;
@@ -981,8 +980,7 @@ export const archiveRedaction = {
   // The annotated get copied faster; the expunged are not worth recording.
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickPageDrones(state, dt) {
-    const a = ensureArchiveState(state);
+  _tickPageDrones(state, dt, a = ensureArchiveState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false) return;
     const file = this._blackFile(state);
@@ -1135,8 +1133,7 @@ export const archiveRedaction = {
   // THE DESK — buyback, royalties, suppression, penance. Proximity is the verb.
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickDesk(state, desks) {
-    const a = ensureArchiveState(state);
+  _tickDesk(state, desks, a = ensureArchiveState(state)) {
     const file = this._blackFile(state);
     const player = this._player(state);
     const desk = this._deskInRange(state, desks);
@@ -1346,8 +1343,7 @@ export const archiveRedaction = {
   // THE ERRANDS — the accession board: carry, recover, read
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickErrands(state, desks) {
-    const a = ensureArchiveState(state);
+  _tickErrands(state, desks, a = ensureArchiveState(state)) {
     const er = a.errands;
     const now = state.simTime;
     const player = this._player(state);
@@ -1668,8 +1664,7 @@ export const archiveRedaction = {
   },
 
   /** The file's own clock: marks forgive, the expunge's lapse speaks amnesty. */
-  _tickMarks(state) {
-    const a = ensureArchiveState(state);
+  _tickMarks(state, a = ensureArchiveState(state)) {
     for (const m of a.marks) {
       if (m.forgiven === true) continue;
       if (state.simTime < m.forgiveAt) continue;
@@ -1698,8 +1693,7 @@ export const archiveRedaction = {
   // THE COURIERS — a bounded cast walking between Archive bodies, each a desk
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickCouriers(state, dt, desks) {
-    const a = ensureArchiveState(state);
+  _tickCouriers(state, dt, desks, a = ensureArchiveState(state)) {
     const tr = a.traffic;
     const sectorId = _str(state.world && state.world.currentSectorId);
     if (tr.sectorId !== sectorId) {
@@ -1864,8 +1858,7 @@ export const archiveRedaction = {
    * The desk, the pulse ear, the copy ear, and the kill ear already read these
    * flags — this tick is the writer that makes them true in the live world.
    */
-  _tickFieldCast(state) {
-    const a = ensureArchiveState(state);
+  _tickFieldCast(state, a = ensureArchiveState(state)) {
     const tr = a.traffic;
     const sectorId = _str(state.world && state.world.currentSectorId);
     const player = this._player(state);
@@ -2060,13 +2053,13 @@ export const archiveRedaction = {
     // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
     // call has none and probes for itself.
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
-    ensureArchiveState(state);
-    if ((scans?.censors ?? dt) > 0) this._tickCensors(state);
-    this._tickPageDrones(state, dt);
+    const a = ensureArchiveState(state);
+    if ((scans?.censors ?? dt) > 0) this._tickCensors(state, a);
+    this._tickPageDrones(state, dt, a);
     this._indexHead(state, dt);
     // The file's clock always runs — forgiveness and amnesty are the Archive's,
     // never the pilot's, so they keep time docked or flying.
-    this._tickMarks(state);
+    this._tickMarks(state, a);
     // Sector-scale business only moves while the pilot is flying: an errand
     // must never lapse with zero agency because the pilot was docked.
     if (state.mode !== 'flight') return;
@@ -2074,10 +2067,10 @@ export const archiveRedaction = {
     const deskDt = (scans?.desks ?? dt);
     if (deskDt <= 0) return;
     const desks = this._scanDesks(state);
-    this._tickDesk(state, desks);
-    this._tickErrands(state, desks);
-    this._tickCouriers(state, deskDt, desks);
-    this._tickFieldCast(state);
+    this._tickDesk(state, desks, a);
+    this._tickErrands(state, desks, a);
+    this._tickCouriers(state, deskDt, desks, a);
+    this._tickFieldCast(state, a);
   },
 };
 

@@ -19,7 +19,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
-  syncEntityTagsInIndex, entityTagMaskOf, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
@@ -1794,7 +1794,7 @@ function removeEntityIndex(index, e) {
     removeFromIndexArray(index.physicsDynamics, e);
     if (removeFromIndexArray(index.projectiles, e)) bumpLaneVersion(index, 'projectiles');
     removeEntityTypeMember(index, e, 'projectile');
-    if (entityTagMaskOf(e)) removeEntityTags(index, e);
+    removeEntityTags(index, e);
     e._indexType = undefined;
     index.version++;
     return;
@@ -2238,7 +2238,7 @@ function removeEntitiesFromIndex(index, corpses) {
     const stampedType = e._indexType !== undefined ? e._indexType : e.type;
     removeEntityTypeMember(index, e, stampedType);
     if (isPlainBulletMaskCorpse(e, mask)) {
-      if (entityTagMaskOf(e)) removeEntityTags(index, e);
+      removeEntityTags(index, e);
       e._indexType = undefined;
       continue;
     }

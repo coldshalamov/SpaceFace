@@ -735,8 +735,8 @@ export const frontierHomesteads = {
     return null;
   },
 
-  _tickBarnAttempt(state) {
-    const attempt = ensureFrontierState(state).barnAttempt;
+  _tickBarnAttempt(state, f = ensureFrontierState(state)) {
+    const attempt = f.barnAttempt;
     if (!attempt || attempt.status !== 'active') return;
     const mission = (state.missions?.active || []).find((m) => m.id === attempt.missionId);
     if (!this._isBarnMission(mission)) {
@@ -1085,10 +1085,9 @@ export const frontierHomesteads = {
   // module re-stocks on a slow clock; a destroyed frame re-plants after the
   // cooldown. `flags.persistent` keeps the frame through sector hops — a culled
   // frame would orphan snapped modules and read as a wrecked site.
-  _tickSiteSeeding(state) {
+  _tickSiteSeeding(state, f = ensureFrontierState(state)) {
     const sectorId = state.world && state.world.currentSectorId;
     if (!FRONTIER_BARN_RAISING.sectors.includes(sectorId)) return;
-    const f = ensureFrontierState(state);
     let frame = null;
     const completedAttempt = f.barnAttempt?.status === 'completed' ? f.barnAttempt : null;
     // One pass finds the ordinary frame and releases orphaned snap bonds.
@@ -1266,8 +1265,8 @@ export const frontierHomesteads = {
   },
 
   // ── E-21 Barn Raising: modules snap on, welders run, the window looms ──────────
-  _tickRaising(state, dt) {
-    const attempt = ensureFrontierState(state).barnAttempt;
+  _tickRaising(state, dt, f = ensureFrontierState(state)) {
+    const attempt = f.barnAttempt;
     for (const frame of state.entityList) {
       if (!frame || frame.alive === false || frame.data?.homesteadFrame !== true) continue;
       const fd = frame.data;
@@ -1637,8 +1636,7 @@ export const frontierHomesteads = {
   },
 
   // ── Raised homesteads persist: traffic on a beat, supply asks when stranded ────
-  _tickHomesteads(state, dt) {
-    const f = ensureFrontierState(state);
+  _tickHomesteads(state, dt, f = ensureFrontierState(state)) {
     let supplyPods = null;
     const playerEnt = state.entities.get(state.playerId);
     // The player's own towed food pod — one body, resolved once for all steads.
@@ -1739,8 +1737,7 @@ export const frontierHomesteads = {
   },
 
   // ── The lead wire: rumor that verifies or sours ──────────────────────────────
-  _tickLeads(state) {
-    const f = ensureFrontierState(state);
+  _tickLeads(state, f = ensureFrontierState(state)) {
     const steads = this._liveSteads(state);
     // Post on each stead's own clock — one open lead per stead, a bounded wire.
     for (const { rec, ent } of steads) {
@@ -1828,8 +1825,7 @@ export const frontierHomesteads = {
   },
 
   // ── Mutual aid: carried markers between the stead that has and the one that doesn't
-  _tickDebts(state) {
-    const f = ensureFrontierState(state);
+  _tickDebts(state, f = ensureFrontierState(state)) {
     const steads = this._liveSteads(state);
     // Post: a stranded stead owes; a provisioned one carries it. The board pairs them.
     const openDebts = f.debts.filter((d) => d.state === 'open');
@@ -1972,8 +1968,7 @@ export const frontierHomesteads = {
   },
 
   // ── Salvage-rights disputes: contested derelicts on a stead's claim ring ──────
-  _tickDisputes(state) {
-    const f = ensureFrontierState(state);
+  _tickDisputes(state, f = ensureFrontierState(state)) {
     const steads = this._liveSteads(state);
     const openCount = () => f.disputes.reduce((n, d) => n + (d.state === 'open' ? 1 : 0), 0);
     // Post: a claimable wreck on a stead's ring becomes contested ground.
@@ -2213,8 +2208,7 @@ export const frontierHomesteads = {
     return ids;
   },
 
-  _tickRaids(state, dt) {
-    const f = ensureFrontierState(state);
+  _tickRaids(state, dt, f = ensureFrontierState(state)) {
     const watch2 = FRONTIER_DEFENSE.watchRadius ** 2;
     // One entity pass per tick: count live raid hulls, collect every hostile
     // the stead rings can see, and steer the spawned raiders on their errands.
@@ -2428,8 +2422,7 @@ export const frontierHomesteads = {
     return v;
   },
 
-  _tickVendettas(state) {
-    const f = ensureFrontierState(state);
+  _tickVendettas(state, f = ensureFrontierState(state)) {
     for (const v of f.vendettas) {
       if (v.state !== 'open') continue;
       const target = state.entities.get(v.targetId);
@@ -2699,17 +2692,17 @@ export const frontierHomesteads = {
     // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
     // call has none and probes for itself.
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
-    ensureFrontierState(state);
-    this._tickBarnAttempt(state);
-    this._tickSiteSeeding(state);
-    this._tickRaising(state, dt);
-    this._tickHomesteads(state, dt);
+    const f = ensureFrontierState(state);
+    this._tickBarnAttempt(state, f);
+    this._tickSiteSeeding(state, f);
+    this._tickRaising(state, dt, f);
+    this._tickHomesteads(state, dt, f);
     this._tickWeldHeads(state, dt);
-    this._tickLeads(state);
-    this._tickDebts(state);
-    this._tickDisputes(state);
-    this._tickRaids(state, dt);
-    this._tickVendettas(state);
+    this._tickLeads(state, f);
+    this._tickDebts(state, f);
+    this._tickDisputes(state, f);
+    this._tickRaids(state, dt, f);
+    this._tickVendettas(state, f);
     // Board events dirtied the wanted tag set — reconcile once, on the
     // transition, then ride each tag onto its body. Neither scans entities.
     if (this._tagsDirty === true) {
