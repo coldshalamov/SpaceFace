@@ -220,7 +220,7 @@ export function createSwarmCardTricks(ctx) {
     const body = state.entities.get(hit.targetId);
     if (!hostile(body) || !(hit.damage > 0)) return;
     const hits = run.telemetry.lanceWallHits ??= [];
-    const generation = occupantGenerationOf(body);
+    const generation = occupantGenerationOf(body) ?? null;
     while (hits.length && state.tick - hits[0].tick > 6) hits.shift();
     const first = hits.find(row => row.root === hit.rootAttackId && row.id === body.id && row.generation === generation);
     if (!first) {
@@ -234,7 +234,7 @@ export function createSwarmCardTricks(ctx) {
 
   function lanceWall(job) {
     const body = state.entities.get(job.id);
-    if (!hostile(body) || occupantGenerationOf(body) !== job.generation) return;
+    if (!hostile(body) || (occupantGenerationOf(body) ?? null) !== job.generation) return;
     hurt(body, job.damage, job.damageType, job, 'pair_lance_wall', 'pair_lance_wall');
     const kernel = registry.get('combat')?.kernel;
     if (isShip(body) && body.hull > 0 && kernel?.statuses) {
@@ -406,8 +406,11 @@ export function createSwarmCardTricks(ctx) {
     const swing = saved.lasso ??= { ready: 0 };
     if (state.tick < swing.ready) return;
     const angle = Math.atan2(load.pos.z - ship.pos.z, load.pos.x - ship.pos.x);
-    if (swing.id !== load.id || swing.line !== line.attachmentId) {
-      swing.id = load.id; swing.line = line.attachmentId;
+    // A line without a separate attachment still needs a JSON-safe identity
+    // in the run. An undefined telemetry value invalidates every Swarm system.
+    const attachment = line.attachmentId ?? null;
+    if (swing.id !== load.id || swing.line !== attachment) {
+      swing.id = load.id; swing.line = attachment;
       swing.sum = 0; swing.angle = angle;
       return;
     }
