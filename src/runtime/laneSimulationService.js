@@ -2140,6 +2140,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     return r;
   }
 
+  let freeProjection;
   // Both the selective event mirror and full event capture use the same record.
   function recordBridgeEvent(type, payload, presentationOnly = false) {
     // This fence settles native contact consequences inside the simulation.
@@ -2192,7 +2193,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       receipt = snapshotDoctrineTell(host.state, receipt);
     }
     const nativeImpact = type === 'physics:impact' ? snapshotNativePhysicsImpact(receipt) : undefined;
-    const projected = nativeImpact === undefined ? projectBridgeEvent(type, receipt) : null;
+    let projected = null;
+    if (nativeImpact === undefined) {
+      // Borrow until the envelope owns the payload. A nested emit during an
+      // adapter or receipt callback cannot overwrite the outer event.
+      const scratch = freeProjection;
+      freeProjection = undefined;
+      projected = projectBridgeEvent(type, receipt, scratch);
+    }
     host.emittedEventCounts[type] = (host.emittedEventCounts[type] || 0) + 1;
     if (projected?.dropped) {
       host.droppedEventCount++;
@@ -2235,6 +2243,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       // cosmetic cues look freshly arrived there.
       s: host.state && Number.isFinite(host.state.simTime) ? host.state.simTime : undefined,
     };
+    if (projected) {
+      projected.flat = null;
+      freeProjection = projected;
+    }
     if (type === 'ship:appearanceChanged' || type === 'ship:livingHullChanged') {
       const generation = receipt?.occupantGeneration
         ?? host.state.entities?.get(receipt?.id)?.occupantGeneration;

@@ -193,10 +193,10 @@ function flattenValue(value, depth, hits) {
 }
 
 function flattenObject(value, depth, hits) {
-  if (isSimObjectRef(value)) return {
-    entityRef: value.id,
-    ...(Number.isSafeInteger(value.occupantGeneration) ? { occupantGeneration: value.occupantGeneration } : {}),
-  };
+  if (isSimObjectRef(value)) {
+    const generation = value.occupantGeneration;
+    return Number.isSafeInteger(generation) ? { entityRef: value.id, occupantGeneration: generation } : { entityRef: value.id };
+  }
   if (depth >= EVENT_BRIDGE_DEPTH) {
     if (hits) hits.depth++;
     return REJECT;
@@ -229,7 +229,8 @@ function flattenObject(value, depth, hits) {
     return REJECT;
   }
   const out = {};
-  for (const key of Object.keys(value)) {
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
     const flat = flattenValue(value[key], depth + 1, hits);
     if (flat === REJECT) {
       if (hits) hits.path = '.' + key + (hits.path || '');
@@ -409,26 +410,20 @@ export const EVENT_BRIDGE_ADAPTERS = {
  * true when the payload rejected with no classified cause (or an adapter fell
  * back) — the stage-2 gate requires unintentional === 0 across a run.
  */
-export function projectBridgeEvent(type, payload) {
-  const lane = PRESENTATION_LANE_TYPES.has(type) ? 'presentation' : 'sim';
+export function projectBridgeEvent(type, payload, out = {}) {
   const adapter = EVENT_BRIDGE_ADAPTERS[type];
-  if (adapter) {
-    const adapted = adapter(payload);
-    if (adapted !== undefined) return { flat: adapted, lane, dropped: false, unintentional: false, reason: 'adapter', hits: null };
-  }
-  const hits = { depth: 0, typed: 0, path: null, ctor: null };
-  const flat = flattenEventPayload(payload, 0, hits);
-  if (flat === REJECT) {
-    // A drop is unintentional only when nothing explains it: an adapter that
-    // fell through to the generic path, or a rejection with no classified
-    // leaf (defensive — the flattener always stamps a cause on REJECT).
-    const unintentional = !!adapter || (hits.depth === 0 && hits.typed === 0);
-    return {
-      flat: null, lane, dropped: true,
-      unintentional,
-      reason: adapter ? 'adapter-fallback' : 'unflattenable',
-      hits,
-    };
-  }
-  return { flat: flat === undefined ? null : flat, lane, dropped: false, unintentional: false, reason: 'flat', hits };
+  const adapted = adapter ? adapter(payload) : undefined;
+  const generic = adapted === undefined;
+  // The worker lends the last successful result. Its diagnostics are pristine:
+  // rejection is the only path that writes them. Public calls get private data.
+  const hits = generic ? (!out.dropped && out.hits || { depth: 0, typed: 0, path: null, ctor: null }) : null;
+  const flat = generic ? flattenEventPayload(payload, 0, hits) : adapted;
+  const dropped = generic && flat === REJECT;
+  out.flat = dropped || flat === undefined ? null : flat;
+  out.lane = PRESENTATION_LANE_TYPES.has(type) ? 'presentation' : 'sim';
+  out.dropped = dropped;
+  out.unintentional = dropped && (!!adapter || (hits.depth === 0 && hits.typed === 0));
+  out.reason = dropped ? (adapter ? 'adapter-fallback' : 'unflattenable') : generic ? 'flat' : 'adapter';
+  out.hits = hits;
+  return out;
 }

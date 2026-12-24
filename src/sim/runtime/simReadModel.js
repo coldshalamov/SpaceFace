@@ -1858,14 +1858,23 @@ function isCombatAttachmentsPath(segs) {
   return segs[0] === 'combat' && segs[1] === 'attachments';
 }
 
-// True for values the canonical object branch serializes as `o:{...}` — plain
-// objects AND class instances (own enumerable fields only). These are the only
-// kinds the differ descends into for path expansion.
+// One dispatch for expansion, signatures and spawn copies. Most objects are
+// plain records, so they never traverse every built-in prototype chain.
+// Custom classes still serialize as their own enumerable fields.
+function domainContainerKind(value) {
+  if (Array.isArray(value)) return 'array';
+  if (ArrayBuffer.isView(value)) return 'view';
+  const proto = Object.getPrototypeOf(value);
+  if (proto === Object.prototype || proto === null) return 'record';
+  if (value instanceof Map) return 'map';
+  if (value instanceof Set) return 'set';
+  if (value instanceof Date) return 'date';
+  if (value instanceof RegExp) return 'regexp';
+  return value instanceof ArrayBuffer ? 'buffer' : 'record';
+}
+
 function isCanonicalObject(v) {
-  return v !== null && typeof v === 'object'
-    && !Array.isArray(v) && !(v instanceof Map) && !(v instanceof Set)
-    && !(v instanceof Date) && !(v instanceof RegExp)
-    && !ArrayBuffer.isView(v) && !(v instanceof ArrayBuffer);
+  return v !== null && typeof v === 'object' && domainContainerKind(v) === 'record';
 }
 
 // Only the full diagnostic trace benefits from a signature watermark. The
@@ -2035,7 +2044,9 @@ function writeCanonical(value, ctx) {
     feedToken(ctx, SIG_CYCLE);
     return;
   }
-  if (Array.isArray(value)) {
+  const kind = domainContainerKind(value);
+  if (kind === 'record' || kind === 'buffer') return writeRecordFields(value, ctx);
+  if (kind === 'array') {
     seen.add(value);
     feedToken(ctx, 'a:[');
     for (let i = 0; i < value.length; i++) {
@@ -2046,7 +2057,7 @@ function writeCanonical(value, ctx) {
     seen.delete(value);
     return;
   }
-  if (value instanceof Map) {
+  if (kind === 'map') {
     seen.add(value);
     const entries = [];
     const keyParts = ctx.parts;
@@ -2067,7 +2078,7 @@ function writeCanonical(value, ctx) {
     seen.delete(value);
     return;
   }
-  if (value instanceof Set) {
+  if (kind === 'set') {
     seen.add(value);
     const sigs = [];
     const itemParts = ctx.parts;
@@ -2086,19 +2097,19 @@ function writeCanonical(value, ctx) {
     seen.delete(value);
     return;
   }
-  if (value instanceof Date) {
+  if (kind === 'date') {
     feedToken(ctx, 'd:');
     feedToken(ctx, String(value.getTime()));
     return;
   }
-  if (value instanceof RegExp) {
+  if (kind === 'regexp') {
     feedToken(ctx, 'r:');
     feedToken(ctx, value.source);
     feedToken(ctx, '/');
     feedToken(ctx, value.flags);
     return;
   }
-  if (ArrayBuffer.isView(value)) {
+  if (kind === 'view') {
     if (value instanceof DataView) {
       feedToken(ctx, 'y:DataView:[');
       feedToken(ctx, String(value.byteLength));
@@ -2115,7 +2126,10 @@ function writeCanonical(value, ctx) {
     feedToken(ctx, ']');
     return;
   }
-  seen.add(value);
+}
+
+function writeRecordFields(value, ctx) {
+  ctx.seen.add(value);
   const fields = Object.keys(value);
   const n = fields.length;
   let keys = fields, tokens = null;
@@ -2156,7 +2170,7 @@ function writeCanonical(value, ctx) {
     writeCanonical(field, ctx);
   }
   feedToken(ctx, '}');
-  seen.delete(value);
+  ctx.seen.delete(value);
 }
 
 function hashDomainValue(value, scratch) {
@@ -2198,7 +2212,9 @@ function cloneDomainValue(value, seen) {
   if (t !== 'object') return undefined;
   let out = seen.get(value);
   if (out !== undefined) return out;
-  if (Array.isArray(value)) {
+  const kind = domainContainerKind(value);
+  if (kind === 'record') return cloneRecordFields(value, seen);
+  if (kind === 'array') {
     out = new Array(value.length);
     seen.set(value, out);
     for (let i = 0; i < value.length; i++) {
@@ -2206,7 +2222,7 @@ function cloneDomainValue(value, seen) {
     }
     return out;
   }
-  if (value instanceof Map) {
+  if (kind === 'map') {
     out = new Map();
     seen.set(value, out);
     for (const [k, v] of value) {
@@ -2214,35 +2230,36 @@ function cloneDomainValue(value, seen) {
     }
     return out;
   }
-  if (value instanceof Set) {
+  if (kind === 'set') {
     out = new Set();
     seen.set(value, out);
     for (const item of value) out.add(cloneDomainValue(item, seen));
     return out;
   }
-  if (value instanceof Date) {
+  if (kind === 'date') {
     out = new Date(value.getTime());
     seen.set(value, out);
     return out;
   }
-  if (value instanceof RegExp) {
+  if (kind === 'regexp') {
     out = new RegExp(value.source, value.flags);
     seen.set(value, out);
     return out;
   }
-  if (ArrayBuffer.isView(value)) {
+  if (kind === 'view') {
     out = value instanceof DataView
       ? new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
       : value.slice();
     seen.set(value, out);
     return out;
   }
-  if (value instanceof ArrayBuffer) {
-    out = value.slice(0);
-    seen.set(value, out);
-    return out;
-  }
-  out = {};
+  out = value.slice(0); // ArrayBuffer
+  seen.set(value, out);
+  return out;
+}
+
+function cloneRecordFields(value, seen) {
+  const out = {};
   seen.set(value, out);
   for (const k of Object.keys(value)) {
     let field;
