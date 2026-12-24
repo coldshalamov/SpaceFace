@@ -868,7 +868,7 @@ export function queryRoomSolid(state, solidId) {
 // actions) only has work on bodies that fight: ships, drones, wrecks (a wreck is a tether anchor
 // with a book) and real stations. A room's fixed solids are typed `station` for collision and
 // material rules (301 of 407 mean entities at swarm12) but never carry a status, heat or action;
-// they keep their book from spawn and take damage through ensureCombatant on demand. The tag
+// inert walls get a combat record only on actual damage via ensureCombatant. The tag
 // follows the entity's CURRENT type: a type flip goes through setEntityType, which re-keys the
 // type lanes and re-evaluates this tag in one place.
 
