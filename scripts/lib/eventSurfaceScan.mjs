@@ -37,6 +37,7 @@ export function resolveSpecifier(spec, fromFile) {
 // ranges so a module may still contain a separate simulation factory.
 export function registeredPresentationRanges(registryFile, {
   readSource = (file) => readFileSync(file, 'utf8'), resolveModule = resolveSpecifier,
+  needsRanges = () => true,
   isPresentationId = id => PRODUCTION_INIT_ORDER.includes(id) && (!isNodeSafeSystemId(id)
     || getSystemCapability(id).phase === 'platform' || getSystemCapability(id).domGuarded === true),
 } = {}) {
@@ -47,9 +48,10 @@ export function registeredPresentationRanges(registryFile, {
     const imports = new Map(), defs = new Map();
     for (const statement of ast.program.body) {
       if (statement.type === 'ImportDeclaration') {
+        const target = resolveModule(statement.source.value, file);
         for (const spec of statement.specifiers) {
           if (spec.type === 'ImportSpecifier') imports.set(spec.local.name,
-            { file: resolveModule(statement.source.value, file), name: spec.imported.name });
+            { file: target, name: spec.imported.name });
         }
       }
       const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
@@ -57,6 +59,13 @@ export function registeredPresentationRanges(registryFile, {
       if (node?.type === 'VariableDeclaration') {
         for (const decl of node.declarations) if (decl.id.type === 'Identifier') defs.set(decl.id.name, decl.init);
       }
+    }
+    // A page-only factory already belongs to the page in its entirety.
+    // Preserve its import links, but don't scope-walk or retain its syntax tree.
+    if (file !== registryFile && !needsRanges(file)) {
+      const result = { imports, defs: new Map() };
+      modules.set(file, result);
+      return result;
     }
     const references = new Map();
     traverse(ast, { ReferencedIdentifier(path) {

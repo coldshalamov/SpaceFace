@@ -95,7 +95,7 @@ export const products = [
     }),
   product('encounters', ['src/data/encounters/index.generated.js', 'src/data/encounters/presentation.generated.js'],
     'scripts/build-encounter-index.mjs', {
-      inputs: ['scripts/build-encounter-index.mjs', 'src/data/encounters/*.js'],
+      inputs: ['scripts/build-encounter-index.mjs', 'src/data/livedVignette.js', 'src/data/encounters/*.js'],
       seconds: 6,
     }),
   product('flavor', ['src/data/flavor/index.generated.js'], 'scripts/build-flavor-index.mjs', {
@@ -144,8 +144,8 @@ export const products = [
   product('event-surface', ['src/core/mainToSimEventSurface.js'], 'scripts/lib/eventSurfaceCensus.mjs', {
     after: ['system-bindings', 'encounters', 'flavor', 'economy', 'asset-index'], seconds: 92,
     writeArgs: ['--forward-set'],
-    inputs: ['scripts/lib/eventSurfaceCensus.mjs', 'src/**'],
-    render: async ([path]) => new Map([[path, (await import('./lib/eventSurfaceCensus.mjs')).renderForwardSetModule()]]),
+    inputs: ['scripts/lib/eventSurfaceCensus.mjs', 'scripts/lib/eventSurfaceScan.mjs', 'scripts/lib/eventSurfaceSubscriptions.mjs', 'src/**'],
+    render: async ([path]) => new Map([[path, (await import('./lib/eventSurfaceCensus.mjs?forward')).renderForwardSetModule()]]),
   }),
   product('game-graph', ['src/ui/gameGraphWaves.js', 'src/ui/gameGraphModules.js'],
     'scripts/gen-game-graph-waves.mjs', {

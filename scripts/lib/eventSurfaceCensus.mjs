@@ -13,7 +13,9 @@
 // `dynamic` for human review — the census is explicit over literals and lists
 // every dynamic site it could not bind.
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
@@ -24,27 +26,20 @@ export { registeredPresentationRanges, scanLocalEventHelpers };
 const traverse = traverseModule.default || traverseModule;
 const isCLI = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
+// Only main emitters and live worker listeners determine the generated bridge.
+const forwardOnly = new URL(import.meta.url).searchParams.has('forward')
+  || (isCLI && process.argv.includes('--forward-set') && !process.argv.includes('--markdown'));
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const ENTRY = resolve(ROOT, 'src/runtime/laneSimulationService.js');
 
 async function readWorkerSubscriptions() {
-  const { createSimHost } = await import('./simWorkerHost.mjs');
-  const lane = createSimHost();
+  const worker = new Worker(new URL('./eventSurfaceSubscriptions.mjs', import.meta.url));
   try {
-    // Match buildSimInitPayload: bridgeAll captures emits directly. The
-    // selective bridge would itself register listeners for outbound receipts.
-    await lane.init({
-      profile: 'production', seed: 47, bridgeAll: true,
-      scenarioContract: JSON.parse(readFileSync(resolve(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8')),
-    });
-    const listeners = lane.host.bus._listeners;
-    if (!listeners?.size) throw new Error('Production worker bus has no registered listeners');
-    // Copy names, not callbacks or their closed-over simulation state.
-    return new Map(Array.from(listeners, ([type, handlers]) =>
-      [type, Array.from(handlers, fn => fn.name || '(anonymous)').sort()]));
+    const [subscriptions] = await once(worker, 'message');
+    return subscriptions;
   } finally {
-    lane.shutdown();
+    await worker.terminate();
   }
 }
 
@@ -88,9 +83,9 @@ function walkImports(entry) {
 
 // ---- source scan -----------------------------------------------------------
 function* walk(dir) {
-  for (const name of readdirSync(dir)) {
+  for (const st of readdirSync(dir, { withFileTypes: true })) {
+    const name = st.name;
     const p = resolve(dir, name);
-    const st = statSync(p);
     if (st.isDirectory()) {
       if (name === 'node_modules' || name.startsWith('.')) continue;
       yield* walk(p);
@@ -164,14 +159,21 @@ function collectConsts(src) {
 const fileSrcCache = new Map();
 function srcOf(file) {
   let src = fileSrcCache.get(file);
-  if (src === undefined) { try { src = readFileSync(file, 'utf8'); } catch (_) { src = ''; } fileSrcCache.set(file, src); }
+  if (src === undefined) {
+    try { src = readFileSync(file, 'utf8'); } catch { src = ''; }
+    // Adjacent importers share helpers. Do not keep the whole game source
+    // alive alongside its initialized worker and the compiler's syntax trees.
+    if (fileSrcCache.size >= 100) fileSrcCache.clear();
+    fileSrcCache.set(file, src);
+  }
   return src;
 }
 
 // Prepass: pull const declarations out of every src file BEFORE any call site
 // is classified (resolution is global — enum maps import across modules).
 const SRC_ALL = resolve(ROOT, 'src');
-for (const file of walk(SRC_ALL)) collectConsts(srcOf(file));
+const sourceFiles = [...walk(SRC_ALL)];
+for (const file of sourceFiles) collectConsts(readFileSync(file, 'utf8'));
 
 function resolveExprArg(a) {
   // IDENT.PROP — enum map member access.
@@ -228,7 +230,7 @@ function scanFile(file, scanSubscriptions) {
     const recv = m[1];
     const verb = m[2];
     if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;
-    const line = src.slice(0, m.index).split('\n').length;
+    const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
     pushArgHits(recv, verb, m[3], line, m.index);
   }
   // `X._listen('type' | IDENT.PROP, fn)` — the per-system bus.on wrapper.
@@ -237,7 +239,7 @@ function scanFile(file, scanSubscriptions) {
   if (scanSubscriptions && (!defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320)))) {
     LISTEN_RE.lastIndex = 0;
     while ((m = LISTEN_RE.exec(src))) {
-      const line = src.slice(0, m.index).split('\n').length;
+      const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
       pushArgHits(`${m[1]}._listen`, 'on', m[2], line, m.index);
     }
   }
@@ -257,7 +259,7 @@ function scanFile(file, scanSubscriptions) {
     while ((m = BARE_CALL_RE.exec(src))) {
       const verb = m[2];
       if (!aliases.has(verb)) continue;
-      const line = src.slice(0, m.index).split('\n').length;
+      const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
       pushArgHits(`alias:${verb}`, verb, m[3], line, m.index);
     }
   }
@@ -292,7 +294,10 @@ const isPresentationPath = (rel) => PRESENTATION_RE.test(rel);
 const HARNESS_RE = /^src\/(?:testing\/|sim\/runtime\/simRehearsal\.js$)/;
 const isHarnessPath = (rel) => HARNESS_RE.test(rel);
 
-const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'), { readSource: srcOf });
+const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'), {
+  readSource: srcOf,
+  needsRanges: file => workerSet.has(file) && !isPresentationPath(relative(ROOT, file).replaceAll('\\', '/')),
+});
 
 // ---- cross-module event helpers -------------------------------------------
 // A worker-set module (for example src/systems/survivalExtraction.js) may export a
@@ -453,13 +458,13 @@ function scanImportedHelperCalls(src, bindings) {
   return hits;
 }
 
-const SRC = resolve(ROOT, 'src');
-for (const file of walk(SRC)) {
+for (const file of sourceFiles) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
   if (isHarnessPath(rel)) continue;
   const workerModule = workerRel.has(rel) && !isPresentationPath(rel);
   const ranges = presentationRanges.get(file);
-  const hits = scanFile(file, !workerSubscriptions || !workerModule || !!ranges);
+  if (forwardOnly && workerSubscriptions && workerModule && !ranges) continue;
+  const hits = scanFile(file, !forwardOnly && (!workerSubscriptions || !workerModule || !!ranges));
   // src/main.js runs the non-worker (synchronous) boot helpers directly; on the shipped worker
   // lane it calls laneRpc instead, so its cross-module calls are not page-bus emits.
   const imports = rel === 'src/main.js' ? [] : namedImportsOf(file);
@@ -786,8 +791,10 @@ const fwdFlag = process.argv.indexOf('--forward-set');
 const mdFlag = process.argv.indexOf('--markdown');
 if (isCLI && (fwdFlag !== -1 || mdFlag !== -1) && workerSubscriptions) {
   const { all } = computeForwardSet();
-  console.log('Types emitted by both page and simulation (main → worker disposition):');
-  for (const { type } of sharedEmissions) console.log(`  ${type} [${all.has(type) ? 'forward' : 'skip'}]`);
+  if (!forwardOnly) {
+    console.log('Types emitted by both page and simulation (main → worker disposition):');
+    for (const { type } of sharedEmissions) console.log(`  ${type} [${all.has(type) ? 'forward' : 'skip'}]`);
+  }
   if (fwdFlag !== -1) {
     const path = resolve(ROOT, process.argv[fwdFlag + 1] || 'src/core/mainToSimEventSurface.js');
     writeFileSync(path, renderForwardSetModule(), 'utf8');

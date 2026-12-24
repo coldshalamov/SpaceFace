@@ -107,7 +107,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | choirResonance | [systems/faction_choir.js](../src/systems/faction_choir.js) | worker | 170 | near / 6 | 46 | 1 |
 | vergeCourt | [systems/faction_verge.js](../src/systems/faction_verge.js) | worker | 171 | near / 6 | 18 | 0 |
 | frontierHomesteads | [systems/faction_frontier.js](../src/systems/faction_frontier.js) | worker | 172 | near / 6 | 51 | 8 |
-| terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 98 | calendar / 30 | 2 | 6 |
+| terrainAnchors | [systems/terrainAnchors.js](../src/systems/terrainAnchors.js) | worker | 98 | calendar / 30 | 1 | 6 |
 | jettisonImpulse | [systems/jettisonImpulse.js](../src/systems/jettisonImpulse.js) | worker | 99 | calendar / 30 | 1 | 1 |
 | volatileExposure | [systems/volatileExposure.js](../src/systems/volatileExposure.js) | worker | 101 | table | 7 | 4 |
 | mining | [systems/mining.js](../src/systems/mining.js) | worker | 102 | table | 57 | 15 |
