@@ -83,8 +83,6 @@
 .k-t-body  { font-size: var(--dp-fs-body); }
 .k-t-emph  { font-size: var(--dp-fs-read); }
 .k-t-sub   { font-size: var(--dp-fs-num); }
-.k-t-menu  { font-size: var(--dp-fs-menu); }
-.k-t-num   { font-size: var(--dp-fs-hero); }
 .k-t-title { font-size: var(--dp-fs-title); }
 .k-t-hero  { font-size: var(--dp-fs-name); }
 .k-t-name  { font-size: var(--dp-fs-name); }
@@ -119,7 +117,6 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 .k-screen::before { content: ""; position: absolute; inset: 0; z-index: -1;
   background: var(--k-scrim); transition: background-color var(--k-d-temp) var(--k-ease); }
 .k-screen--dense::before { background: rgb(26 20 16 / 0.45); }
-.k-screen--split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .k-screen--stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "stage" "foot"; }
 .k-title { grid-area: title; min-width: 0; }
 .k-hang  { grid-area: hang;  min-width: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
@@ -136,10 +133,6 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
    or a long title's ink runs under the corner's figure. */
 .k-screen:has(> .k-corner) .k-title { padding-right: clamp(180px, 14vw, 260px); }
 .k-world { position: absolute; top: 0; left: -9vw; width: 150vw; height: 100%; z-index: -2; display: block; }
-/* The title screen's authored hangar plate: a 16:9 photograph, not a live scene, so it frames to
-   the viewport like a stage floor (no 150vw camera bleed) and covers any aspect by cropping. */
-.k-world--still { left: 0; width: 100%;
-  background: url('../assets/cinematics/menu_hangar_bg.jpg') center / cover no-repeat; }
 
 /* §6.1a THE UI STAGE — the lit world behind a screen (P20).
    `src/render/uiStage.js` draws an authored scene with the game's own renderer while the flight
@@ -312,7 +305,6 @@ html.sf-reduce-motion .k-word:active { transform: none; }
   letter-spacing: -0.03em; line-height: 0.9; font-variant-numeric: tabular-nums; font-size: var(--dp-fs-hero); color: var(--k-text-live); }
 .k-hero__w { font-size: var(--dp-fs-body); color: var(--k-bone-62); }
 .k-hero--signal .k-hero__n { color: var(--k-signal); transition: color var(--k-d-temp) var(--k-ease); }
-.k-hero--title .k-hero__n { font-size: var(--dp-fs-title); }
 .k-hero--hero  .k-hero__n { font-size: var(--dp-fs-name); }
 .k-sentence { font-size: var(--dp-fs-body); color: var(--k-bone-62); max-width: var(--k-measure); margin: 0; }
 .k-sentence--emph { font-size: var(--dp-fs-read); color: var(--k-text-live); }
@@ -329,14 +321,11 @@ html.sf-reduce-motion .k-word:active { transform: none; }
 .k-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2px; height: calc(16px * var(--k-s)); background: var(--k-bone); border: 0; border-radius: 0; }
 .k-range::-moz-range-thumb { width: 2px; height: calc(16px * var(--k-s)); background: var(--k-bone); border: 0; border-radius: 0; }
 .k-pin { position: absolute; font-size: var(--dp-fs-data); color: var(--k-text-live); white-space: nowrap; transform: translate(-50%, -100%); padding-bottom: calc(6px * var(--k-s)); }
-.k-pin__sub { display: block; color: var(--k-bone-38); }
-.k-pin__lead { position: absolute; left: 0; top: 0; height: 1px; background: var(--k-hair); transform-origin: 0 0; }
 .k-crest { width: calc(96px * var(--k-s)); height: auto; }
 .k-crest--hero { width: calc(240px * var(--k-s)); }
 .k-crest--row { width: calc(24px * var(--k-s)); }
 .k-bar { position: relative; height: 2px; width: calc(240px * var(--k-s)); background: var(--k-bone-38); }
 .k-bar__fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--k-text-live); transition: width var(--k-d-focus) linear, background-color var(--k-d-temp) var(--k-ease); }
-.k-bar--signal .k-bar__fill { background: var(--k-signal); }
 .k-rule { border: 0; border-top: 1px solid var(--k-hair); margin: calc(24px * var(--k-s)) 0; }
 .k-screen :focus-visible { outline: 2px solid var(--k-bone); outline-offset: 4px; border-radius: 0; }
 .k-screen ::selection { background: var(--k-signal); color: var(--k-ink); }
@@ -501,7 +490,6 @@ body.k-screen-top #modal-backdrop { background: none; }
   --sf-pop-seal: url("../assets/ui/orrery/clearance-marks.svg#seal");
   --sf-pop-interlock: url("../assets/ui/orrery/clearance-marks.svg#interlock");
   --sf-pop-record: url("../assets/ui/orrery/clearance-marks.svg#record");
-  --sf-pop-sweep: url("../assets/ui/orrery/clearance-marks.svg#sweep");
   --sf-pop-settle: var(--dp-ease-settle, cubic-bezier(.16, 1, .3, 1));
   --sf-pop-over: var(--dp-ease-snap, cubic-bezier(.3, 1.6, .4, 1));
 }
@@ -612,10 +600,6 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
    which is the weaker selector, so a list that held focus dimmed every card, the focused one too. */
 .sf-cru-cards:focus-within .sf-cru-card:is(:focus-visible, :hover), .sf-cru-cards:hover .sf-cru-card:is(:focus-visible, :hover), .sf-cru-card:is(:focus-visible, :hover) { opacity: 1; outline: none; }
 .sf-cru-card:focus-visible .sf-cru-verb, .sf-cru-card:hover .sf-cru-verb { color: var(--k-signal); }
-.sf-cru-note { margin: var(--k-gap) 0 0; }
-.sf-cru-note:empty { display: none; }
-.sf-cru-fine { margin: calc(12px * var(--k-s)) 0 0; }
-.sf-cru-fine:empty { display: none; }
 /* §1.3: the results story's bands — a caps header, then rows; a gap between bands, none inside. */
 .sf-crres__band + .sf-crres__band { margin-top: var(--k-gap); }
 .sf-crres__band-title { margin: 0 0 calc(8px * var(--k-s)); }
@@ -627,8 +611,6 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
 /* §1.1: the door's hull sentence and the arena line sit under their row of words. */
 .sf-crd-settings .k-sentence, .sf-crd-settings .sf-crd-arena { margin: calc(8px * var(--k-s)) 0 0; }
 /* §3.4: the research side column starts under the corner's three hero numbers instead of running beneath them; the zoom badge sits in a strip under the lanes, not on their scrollbar. */
-.k-screen .tt-side { padding-top: calc(80px * var(--k-s)); }
-.k-screen .tt-scroll { height: calc(100% - 28px * var(--k-s)); }
 /* §3.2: the codex search field spans the hang and keeps a gap from the tab words beneath it. */
 /* Outranks the kit's own `input.k-input:focus { all: unset }` while the field is focused; the 2 px inset keeps the focus ring inside the hang's clip. */
 .k-screen .k-hang input.sf-codex-search, .k-screen .k-hang input.sf-codex-search:focus { display: block; width: calc(100% - 4px); margin: 2px 2px calc(16px * var(--k-s)); }
@@ -736,35 +718,6 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
   -webkit-mask: url('../assets/ui/kit/marks/logotype/spaceface-logotype.svg') left top / 100% 100% no-repeat;
   mask: url('../assets/ui/kit/marks/logotype/spaceface-logotype.svg') left top / 100% 100% no-repeat;
 }
-/* The orbital brand glyph is a line drawing on a screen whose frame carries no icon at all, and
-   the kit's icon law is one FILLED family. It goes with the rest of the old skin. */
-#screens .of-title .of-brand-mark { display: none; }
-/* THE STATUS STRIP — the frame's "a backlit legend on its own plate" element (crops-title.png,
-   fifth crop), carrying the live save state. The plate is `plate.legend.strip` and NOT the
-   `-lit` variant: `-lit` is the fully-backlit state, whose `fill` centre is solid amber, and amber
-   legend type on it is invisible. The light belongs to the TEXT here, on an unlit plate, which is
-   what the crop shows.
-   It sits bottom-left above the save sentence and the build line, at the frame's own y — it is a
-   readout, not a subtitle, and hanging it under the wordmark would push the whole menu column
-   down past the fold on a short frame. `.k-title` is a static grid area, so absolute positioning
-   here resolves against the fixed screen root. */
-#screens .of-title .of-title-line {
-  position: absolute; left: clamp(52px, 10.6vw, 204px); bottom: clamp(48px, 8vh, 87px);
-  margin: 0; width: fit-content; max-width: 46ch;
-  display: inline-flex; align-items: center; min-height: 20px; padding: 0 clamp(10px, 1vw, 20px);
-  font-family: var(--fh-face-display); font-variation-settings: 'wght' 600, 'wdth' 62;
-  text-transform: uppercase; letter-spacing: 0.09em; font-size: var(--fh-size-fine);
-  color: var(--fh-legend-now, var(--fh-legend));
-  border-style: solid;
-  border-color: transparent;
-  border-width: 12px 16px;
-  background: var(--dp-stock-face) border-box;
-  box-shadow: var(--dp-stock-edge);
-}
-/* Before the first render the readout has no text, and an empty lit plate floating over the world
-   is a broken instrument, not a quiet one. */
-#screens .of-title .of-title-line:empty { display: none; }
-
 /* THE MENU COLUMN. The rail is a real piece of hardware standing behind the words (the produced
    `plate.poster.rail` nine-slice, via .fh-rail); the words hang off it at the frame's indent. */
 #screens .of-title .of-title-actions {
@@ -773,9 +726,6 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
      still narrow enough that the column never crowds the hull the frame is built around. */
   width: min(100%, calc(var(--fht-indent) + 46ch));
   max-height: 100%; overflow: hidden auto; overscroll-behavior: contain; padding: 0 0 4px;
-}
-#screens .of-title .of-title-rail {
-  position: absolute; left: 0; top: 0; bottom: 0; width: var(--fht-rail-w); pointer-events: none;
 }
 #screens .of-title .k-words { gap: 0; }
 #screens .of-title .k-words > li { position: relative; }
@@ -876,13 +826,10 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
     font-variation-settings: 'wght' 900, 'wdth' 125;
     font-size: clamp(40px, 7vw, 132px); line-height: 0.95; text-transform: uppercase;
   }
-  #screens .of-title .of-title-line,
   #screens .of-pause .sf-pause-brief,
   #screens :is(.of-title, .of-pause) .k-word {
     border-image-source: none !important; background: none !important;
   }
-  #screens .of-title .of-title-line { border: 1px solid CanvasText; padding: 4px 10px; color: CanvasText; }
-  #screens .of-title .of-title-rail { display: none; }
   #screens .of-title.k-screen[data-screen]::before { background-image: none; }
   #screens .of-pause .sf-pause-brief { border: 1px solid CanvasText; padding: 12px 14px; }
   #screens .of-pause.k-screen {
