@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import { busReceiver, registeredPresentationRanges, scanLocalEventHelpers, scanEventPayloads,
-  resolveSpecifier } from './eventSurfaceScan.mjs';
+  resolveSpecifier, createEventScanner, deadConnections } from './eventSurfaceScan.mjs';
 export { registeredPresentationRanges, scanLocalEventHelpers };
 
 const traverse = traverseModule.default || traverseModule;
@@ -34,6 +34,17 @@ const forwardOnly = new URL(import.meta.url).searchParams.has('forward')
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const ENTRY = resolve(ROOT, 'src/runtime/laneSimulationService.js');
+
+// Static diagnosis also runs against staged Git blobs. It needs no game or worker boot.
+if (isCLI && process.argv.includes('--dead')) {
+  const { SYSTEM_DECLARATIONS } = await import('../../src/sim/schedule.js');
+  const sources = new Map(Array.from(walk(resolve(ROOT, 'src')), file =>
+    [relative(ROOT, file).replaceAll('\\', '/'), readFileSync(file, 'utf8')]));
+  for (const row of deadConnections(sources, SYSTEM_DECLARATIONS)) {
+    console.log([row.loss, row.key, row.files.join(', ')].join(' | '));
+  }
+  process.exit(0);
+}
 
 async function readWorkerSubscriptions() {
   const worker = new Worker(new URL('./eventSurfaceSubscriptions.mjs', import.meta.url));
@@ -97,67 +108,6 @@ function* walk(dir) {
   }
 }
 
-// call sites: receiver.bus.(on|once|emit|queue)('type' | `tpl` | expr)
-const CALL_RE = /([A-Za-z_$][\w$.[\]]*)\s*(?:\?\.|\.)\s*(on|once|emit|queue)\s*(?:\?\.)?\s*\(\s*([^,)\n]+)/g;
-// per-system wrapper subscriptions: receiver._listen('type' | IDENT.PROP | expr).
-// Stage-9 remediation: systems subscribe through a `this._listen(event, fn)`
-// helper that delegates to this.bus.on — the literal scan above sees the
-// wrapper, never the subscription. A `._listen(` call counts as a subscription
-// only when the file either defines a `_listen` whose body window references
-// the bus, or does not define `_listen` at all (inherited helper — same bus
-// convention across the codebase).
-const LISTEN_RE = /([A-Za-z_$][\w$.[\]]*)\s*\.\s*_listen\s*\(\s*([^,)\n]+)/g;
-const LISTEN_DEF_RE = /_listen\s*\(\s*[^)]*\)\s*\{/;
-// bare alias calls: on('type' / emit('type' — counted only when the file
-// defines a local alias for that verb whose body touches a bus
-// (`const on = (e,f) => bus.on(e,f)` / `function on(e,f){ ...bus.on... }`).
-const ALIAS_RE = /(?:const|let|var)\s+(on|once|emit|queue)\s*=|function\s+(on|once|emit|queue)\s*\([^)]*\)\s*\{/g;
-const BARE_CALL_RE = /(^|[^\w$.])(on|once|emit|queue)\s*\(\s*([^,)\n]+)/g;
-
-// ---------------------------------------------------------------------------
-// Const-resolution prepass. Enum-argged call sites
-// (`_listen(CAREER_LADDER_EVENTS.ACCEPT, ...)`,
-// `emit(bus, SOME_EVENT, ...)`) carry `IDENT.PROP` or `IDENT` expressions whose
-// literal lives in a const declaration anywhere under src/. Two maps:
-//   const NAME = 'type'                       → constString(NAME)
-//   const NAME = { KEY: 'type', ... }         → constObject(NAME.KEY)
-//   const NAME = Object.freeze({ KEY: ... })  → same
-// Prepass runs over every src file before any call-site scan so import edges
-// are not needed (enum maps are resolved globally by name).
-// ---------------------------------------------------------------------------
-const CONST_STR_RE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*['"]([^'"]+)['"]\s*;/g;
-const CONST_OBJ_RE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:Object\.freeze\s*\(\s*)?\{/g;
-const OBJ_ENTRY_RE = /([A-Za-z_$][\w$]*)\s*:\s*['"]([^'"]+)['"]/g;
-
-const constStrings = new Map(); // NAME -> 'type'
-const constObjects = new Map(); // NAME -> Map(KEY -> 'type')
-
-function collectConsts(src) {
-  CONST_STR_RE.lastIndex = 0;
-  let m;
-  while ((m = CONST_STR_RE.exec(src))) {
-    if (!constStrings.has(m[1])) constStrings.set(m[1], m[2]);
-  }
-  CONST_OBJ_RE.lastIndex = 0;
-  while ((m = CONST_OBJ_RE.exec(src))) {
-    // The object body runs to the first closing brace at column-start-ish
-    // depth 0 — enum maps are flat KEY:'value' tables, so a nested '{' or '}'
-    // inside the slice marks a non-enum decl and the whole decl is skipped.
-    const open = CONST_OBJ_RE.lastIndex;
-    const close = src.indexOf('}', open);
-    if (close < 0) continue;
-    const body = src.slice(open, close);
-    if (/[{}]/.test(body)) continue;
-    let table = constObjects.get(m[1]);
-    if (!table) { table = new Map(); constObjects.set(m[1], table); }
-    OBJ_ENTRY_RE.lastIndex = 0;
-    let e;
-    while ((e = OBJ_ENTRY_RE.exec(body))) {
-      if (!table.has(e[1])) table.set(e[1], e[2]);
-    }
-  }
-}
-
 const fileSrcCache = new Map();
 function srcOf(file) {
   let src = fileSrcCache.get(file);
@@ -171,105 +121,12 @@ function srcOf(file) {
   return src;
 }
 
+const { collectConsts, scanFile, classifyArg } = createEventScanner();
 // Prepass: pull const declarations out of every src file BEFORE any call site
 // is classified (resolution is global — enum maps import across modules).
 const SRC_ALL = resolve(ROOT, 'src');
 const sourceFiles = [...walk(SRC_ALL)];
 for (const file of sourceFiles) collectConsts(readFileSync(file, 'utf8'));
-
-function resolveExprArg(a) {
-  // IDENT.PROP — enum map member access.
-  let m = /^([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)$/.exec(a);
-  if (m) {
-    const table = constObjects.get(m[1]);
-    const v = table && table.get(m[2]);
-    if (typeof v === 'string' && v.length) return { kind: 'literal', types: [v] };
-  }
-  // IDENT — whole-const string. Only counts when the resolved value is
-  // event-shaped (contains ':'): a bare identifier arg is usually a runtime
-  // variable, not an event-name const (`emit(name)` must not bind to
-  // `let name = 'UNKNOWN STRATA'`). Enum-member access above stays liberal —
-  // `IDENT.PROP` reads are deliberate enum lookups and may hold colon-less
-  // event names.
-  m = /^([A-Za-z_$][\w$]*)$/.exec(a);
-  if (m) {
-    const v = constStrings.get(m[1]);
-    if (typeof v === 'string' && v.includes(':')) return { kind: 'literal', types: [v] };
-  }
-  // Multi-literal expr — ternary/switch emits:
-  //   emit(act === 'x' ? 'a:b' : 'a:c')  →  both literals are emit candidates.
-  // Require >=2 event-shaped (colon-containing) literals so a lone string
-  // fragment inside an expression is never promoted to a type.
-  const lits = [];
-  const litRe = /'([^'\n]{2,})'|"([^"\n]{2,})"/g;
-  while ((m = litRe.exec(a))) {
-    const v = m[1] !== undefined ? m[1] : m[2];
-    if (v.includes(':')) lits.push(v);
-  }
-  if (lits.length >= 2) return { kind: 'literal', types: [...new Set(lits)] };
-  return { kind: 'expr', types: [a] };
-}
-
-function classifyArg(arg) {
-  const a = arg.trim();
-  if (/^['"][A-Za-z0-9_:.*-]+['"]$/.test(a)) return { kind: 'literal', types: [a.slice(1, -1)] };
-  if (/^`[^`]*`$/.test(a)) return { kind: 'template', types: [a] };
-  return resolveExprArg(a);
-}
-
-function scanFile(file, scanSubscriptions) {
-  const src = srcOf(file);
-  const hits = [];
-  const pushArgHits = (recv, verb, argSrc, line, offset) => {
-    const arg = classifyArg(argSrc);
-    for (const type of arg.types) {
-      hits.push({ recv, verb, kind: arg.kind === 'template' ? 'template' : (arg.kind === 'expr' ? 'expr' : 'literal'), type, line, offset });
-    }
-  };
-  CALL_RE.lastIndex = 0;
-  let m;
-  while ((m = CALL_RE.exec(src))) {
-    const recv = m[1];
-    const verb = m[2];
-    if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;
-    const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
-    pushArgHits(recv, verb, m[3], line, m.index);
-  }
-  // `X._listen('type' | IDENT.PROP, fn)` — the per-system bus.on wrapper.
-  LISTEN_DEF_RE.lastIndex = 0;
-  const defMatch = scanSubscriptions && LISTEN_DEF_RE.exec(src);
-  if (scanSubscriptions && (!defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320)))) {
-    LISTEN_RE.lastIndex = 0;
-    while ((m = LISTEN_RE.exec(src))) {
-      const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
-      pushArgHits(`${m[1]}._listen`, 'on', m[2], line, m.index);
-    }
-  }
-  // Bus-alias verbs defined in this file. An arrow assignment counts when its
-  // rhs slice references `.bus` / `bus.`; a function declaration counts when a
-  // window after the opening brace does.
-  const aliases = new Set();
-  ALIAS_RE.lastIndex = 0;
-  while ((m = ALIAS_RE.exec(src))) {
-    const verb = m[1] || m[2];
-    if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;
-    const window = src.slice(m.index, m.index + 320);
-    if (/\bbus\b/.test(window)) aliases.add(verb);
-  }
-  if (aliases.size) {
-    BARE_CALL_RE.lastIndex = 0;
-    while ((m = BARE_CALL_RE.exec(src))) {
-      const verb = m[2];
-      if (!aliases.has(verb)) continue;
-      const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;
-      pushArgHits(`alias:${verb}`, verb, m[3], line, m.index);
-    }
-  }
-  if (hits.some(hit => hit.kind === 'expr' && ['emit', 'queue'].includes(hit.verb) && busReceiver(hit.recv))) {
-    hits.push(...scanLocalEventHelpers(src, classifyArg));
-  }
-  return hits;
-}
 
 const workerSet = walkImports(ENTRY);
 const workerRel = new Set([...workerSet].map((p) => relative(ROOT, p).replace(/\\/g, '/')));
@@ -468,7 +325,7 @@ for (const file of sourceFiles) {
   const workerModule = workerRel.has(rel) && !isPresentationPath(rel);
   const ranges = presentationRanges.get(file);
   if (forwardOnly && workerSubscriptions && workerModule && !ranges) continue;
-  const hits = scanFile(file, !forwardOnly);
+  const hits = scanFile(srcOf(file), !forwardOnly, forwardOnly);
   // src/main.js runs the non-worker (synchronous) boot helpers directly; on the shipped worker
   // lane it calls laneRpc instead, so its cross-module calls are not page-bus emits.
   const imports = rel === 'src/main.js' ? [] : namedImportsOf(file);

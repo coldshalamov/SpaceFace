@@ -10,6 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
+import { deadConnections } from '../lib/eventSurfaceScan.mjs';
 import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1423,7 +1424,18 @@ export function netSourceGrowth(numstat) {
 }
 
 const CLOCK_ROW_CACHE = new WeakMap();
+export function measureDeadConnections(sources, declarations = SYSTEM_DECLARATIONS) {
+  const counts = {}, details = {};
+  for (const { key, files, loss } of deadConnections(sources, declarations)) {
+    const id = key.startsWith('unheard ') || key.startsWith('unsent ') ? key : key + ' in ' + files[0];
+    counts[id] = 1;
+    details[id] = [loss + ' in ' + files.join(', ')];
+  }
+  return { counts, details };
+}
+
 const COUNT_ROW_MEASURERS = {
+  deadConnections: (row, options) => options.connections ? measureDeadConnections(options.connections) : row,
   saveEntropyUncovered: () => measureSaveEntropy(captureEntropy({ state: {} })),
   testsReadingSource: measureTestsReadingSource,
   largeFiles: (row, options) => measureLargeFiles(options.sources || {}),
@@ -1487,9 +1499,12 @@ function measureRows(ratchet, options = {}) {
 // Row measurements use the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
   // A commit check reads the changed files, plus the whole core graph for its cycles.
+  // A removed provider can strand an unchanged caller anywhere in the candidate.
+  const scanConnections = ratchet?.rows?.deadConnections && (!options.changed || [...options.changed].some(f => f.startsWith('src/')));
+  const connections = scanConnections ? new Map() : null;
   const allFiles = (options.exportFiles ? [...options.exportFiles] : listSrcFiles())
     .filter(file => file.startsWith('src/') && isSourceFile(file)
-      && (!options.changed || options.changed.has(file) || file.startsWith('src/core/') || file === PROGRAMS));
+      && (connections || !options.changed || options.changed.has(file) || file.startsWith('src/core/') || file === PROGRAMS));
   const committed = options.commit
     ? readCommittedContents({ root: options.root ?? ROOT, commit: options.commit, files: allFiles })
     : null;
@@ -1505,6 +1520,7 @@ export function collectCurrent(ratchet = null, options = {}) {
       if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
       content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     }
+    if (connections) connections.set(file, content);
     if (file.startsWith('src/core/')) coreContents.set(file, content);
     if (options.changed && !options.changed.has(file) && file !== PROGRAMS) continue;
     sources.set(file, content);
@@ -1518,7 +1534,7 @@ export function collectCurrent(ratchet = null, options = {}) {
     threeDomHits,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet, { ...options, sources }),
+    rows: measureRows(ratchet, { ...options, sources, connections }),
   };
 }
 
@@ -1675,6 +1691,11 @@ function checkLimitChange(next) {
   const parent = indexed ? base : git('-C', root, 'log', '-1', '--format=%P', candidate, '--', LIMITS).split(' ')[0];
   if (!parent) return;
   const previous = JSON.parse(git('-C', root, 'show', parent + ':' + LIMITS));
+  const old = previous.rows.deadConnections;
+  const row = next.rows.deadConnections;
+  if (old && (!row || row.kind !== old.kind || Object.keys(row.counts).some(key => !old.counts[key] || row.counts[key] > old.counts[key]))) {
+    throw new Error('check-arch FAIL deadConnections may only shrink');
+  }
   const reason = typeof next.changeReason === 'string' && next.changeReason.trim();
   if (needsReason(previous, next) && (!reason || reason === previous.changeReason?.trim())) {
     throw new Error('check-arch FAIL explain the raised limit in ratchets.json changeReason in this commit');
