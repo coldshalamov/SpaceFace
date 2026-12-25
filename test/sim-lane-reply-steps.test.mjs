@@ -18,6 +18,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { writeLeanTurnRecords } from '../src/core/leanTurnPublish.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
+import { LEAN_PICTURE_BUDGET_MS } from '../src/core/leanTransport.js';
 import { SimEventRingProducer } from '../src/core/simEventRing.js';
 import { createRenderTableWriter } from '../src/core/renderTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
@@ -482,7 +483,9 @@ test('stale backlog shed classifies in one pass and survives a budget-sliced dra
   const heard = [];
   const capture = (payload) => {
     heard.push(payload?.n);
-    const until = performance.now() + 2;
+    // Four listeners outlast the widest drain budget (a lane this far behind the table gets
+    // all of it), so the slice never depends on how fast this machine is.
+    const until = performance.now() + LEAN_PICTURE_BUDGET_MS / 4;
     while (performance.now() < until) { /* slow listener: forces the drain to slice */ }
   };
   for (const type of ['ship:appearanceChanged', 'ship:massChanged', 'ship:statsChanged',
