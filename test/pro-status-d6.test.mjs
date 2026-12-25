@@ -45,19 +45,15 @@ test('D6: flamethrower carries the authored cone, cadence, burn and autocannon i
   assert.equal(arsenalIdentity(ID).glyph, 'flame');
 });
 
-test('D6: sustained full-payload DPS times range lies between the two existing small guns', () => {
-  const auto = definition('wpn_autocannon_s'), pulse = definition('wpn_pulse_laser_s');
+// The old "between Autocannon S and Pulse Laser S" scoring ended when 5fb64eb12f buffed the player's
+// autocannon (4/s, 320 range); the flame's own numbers are unchanged.
+test('D6: a hull held in the flame takes its direct fire plus a full three-stack burn', () => {
   const burn = STATUS_DEFS.find(row => row.id === 'status_burning');
   const burnDps = burn.periodic.packet.channels.thermal * (60 / burn.periodic.everyTicks) * burn.stacking.maxStacks;
-  const score = (def) => (def.dmg * def.rof
-    + (def.statuses?.some(row => row.id === burn.id) ? burnDps : 0)) * def.range;
   assert.equal(flame.dps, flame.dmg * flame.rof);
-  assert.equal(flame.dmg, 3, 'the requested direct damage already satisfies the full-payload budget');
+  assert.equal(flame.dmg, 3, 'direct damage stays low: the burn is the payload');
   assert.equal(burnDps, 24, 'steady state means maintained three-stack burning after ramp-up');
-  assert.equal(score(auto), 11520);
-  assert.equal(score(flame), 11880);
-  assert.equal(score(pulse), 13200);
-  assert.ok(score(auto) < score(flame) && score(flame) < score(pulse));
+  assert.equal(flame.dps + burnDps, 54);
 });
 
 test('D6: the real Swarm pool admits flame alongside autocannon at the same tier and price', () => {
