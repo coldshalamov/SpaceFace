@@ -424,7 +424,9 @@ export function createWeaponImpactVfxMethods({
     const ax = hit.vx / speed, az = hit.vz / speed;
     const response = weaponEffect(recipe.variant).contact;
     const amount = hit.hasSplit ? hit.solidDamage : Math.max(0, p.damage ?? p.amount ?? 0);
-    const graze = hit.graze && (response.graze != null || recipe.variant === 'concussion-slug');
+    // A proximity-fuzed shell bursts in every direction: it has no graze and no bounce fan.
+    const volume = profile.mode === 'proximity-burst';
+    const graze = hit.graze && !volume && (response.graze != null || recipe.variant === 'concussion-slug');
     const mesh = this.state?.render?.meshes?.get(p.targetId);
     const attached = live && live.alive !== false && mesh && (mesh.userData?.presentationOccupantGeneration == null
       || mesh.userData.presentationOccupantGeneration === hit.targetGeneration);
@@ -446,7 +448,7 @@ export function createWeaponImpactVfxMethods({
     const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
     const reach = Math.min(response.damage.reachMax, response.damage.reach + amount / response.damage.hpPerReach)
       * (reduced ? .65 : 1);
-    if (!contact?.sparksPictured) {
+    if (!volume && !contact?.sparksPictured) {
       reflectAxis(ax, az, nx, nz, reflected);
       const angle = Math.atan2(reflected.z, reflected.x);
       this._impactParticleCone(fan.x, fan.z, angle, graze ? .42 : .85,
@@ -491,6 +493,9 @@ export function createWeaponImpactVfxMethods({
             Math.cos(a) * speed, Math.sin(a) * speed,
             Math.cos(a), Math.sin(a));
         }
+        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, Math.PI * 2, 16, 48,
+          Math.max(12, Math.round(profile.fragmentCount * burst * 0.8)) * (reduced ? .5 : 1),
+          sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
         break;
       }
       case 'radial-shove': {
