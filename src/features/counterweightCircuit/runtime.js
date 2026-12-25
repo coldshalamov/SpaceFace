@@ -504,7 +504,7 @@ export function createCounterweightCircuitSystem() {
       r.firstDiscoveredAt = state.simTime;
       r.revision += 1;
       bus?.emit('counterweightCircuit:discovered', { sectorId: VENUE_SECTOR_ID });
-      bus?.emit('ui:toast', { text: 'Counterweight Circuit — training apron charted', kind: 'site' });
+      bus?.emit('toast', { text: 'Counterweight Circuit — training apron charted', kind: 'site' });
     }
 
     if (attempt) {
@@ -548,7 +548,7 @@ export function createCounterweightCircuitSystem() {
             }
             emitProgressOffer(true);
           } else if (ev.type === 'retry') {
-            bus?.emit('ui:toast', { text: `${attempt.def.title}: re-line and take it again`, kind: 'info' });
+            bus?.emit('toast', { text: `${attempt.def.title}: re-line and take it again`, kind: 'info' });
             emitProgressOffer(true);
           } else if (ev.type === 'finished') {
             endAttempt(ev.outcome, ev.reason);

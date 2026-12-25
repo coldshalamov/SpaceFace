@@ -363,7 +363,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:ship:range',
   'ui:titleContinueSave',
   'ui:titleDoorIntent',
-  'ui:toast',
   'ui:toggleCargo',
   'ui:toggleComms',
   'ui:toggleFieldBuild',

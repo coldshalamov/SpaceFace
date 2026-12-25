@@ -1133,7 +1133,7 @@ export const pauseScreen = {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      ctx.bus.emit('ui:toast', { text: 'Session note saved.', kind: 'info' });
+      ctx.bus.emit('toast', { text: 'Session note saved.', kind: 'info' });
     }, { icon: 'ledger' });
     // Main Menu discards the current session entirely — confirm with the live run context first.
     this._retireAtMount = inRun;
@@ -1147,7 +1147,7 @@ export const pauseScreen = {
       const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
       if (pauseSurvivalRunActive(ctx && ctx.state)) {
-        if (token == null) { ctx.bus?.emit?.('ui:toast', { text: 'Run is still preparing. Try again shortly.', kind: 'info' }); return; }
+        if (token == null) { ctx.bus?.emit?.('toast', { text: 'Run is still preparing. Try again shortly.', kind: 'info' }); return; }
         const generation = ctx.helpers?.workerReadGeneration?.();
         const ok = await confirm({
           title: 'End this run?',
