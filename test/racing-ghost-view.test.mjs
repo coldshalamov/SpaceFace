@@ -6,7 +6,8 @@ import { createRacingCourseView } from '../src/render/racingCourseView.js';
 import { observeRacingGhost, readRacingGhost } from '../src/systems/racingGhosts.js';
 import { racingLoadoutCategory } from '../src/systems/racingSteer.js';
 import { rememberStaticBatchGeometry, retainStaticBatchGeometryTree, releaseStaticBatchGeometryTree,
-  clearStaticBatchGeometryCacheForTests } from '../src/render/staticBatchGeometryCache.js';
+  takeCachedStaticBatchGeometry, clearStaticBatchGeometryCacheForTests } from '../src/render/staticBatchGeometryCache.js';
+import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 
 function fixture(){
   const rows=new Map(),storage={getItem:k=>rows.get(k)||null,setItem:(k,v)=>rows.set(k,v)};
@@ -45,13 +46,21 @@ test('racing ghost retains an evicted source geometry until its own retirement',
   retainStaticBatchGeometryTree(f.source);
   view.frame(f.race);
   assert.ok(view.root);
-  rememberStaticBatchGeometry('racing-evictor', new THREE.BoxGeometry(), 1);
   releaseStaticBatchGeometryTree(f.source);
-  assert.equal(disposed, 0);
+  // Pressure after the source lets go: only the ghost's own borrow keeps the source geometry idle-proof.
+  rememberStaticBatchGeometry('racing-evictor', new THREE.BoxGeometry(), 1);
+  assert.equal(disposed, 0, 'the ghost keeps the geometry through cache pressure');
   view.dispose();
   view.dispose();
-  assert.equal(disposed, 1);
+  // Last-borrower release returns the geometry to the idle cache for reuse (6c17f6ab0e,
+  // ADV-SMOOTH-1); the next eviction pressure then disposes it.
+  assert.equal(disposed, 0, 'ghost retirement alone does not dispose the shared geometry');
+  assert.equal(takeCachedStaticBatchGeometry('racing-source'), f.geometry);
+  rememberStaticBatchGeometry('racing-evictor-2', new THREE.BoxGeometry(), 1);
+  assert.equal(disposed, 1, 'once nobody borrows it, eviction disposes it exactly once');
+  assert.equal(takeCachedStaticBatchGeometry('racing-source'), null);
   clearStaticBatchGeometryCacheForTests();
+  assert.equal(disposed, 1);
   f.material.dispose();
 });
 
@@ -103,11 +112,11 @@ test('restarts and authored swaps dispose only ghost materials, never shared hul
 });
 
 test('course presentation owns ghost frame and disposal on its normal route',()=>{
-  const f=fixture(),old=globalThis.localStorage;globalThis.localStorage=f.storage;
+  const f=fixture(),oldProfile=racingStorage();installRacingProfile(f.storage);
   try{
     const view=createRacingCourseView(f.scene,f.state);view.frame();
     assert.ok(f.scene.getObjectByName('Personal racing ghost')?.visible);
     f.state.missions.active=[];view.frame();assert.equal(f.scene.getObjectByName('Personal racing ghost'),undefined);
     view.dispose();assert.equal(f.scene.children.length,1);
-  }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+  }finally{installRacingProfile(oldProfile);}
 });

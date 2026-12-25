@@ -54,13 +54,15 @@ test('the five POWER_ROSTER verbs all have a live rung on the rail', () => {
     assert.ok(row.instruction && row.instruction.length > 10, `${id} needs a spoken instruction`);
     assert.equal(row.rule, row.rule.toUpperCase(), `${id} rule stays authored caps`);
   }
-  // The four new rungs append after SF-015's three — every recorded index stays put.
-  assert.equal(rangeRungIndex(SEED_PARKS_DRIFT_DRILL_ID), 12);
-  assert.equal(rangeRungIndex(REPULSOR_PILES_BERM_DRILL_ID), 13);
-  assert.equal(rangeRungIndex(CONE_PLOWS_LANE_DRILL_ID), 14);
-  assert.equal(rangeRungIndex(SKIM_COLLECTS_BAND_DRILL_ID), 15);
-  assert.equal(rangeRungIndex('well_pulls_light'), 6);
-  assert.equal(rangeRungIndex('orbit_before_release'), 11);
+  // The four new rungs append after SF-015's three. Every index sat one higher
+  // until 50a3558e0d deleted the stroke rung ahead of them; recorded indices
+  // stay put from here.
+  assert.equal(rangeRungIndex(SEED_PARKS_DRIFT_DRILL_ID), 11);
+  assert.equal(rangeRungIndex(REPULSOR_PILES_BERM_DRILL_ID), 12);
+  assert.equal(rangeRungIndex(CONE_PLOWS_LANE_DRILL_ID), 13);
+  assert.equal(rangeRungIndex(SKIM_COLLECTS_BAND_DRILL_ID), 14);
+  assert.equal(rangeRungIndex('well_pulls_light'), 5);
+  assert.equal(rangeRungIndex('orbit_before_release'), 10);
 });
 
 test('seed_parks_drift clears when the lock-ring catches the lead, fails when it lands behind', () => {

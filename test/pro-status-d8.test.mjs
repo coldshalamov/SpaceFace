@@ -140,6 +140,9 @@ test('the escapement steps the coil pulse and the dial head, and runs fast while
 test('one wake batch follows defensive event snapshots and fades and retires its points independently',()=>{
   const scene=new THREE.Scene(),bus=createBus(),state={tick:6};
   const host={scene,bus,state,_frameMembrane:{origin:{x:100,z:0}}};
+  // Wake batches only paint for a registered crucible root (FX-47, e958283af4).
+  const crucibleRoot=buildInductionCrucibleVisual({id:99,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}});
+  scene.add(crucibleRoot);
   updateInductionCrucibleVisuals(host,.1,1/60,{});
   const points = [{ x: 125, z: 4, tick: 6 }, { x: 145, z: 4, tick: 12 }];
   bus.emit('hazard:fireWake', { entityId: 99, kind: 'fire', tick: 12, points });
@@ -179,6 +182,7 @@ test('one wake batch follows defensive event snapshots and fades and retires its
   assert.equal(wake.count, 0);
   bus.emit('game:started',{});
   assert.equal(wake.parent, null);
+  crucibleRoot.userData.disposeOwned();
 });
 
 test('the existing precompile keepalive includes every new status and induction material family',()=>{
@@ -203,6 +207,8 @@ test('a re-roped crucible starts its first char short, not as a streak back to w
   const lengths = [];
   const host = { scene, bus, state, _frameMembrane: { origin: { x: 0, z: 0 } }, state: { tick: 0, render: { floorMarks: {
     addWakeChar: (x, z, h, reach) => { lengths.push(reach); return 0; } } } } };
+  const crucibleRoot = buildInductionCrucibleVisual({ id: 7, type: 'prop', radius: 24, pos: { x: 0, z: 0 }, data: { hazardTotem: 'fire' } });
+  scene.add(crucibleRoot);
   const tow = (from, t0) => { const pts = []; for (let k = 0; k < 8; k++) pts.push({ x: from + k * 30, z: 0, tick: t0 + k * 6 }); return pts; };
   host.state.tick = 42; updateInductionCrucibleVisuals(host, 0.7, 1 / 60, {});
   bus.emit('hazard:fireWake', { entityId: 7, kind: 'fire', tick: 42, points: tow(0, 0) });
@@ -216,4 +222,5 @@ test('a re-roped crucible starts its first char short, not as a streak back to w
   assert.ok(lengths.length > before);
   assert.equal(lengths[before], 0, 'the first char of the new tow has no reach');
   assert.ok(lengths.slice(before).every(r => r < 200), 'no char of the new tow reaches back across the 2000 WU jump');
+  crucibleRoot.userData.disposeOwned();
 });

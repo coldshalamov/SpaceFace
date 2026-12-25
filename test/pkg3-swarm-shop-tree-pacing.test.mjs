@@ -216,15 +216,24 @@ test('Shockwave: the Shove sweeps wider and recharges a quarter faster', () => {
 });
 
 test('the Plow bends tune capacity, grip, launch and mass — and compose with Landslide', async () => {
-  const { FIELD_DEFS } = await import('../src/core/fields/fieldDefs.js').catch(() => ({}));
-  // plowTuning is module-private; shouldAutoDozerPlow is the public seam, so the tuning
-  // contract is verified through the constants the spec pins: read them off the module source.
-  const src = (await import('node:fs')).readFileSync('src/systems/plow.js', 'utf8');
-  assert.match(src, /out\.capacity = out\.capacity \* 1\.5/, 'Deep Scoop catches half again as many');
-  assert.match(src, /out\.dropDistance = out\.dropDistance \* 1\.35/, 'Deep Scoop holds them tighter');
-  assert.match(src, /out\.launchSpeed = out\.launchSpeed \* 1\.5/, 'High Sluice fires half again as fast');
-  assert.match(src, /out\.maxMass = out\.maxMass \* 1\.5/, 'High Sluice handles heavier rock');
-  assert.match(src, /conjurer_avalanche/, 'Landslide still composes');
+  // Tuning moved from plow.js to the shared plowPlan seam (866e2422a8); verify behaviour
+  // through plowTuning ratios instead of source spellings.
+  const { plowTuning, LANDSLIDE_CAPACITY_MULT, LANDSLIDE_MASS_MULT, LANDSLIDE_LAUNCH_MULT } =
+    await import('../src/systems/plowPlan.js');
+  const base = plowTuning(pilotState([]));
+  const scoop = plowTuning(pilotState(['conjurer_plow_scoop']));
+  assert.equal(scoop.capacity, base.capacity * 1.5, 'Deep Scoop catches half again as many');
+  assert.equal(scoop.dropDistance, base.dropDistance * 1.35, 'Deep Scoop holds them tighter');
+  const sluice = plowTuning(pilotState(['conjurer_plow_sluice']));
+  assert.equal(sluice.launchSpeed, base.launchSpeed * 1.5, 'High Sluice fires half again as fast');
+  assert.equal(sluice.maxMass, base.maxMass * 1.5, 'High Sluice handles heavier rock');
+  const landslide = plowTuning(pilotState(['conjurer_avalanche']));
+  assert.equal(landslide.capacity, base.capacity * LANDSLIDE_CAPACITY_MULT, 'Landslide still composes');
+  assert.equal(landslide.maxMass, base.maxMass * LANDSLIDE_MASS_MULT, 'Landslide still composes');
+  assert.equal(landslide.launchSpeed, base.launchSpeed * LANDSLIDE_LAUNCH_MULT, 'Landslide still composes');
+  const composed = plowTuning(pilotState(['conjurer_plow_scoop', 'conjurer_avalanche']));
+  assert.equal(composed.capacity, base.capacity * 1.5 * LANDSLIDE_CAPACITY_MULT,
+    'Deep Scoop and Landslide stack multiplicatively');
 });
 
 // ── 3: hangar carryover retirement ───────────────────────────────────────────

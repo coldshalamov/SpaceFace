@@ -106,7 +106,21 @@ test('X-04 the live jump:arrive payload carries the departure sector the arrival
   const host = Object.create(world);
   host.state = state;
   host.bus = { emit: (e, p) => { if (e === 'jump:arrive') seen.push(p); }, on() {}, off() {} };
-  host.enterSector = (id) => { state.world.currentSectorId = id; };
+  // Since 8866948964 the jump tunnel mints a deferred enter record (defer:true),
+  // drains it under the tunnel, and only emits jump:arrive once the record is
+  // done with a non-null bag; a sync stub returning undefined now lands as a
+  // superseded arrival (chargeAbort) instead. Mint the same record shape the
+  // real lane parks in _activeEnter, drained to completion on the first step.
+  host.enterSector = (id, opts = {}) => {
+    const rec = {
+      toSectorId: id, via: opts.via || null, world: state.world,
+      fromSectorId: opts.fromSectorId != null ? opts.fromSectorId : state.world.currentSectorId,
+      jump: opts.jumpOwner ?? null, phase: 'materialize', done: false, result: undefined,
+      gen: (function* () { state.world.currentSectorId = id; return { sectorId: id }; })(),
+    };
+    host._activeEnter = rec;
+    return rec;
+  };
   host._activeDrive = () => null;
   host._tickJumping(1 / 60, state);
   assert.equal(seen.length, 1);

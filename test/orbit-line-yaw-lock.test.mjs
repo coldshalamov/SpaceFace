@@ -9,6 +9,7 @@ import {
   stepAnchorRelativeOrbitAssist,
 } from '../src/core/flight/orbitAssist.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { SANE_MAX_YAW_RATE } from '../src/core/physics/bodyRecord.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 
 const DT = 1 / 60;
@@ -30,10 +31,8 @@ function orbitStep({ radius = 36, speed = 200, lateral = 0, rot = Math.PI / 2,
 }
 
 test('the line-lock ceiling mirrors the physics owner absolute yaw clamp', () => {
-  const source = readFileSync(new URL('../src/core/sg02DynamicBodyOwner.js', import.meta.url), 'utf8');
-  const match = source.match(/const SANE_MAX_YAW_RATE = ([0-9.]+);/);
-  assert.ok(match, 'sg02 must still declare SANE_MAX_YAW_RATE');
-  assert.equal(ORBIT_LINE_YAW_LOCK.absoluteYawCap, Number(match[1]));
+  // SANE_MAX_YAW_RATE now lives in bodyRecord.js (0cb994f1d5); sg02 imports it from there.
+  assert.equal(ORBIT_LINE_YAW_LOCK.absoluteYawCap, SANE_MAX_YAW_RATE);
 });
 
 test('a fast short-line swing retains the fitted hull yaw ceiling', () => {
@@ -122,7 +121,9 @@ function dashImpulseAlongNose(h) {
   return (i.x * Math.cos(h.player.rot) + i.z * Math.sin(h.player.rot)) / h.player.physicsBody.mass;
 }
 
-test('a dash on a live line always fires at full strength, whatever the speed', () => {
+test('a dash on a live line fires full at low swing speed and caps to tracking room at high speed', () => {
+  // Powered-swing steering (267fdd02b7): _triggerDash caps the shove to the room the nose can
+  // still track (.95*yawCeiling - orbitalYawRate)*radius and spends no charge on a zero shove.
   const slow = harness();
   const slowDv = dashImpulseAlongNose(slow);
   assert.ok(Math.abs(slowDv - 170) < 1e-6, `a slow tethered dash is full strength, got ${slowDv}`);
@@ -130,8 +131,13 @@ test('a dash on a live line always fires at full strength, whatever the speed', 
   const fast = harness();
   const cap = resolvePropulsionProfile(fast.player, fast.state);
   fast.player.vel = { x: 0, z: cap.combatSpeed * cap.boostSpeedMult + 100 };
-  const fastDv = dashImpulseAlongNose(fast);
-  assert.ok(Math.abs(fastDv - 170) < 1e-6, `a fast tethered dash is still full strength, got ${fastDv}`);
+  const system = Object.create(flightV3Module.flightV3);
+  system.init({ state: fast.state, bus: fast.bus });
+  system.update(DT, fast.state);
+  const command = consumePhysicsCommand(fast.player);
+  assert.equal(command.impulses.length, 0,
+    'a swing already past tracking room spends no dash charge');
+  assert.equal(fast.player.boost.energy, 220, 'the refused dash keeps its charge');
 });
 
 test('without a live line the dash is unchanged', () => {

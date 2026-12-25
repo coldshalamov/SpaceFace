@@ -38,7 +38,8 @@ test('the last hand survives a delayed plate, stays private and can be copied wi
   assert.match(receipt, /Hitch.*Foundry.*Round 5/);
   assert.match(receipt, /Shot 3/);
   assert.match(receipt, /Bounce 1/);
-  assert.match(receipt, /Strong Mind 4/);
+  // 54e7f92e03 (CONTENT-CARDS-DO-TABLE): ranked cards stop at 3, Strong Mind included.
+  assert.match(receipt, /Strong Mind 3/);
   assert.doesNotMatch(receipt, /PRIVATE|4252591|ship_|ROOM1|SFC1|\n/);
   assert.equal(swarmBuildReceipt({ ...result, swarmBuild: null }), null);
 

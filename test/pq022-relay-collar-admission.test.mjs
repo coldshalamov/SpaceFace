@@ -37,8 +37,8 @@ const RELEASE_PATH = `assets/ships/release/parts/${PART_FILE}`;
 // manifest rows, which pin these exact bytes.
 const SOURCE_SHA256 = '945d66a35df8d0c2c4b553cb8b5e5653c30fbae07a21cb17563f29f83cd7e005';
 const SOURCE_BYTES = 3189868;
-const RELEASE_SHA256 = 'b9d6bca8703a33ada88f78fd4770949a82906e6ad40fe04b5c1336b1a5302ff0';
-const RELEASE_BYTES = 1004408;
+const RELEASE_SHA256 = '278c8f9b7a5d62f7af004b8d1a13b57686dff1375e03ef604df9428d323d5bd3';
+const RELEASE_BYTES = 1003424;
 const TECHNICAL_CANDIDATE_PATH = 'assets/ships/m5_claim_outposts/source_candidates/material_truth_v2/places/place_claim_outpost_relay.glb';
 const TECHNICAL_CANDIDATE_SHA256 = 'a8789308e39f733bc6565198b2afee0ba5fd106affc54a22dd7d30e40ac10a7a';
 const TECHNICAL_CANDIDATE_BYTES = 13416020;

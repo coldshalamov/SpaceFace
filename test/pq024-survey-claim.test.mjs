@@ -479,7 +479,10 @@ test('legacy anchored site without a survey converges at its first real output',
   openSession(h, 42, POCKET);
   const { site } = buildCommittedSite(h);
   delete site.survey; // simulate a pre-PQ-024 save: anchored, producing-capable, no record
-  const runtimeField = generateDrillField(42);
+  // Reconstruction regenerates the rock from the seed AND the geology family the claim adopted
+  // from it (af2bafacb5), then repaints the cleared tiles. Built here independently of the system.
+  assert.ok(site.boreFamily, 'the claim adopted its rock family');
+  const runtimeField = generateDrillField(42, site.boreFamily);
   applyClearedTiles(runtimeField, site.cleared);
   const want = selectSurveyTarget(runtimeField, COLS, ROWS);
   h.state.drill = null;

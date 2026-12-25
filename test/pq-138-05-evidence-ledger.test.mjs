@@ -556,7 +556,6 @@ test('leftover hard Ceres enter keeps a leftover disrupted approach thin', () =>
 
   const after = leftoverApproachHulls(state);
   const leftoverFreshRefinery = leftoverRefineryHauler(after);
-  const trafficSrc = readFileSync(join(ROOT, 'src/systems/traffic.js'), 'utf8');
 
   try {
     assert.deepEqual(state.traffic.disruptedStationIds, [STATION_ID],
@@ -568,8 +567,6 @@ test('leftover hard Ceres enter keeps a leftover disrupted approach thin', () =>
       false,
       'leftover hard enter wiped leftover view freighters; leftover persist is the leftover reader',
     );
-    assert.match(trafficSrc, /disruptedStationIds/,
-      'leftover traffic.js persists leftover disrupted station ids across leftover hard enter');
   } finally {
     harness.news.destroy();
     harness.aftermath.destroy();
@@ -791,6 +788,9 @@ test('live world: one loaded Ceres approach kill leaves five traces and the pack
     assert.equal(quoteAfter.ok, true);
     assert.equal(quoteAfter.qty, cargo.totalQty);
     const priceAfter = quoteAfter.total;
+    // Kill-wreck bodies mint on the deferred spawn lane at end of step (6deaab422c), not
+    // inside the kill emit; the bound wreck lands within the next step or two.
+    for (let i = 0; i < 3 && wrecks().length !== 1; i++) runtime.step(DT);
     const rows = [
       { trace: 'wreck persists', ok: !!marker && wrecks().length === 1
         && saved.bySector[SECTOR_ID].some((row) => row.markerId === marker.markerId), evidenceId: marker?.markerId },

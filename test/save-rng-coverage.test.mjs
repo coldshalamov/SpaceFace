@@ -6,6 +6,7 @@ import { evaluateRatchets, measureSaveEntropy } from '../scripts/engine/check-ar
 import { save } from '../src/save/saveSystem.js';
 import { prepareSaveSections, saveSectionTable } from '../src/save/registry.js';
 import { registerSessionStream } from '../src/save/sectionRegistry.js';
+import { migrateV32ToV33 } from '../src/save/migrations/v32ToV33.js';
 import { hash32, mulberry32, mulberry32FromContinuation } from '../src/core/rng.js';
 
 test('the production slot registry pairs capture, detached validation and restore', () => {
@@ -41,7 +42,7 @@ test('an Adventure envelope and the autosave plan resume the actual next draws o
   assert.ok(entropy['sectorSim.rng'].draws > 0);
   for (const key of ['weapons', 'terrainAnchors._rng', 'sectorSim.rng']) {
     const bad = { ...entropy, [key]: { ...entropy[key], draws: -1 } };
-    assert.equal(prepareSaveSections(owner, { entropy: bad }).reason, 'invalid_entropy');
+    assert.equal(prepareSaveSections(owner, { runIds: envelope.data.runIds, barkDirector: null, entropy: bad }).reason, 'invalid_entropy');
   }
   assert.deepEqual(owner._saveCapturePlan().find(([key]) => key === 'entropy')[1](), entropy);
   const next = Array.from({ length: 16 }, draws);
@@ -50,19 +51,22 @@ test('an Adventure envelope and the autosave plan resume the actual next draws o
   assert.deepEqual(Array.from({ length: 16 }, draws), next);
 });
 
+const validRunIdsFixture = { claim: 1, lineage: 1, module: '1', rock: 1 };
+const syntheticSections = (entropy) => ({ runIds: validRunIdsFixture, barkDirector: null, entropy });
+
 test('detached prepare validates the incoming manifest even with a different outgoing run', () => {
   const entropy = save._serializeEntropy.call({ state: { rng: mulberry32(7) } });
-  assert.equal(prepareSaveSections(save, { entropy }).ok, true);
+  assert.equal(prepareSaveSections(save, syntheticSections(entropy)).ok, true);
   const owner = { state: {}, registry: new Map([['weapons', {}], ['sectorSim', {}], ['terrainAnchors', {}]]) };
   registerSessionStream(owner.state, { name: 'outgoing', capture: () => null, validate: () => true, restore() {} });
-  assert.equal(prepareSaveSections(owner, { entropy }).ok, true);
+  assert.equal(prepareSaveSections(owner, syntheticSections(entropy)).ok, true);
   assert.deepEqual(save._serializeEntropy.call(owner).uncovered, ['weapons', 'sectorSim.rng', 'terrainAnchors._rng']);
   for (const bad of [
     { ...entropy, covered: [...entropy.covered, 'core'] },
     { ...entropy, covered: [...entropy.covered, 'unknown'], unknown: 1 },
     { ...entropy, weapons: { stream: 'other', seed0: 1, draws: 0 } },
     { ...entropy, core: { ...entropy.core, draws: 2 ** 32 } },
-  ]) assert.equal(prepareSaveSections(save, { entropy: bad }).reason, 'invalid_entropy');
+  ]) assert.equal(prepareSaveSections(save, syntheticSections(bad)).reason, 'invalid_entropy');
 });
 
 test('v1 migration recovers stored seeds and derives missing streams from the incoming campaign', () => {
@@ -70,6 +74,10 @@ test('v1 migration recovers stored seeds and derives missing streams from the in
   const owner = { state: { meta: { seed: 1234 }, interventionMeta: {} } };
   const legacy = structuredClone(data.entropy);
   assert.ok(legacy.uncovered.length > 0);
+  // A v32 file predates the runIds and barkDirector sections (d895f56d6a). Load climbs the
+  // envelope ladder before preparing sections, so run that same production step on the fixture.
+  assert.equal(data.runIds, undefined);
+  migrateV32ToV33(data);
   assert.equal(prepareSaveSections(owner, data).ok, true);
   const migrated = structuredClone(data.entropy);
   assert.equal(prepareSaveSections(owner, data).ok, true);
@@ -95,16 +103,16 @@ test('session registration is isolated and incomplete or malformed entropy is re
   assert.equal(save._serializeEntropy.call({ state: {} }).private, undefined);
   const broken = structuredClone(entropy);
   broken.core.draws = -1;
-  assert.equal(prepareSaveSections(owner, { entropy: broken }).reason, 'invalid_entropy');
+  assert.equal(prepareSaveSections(owner, syntheticSections(broken)).reason, 'invalid_entropy');
   delete broken.private;
   broken.core = entropy.core;
-  assert.equal(prepareSaveSections(owner, { entropy: broken }).reason, 'invalid_entropy');
+  assert.equal(prepareSaveSections(owner, syntheticSections(broken)).reason, 'invalid_entropy');
   assert.equal(restored, undefined);
   save._restoreEntropy.call(owner, entropy);
   assert.deepEqual(restored, privateRng.getState());
   release();
   assert.equal(save._serializeEntropy.call(owner).private, undefined);
-  assert.equal(prepareSaveSections(save, { entropy }).ok, true, 'a private continuation prepares after teardown');
+  assert.equal(prepareSaveSections(save, syntheticSections(entropy)).ok, true, 'a private continuation prepares after teardown');
 });
 
 test('the architecture row fails when a live stream cannot supply continuation or the list disappears', () => {
@@ -124,7 +132,7 @@ test('long-running streams retain unsigned draw counts through capture and resto
   const owner = { state: { rng, meta: {} } };
   const entropy = save._serializeEntropy.call(owner);
   assert.equal(entropy.core.draws, 0x80000000);
-  assert.equal(prepareSaveSections(owner, { entropy }).ok, true);
+  assert.equal(prepareSaveSections(owner, syntheticSections(entropy)).ok, true);
   save._restoreEntropy.call(owner, entropy);
   assert.equal(owner.state.rng(), rng());
 });

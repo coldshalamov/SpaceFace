@@ -162,7 +162,10 @@ test('far encounter matching stays linear for friendly, cooling, and mixed bucke
     ...Array.from({ length: count / 2 }, (_, i) => makeActor(count / 2 + i + 1, count + i + 1, { hostile: true })),
   ];
   assert.equal(run(mixed), 0);
-  assert.equal(roleReads, count, 'all independent pairs are scheduled in one linear bucket pass');
+  // Fused catch-up (c88ce56ec2) adds a peaceful-cell prescreen pass before the matching
+  // pass: at most two linear role reads per actor, never a pairwise scan.
+  assert.ok(roleReads > 0 && roleReads <= count * 2,
+    `all independent pairs are scheduled in bounded linear bucket passes, got ${roleReads} reads for ${count} actors`);
   assert.ok(mixed.every((actor) => Number.isFinite(actor.nextEventAtT)));
 });
 
@@ -358,7 +361,7 @@ test('presentation does no compile work and sleeping islands skip extra WASM', a
   // Sleep can skip ordinary step work only after honoring commanded motion,
   // bounce continuations and the pending velocity change from piercing.
   assert.match(owner, /const asleep = !command && !continuation && sleepingRecordSkipsCpu\(this, rec, false\)/);
-  assert.match(owner, /asleep && !pierce[\s\S]*?closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);/);
+  assert.match(owner, /asleep && !pierce[\s\S]*?invalidatePreStepYaw\(rec\);\s*closePreStepSamples\(rec\);/);
   assert.match(sleepPolicy, /rec\._sleepAllowed !== allow/);
   // The post-step verdict is cached once per record per step: a sleeping island skips the
   // WASM kinematics readback and the give pass (a no-op on a body that did not move), and the

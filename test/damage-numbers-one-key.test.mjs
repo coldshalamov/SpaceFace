@@ -27,7 +27,7 @@ function launch(initial) {
   const storage = fakeStorage(initial);
   globalThis.localStorage = storage;
   const state = createGameState(4242);
-  save.init({ state, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  save.init({ state, bus: createBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
   save._loadProfileSettings();
   return { state, storage };
 }
@@ -101,7 +101,7 @@ test('the written profile never carries the legacy key, and an off choice surviv
   written.settings.showDamageNumbers = true;
   storage.setItem(KEY, JSON.stringify(written));
   const next = createGameState(4242);
-  save.init({ state: next, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  save.init({ state: next, bus: createBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
   save._loadProfileSettings();
   assert.equal(next.settings.gameplay.damageNumbers, false);
   assert.equal('showDamageNumbers' in next.settings, false);

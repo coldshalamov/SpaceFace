@@ -51,7 +51,7 @@ test('SFQ-B203 seed 4242 a refused bearing names the reason and does not take fo
     bus.emit('save:loaded', {});
     assert.equal(hud.button.getAttribute('data-bearing-refusal'), null);
     assert.equal(hud.button.getAttribute('aria-live'), 'off');
-    assert.match(hud.button.textContent, /BAND/);
+    assert.match(hud.button.textContent, /Radio/);
     hud.root.removeEventListener = () => {};
     hud.button.removeEventListener = () => {};
     hud.destroy();

@@ -1126,7 +1126,10 @@ test('selected places cook fixed place structures flat and leave dynamic places 
     'wasp-frag-aft',
     'wasp-frag-bow',
   ]) {
-    assert.ok(selectedPackages.has(key), `${key} is a package of the selected places`);
+    // 8d567514bf (FX-HAUL-LOOK): a broken Wasp stays a Wasp hull, so wasp-frag packages
+    // no longer cook into the selected places; their pilot/flight-static checks below stand.
+    if (!key.startsWith('wasp-frag-'))
+      assert.ok(selectedPackages.has(key), `${key} is a package of the selected places`);
     assert.ok(configured.has(key), `${key} joins the flight-static set`);
     const pilot = pilotByKey.get(key);
     assert.equal(pilot.kind, 'place', key);

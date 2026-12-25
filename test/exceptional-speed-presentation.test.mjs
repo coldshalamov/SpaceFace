@@ -391,7 +391,13 @@ test('only an owner-bound player projectile receives bounded connected-wake ampl
   }
 
   heroHarness.projectile.alive = false;
-  for (let i = 0; i < 90; i++) heroHarness.system.update(1 / 60);
+  // The presenter reads its dt off the world clock (b65b2a52dc, FX-35): a
+  // headless harness must advance state.simTime like a begun world frame, or
+  // worldNowFor stays 0 and every wake's lingerAge freezes at the release tick.
+  for (let i = 0; i < 90; i++) {
+    heroHarness.state.simTime = (heroHarness.state.simTime || 0) + 1 / 60;
+    heroHarness.system.update(1 / 60);
+  }
   assert.equal(heroHarness.system._weaponPresenter.ribbons.live, 0, 'pooled wake did not drain');
 });
 

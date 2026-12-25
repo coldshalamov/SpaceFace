@@ -34,7 +34,9 @@ test('actual Survival/Swarm setup excludes ambient bounty staging in every non-i
     const h = launch(ruleset);
     try {
       assert.equal(h.state.run.kind, 'survival');
-      assert.equal(h.state.run.ruleset, ruleset);
+      // 6d002ced80 folded the Gauntlet 'scored' course into Swarm: a coded or
+      // saved 'scored' normalizes to 'swarm' at the launch reader.
+      assert.equal(h.state.run.ruleset, 'swarm');
       assert.notEqual(h.state.run.phase, 'inactive');
       const staged = [];
       h.runtime.bus.on('bountyHunt:staged', p => staged.push(p));

@@ -21,8 +21,8 @@
 //
 // SFQ-B012 is verified-good below by walking the live binding tables: every verb of the
 // tether-and-bomb chain resolves a keyboard code in the DEFAULT pilot scheme, the scroll wheel
-// drives no flight input, and the G-stick steer itself is a KeyG toggle plus pointer motion —
-// no sustained right-button hold anywhere in the chain.
+// drives no flight input, and the G-stick steer itself is a toggle (the context wheel's
+// "Auto-Aim" seat) plus pointer motion — no sustained right-button hold anywhere in the chain.
 //
 // Determinism: the noise generators are seeded LCGs; no Math.random, no wall time.
 import assert from 'node:assert/strict';
@@ -38,6 +38,7 @@ import {
 } from '../src/systems/dynamicFlightStick.js';
 import { HOLD_TO_TOGGLE_ACTIONS } from '../src/systems/input.js';
 import { DEFAULTS, MOUSE_ACTION_LABELS } from '../src/data/inputBindingLabels.js';
+import { CONTEXT_WHEEL_VERBS } from '../src/data/inputContexts.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -276,12 +277,13 @@ test('B011 release-to-neutral is immediate, and a mode change cannot smuggle a d
 
 test('B012 the tether-and-bomb chase chain is fully keyboard-first in the default pilot scheme', () => {
   const pilot = DEFAULTS.SCHEMES.pilot;
-  // steer: WASD/arrows + G-stick (KeyG toggle). latch + release: tether. arm + drop + cycle:
-  // the bomb bay — since the five powers (owner 2026-10-22) BOMB throws or drops, the cycle picks,
-  // and SHOVE sets armed ordnance off. escape tool: countermeasure. every one resolves a keyboard code.
+  // steer: WASD/arrows. latch + release: tether (KeyF). arm + drop: the bomb bay — since the
+  // five powers (owner 2026-10-22) BOMB throws or drops and SHOVE sets armed ordnance off.
+  // The G-stick toggle (autoFire, now "Auto-Aim"), cycleBomb and countermeasure ship unbound
+  // and sit on the context wheel held on Q (b931aac851, which gave KeyG to the mining beam).
   const chain = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight',
-    'autoFire', 'tether', 'bomb', 'cycleBomb', 'shove',
-    'countermeasure', 'boost', 'brake'];
+    'tether', 'bomb', 'shove',
+    'boost', 'brake'];
   for (const action of chain) {
     const codes = pilot[action] || [];
     assert.ok(codes.length > 0, `${action} must have a binding`);
@@ -290,10 +292,17 @@ test('B012 the tether-and-bomb chase chain is fully keyboard-first in the defaul
         'CapsLock', 'Backquote', 'NumLock', 'BracketLeft', 'BracketRight'].includes(code)),
       `${action} must be reachable from the keyboard (got ${codes.join('/')})`);
   }
-  // The mouse constants exist but are not required by the chain: LMB fires, RMB is the
-  // group-2/mine tool lane — no tether/bomb verb lives on a held mouse button.
+  // The verbs that left the key table keep their seat on the wheel.
+  assert.ok(pilot.contextWheel.includes('KeyQ'), 'the wheel is opened from the keyboard');
+  for (const action of ['autoFire', 'cycleBomb', 'countermeasure']) {
+    assert.ok(CONTEXT_WHEEL_VERBS[action], `${action} keeps a seat on the context wheel`);
+  }
+  // The mouse constants exist but are not required by the chain: LMB fires. RMB is
+  // telekinesis since 39c47c3b2c (never the Line, never mine), so no tether/bomb verb lives
+  // on a held mouse button.
   assert.equal(MOUSE_ACTION_LABELS.fire, 'LMB');
-  assert.equal(MOUSE_ACTION_LABELS.mine, 'RMB');
+  assert.equal(MOUSE_ACTION_LABELS.mine, undefined);
+  assert.ok(pilot.mine.includes('KeyG'), 'the mining beam has its own key');
   assert.deepEqual(pilot.fire, [], 'gun fire is LMB (constant), never a REQUIRED chain link');
 });
 
@@ -311,14 +320,16 @@ test('B012 the scroll wheel drives no flight input', () => {
 });
 
 test('B012 sustained holds have the toggle latch, so no chain verb requires a sustained grip', () => {
-  // FB-113's hold-to-toggle latches: boost, brake, bulletTime, reelIn, reelOut.
-  for (const verb of ['boost', 'brake', 'bulletTime', 'reelIn', 'reelOut']) {
+  // FB-113's hold-to-toggle latches: boost, brake, gyreSnare, reelIn, reelOut. bulletTime
+  // left the bindings entirely in 39c47c3b2c; Gyre Snare (a154e0c641, held-verb
+  // lash) took the fifth latch seat.
+  for (const verb of ['boost', 'brake', 'gyreSnare', 'reelIn', 'reelOut']) {
     assert.ok(HOLD_TO_TOGGLE_ACTIONS.includes(verb),
       `${verb} can be latched instead of held (accessibility.holdToToggle)`);
   }
-  // The tether is an edge latch by grammar (Space/F/Digit3 press-release, not a hold), and
-  // reel reach is duplicated by the G-stick-compatible flight verbs — two hands stay on
-  // keyboard and trackpad for the whole chase.
+  // The tether is an edge latch by grammar (KeyF press-release since 39c47c3b2c, not a
+  // hold; Space is breakRoll now), and reel reach is duplicated by the G-stick-compatible
+  // flight verbs — two hands stay on keyboard and trackpad for the whole chase.
   const pilot = DEFAULTS.SCHEMES.pilot;
-  assert.ok(pilot.tether.includes('Space') && pilot.tether.includes('KeyF'));
+  assert.ok(pilot.tether.includes('KeyF'));
 });

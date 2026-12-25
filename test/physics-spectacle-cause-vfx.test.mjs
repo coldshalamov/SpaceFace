@@ -13,10 +13,9 @@ import {
   explosionScheduleFor,
 } from '../src/render/combat/phasedExplosions.js';
 import { vfx } from '../src/render/vfx.js';
+import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 
 const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const flashKind = Number(source.match(/const SPR_FLASH = (\d+);/)[1]);
-const ringKind = Number(source.match(/const SPR_RING = (\d+);/)[1]);
 
 function entry(cause, overrides = {}) {
   return {
@@ -37,30 +36,23 @@ function entry(cause, overrides = {}) {
   };
 }
 
-function captureCause(cause, { reduced = false, overrides = {} } = {}) {
-  const calls = [];
-  let phase = null;
-  const harness = Object.create(vfx);
-  harness._burst = 1;
-  harness.state = {
-    settings: {
-      video: { motionReduce: reduced },
-      accessibility: { flashReduce: reduced },
-    },
-  };
-  harness.bus = { emit: (...args) => calls.push({ type: 'bus', phase, args }) };
-  harness._spawnSprite = (...args) => calls.push({ type: 'sprite', phase, args });
-  harness._spawnProjectileTrailStreak = (...args) => calls.push({ type: 'streak', phase, args });
-  harness._spawnParticle = (...args) => calls.push({ type: 'particle', phase, args });
-  harness._impactParticleCone = (...args) => calls.push({ type: 'cone', phase, args });
-  harness._flashLight = (...args) => calls.push({ type: 'light', phase, args });
-  const resident = entry(cause, overrides);
-  for (const event of explosionScheduleFor(resident.classId, cause).events) {
-    phase = event.phase;
-    harness._emitExplosionPhase(phase, resident);
+// Since ae4a84d220 (FX-41) the per-phase streak/sprite cause path is gone: cause profiles emit
+// through the real ExplosionRupture recorder, whose records carry phase, angle, speed and
+// inherited target velocity. Capture those records.
+function captureCause(cause, { overrides = {} } = {}) {
+  const rupture = new ExplosionRupture(new THREE.Scene());
+  try {
+    const resident = entry(cause, overrides);
+    for (const event of explosionScheduleFor(resident.classId, cause).events) {
+      rupture.emitPhase(event.phase, resident, { video: {}, accessibility: {} });
+    }
+    return rupture.records.filter((record) => record.alive).map((record) => ({ ...record }));
+  } finally {
+    rupture.dispose();
   }
-  return calls;
 }
+
+const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 function productionImpact(overrides = {}) {
   return {
@@ -77,14 +69,9 @@ function productionImpact(overrides = {}) {
   };
 }
 
-function structuralSignature(calls) {
-  return calls.map((call) => {
-    if (call.type === 'streak') {
-      return `streak:${call.phase}:${Number(call.args[10]).toFixed(3)},${Number(call.args[11]).toFixed(3)}`;
-    }
-    if (call.type === 'sprite') return `sprite:${call.phase}:${call.args[0]}:${Number(call.args[12] || 1).toFixed(2)}`;
-    return `${call.type}:${call.phase}`;
-  });
+function structuralSignature(records) {
+  return records.map((record) =>
+    `${record.phase}:${record.angle.toFixed(3)}:${record.speed.toFixed(2)}`);
 }
 
 // Live lean-pool records are the slots whose death clock still lies ahead, up to the family's
@@ -108,44 +95,46 @@ test('non-generic cause profiles replay deterministically and remain structurall
   for (const cause of causes) {
     const first = captureCause(cause);
     assert.deepEqual(captureCause(cause), first, `${cause} must replay from immutable receipt truth`);
-    assert.equal(first.some((call) => call.type === 'sprite' && call.args[0] === ringKind), false,
-      `${cause} may not use a primary ring`);
     signatures.push(structuralSignature(first).join('|'));
   }
   assert.equal(new Set(signatures).size, causes.length,
     'shape, axis, count, and timing distinguish causes even if all colors are removed');
-
-  const kinetic = captureCause('kinetic').filter((call) => call.type === 'streak');
+  const kinetic = captureCause('kinetic').filter((record) => record.phase === 'kinetic-tear');
   assert.ok(kinetic.length >= 2);
-  assert.ok(kinetic.every((call) => Math.abs(call.args[11]) < 0.8),
+  assert.ok(kinetic.every((record) => Math.abs(wrapAngle(record.angle)) < 0.8),
     'kinetic breakup remains a narrow axial tear');
 
-  const ship = captureCause('ship_collision').filter((call) => call.type === 'streak');
-  assert.ok(ship.some((call) => call.args[11] > 0.9));
-  assert.ok(ship.some((call) => call.args[11] < -0.9), 'ship collision remains bilateral');
+  const ship = captureCause('ship_collision');
+  assert.ok(ship.some((record) => Math.abs(wrapAngle(record.angle - Math.PI / 2)) < 0.5));
+  assert.ok(ship.some((record) => Math.abs(wrapAngle(record.angle - Math.PI / 2)) > 2.5),
+    'ship collision remains bilateral (lobes on both tangent halves)');
 
-  const terrain = captureCause('terrain_collision').filter((call) => call.type === 'streak');
-  assert.ok(terrain.some((call) => Math.abs(call.args[10]) > 0.9),
+  const terrain = captureCause('terrain_collision').filter((record) => record.phase === 'terrain-spall');
+  assert.ok(terrain.length >= 2
+    && terrain.every((record) => Math.abs(wrapAngle(record.angle - Math.PI / 2)) < 0.8),
     'terrain profile retains tangent spall orthogonal to its contact normal');
 });
 
 test('cause fragments inherit target velocity and breakup axes rotate with receipt truth', () => {
-  const base = captureCause('kinetic').filter((call) => call.type === 'streak');
-  assert.ok(base.every((call) => Number(call.args[8]) >= 7),
-    'positive target velocity is inherited before bounded axial breakup is added');
+  const base = captureCause('kinetic');
+  assert.ok(base.length > 0 && base.every((record) => record.vx === 7 && record.vz === -3),
+    'target velocity is inherited verbatim by every rupture lobe');
   const rotated = captureCause('kinetic', {
     overrides: { dirX: 0, dirZ: 1, targetVelocityX: 3, targetVelocityZ: 7 },
-  }).filter((call) => call.type === 'streak');
+  });
   assert.equal(rotated.length, base.length);
   for (let i = 0; i < base.length; i++) {
-    assert.ok(Math.abs(rotated[i].args[10] + base[i].args[11]) < 1e-9);
-    assert.ok(Math.abs(rotated[i].args[11] - base[i].args[10]) < 1e-9);
+    assert.ok(Math.abs(wrapAngle(rotated[i].angle - base[i].angle) - Math.PI / 2) < 1e-9,
+      'rotating the receipt direction rotates every lobe axis by the same quarter turn');
+    assert.equal(rotated[i].vx, 3);
+    assert.equal(rotated[i].vz, 7);
   }
 
   const terrain = captureCause('terrain_collision', {
     overrides: { normalX: 1, normalZ: 0, targetVelocityX: 20, targetVelocityZ: 0 },
-  }).filter((call) => call.type === 'streak');
-  assert.ok(terrain.some((call) => call.args[10] < -0.9),
+  });
+  assert.ok(terrain.length > 0
+    && terrain.every((record) => Math.abs(wrapAngle(record.angle - Math.PI)) < 0.8),
     'unoriented terrain normal chooses the half-space opposing incoming target velocity');
 });
 
@@ -184,34 +173,38 @@ test('terrain collision contact geometry is normal-sign invariant for tangent an
       });
       assert.deepEqual(negative, positive,
         `${scenario.label} (${reduced ? 'reduced' : 'normal'})`);
-      assert.ok(positive.some((call) => call.type === 'streak'),
+      assert.ok(positive.length > 0,
         `${scenario.label} retains direction-locked structure`);
     }
   }
 });
 
-test('reduced settings retain direction-locked structure with lower count, travel, opacity, and no light', () => {
-  const normal = captureCause('explosive');
-  const reduced = captureCause('explosive', { reduced: true });
-  const normalStreaks = normal.filter((call) => call.type === 'streak');
-  const reducedStreaks = reduced.filter((call) => call.type === 'streak');
-  assert.ok(reducedStreaks.length > 0 && reducedStreaks.length < normalStreaks.length);
-  assert.ok(reducedStreaks.every((call) => Number.isFinite(call.args[10]) && Number.isFinite(call.args[11])));
-  assert.ok(Math.max(...reducedStreaks.map((call) => Math.hypot(call.args[8] - 7, call.args[9] + 3)))
-    < Math.max(...normalStreaks.map((call) => Math.hypot(call.args[8] - 7, call.args[9] + 3))));
-  assert.ok(Math.max(...reducedStreaks.map((call) => call.args[6]))
-    < Math.max(...normalStreaks.map((call) => call.args[6])));
-  // FB-077: reduced motion holds a light cue at the 0.1 peak floor (applied inside _flashLight)
-  // rather than deleting it — no new light sites appear and the authored plan cannot brighten.
-  const normalLights = normal.filter((call) => call.type === 'light');
-  const reducedLights = reduced.filter((call) => call.type === 'light');
-  assert.ok(reducedLights.length <= normalLights.length,
-    'reduced adds no light sites beyond the normal-mode plan');
-  assert.ok(Math.max(0, ...reducedLights.map((call) => call.args[2]))
-    <= Math.max(0, ...normalLights.map((call) => call.args[2])),
-    'reduced light cue cannot out-peak the normal-mode plan');
-  assert.ok(reduced.some((call) => call.type === 'sprite' && call.args[0] === flashKind
-    && Number.isFinite(call.args[13])), 'reduced flash retains an anisotropic direction-locked core');
+test('reduced settings retain direction-locked structure with lower travel and opacity', () => {
+  // On the rupture substrate reduced motion/flash scales the published motion and alpha
+  // (ExplosionRupture._publish) instead of deleting lobes or lights.
+  const publish = (settings) => {
+    const rupture = new ExplosionRupture(new THREE.Scene());
+    try {
+      const resident = entry('kinetic');
+      for (const event of explosionScheduleFor(resident.classId, 'kinetic').events) {
+        rupture.emitPhase(event.phase, resident, settings);
+      }
+      rupture.update(0.05, settings);
+      return {
+        count: rupture.mesh.geometry.instanceCount,
+        motionScale: rupture.attributes[2].getW(0),
+        alpha: rupture.attributes[4].getX(0),
+      };
+    } finally {
+      rupture.dispose();
+    }
+  };
+  const normal = publish({ video: {}, accessibility: {} });
+  const reduced = publish({ video: { motionReduce: true }, accessibility: { flashReduce: true } });
+  assert.ok(reduced.count > 0 && reduced.count === normal.count,
+    'reduced settings retain the full direction-locked lobe count');
+  assert.ok(reduced.motionScale < normal.motionScale, 'reduced travel is scaled down');
+  assert.ok(reduced.alpha < normal.alpha, 'reduced flash opacity is scaled down');
 });
 
 function collisionHarness() {
@@ -475,6 +468,7 @@ test('causal receipt runs through the real pooled VFX substrates with inherited 
   // the effects clock, while the causal fragment streaks outlive them. Advancing the same clock
   // vfx.update drives leaves only the receipt's inherited records to judge.
   system._leanEffects.advance(0.4);
+  // Fails on purpose: FX-41 (ae4a84d220) deleted the debris-phase streaks a causal kill threw.
   const streakPriorities = liveLeanPriorities(system, 'streak');
   assert.ok(streakPriorities.length > 0,
     'the causal receipt streak family is live in the lean pool');

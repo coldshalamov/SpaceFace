@@ -82,9 +82,11 @@ test('the renderer unfreezes a re-entered root and applies the pose before the s
   const lifecycleSource = await readFile(new URL('../src/render/runtime/hiddenSubtreeLifecycle.js', import.meta.url), 'utf8');
   // Order is the contract: unfreeze matrixAutoUpdate first, the dirty gate (which includes
   // VISIBILITY) re-applies _applyPresentationPose, and only then does the root submit.
-  const unfreeze = source.indexOf('userData.sfHiddenFrozen === true');
+  // The visible walk's own restore (the despawn path tests `mesh.userData`, not `userData`).
+  const unfreeze = source.indexOf('if (userData.sfHiddenFrozen === true)');
   const gate = source.indexOf('| PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)');
-  const submitOrder = source.indexOf('const visibilityChanged = !(!posed && protectedRoot)');
+  // The first submit after that restore, not merely some submit somewhere in the file.
+  const submitOrder = source.indexOf('submitPresentedBody(', unfreeze);
   assert.ok(unfreeze > 0, 'hidden-frozen restore exists in the visible walk');
   assert.ok(gate > unfreeze, 'the dirty-gated pose apply runs after unfreeze');
   assert.match(source, /_applyPresentationPose\(slot, mesh, alpha/);
@@ -100,5 +102,5 @@ test('the renderer unfreezes a re-entered root and applies the pose before the s
   const drainFreeze = lifecycleSource.indexOf('freezeHiddenSubtreeMatricesSteps(mesh);', drain);
   assert.ok(drain > 0 && drainFlag > drain && drainCompose > drainFlag && drainFreeze > drainCompose,
     'the queued drain still composes the final pose before freezing');
-  assert.ok(submitOrder > 0);
+  assert.ok(submitOrder > gate, 'the root submits only after the pose apply gate');
 });

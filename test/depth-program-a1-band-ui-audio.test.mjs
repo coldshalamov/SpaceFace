@@ -31,8 +31,16 @@ class MiniElement {
   get textContent() { return this._textContent; }
   set textContent(value) { this.textWrites += 1; this._textContent = String(value); }
   appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+  append(...children) { for (const child of children) this.appendChild(child); }
   removeChild(child) { this.children = this.children.filter((item) => item !== child); child.parentNode = null; }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  // The tuner panel is innerHTML-authored in the browser; the fake DOM caches one
+  // stub per selector so buildTuner can wire rows and buttons without a parser.
+  querySelector(selector) {
+    if (!this._queried) this._queried = new Map();
+    if (!this._queried.has(selector)) this._queried.set(selector, new MiniElement('div'));
+    return this._queried.get(selector);
+  }
   setAttribute(name, value) { this.attributeWrites += 1; this.attributes.set(name, String(value)); }
   removeAttribute(name) { this.attributeWrites += 1; this.attributes.delete(name); }
   getAttribute(name) { return this.attributes.get(name) || null; }
@@ -71,22 +79,30 @@ test('Band HUD is one compact non-modal chip and emits tuner intent without muta
   host.id = 'hud';
   documentRef.body.appendChild(host);
   const bus = createBus();
-  const cycles = [];
-  bus.on('band:cycle', (payload) => cycles.push(payload));
+  const tunes = [];
+  bus.on('band:tune', (payload) => tunes.push(payload));
   const state = { mode: 'flight', ui: { docked: false }, bandRadio: { channelId: null, signalStrength: 0 } };
   const hud = uiModule.createBandHud({ state, bus }, { documentRef, host });
   hud.update();
-  assert.match(hud.button.textContent, /BAND.*OFF/);
-  assert.match(hud.button.getAttribute('aria-label'), /Band.*off/i);
-  assert.equal(hud.button.getAttribute('aria-keyshortcuts'), 'Shift+O');
+  assert.match(hud.button.textContent, /Radio · OFF/);
+  assert.match(hud.button.getAttribute('aria-label'), /Radio off/i);
+  // The shortcut moved from aria-keyshortcuts into the title hint (9b3b0f1930).
+  assert.match(hud.button.getAttribute('title'), /Shift\+O cycles channels/);
   const unchangedWrites = hud.button.attributeWrites;
   hud.update();
   assert.equal(hud.button.attributeWrites, unchangedWrites,
     'the render-frame update path must not rewrite unchanged Band DOM attributes');
 
   const before = structuredClone(state);
+  // 9b3b0f1930: the chip click opens the tuner dialog; a channel row emits the
+  // tune intent (band:tune) instead of the old band:cycle on the chip itself.
   hud.button.click();
-  assert.equal(cycles.length, 1);
+  const panel = host.children.find((child) => child.id === 'sf-radio-tuner');
+  assert.ok(panel && panel.hidden === false, 'chip click opens the tuner');
+  assert.equal(hud.button.getAttribute('aria-expanded'), 'true');
+  panel.querySelector('.sf-radio-tuner__channels').children[0].click();
+  assert.equal(tunes.length, 1);
+  assert.equal(tunes[0].source, 'radio-tuner');
   assert.deepEqual(state, before, 'UI emits intent only');
 
   state.bandRadio.channelId = 'concord_bulletin';
@@ -128,24 +144,26 @@ test('Band HUD invalidates only when its rendered signal projection changes', ()
   for (const strength of [0.41, 0.5, 0.7]) status(strength);
   hud.update();
   assert.deepEqual(writes(), readableWrites,
-    '5 Hz strength changes inside the readable bucket do not repaint identical DOM values');
-  assert.match(hud.button.textContent, /\|\|\./);
-  assert.match(hud.button.getAttribute('aria-label'), /readable signal/i);
+    '5 Hz strength changes inside the clear bucket do not repaint identical DOM values');
+  // The meter left the chip text for the aria-label (signalLabel buckets,
+  // bandHud.js): the chip reads the channel, assistive text carries strength.
+  assert.match(hud.button.textContent, /Radio · Concord Bulletin/);
+  assert.match(hud.button.getAttribute('aria-label'), /clear signal/i);
 
   status(0.37);
-  assert.match(hud.button.textContent, /\|\.\./);
+  assert.match(hud.button.textContent, /Radio · Concord Bulletin/);
   assert.match(hud.button.getAttribute('aria-label'), /weak signal/i);
   const weakWrites = writes();
   status(0.38);
   assert.notDeepEqual(writes(), weakWrites, '0.38 threshold crossing repaints the meter and ARIA label');
-  assert.match(hud.button.textContent, /\|\|\./);
-  assert.match(hud.button.getAttribute('aria-label'), /readable signal/i);
+  assert.match(hud.button.textContent, /Radio · Concord Bulletin/);
+  assert.match(hud.button.getAttribute('aria-label'), /clear signal/i);
 
   status(0.71);
   const upperReadableWrites = writes();
   status(0.72);
   assert.notDeepEqual(writes(), upperReadableWrites, '0.72 threshold crossing repaints the strong bucket');
-  assert.match(hud.button.textContent, /\|\|\|/);
+  assert.match(hud.button.textContent, /Radio · Concord Bulletin/);
   assert.match(hud.button.getAttribute('aria-label'), /strong signal/i);
 
   const undockedWrites = writes();
@@ -202,7 +220,7 @@ test('Quiessence Band source shows the durable hull-census progress and refreshe
     silence: false,
   });
 
-  assert.match(hud.button.textContent, /QUIET MEMORIAL\s+CENSUS 2\/17/);
+  assert.match(hud.button.textContent, /QUIET MEMORIAL\s+FOUND 2\/17/);
   assert.match(hud.button.getAttribute('aria-label'), /Census 2 of 17/);
 
   state.v2Flavor.presentedReceipts.push('quiessence:303:3');
@@ -211,7 +229,7 @@ test('Quiessence Band source shows the durable hull-census progress and refreshe
     sourceRef: 'landmark_c14_quiessence',
     entityId: 303,
   });
-  assert.match(hud.button.textContent, /CENSUS 3\/17/);
+  assert.match(hud.button.textContent, /FOUND 3\/17/);
   assert.match(hud.button.getAttribute('aria-label'), /Census 3 of 17/);
   hud.destroy();
 });
@@ -299,6 +317,6 @@ test('a live Swarm round paints no Band tuner chip; Adventure still does', () =>
 
   const adventure = mount({ kind: 'adventure', phase: 'inactive' });
   assert.equal(adventure.hud.root.hidden, false, 'Adventure keeps the chip');
-  assert.match(adventure.hud.button.textContent, /RADIO/);
+  assert.match(adventure.hud.button.textContent, /Radio/);
   adventure.hud.destroy();
 });

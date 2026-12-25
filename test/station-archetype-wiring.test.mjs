@@ -1,6 +1,7 @@
 // Unit test: station archetype IDs resolve through the render wiring contract.
 import { SECTORS } from '../src/data/sectors.js';
 import { STATION_ARCHETYPE_PLACE_IDS, buildAuthoredStationArchetype, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
+import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -32,9 +33,16 @@ for (const sector of SECTORS) {
   }
 }
 
-if (!worldSrc.includes('archetypeGlb: st.archetypeGlb')) {
-  console.error('world.js does not forward archetypeGlb on station spawn');
-  failures++;
+// Station spawn specs moved out of world.js (53f28b8c58): check the forwarded field behaviourally.
+{
+  const spec = makeCatalogStationSpawnSpec(
+    { id: 'st_probe', type: 'trade_hub', archetypeGlb: 'place_station_trade_hub', services: [] },
+    { id: 'sec_probe', factionId: 'faction_free' },
+    { x: 0, z: 0 }, { x: 0, z: 0 });
+  if (spec.data.archetypeGlb !== 'place_station_trade_hub') {
+    console.error('station spawn spec does not forward archetypeGlb');
+    failures++;
+  }
 }
 if (!worldSrc.includes('landmarkGlb: poi.landmarkGlb')) {
   console.error('world.js does not forward landmarkGlb on POI spawn');

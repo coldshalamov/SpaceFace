@@ -74,7 +74,10 @@ test('consumers read the helpers: dent, fee, sale xp, mining, drill, drones, upk
   assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, t, qty\) \{[\s\S]{0,200}?appendDent\(entry, commodityId, t, qty\)/, 'market dent forwards to appendDent');
   assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, state\.simTime \|\| 0, -realQty \* traderDentScale\(state\)\)/, 'buy dent scaled');
   assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, state\.simTime \|\| 0, realQty \* traderDentScale\(state\)\)/, 'sell dent scaled');
-  assert.match(econ, /spread \/ 2\) \* feeScale/, 'house margin scaled');
+  // Quotes moved to economyReadModel.js; no behavioural test covers the house-margin perk, so pin it there.
+  const quotes = fs.readFileSync('src/systems/economyReadModel.js', 'utf8');
+  assert.match(quotes, /const feeScale = traderFeeScale\(state\);/, 'quotes read the fee perk');
+  assert.match(quotes, /spread \/ 2\) \* feeScale/, 'house margin scaled');
   const xp = fs.readFileSync('src/world/adventureXp.js', 'utf8');
   assert.match(xp, /traderSaleXpMult\(state\)/, 'sale xp scaled');
   const mining = fs.readFileSync('src/systems/mining.js', 'utf8');

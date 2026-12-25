@@ -152,13 +152,13 @@ test('disabled attribution hot paths reuse caller storage and branch before deta
   assert.equal(frameOrigin.displayFrameId, 2);
   assert.equal(frameOrigin.renderFrameId, 2);
 
-  const [renderer, bloom, partsLibrary] = await Promise.all([
+  // No post-graph source check: the timed composer passes went with bloom's chain (c206142cf7)
+  // and the graph records no per-pass CPU time, so there is no detail work there to gate.
+  const [renderer, partsLibrary] = await Promise.all([
     readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8'),
   ]);
   assert.match(renderer, /const t0 = useCpu \? performance\.now\(\) : 0/);
-  assert.match(bloom, /const t0 = useCpu \? performance\.now\(\) : 0/);
   assert.match(renderer, /this\._perfFrameOrigin = this\._perfFrameOrigin \|\| \{\};[\s\S]*perf\.readFrameIdentity\(this\._perfFrameOrigin\)/);
   assert.match(partsLibrary, /perf\?\.backgroundJobTrackingEnabled === true[\s\S]*perf\.beginBackgroundJob\('authored-upgrade'/);
 });

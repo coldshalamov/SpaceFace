@@ -129,7 +129,7 @@ function receiptDom() {
 
 test('all receiving state cues reach the real receipt card and live region in Adventure and campaign',()=>{
  for(const kind of ['adventure','campaign'])for(const status of ['ready','braking','blocked','wanted']){
-  const f=scene(),dom=receiptDom();f.s.run.kind=kind;
+  const f=scene(),dom=receiptDom();f.s.run.kind=kind;f.s.simTime=120; // past the first minute: info receipts are quiet before it (a4895d9150, first-minute rule 083b348c80)
   if(status==='ready')f.s.input.brake=false;
   if(status==='wanted')f.s.player.heat=.2;
   if(status==='blocked'){const blocker=f.body(4,'ship',95,0);f.s.entities.set(4,blocker);f.s.entityList.push(blocker);}
@@ -154,7 +154,7 @@ test('all receiving state cues reach the real receipt card and live region in Ad
 
 test('short engaged receipt fixes Adventure prose rejection without weakening combat quieting',()=>{
  for(const kind of ['adventure','campaign']){
-  const f=scene(),dom=receiptDom();f.s.run.kind=kind;dom.body.dataset.sfHudJob='fight';
+  const f=scene(),dom=receiptDom();f.s.run.kind=kind;f.s.simTime=120;dom.body.dataset.sfHudJob='fight'; // past opening-quiet (083b348c80) so combat-quiet is the reason under test
   const before=rookReceivingBrakeReadout(f.s);
   assert.deepEqual(admitReceipt({text:before.text,kind:'info',channel:'objective',state:f.s}),{admit:false,reason:'adventure-glass'},'long objective remains off the receipt lane');
   const emitted=[];f.bus.on('toast',p=>emitted.push(p));const ui=createToasts({bus:f.bus,state:f.s});

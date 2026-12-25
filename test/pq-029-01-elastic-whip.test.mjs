@@ -44,9 +44,13 @@ test('the Range drill teaches stretch-store-snap after the tractor throw rung', 
   assert.ok(row.durationSeconds <= 60, `drill must teach inside 60 s, got ${row.durationSeconds}`);
   assert.equal(ELASTIC_WHIP_DRILL_SECONDS, 60);
   assert.equal(rangeRungIndex('swing_do_not_pull'), 2, 'existing swing rung index stays put');
-  assert.equal(rangeRungIndex('well_pulls_light'), 6, 'well rung index stays put');
-  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 7, 'tractor throw stays at the previous end');
-  assert.equal(rangeRungIndex(ELASTIC_WHIP_DRILL_ID), 8);
+  // The stroke rung before the well was deleted with draw-to-fly (50a3558e0d), shifting every
+  // later index down by one; the whip still sits immediately after the tractor throw.
+  assert.equal(rangeRungIndex('well_pulls_light'), 5, 'well rung index stays put');
+  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 6, 'tractor throw stays at the previous end');
+  assert.equal(rangeRungIndex(ELASTIC_WHIP_DRILL_ID), 7);
+  assert.equal(rangeRungIndex(ELASTIC_WHIP_DRILL_ID), rangeRungIndex(TRACTOR_THROW_DRILL_ID) + 1,
+    'elastic whip rung follows the tractor throw rung');
 
   const sim = createElasticWhipRung({ variant: 'light' });
   assert.equal(sim.hostile.mass, 16, 'the teaching hostile is a light wasp');

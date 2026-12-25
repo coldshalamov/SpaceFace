@@ -9,10 +9,11 @@ import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 
 const SEED = 4242;
+// 485b7cb47d plain-words sweep rewrote the jump/interdiction captions.
 const SPOKEN = Object.freeze({
-  'travel.jump.committed': 'Jump committed.',
+  'travel.jump.committed': 'Jumping now.',
   'travel.arrival.oriented': 'Arrived.',
-  'travel.interdiction.triggered': 'Interdicted.',
+  'travel.interdiction.triggered': 'Pulled over.',
 });
 
 function harness() {

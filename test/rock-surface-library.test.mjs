@@ -294,6 +294,6 @@ test('opening GPU admission waits for the rock maps, and rocks that went out bar
   assert.match(readyCallback[1], /for \(const mesh of this\._meshes\.values\(\)\) \{\s*const swapped = upgradeBareRockMaterials\(mesh\)/,
     'every live rock that published bare is re-skinned when the library lands');
   const factory = readFileSync(new URL('../src/render/visualFactory.js', import.meta.url), 'utf8');
-  assert.match(factory, /astmat:\$\{typeId\}:\$\{tint \|\| 'def'\}\$\{variantKey\}\$\{bare \? ':bare' : ''\}/,
+  assert.match(factory, /astmat:\$\{typeId\}:\$\{tint \?\? 'def'\}\$\{variantKey\}\$\{bare \? ':bare' : ''\}/,
     'a bare common-rock material is cached under its own key so the textured one can still be built');
 });

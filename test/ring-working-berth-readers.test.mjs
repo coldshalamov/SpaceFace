@@ -67,6 +67,10 @@ function acquisitionCaption(state, target, selectedExtra = { occupantGeneration:
     selected: { targetId: target.id, status: 'ready', ...selectedExtra },
   };
   const player = state.entities.get(state.playerId);
+  // dce4030045 extended the ready-caption reach gate from Swarm to every mode: a ready
+  // receipt staged 710 WU away is now correctly hidden. Stage the reader inside reach
+  // (presentation only, like the fixed screen point below; the worker body never moves).
+  if (player?.pos && target?.pos) player.pos = { x: target.pos.x + 30, z: target.pos.z + 10 };
   masslineHud._updateAcquisitionPreview(dom, state, player,
     () => ({ x: 500, y: 350, onScreen: true }));
   return dom.previewEl.textContent;

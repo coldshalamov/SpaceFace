@@ -221,7 +221,7 @@ test('a wall is the slab you see: the path runs along it and ends at its face', 
   assert.equal(blocked.lightId, null, 'the ship behind it is safe');
 });
 
-test('the page is told what the haul on the Rope would break and how wide it is, and only in Swarm', async t => {
+test('the page is told what the haul on the Rope would break and how wide it is, in Swarm and Adventure', async t => {
   const boot = async ruleset => {
     const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences, physics, combat,
       aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, survivalRewards, mining,
@@ -317,8 +317,9 @@ test('the page is told what the haul on the Rope would break and how wide it is,
 
   const out = await boot(null);
   assert.equal(out.hold().targetId, out.crate.id);
-  assert.equal(out.hold().strength, null, 'nothing sticks outside Swarm');
-  assert.equal(out.hold().lumpRadius, null);
+  // Haul now works outside Swarm too (1058a44d07 SIM-HAUL-ADVENTURE).
+  assert.equal(out.hold().strength, haulStrength({ coreMass: 10, livingMass: 0, released: true }));
+  assert.equal(out.hold().lumpRadius, out.crate.radius);
   assert.equal(out.hold().aboard, 0);
 });
 

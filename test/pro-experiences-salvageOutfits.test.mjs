@@ -525,12 +525,21 @@ test('new-game and teardown cancel native lines, release spawn slots and reject 
     assert.ok(advanceUntil(h, () => Object.values(h.meeting.crews).some(c => c.status === 'tow'), 90));
     assert.ok(h.state.physicsRuntime.diagnostics.sg02Attachments > 0);
     const oldKey = h.meeting.bodies.core.key;
+    const budgetBefore = h.sim.helpers.spawnBudget.current();
+    const salvageSlotsBefore = [...h.state.spawnBudget.reservations.entries()]
+      .filter(([k]) => k.startsWith('salvage-outfits:'))
+      .reduce((sum, [, v]) => sum + v.count, 0);
     h.owner.newGame();
     h.sim.runTicks(3);
     assert.equal(Object.keys(h.state.salvageOutfits.meetings).length, 0);
     assert.equal(h.state.entityList.some(e => e.alive && e.data?.worldRecordId === oldKey), false);
     assert.equal(h.state.physicsRuntime.diagnostics.sg02Attachments, 0);
-    assert.equal(h.sim.helpers.spawnBudget.current(), 0);
+    // Teardown releases this feature's own slots; other owners' live reservations
+    // (e.g. the ninth-mouth barge) legitimately remain in the shared budget.
+    assert.ok(salvageSlotsBefore > 0);
+    assert.equal([...h.state.spawnBudget.reservations.keys()].filter(k => k.startsWith('salvage-outfits:')).length, 0,
+      'teardown releases every salvage-outfits spawn slot');
+    assert.equal(h.sim.helpers.spawnBudget.current(), budgetBefore - salvageSlotsBefore);
     assert.equal(h.owner.choose({ meetingId: h.meeting.id, offerId: oldOffer.id, choiceId: 'split' }).ok, false);
   } finally { h.close(); }
 });

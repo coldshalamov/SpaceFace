@@ -254,7 +254,6 @@ function alertTexts(root) {
 test('WORLD-25 seed 4242 hazard entry raises one alert and exit clears it', () => {
   const root = installAlertDom();
   const bus = createBus();
-  createAlerts({ bus });
   const system = Object.create(world);
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 },
@@ -274,6 +273,9 @@ test('WORLD-25 seed 4242 hazard entry raises one alert and exit clears it', () =
   system.helpers = {};
   system._hazardSet = new Set();
   system._hazardNextSet = new Set();
+  // 20c079c1ed [FND:FX-HAZARD-PILL-ONE-OWNER]: the pill is raised on hazard:enter/exit edges
+  // and only for the player entity, so alerts needs the live state (playerId) at init.
+  createAlerts({ bus, state });
 
   function run(type) {
     root.children.length = 0;
@@ -293,7 +295,7 @@ test('WORLD-25 seed 4242 hazard entry raises one alert and exit clears it', () =
     assert.equal(changed[0].phase, 'enter');
     assert.equal(changed[0].zoneType, type);
     assert.deepEqual(alertTexts(root), [
-      type === 'radiation' ? 'RADIATION · SHIELDS+CARGO+HULL OVER TIME' : 'NEBULA · SENSOR VISIBILITY',
+      type === 'radiation' ? 'RADIATION FIELD · SHIELDS+CARGO+HULL OVER TIME' : 'NEBULA FIELD · SENSOR VISIBILITY',
     ]);
     assert.equal(player.shield, 20, 'the alert tick does not add hazard damage');
     assert.equal(player.hull, 40);

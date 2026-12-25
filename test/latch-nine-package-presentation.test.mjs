@@ -4,6 +4,9 @@ import{GLTFLoader}from'../vendor/addons/loaders/GLTFLoader.js';import{MeshoptDec
 import{createSimulation}from'../src/core/sim.js';import{createSg02DynamicBodyOwner}from'../src/core/sg02DynamicBodyOwner.js';import{latchBodySpec,LATCH_RADIUS}from'../src/data/latchNineBody.js';import{bindLatchNative,readLatchNative,requestLatchPaddles}from'../src/core/latchNineNative.js';import{stepLatchPropulsion}from'../src/systems/latchNinePropulsion.js';
 import{ContinuousPlumeSystem}from'../src/render/thruster/systems/continuousPlume.js';import{resolveThrusterRecipes}from'../src/render/thruster/recipes/registry.js';
 import{createLatchNineVisualDriver,createLatchNinePlumeBatch}from'../src/render/latchNineVisuals.js';import{createRenderPackageLoader}from'../src/render/renderPackageLoader.js';import{computeRenderPackageContentHash,computeRenderPackageRuntimeHash}from'../src/contracts/renderPackage.js';
+// GLTFLoader.loadImageSource reads the browser worker global `self` (vendor GLTFLoader.js:3412);
+// Node has no `self`, so alias it before any parse. Texture pixels stay on the KTX2 stub below.
+globalThis.self ??= globalThis;
 const hash=b=>createHash('sha256').update(b).digest('hex'),read=p=>JSON.parse(fs.readFileSync(p));
 async function packageFixture(){
  const p=read('assets/ships/render-packages/pilots.json').pilots.find(p=>p.key==='latch-nine'),release=read('assets/ships/release/release_manifest.json').assets.find(r=>r.id==='place_latch_nine');assert(p);assert.equal(release.sourceSha256,hash(fs.readFileSync('assets/ships/parts/places/place_latch_nine.glb')));assert.equal(p.releaseSha256,hash(fs.readFileSync(release.release)));

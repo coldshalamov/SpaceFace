@@ -13,6 +13,18 @@ import { kesslerDeckDampingImpulse, syncKesslerDeckDamping } from '../src/system
 import { fields } from '../src/systems/fields.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
+import { createSaveFileStore } from '../src/save/store/saveFileStore.js';
+
+// Saves live in the campaign file store since f736857731 (SAVE-S2); a localStorage
+// stub alone no longer round-trips. Each sim gets a disposable store root.
+function saveHelpers() {
+  const root = mkdtempSync(join(tmpdir(), 'spaceface-tethys-'));
+  return { root, helpers: { saveFileStore: createSaveFileStore(createSaveFileHost(root).request) } };
+}
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 
 // The deck drag is a library driven by the field/impulse owner.
@@ -88,9 +100,10 @@ function storage() {
     get length() { return rows.size; }, rows };
 }
 
-test('real save slot and production Continue action preserve measured original and partial remainder without paying or cloning', () => {
+test('real save slot and production Continue action preserve measured original and partial remainder without paying or cloning', async () => {
   const previous = globalThis.localStorage; globalThis.localStorage = storage();
-  const sim = createSimulation({ seed: 8128, systems: [cargo, mining, createKesslerScale(), save], updateOrder: [] });
+  const { root: saveRoot, helpers: saveHelpersForTest } = saveHelpers();
+  const sim = createSimulation({ seed: 8128, systems: [cargo, mining, createKesslerScale(), save], updateOrder: [], helpers: saveHelpersForTest });
   try {
     const s = sim.state; s.mode = 'flight'; s.simTime = 10; s.run.kind = 'adventure';
     s.world.currentSectorId = 'sector_tethys_junction';
@@ -102,29 +115,38 @@ test('real save slot and production Continue action preserve measured original a
     assert.equal(sim.registry.get('cargo').jettison('cmdty_silicate', 3), 3);
     let pod = s.entityList.find(e => e.alive && e.data?.playerJettisonOrigin); scale.update(.5, s);
     const receipt = { ...pod.data.kesslerReceipt }; assert.ok(receipt.trueRead > receipt.plateRead);
-    s.player.cargo.capVolume = 1; sim.registry.get('mining')._collectPayload(pod, p);
-    assert.equal(pod.data.amount, 2); assert.equal(s.player.cargo.items.cmdty_silicate, 1);
+    // Slot-bag law (7592bb895f): the hard limit is stack space, not volume. One silicate stack
+    // at 19/20 in a 1-slot hold leaves room for exactly one more unit.
+    s.player.cargo.slots = [{ commodityId: 'cmdty_silicate', qty: 19 }]; s.player.cargo.slotCount = 1;
+    s.player.cargo.items = { cmdty_silicate: 19 };
+    sim.registry.get('mining')._collectPayload(pod, p);
+    assert.equal(pod.data.amount, 2); assert.equal(s.player.cargo.items.cmdty_silicate, 20);
     const saver = sim.registry.get('save'); assert.equal(saver.save('quick'), true);
     const persisted = JSON.stringify([...globalThis.localStorage.rows]);
     globalThis.localStorage = storage(); for (const [k, v] of JSON.parse(persisted)) globalThis.localStorage.setItem(k, v);
     const loads = []; sim.bus.on('game:load', e => loads.push(e));
-    s.mode = 'menu'; mainMenuScreen._pick.call({ _render() {}, _showContinueFade() {} }, { state: s, bus: sim.bus, registry: sim.registry }, 'continue');
+    s.mode = 'menu';
+    // Continue now reads the menu's latest-save record (f736857731); supply it, then flush
+    // the async load it kicks off.
+    mainMenuScreen._pick.call({ _render() {}, _showContinueFade() {}, _latestSave: { slot: 'quick', meta: {} } }, { state: s, bus: sim.bus, registry: sim.registry }, 'continue');
+    for (const deadline = Date.now() + 10000; s.mode !== 'flight' && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(loads.length, 1); assert.equal(loads[0].slot, 'quick'); assert.equal(s.mode, 'flight');
     const originals = s.entityList.filter(e => e.alive && e.data?.playerJettisonOrigin && e.data.commodityId === 'cmdty_silicate');
     assert.equal(originals.length, 1); pod = originals[0];
     assert.deepEqual(pod.data.kesslerReceipt, receipt); assert.equal(pod.data.amount, 2); assert.equal(pod.data.salvagePool.cmdty_silicate, 2);
-    assert.equal(s.player.cargo.items.cmdty_silicate, 1); assert.equal(s.player.credits, credits);
+    assert.equal(s.player.cargo.items.cmdty_silicate, 20); assert.equal(s.player.credits, credits);
     scale.update(.5, s); assert.equal(s.story.flags.kessler_reads_counted, 1, 'restoring does not reweigh');
-    s.player.cargo.capVolume = 3; sim.registry.get('mining')._collectPayload(pod, s.entities.get(s.playerId));
-    assert.equal(pod.alive, false); assert.equal(s.player.cargo.items.cmdty_silicate, 3); assert.equal(s.player.credits, credits);
-    assert.equal(saver.save('quick'), true); assert.equal(saver.load('quick'), true);
+    s.player.cargo.slotCount = 2; sim.registry.get('mining')._collectPayload(pod, s.entities.get(s.playerId));
+    assert.equal(pod.alive, false); assert.equal(s.player.cargo.items.cmdty_silicate, 22); assert.equal(s.player.credits, credits);
+    assert.equal(saver.save('quick'), true); assert.equal(await saver.load('quick'), true);
     assert.equal(s.entityList.filter(e => e.alive && e.data?.playerJettisonOrigin).length, 0);
-    assert.equal(s.player.cargo.items.cmdty_silicate, 3); assert.equal(s.player.credits, credits);
-  } finally { sim.dispose(); if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
+    assert.equal(s.player.cargo.items.cmdty_silicate, 22); assert.equal(s.player.credits, credits);
+  } finally { sim.dispose(); rmSync(saveRoot, { recursive: true, force: true }); if (previous === undefined) delete globalThis.localStorage; else globalThis.localStorage = previous; }
 });
 
 function deliveredFixture() {
-  const sim = createSimulation({ seed: 8129, systems: [cargo, mining, createKesslerScale(), save], updateOrder: [] });
+  const { root, helpers } = saveHelpers();
+  const sim = createSimulation({ seed: 8129, systems: [cargo, mining, createKesslerScale(), save], updateOrder: [], helpers });
   const s = sim.state;
   s.mode = 'flight'; s.run.kind = 'adventure'; s.simTime = 20;
   s.world.currentSectorId = 'sector_tethys_junction';
@@ -135,7 +157,7 @@ function deliveredFixture() {
   s.missions.active = [];
   return { sim, s, p, scale: sim.registry.get('kesslerScale'),
     crates: () => s.entityList.filter(e => e.alive !== false && e.data?.kesslerDelivered === true),
-    close: () => sim.dispose() };
+    close: () => { sim.dispose(); rmSync(root, { recursive: true, force: true }); } };
 }
 
 test('an old save past the handoff but before the packet restores the delivered crate once', () => {
@@ -197,14 +219,14 @@ test('a delayed pilot finds the same unread desk crate on the plate and witnesse
   } finally { f.close(); }
 });
 
-test('a saved delivered crate persists through Continue without a second mint', () => {
+test('a saved delivered crate persists through Continue without a second mint', async () => {
   const previous = globalThis.localStorage; globalThis.localStorage = storage();
   const f = deliveredFixture(); try {
     f.scale._sync(); assert.equal(f.crates().length, 1);
     const hold = JSON.stringify(f.s.player.cargo.items);
     const saver = f.sim.registry.get('save');
     assert.equal(saver.save('quick'), true);
-    assert.equal(saver.load('quick'), true);
+    assert.equal(await saver.load('quick'), true);
     f.scale._sync();
     const crates = f.crates();
     assert.equal(crates.length, 1, 'Continue keeps the one saved crate — no second mint');

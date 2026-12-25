@@ -285,21 +285,28 @@ test('One hostile, not One hostiles', () => {
   assert.equal(plural.lines[0].payload.text, 'Inbound surge. Three hostiles on approach.');
 });
 
-test('the round slam and boss-down sit inside the frame, not clipped at its edge', () => {
+test('the round title and boss-down sit inside the frame, not clipped at its edge', () => {
   // The C1 pass caught the ROUND label clipped at the screen edge: a full-width box under a
   // keyframe that held translateX(-50%) rode -50vw. G16 moved the centring onto ONE column
   // (.sf-sj__col: left:50% + translateX(-50%) + intrinsic width) with every beat a flow child.
-  // Pin it: the keyframes carry no translateX, and no slam-animated rule is absolute or full-width.
+  // a123990e19 (FX-ROUND-TITLE-CARD) replaced the round slam with the episode title card
+  // (.sf-sj__title hung off the left edge, max-width bounded) and kept only the boss-down
+  // slamheavy beat in the column. Pin the current placement, not the removed slam rules.
   const src = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
   const col = (src.match(/\.sf-sj__col\s*\{[^}]*\}/) || [''])[0];
   assert.match(col, /left:50%/, 'the column anchors at left:50%');
   assert.match(col, /transform:translateX\(-50%\)/, 'the column carries the one centring translate');
   assert.match(col, /width:max-content/, 'the column takes an intrinsic width');
-  const keyframes = src.match(/@keyframes sf-sj-(?:slam|slamheavy)\s*\{[\s\S]*?\}\s*\}/g) || [];
-  assert.ok(keyframes.length >= 2);
+  const title = (src.match(/\.sf-sj__title\s*\{[^}]*\}/) || [''])[0];
+  assert.match(title, /left:0/, 'the episode card hangs off the left edge it is cut for');
+  assert.match(title, /max-width:76vw/, 'the episode card stays inside the frame width');
+  const bossTitle = (src.match(/\.sf-sj__title\[data-kind="boss"\]\s*\{[^}]*\}/) || [''])[0];
+  assert.match(bossTitle, /max-width:46vw/, 'the boss card stays narrower still');
+  const keyframes = src.match(/@keyframes sf-sj-slamheavy\s*\{[\s\S]*?\}\s*\}/g) || [];
+  assert.equal(keyframes.length, 1, 'only the boss-down slamheavy beat remains');
   for (const k of keyframes) assert.doesNotMatch(k, /translateX/, 'the column centres, not the keyframes');
-  const rules = src.match(/\.sf-sj__[a-z]+[^{]*\{[^}]*animation:sf-sj-slam[^}]*\}/g) || [];
-  assert.ok(rules.length >= 2, 'the slam keyframes drive at least the slam and boss-down rules');
+  const rules = src.match(/\.sf-sj__[a-z]+[^{]*\{[^}]*animation:sf-sj-slamheavy[^}]*\}/g) || [];
+  assert.equal(rules.length, 1, 'slamheavy drives only the boss-down rule');
   for (const rule of rules) {
     assert.doesNotMatch(rule, /position:absolute/, `a slam-animated beat is a flow child — ${rule.slice(0, 60)}`);
     assert.doesNotMatch(rule, /right:0/, `a full-width box is clipped — ${rule.slice(0, 60)}`);

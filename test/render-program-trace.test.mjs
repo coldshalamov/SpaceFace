@@ -159,7 +159,10 @@ test('renderer.js writes the tone curve once, the fog type once, and never flips
   const source = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
   const count = (re) => (source.match(re) || []).length;
   assert.equal(count(/\.toneMapping\s*=[^=]/g), 1, 'renderer.toneMapping is written once, at renderer init');
-  assert.equal(count(/\bscene\.fog\s*=[^=]/g), 1, 'scene.fog is one FogExp2; only colour and density change after');
+  // fc04f84d5b moved the one FogExp2 write out of renderer.js into the sector palette rig.
+  const rig = fs.readFileSync(path.join(ROOT, 'src/render/sectorPaletteRig.js'), 'utf8');
+  assert.equal(count(/\bscene\.fog\s*=[^=]/g), 0, 'renderer.js no longer assigns scene.fog');
+  assert.equal((rig.match(/\bscene\.fog\s*=[^=]/g) || []).length, 1, 'scene.fog is one FogExp2; only colour and density change after');
   assert.equal(count(/shadowMap\.enabled\s*=\s*false/g), 0, 'the shadow flag is never written false in renderer.js');
   assert.equal(count(/acesToneMapping\s*===\s*false/g), 0, 'a settings file cannot switch the tone curve');
 });

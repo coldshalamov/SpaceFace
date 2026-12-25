@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { save } from '../src/save/saveSystem.js';
 import { createHudDragController, readHudLayout } from '../src/ui/hudLayout.js';
+import { SAVE_JOURNAL_EVENT } from '../src/save/saveDirtyJournal.js';
 
 test('Ctrl-drag stores a bounded, save-serializable placement and restores it on save load', () => {
   const documentRef = new FakeTarget();
@@ -36,7 +37,9 @@ test('Ctrl-drag stores a bounded, save-serializable placement and restores it on
   drag.destroy();
 });
 
-test('HUD placement survives the normal settings save and prompts an autosave', () => {
+// 196d6ec399 made autosave predictable: HUD placement now records a dirty journal entry
+// for the next save and never triggers an autosave by itself (saveSystem.js hud handler).
+test('HUD placement survives the normal settings save and records dirty instead of autosaving', () => {
   const state = {
     mode: 'flight',
     settings: {
@@ -54,6 +57,7 @@ test('HUD placement survives the normal settings save and prompts an autosave', 
 
   const bus = createBus();
   const reasons = [];
+  const dirty = [];
   save.init.call({
     state,
     bus,
@@ -66,11 +70,15 @@ test('HUD placement survives the normal settings save and prompts an autosave', 
     // init() retains the temporary-campaign snapshot before wiring (cf0b1e1b16).
     _retainTemporaryCampaignState() {},
     _publishSharedStoreStatus() {},
-    recordDirty() {},
+    recordDirty(event, detail) { dirty.push({ event, detail }); },
     requestAutosave(reason) { reasons.push(reason); },
   }, { state, bus, helpers: {}, registry: {} });
   bus.emit('hud:layoutChanged', { key: 'band', placement: { x: 514, y: 196 } });
-  assert.deepEqual(reasons, ['hud_layout']);
+  assert.deepEqual(reasons, [], 'a layout change never triggers an autosave by itself');
+  assert.deepEqual(dirty, [{
+    event: SAVE_JOURNAL_EVENT.PLAYER,
+    detail: { reason: 'hud_layout', key: 'band' },
+  }], 'the placement is journalled for the next save');
 });
 
 class FakeTarget {

@@ -71,17 +71,18 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
   d._onChoose({encounterId:live.id,choiceId:'a'});
   h.state.player.targetId=stone.id;
   const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
-  if(POPULATED){key('ControlLeft',true);key('Space',true);h.step(1);key('Space',false);key('ControlLeft',false);h.step(2);}
+  if(POPULATED){key('KeyF',true);h.step(1);key('KeyF',false);h.step(2);} // tether verb is KeyF since Space became the break-roll (e18edc6d6f)
   else {h.state.input.tetherMode='nearest';h.state.input.aimWorld={...stone.pos};h.state.input.actions.tetherFire=true;h.step(1);h.state.input.actions.tetherFire=false;h.step(2);}
   console.log('LATCH',JSON.stringify({anchor:live.anchor,player:h.player.pos,stone:stone.pos,bell:bell.pos,tether:h.state.player.tether,denial:tetherGameplay._lastLatchDenial,events}));
   assert.ok(events.some(e=>e.name==='tether:latched'&&e.p.targetId===stone.id),'actual player latch');
   let cut=false;
   for(let i=0;i<30*60;i++){
    const x=h.player.pos.x-live.anchor.x;
-   if(POPULATED){key('KeyW',!cut);key('KeyQ',cut&&h.player.pos.z>live.anchor.z-100);key('Digit0',cut&&h.player.pos.z<=live.anchor.z-100);}
+   // Strafe is , and . since 78aaea3ace; Q now holds the context wheel and F is the Rope.
+   if(POPULATED){key('KeyW',!cut);key('Comma',cut&&h.player.pos.z>live.anchor.z-100);key('KeyX',cut&&h.player.pos.z<=live.anchor.z-100);}
    else {h.state.input.moveZ=cut?0:1;h.state.input.moveX=cut?1:0;h.state.input.turnIntent=0;h.state.input.actions.brake=cut;}
-   if(!cut&&x>(POPULATED ? 10 : 35)){if(POPULATED)key('Space',true);else h.state.input.actions.massline={cut:true};cut=true;}
-   h.step(1);if(POPULATED)key('Space',false);else h.state.input.actions.massline=null;
+   if(!cut&&x>(POPULATED ? 10 : 35)){if(POPULATED)key('KeyF',true);else h.state.input.actions.massline={cut:true};cut=true;}
+   h.step(1);if(POPULATED)key('KeyF',false);else h.state.input.actions.massline=null;
    if(i%30===0)samples.push({t:h.state.simTime,p:{x:h.player.pos.x-live.anchor.x,z:h.player.pos.z-live.anchor.z},s:{x:stone.pos.x-live.anchor.x,z:stone.pos.z-live.anchor.z},v:{...stone.vel},cut});
    if(!h.state.encounterDirector.live[live.id])break;
   }
@@ -134,10 +135,10 @@ async function populated(arrivalOffset={x:0,z:0}){
 
 async function reachChime(h,events,stone){
  const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
- const release=()=>{for(const code of ['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','Digit0','Space','ControlLeft'])key(code,false);};
+ const release=()=>{for(const code of ['KeyW','KeyS','KeyA','KeyD','Comma','Period','KeyX','Space','ControlLeft','KeyF'])key(code,false);};
  release();
  if(process.env.PHOEBE_CARRY_STONE){
- h.state.player.targetId=stone.id;key('ControlLeft',true);key('Space',true);h.step(1);key('Space',false);key('ControlLeft',false);h.step(2);
+ h.state.player.targetId=stone.id;key('KeyF',true);h.step(1);key('KeyF',false);h.step(2);
  console.log('CHIME_CARRY_LATCH',JSON.stringify({stone:{id:stone.id,alive:stone.alive,pos:stone.pos},tether:h.state.player.tether}));
  assert.equal(h.state.player.tether?.targetId,stone.id,'carry the original practice stone, not a new reward or fixture rock');
  }
@@ -155,12 +156,12 @@ async function reachChime(h,events,stone){
  const hits=[];h.bus.on('physics:impact',p=>{if([p.aId,p.bId].includes(crystal.id))hits.push({...p,pos:{...p.pos},normal:{...p.normal}});});
  console.log('CHIME_THROW_START',JSON.stringify({player:{pos:h.player.pos,rot:h.player.rot},stone:{id:stone.id,alive:stone.alive,pos:stone.pos,vel:stone.vel},crystal:{id:crystal.id,pos:crystal.pos},tether:h.state.player.tether,anchor}));
  // Align through the ordinary turn keys, while braking, before the same learned release.
- for(let i=0;i<300;i++){const error=Math.atan2(Math.sin(-h.player.rot),Math.cos(-h.player.rot));key('KeyA',error<-.02);key('KeyD',error>.02);key('Digit0',true);h.step(1);if(Math.abs(error)<.02)break;}
+ for(let i=0;i<300;i++){const error=Math.atan2(Math.sin(-h.player.rot),Math.cos(-h.player.rot));key('KeyA',error<-.02);key('KeyD',error>.02);key('KeyX',true);h.step(1);if(Math.abs(error)<.02)break;}
  release();let cut=false;
  for(let i=0;i<60*30;i++){
-  key('KeyW',!cut);key('KeyQ',cut&&h.player.pos.z>anchor.z-100);key('Digit0',cut&&h.player.pos.z<=anchor.z-100);
-  if(!cut&&h.player.pos.x>anchor.x+10){key('Space',true);cut=true;}
-  h.step(1);key('Space',false);
+  key('KeyW',!cut);key('Comma',cut&&h.player.pos.z>anchor.z-100);key('KeyX',cut&&h.player.pos.z<=anchor.z-100);
+  if(!cut&&h.player.pos.x>anchor.x+10){key('KeyF',true);cut=true;}
+  h.step(1);key('KeyF',false);
   if(h.state.story.flags.bellhop_progress===1)break;
  }
  release();console.log('CHIME_FIRST_STRIKE',JSON.stringify({progress:h.state.story.flags.bellhop_progress,stone:{id:stone.id,alive:stone.alive,pos:stone.pos,vel:stone.vel},crystal:{id:crystal.id,alive:crystal.alive,pos:crystal.pos,hull:crystal.hull},hits,proof:h.proof()}));
@@ -190,12 +191,12 @@ async function playChimesWithHull(h,events,fly,key,release){
    const dx=crystal.pos.x-h.player.pos.x,dz=crystal.pos.z-h.player.pos.z;
    const desired=Math.atan2(dz,dx),error=Math.atan2(Math.sin(desired-h.player.rot),Math.cos(desired-h.player.rot));
    const speed=Math.hypot(h.player.vel.x,h.player.vel.z);
-   key('KeyD',error>.025);key('KeyA',error<-.025);key('KeyW',Math.abs(error)<.12&&speed<6);key('Digit0',Math.abs(error)>.4||speed>8);
+   key('KeyD',error>.025);key('KeyA',error<-.025);key('KeyW',Math.abs(error)<.12&&speed<6);key('KeyX',Math.abs(error)>.4||speed>8);
    h.step(1);
    if(h.state.story.flags.bellhop_progress===position+1)break;
    if(!h.player.alive||!crystal.alive)break;
   }
-  release();key('Digit0',true);h.step(90);release();
+  release();key('KeyX',true);h.step(90);release();
   const hit=impacts.slice(start).find(p=>p.backend==='rapier-dynamic'&&[p.aId,p.bId].includes(h.player.id)&&[p.aId,p.bId].includes(crystal.id));
   const proof={note,progress:h.state.story.flags.bellhop_progress,hit,player:{id:h.player.id,generation:h.player.occupantGeneration,alive:h.player.alive,hull:h.player.hull,invuln:h.player.flags?.invuln,pos:{...h.player.pos}},crystal:{id:crystal.id,alive:crystal.alive,hull:crystal.hull,pos:{...crystal.pos}}};strikes.push(proof);console.log('CHIME_HULL_STRIKE',JSON.stringify(proof));
   assert.ok(hit,'a native original player/crystal contact, not an injected impact event');assert.equal(h.state.story.flags.bellhop_progress,position+1);assert.ok(h.player.alive);
@@ -239,8 +240,8 @@ function createPilot(h,stone,key,release){
    const angle=Math.atan2(d.z,d.x), error=Math.atan2(Math.sin(angle-p.rot),Math.cos(angle-p.rot));
    key('KeyD',error>.04&&distance>10);key('KeyA',error<-.04&&distance>10);
    key('KeyW',Math.abs(error)<.15&&speed<Math.min(process.env.PHOEBE_CARRY_STONE?20:70,distance*.65));key('KeyS',false);
-   key('KeyE',false);key('KeyQ',false);
-   key('Digit0',distance<20||speed>Math.min(process.env.PHOEBE_CARRY_STONE?25:75,distance*.8)||Math.abs(error)>.4);
+   key('Period',false);key('Comma',false);
+   key('KeyX',distance<20||speed>Math.min(process.env.PHOEBE_CARRY_STONE?25:75,distance*.8)||Math.abs(error)>.4);
    h.step(1);
    if(i%120===0)traces.push({at:h.state.simTime,pos:{...p.pos},vel:{...p.vel},rot:p.rot,hull:p.hull,stone:{alive:stone.alive,pos:{...stone.pos},hull:stone.hull},tether:h.state.player.tether?.active,target:point});
    if(!p.alive)break;
@@ -262,7 +263,7 @@ test('retained failed-world continuation diagnosis', {skip:!process.env.PHOEBE_R
   console.log('RESUMED_PLAYER_NATIVE',JSON.stringify({mode:h.state.mode,timeScale:h.state.timeScale,player:{id:p.id,generation:p.occupantGeneration,alive:p.alive,hull:p.hull,pos:p.pos,vel:p.vel,flags:p.flags},nativeSame:r?.entity===p,body:r?.body?.translation(),nativeVelocity:r?.body?.linvel(),input:h.state.input,ui:h.state.ui,flags:h.state.story.flags,credits:h.state.player.credits}));
   const events=[];for(const name of ['economy:grantCredits','comms:popup'])h.bus.on(name,p=>events.push({name,p:structuredClone(p)}));
   const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
-  const release=()=>{for(const code of ['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','Digit0','Space','ControlLeft'])key(code,false);};
+  const release=()=>{for(const code of ['KeyW','KeyS','KeyA','KeyD','Comma','Period','KeyX','Space','ControlLeft','KeyF'])key(code,false);};
   const {fly}=createPilot(h,{alive:false,pos:{},hull:0},key,release);
   await playChimesWithHull(h,events,fly,key,release);
   if(process.env.PHOEBE_SUCCESS_PATH)writeFileSync(process.env.PHOEBE_SUCCESS_PATH,gzipSync(JSON.stringify(h.runtime.getSystem('save').serialize('phoebe-recovery-success'))));

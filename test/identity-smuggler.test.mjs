@@ -38,6 +38,10 @@ function haul(t) {
     station_helios: { cmdty_food: { stock: 80, lastMid: 18, lastBuy: 20, lastSell: 16, role: 'produce' } },
     station_coalition: { cmdty_food: { stock: 20, lastMid: 26, lastBuy: 28, lastSell: 24, role: 'consume' } },
   };
+  // 5c5db013b7 [FND:PLAY-ONE-OPENER] gates career origins while the storyInstalled 47-A
+  // ticket is the pilot's one live job (careerOriginsUnlocked); this fixture starts past it.
+  state.story.beatIndex = 1;
+  sim.registry.get('careerOrigins').offerInFlight({ source: 'fixture' });
   bus.emit(CAREER_ORIGINS_EVENTS.ACCEPT, { careerId: 'hauler' });
   assert.equal(state.player.cargo.items.cmdty_food, 8);
   state.ui.docked = true;

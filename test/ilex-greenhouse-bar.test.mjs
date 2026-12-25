@@ -168,9 +168,15 @@ test('future or mismatched harvest journals never become observed greenhouse his
 
 test('public station-news isolation and unrelated replies survive the new local question', async () => {
   const { localEconEvent }=await import('../src/ui/station/barContacts.js');
-  const state=settled(['vault_1']); state.economy.econEvents=[{stationId:C.stationId,commodityId:'cmdty_food',type:'surplus'}];
+  const state=settled(['vault_1']);
+  // 6fddfd284f: econ events are live-window rows normalized by economyLiveEvents, so the
+  // injected row needs an id and a window covering simTime, and reads back as a copy.
+  state.economy.econEvents=[{id:'ilex-test-surplus',stationId:C.stationId,commodityId:'cmdty_food',type:'surplus',tStart:0,tEnd:1000}];
   assert.equal(localEconEvent(state,'station_helios'),null);
-  assert.equal(localEconEvent(state,C.stationId),state.economy.econEvents[0]);
+  const local=localEconEvent(state,C.stationId);
+  assert.equal(local?.stationId,C.stationId);
+  assert.equal(local?.commodityId,'cmdty_food');
+  assert.equal(local?.type,'surplus');
   assert.equal(buildReply('barkeep','drink',{state},C.stationId,barkeep(state)).text,
     'One synthale. Mind the rim.');
   assert.equal(getChoices('barkeep',barkeep(state,'station_helios')).some(c=>c.id==='ilex_greenhouse'),false);
