@@ -158,6 +158,7 @@ import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBr
 import { ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
 import { foundryGeologyRecipes } from '../runtime/representativeCombatActors.js';
 import { round2 } from '../core/math.js';
+import { hash32 } from '../core/rng.js';
 
 // ---------------------------------------------------------------------------------------------
 // Lookups + palette resolution
@@ -225,10 +226,7 @@ export function resolvePalette(e) {
 
 // Stable hash from an entity id (number or string) → small int, for seeding per-entity variety.
 function hashId(id) {
-  let h = 2166136261;
-  const s = String(id);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0);
+  return hash32(String(id));
 }
 
 // Map a ship def to its visual silhouette family. Prefers the per-hull `visuals.family` (the

@@ -12,6 +12,7 @@
 
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { round2 } from '../core/math.js';
+import { hash32 } from '../core/rng.js';
 
 /** Reference pace for an authored circuit. Ships cruise ~440–1100 u/s; the board's 120
  *  WU/s figure is for the long lane chords and would make every lap a razor. */
@@ -833,11 +834,5 @@ export function racingOfferFor(contractId) {
 
 /** Stable seed for a fresh practice flight. Not a campaign seed. */
 export function racingSeedFor(contractId) {
-  let h = 2166136261;
-  const s = String(contractId || '');
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) || 1;
+  return hash32(String(contractId || '')) || 1;
 }

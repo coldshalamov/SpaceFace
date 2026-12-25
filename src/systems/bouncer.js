@@ -31,6 +31,7 @@ import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { finiteXZ } from '../core/math.js';
+import { hash32 as coreHash32 } from '../core/rng.js';
 
 // ── The ladder's numbers ────────────────────────────────────────────────────────
 // These live in the adapter, not the data file: BOUNCER is the stable authored surface
@@ -87,10 +88,7 @@ function offenderRowObject(row) {
 /** FNV-1a — deterministic jitter for spawn bearings/patrol posts. No rng draw, no salt:
  *  the same offender key always walks the same muscle geometry. */
 function hash32(str) {
-  let h = 0x811c9dc5;
-  const s = String(str);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return h >>> 0;
+  return coreHash32(String(str));
 }
 
 /** Stable identity for the station's records: the player is 'player', an authored

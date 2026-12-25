@@ -21,6 +21,7 @@
 // the light never reaches detonation grade — the storm is not hurting you on the way out).
 
 import { resolveStormZoneColorHex } from './hazardStormRead.js';
+import { hash32 } from '../core/rng.js';
 
 export { resolveStormZoneColorHex };
 
@@ -36,10 +37,7 @@ export const STORM_DEPARTURE_LIFE_BASE_S = 0.55;
 export const STORM_DEPARTURE_LIFE_INTENSITY_S = 0.25;
 
 function hash(value) {
-  let h = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(String(value));
 }
 
 function noise01(seed, index) {

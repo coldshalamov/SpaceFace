@@ -21,6 +21,7 @@
 // skin and the hull static never disagree about what is biting you.
 
 import { STORM_ZONE_COLORS, resolveStormZoneColorHex } from './hazardStormRead.js';
+import { hash32 } from '../core/rng.js';
 
 /** Readability cull: past center+this the zone skin is sub-pixel; skip it. */
 export const STORM_ZONE_MAX_RANGE_WU = 3200;
@@ -68,10 +69,7 @@ export const STORM_REDUCED_CHURN_MUL = 0.35;
 const TAU = Math.PI * 2;
 
 function hash(value) {
-  let h = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(String(value));
 }
 
 function noise01(seed, index) {

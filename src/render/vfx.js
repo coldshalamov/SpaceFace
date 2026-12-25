@@ -1027,12 +1027,7 @@ const _veinPatternScratch = {
 };
 
 function hashVfxId(id) {
-  const s = String(id || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id || ''));
 }
 const _arcadeStructuralCullPos = { x: 0, z: 0 };
 // Resident default options for _composeImpact, so a contact allocates nothing.

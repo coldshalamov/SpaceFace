@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { resolveSharedFinish } from './materials/registry.js';
+import { hash32 } from '../core/rng.js';
 
 export const IRON_KRAKEN_DEBRIS_CAPACITY = 96;
 export const IRON_KRAKEN_DEBRIS_PER_DEATH = 24;
@@ -29,9 +30,7 @@ export function ironKrakenDeathProfile(receipt, entity) {
 }
 
 function hash(value) {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(value);
 }
 function noise(seed, index) {
   let n = (seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;

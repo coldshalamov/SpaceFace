@@ -43,6 +43,7 @@ import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec } from './rockSurfa
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
 import { installPlowRimMaterial } from './forceLanguage/plowRim.js';
+import { hash32 } from '../core/rng.js';
 
 export const OPTIC_SKIN_USERDATA_KEY = 'sfOpticSkin';
 export const OPTIC_DETAILS_USERDATA_KEY = 'sfOpticDetails';
@@ -93,10 +94,7 @@ function mulberryLite(seed) {
   };
 }
 function hashId(id) {
-  let h = 2166136261;
-  const s = String(id);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0);
+  return hash32(String(id));
 }
 
 /**

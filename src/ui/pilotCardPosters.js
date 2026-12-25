@@ -10,6 +10,7 @@
 // branch's print rather than an empty frame.
 
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
+import { hash32 } from '../core/rng.js';
 
 const ROOT = 'assets/ui/generated/card-posters/';
 
@@ -81,9 +82,7 @@ const n1 = (v) => Math.round(v * 10) / 10;
 const list = (points) => points.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ');
 
 function seedOf(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(text);
 }
 
 /** A small seeded stream: the nicks and the spray fall the same way on every printing. */

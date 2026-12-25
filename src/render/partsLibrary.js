@@ -329,6 +329,7 @@ import {
   mergeWebGlDisposeListenerProvenance,
 } from './contextResourceLifecycle.js';
 import { wallNowMs as authoredAdmissionRetryNow } from '../core/wallNow.js';
+import { hash32 } from '../core/rng.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
@@ -1195,13 +1196,7 @@ export const FIRST_FLIGHT_ROCK_COOK_CAP = 25;
 const FIRST_FLIGHT_ASTEROID_VARIANT_COUNT = 5;
 
 function asteroidVariantHash(id) {
-  let h = 2166136261;
-  const s = String(id);
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0);
+  return hash32(String(id));
 }
 
 export function asteroidFirstFlightTypeKey(entity) {

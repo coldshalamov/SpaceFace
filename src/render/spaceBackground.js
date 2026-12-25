@@ -25,7 +25,7 @@
 //    each layer's visual repeat distance is >= ~25 screens of flight.
 import { SKY_BASE_GLSL } from './deepFieldDesign.js';
 import * as THREE from 'three';
-import { mulberry32 } from '../core/rng.js';
+import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { ENCLOSED_SKY_ARENA_IDS } from '../data/combatLabSetups.js';
 import { withSectorLandmark } from './sectorLandmarkBackground.js';
@@ -204,17 +204,8 @@ const STRUCTURE_BAKE_HEIGHT = { low: 256, mid: 384, high: 512 };
 const PREPARE_JUMP_SKY = Object.freeze({ prepareOnly: true });
 
 // ----------------------------------------------------------------------------
-// Seeded PRNG: the canonical mulberry32 (core/rng.js, imported above). The string
-// hash below stays local — it hashes text, unlike core hash32 which hashes args.
+// Seeded PRNG and string hash: the canonical mulberry32 / hash32 (core/rng.js, imported above).
 // ----------------------------------------------------------------------------
-function hash32(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = (Math.imul(h, 0x01000193)) >>> 0;
-  }
-  return h;
-}
 
 // ----------------------------------------------------------------------------
 // Palettes (locked art direction)

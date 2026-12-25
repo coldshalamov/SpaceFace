@@ -30,14 +30,10 @@ import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
 import { createPoseOffsetRecord, releasePoseOffset } from './instanceLayer/poseOffsets.js';
 import { syncOpticCellSkin } from './opticCellPresentation.js';
+import { hash32 } from '../core/rng.js';
 
 function hashId(id) {
-  const s = String(id || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id || ''));
 }
 
 // Max axis swell of a fully fractured rock (2.5% — a worked rock reads strained, never ballooned).

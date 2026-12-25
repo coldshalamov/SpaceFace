@@ -30,14 +30,10 @@
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
 import { resolveMaydayLamp, maydayViewportBurn } from './survivorPodVisual.js';
 import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
+import { hash32 } from '../core/rng.js';
 
 function hashId(id) {
-  const s = String(id == null ? '' : id);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id == null ? '' : id));
 }
 
 function clamp01(v) {

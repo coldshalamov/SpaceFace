@@ -43,6 +43,7 @@ import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js'
 import { getFarActor } from '../world/farActorTable.js';
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeFingerprint } from '../data/tallyThree.js';
+import { hash32 } from '../core/rng.js';
 
 // Tuning (kept conservative so we never blow the ship/entity budget — brief: ≤2 salvage per zone).
 const MAX_SALVAGE_PER_ZONE = 2;     // hard cap on entities placed per derelict zone
@@ -1901,10 +1902,7 @@ function cleanIdentity(value) {
 
 // FNV-1a fallback (mirrors core/rng.hash32) — only used if the core helper isn't wired (headless).
 function fallbackHash32(...args) {
-  let h = 0x811c9dc5;
-  const str = args.join('|');
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return h >>> 0;
+  return hash32(args.join('|'));
 }
 function fallbackMulberry32(seed) {
   let a = seed >>> 0;

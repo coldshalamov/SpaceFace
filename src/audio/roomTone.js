@@ -5,6 +5,7 @@
 // and a new sector opens its room from closed. Presentation only.
 
 import { resolveScoreIdentity, foldTonic, MODES } from './scoreDirector.js';
+import { hash32 } from '../core/rng.js';
 
 const SILENCE = 0.0001;
 export const ROOM_TONE_NODES_PER_GRAPH = 14;
@@ -62,12 +63,6 @@ export function resolveRoomPedal(frame) {
 
 function roomSignature(profileRow, pedal) {
   return `${profileRow.id}:${pedal.rootHz.toFixed(2)}:${pedal.interval}`;
-}
-
-function hash32(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
 }
 
 function lcg(seed) {

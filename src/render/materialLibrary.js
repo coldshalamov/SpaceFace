@@ -21,13 +21,11 @@ import { prepareCanopyMaterial } from './canopyMaterialPolicy.js';
 import { normalizeMaterialAbi } from './materialAbi.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { dedupWarn } from '../core/warnDedup.js';
+import { hash32 } from '../core/rng.js';
 
 // ---- tiny seeded hash (same scheme visualFactory uses) --------------------------------------
 function hashId(id) {
-  let h = 2166136261;
-  const s = String(id);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0);
+  return hash32(String(id));
 }
 
 // Color helpers — kept local so this module has no cross-deps (factories inject palettes).

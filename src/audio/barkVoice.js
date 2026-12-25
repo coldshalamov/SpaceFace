@@ -7,6 +7,7 @@
 import { BARKS, BARK_EVENT_SITUATIONS, BARK_FACTIONS, BARK_SITUATIONS, TRAFFIC_RADIO_SITUATIONS } from '../data/barks.js';
 import { SAMPLE_MANIFEST, SAMPLE_LOUDNESS_GAIN } from './sampleLibrary.js';
 import { detectPitchHz, decodePcmWav } from './themeCompose.js';
+import { hash32 as coreHash32 } from '../core/rng.js';
 
 export const BARK_VOICE_SEED = 15804;
 // Authored count follows the BARKS table. PULSE-08 tops every core cell to >=12
@@ -21,10 +22,7 @@ export const BARK_RECIPE_ID = 'sfx_bark_radio';
 export const CONTACT_MAERA_ID = 'contact_maera_vols';
 
 function hash32(text) {
-  const s = String(text || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  return h >>> 0;
+  return coreHash32(String(text || ''));
 }
 
 function register(id, label, spec) {

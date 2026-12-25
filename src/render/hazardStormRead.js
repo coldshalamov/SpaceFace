@@ -14,6 +14,8 @@
 // sustained static and slows its cadence; the crossing beat keeps a floor (a boundary you
 // never notice is worse than none), and the caller's flash gain still dims its peak.
 
+import { hash32 } from '../core/rng.js';
+
 /** Zone presentation: one hue per hazard family, none of them a pickup or dock color. */
 export const STORM_ZONE_COLORS = Object.freeze({
   radiation: 0xc8ff4f,   // charged chartreuse — the burn's sick glow
@@ -41,10 +43,7 @@ export const STORM_CROSSING_INTENSITY_COUNT = 10;
 export const STORM_CROSSING_REDUCED_MUL = 0.5;
 
 function hash(value) {
-  let h = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(String(value));
 }
 
 function noise01(seed, index) {

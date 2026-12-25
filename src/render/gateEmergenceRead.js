@@ -22,6 +22,8 @@
 // over 1.2 s + settle while the hull is IN the tunnel; this is the far side's 0.5 s rebound +
 // 1.2 s shed after the hull is out — shorter, sharper, outward.
 
+import { hash32 } from '../core/rng.js';
+
 /** The emergence radius: the player lands ~0.04·worldRadius from the far gate (gates sit at
  *  0.82·wr, the entry point at 0.78·wr on the same bearing); a drive jump lands at the sector
  *  origin, far past this. Just past the sim's own hostile-clear radius (400). */
@@ -42,10 +44,7 @@ export const GATE_EMERGENCE_HUE = 0x8fd4ff;
 export const GATE_EMERGENCE_WORMHOLE_HUE = 0xb48fff;
 
 function hash(value) {
-  let h = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(String(value));
 }
 
 function clamp01(value) {

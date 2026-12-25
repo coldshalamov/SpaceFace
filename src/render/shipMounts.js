@@ -10,6 +10,7 @@ import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { MODULE_BY_ID } from '../data/modules.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { hash32 } from '../core/rng.js';
 
 const ENGINE_FILE_BY_DEF_ID = Object.freeze({
   ship_kestrel: 'engines/engine_ion_small.glb',
@@ -510,13 +511,7 @@ function hashedRecord(records, seed, key) {
 }
 
 function hashString(value) {
-  let hash = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  return hash32(String(value));
 }
 
 export {

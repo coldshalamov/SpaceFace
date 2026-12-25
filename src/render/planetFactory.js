@@ -1,14 +1,5 @@
 import * as THREE from 'three';
-import { mulberry32 } from '../core/rng.js';
-
-function hash32(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = (Math.imul(h, 0x01000193)) >>> 0;
-  }
-  return h;
-}
+import { hash32, mulberry32 } from '../core/rng.js';
 
 // ---- planet type palette per sector tier --------------------------------------------------------
 const PLANET_TYPES_BY_TIER = {

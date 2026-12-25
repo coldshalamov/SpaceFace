@@ -11,6 +11,7 @@ import { attachDamageStateDriver } from './shipDamage.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface } from '../illustratedSurface.js';
 import { SHIELD_SHELL_GLSL, SHIELD_FLEX_GLSL, shieldShellUniforms, shieldBubbleGeometry } from '../weapons/shieldShell.js';
+import { hash32 } from '../../core/rng.js';
 
 const TAU = Math.PI * 2;
 const DRIVE_POSE_KEY = 'spacefaceDrivePose';
@@ -88,10 +89,7 @@ export function applyDrivePoseScale(object, pose, factors, options) {
 // bakes the same panel layout). Mirrors visualFactory.hashId.
 // ---------------------------------------------------------------------------------------------
 export function hashSeed(str) {
-  let h = 2166136261;
-  const s = String(str);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0);
+  return hash32(String(str));
 }
 
 // ---------------------------------------------------------------------------------------------

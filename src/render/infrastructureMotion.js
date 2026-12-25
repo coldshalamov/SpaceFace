@@ -20,6 +20,7 @@ import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
+import { hash32 } from '../core/rng.js';
 
 const DRIFT_RETURN_S = 0.4; // how long a wreck let go from the haul takes to drift as loose wreckage does
 
@@ -28,12 +29,7 @@ const loadingByRoot = new WeakMap();
 export function stationLoadingWork(root) { return loadingByRoot.get(root); }
 
 function hashId(id) {
-  const s = String(id || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id || ''));
 }
 
 function clamp(v, lo, hi) {
