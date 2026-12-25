@@ -3218,7 +3218,7 @@ export const mining = {
     // contact gate exists to run, and destroys the pod the claim-holder is flying to reach.
     if (pickupCustodyIdentity(data)) return false;
     if (data.npcMiningSource && typeof data.npcMiningSource === 'object') return false;
-    if (data.worldSiteId || data.richLotSource || data.heistFacilityRole) return false;
+    if (data.worldSiteId || data.orchardId || data.richLotSource || data.heistFacilityRole) return false;
     if (isCreditChipPickup(data)) return false;
     if (data.wallet === 'run') return false;
     const units = finiteWholePickupAmount(rejectedUnits);
