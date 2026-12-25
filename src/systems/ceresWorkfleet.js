@@ -16,6 +16,8 @@ export const CERES_WORKFLEET_PACE=Object.freeze({extractSpeed:1,reelSpeed:1});
 // The transport clamp proves its seat under load for 1.5 seconds before the
 // section tow binds; docked-but-unsettled is never a tow anchor.
 export const CERES_WORKFLEET_MOUNT_SETTLE_TICKS=90;
+// How long a head resting on its seat may settle before its dock route is certified again.
+const CERES_WORKFLEET_SEAT_SETTLE_TICKS=600;
 const bounded = (v,max,fallback) => Number.isFinite(v)?clampNumber(v,0,max):fallback;
 export function ceresWorkfleetWorldPose(local) {
   return ceresWorkfleetPose({ ...C.sitePlacement.pos, rot:C.sitePlacement.rot },local);
@@ -549,6 +551,12 @@ export function authorizeCeresBreakerControl(entity,state,job,target,options={})
   }
   return true;
 }
+/** Continue restores the job but not its transient thrust sample: until the jobs pilot steps again the
+ * carrier keeps its momentum, rather than taking the generic NPC brake (twelve times its own thrust). */
+export function ceresWorkfleetCarrierResuming(entity,state) {
+  const job=jobOf(state);
+  return job?.restorePending===true&&(!TERMINAL.has(job.phase)||job.phase==='secured')&&ceresWorkfleetRoleForEntity(entity)==='breaker';
+}
 export function consumeCeresBreakerControl(entity,state) {
   const r=CONTROL.get(entity);
   if(r)CONTROL.delete(entity);
@@ -876,6 +884,7 @@ export function stepCeresWorkfleet(owner,dt) {
     releaseRetention:()=>registryOf(owner)?.get('asteroidSites')?.releaseCeresWorkfleetRetention?.(job.id),
     stop:(phase,reason)=>stop(owner,job,phase,reason),change:phase=>change(job,phase,state),
   })) {
+    delete job.restorePending; // Winching never drives the carrier, so it returns to the ordinary brake.
     syncCeresWorkfleetActivity(owner);
     if(job.phaseTick===state.tick||state.tick%60===0)captureCeresWorkfleetHardware(owner);
     return;
@@ -916,6 +925,7 @@ export function stepCeresWorkfleet(owner,dt) {
   if(head.hull<head.hullMax){stop(owner,job,'head-disabled');return;}
   if([breaker,cradle,head].some(e=>!healthy(state,e))||!admitted(section,state))return;
   const service=attachmentsOf(owner);if(!service)return;
+  delete job.restorePending; // The pilot is back: every path below commands the carrier or ends the job.
   if(['extract','seat','loaded','receiver','unshoe',...RECOVERY_PHASES].includes(job.phase)&&!currentLine(service,job.towId,breaker,section)) {
     stop(owner,job,'worker-disabled',`tow-coupling-${service.get(job.towId)?.breakReason||'missing'}`);return;
   }
@@ -955,9 +965,16 @@ export function stepCeresWorkfleet(owner,dt) {
     let headTarget=mountedPose(breaker),headDrive={...headOptions,speed:10};
     if(job.phase==='tow_attach'&&!job.mountId){
       const native=registryOf(owner)?.get('physics')?._sg02;RECOVERY_NATIVE.set(job,native);
-      const clear=ceresWorkfleetHeadClearPrefix(native,state,b,{...head.pos,rot:head.rot},headTarget);
-      pendingDockBlocked=!clear.ok;headTarget=clear.ok?clear.pose:{...head.pos,rot:head.rot};
-      headDrive={...headDrive,carrierVelocity:true,returnGuard:clear.ok?'advance':'hold'};
+      // A head within docking tolerance of its flush seat has no route left to certify: the sweep
+      // onto a touching face reports blocked on rounding noise, and holding its own pose would keep
+      // any hair of yaw overlap for good. Drive it onto the seat; after a long settle, certify again.
+      if(ceresWorkfleetAtPose(head,headTarget,{speed:Infinity,spin:Infinity})&&state.tick-job.phaseTick<=CERES_WORKFLEET_SEAT_SETTLE_TICKS){
+        headDrive={...headDrive,carrierVelocity:true};
+      }else{
+        const clear=ceresWorkfleetHeadClearPrefix(native,state,b,{...head.pos,rot:head.rot},headTarget);
+        pendingDockBlocked=!clear.ok;headTarget=clear.ok?clear.pose:{...head.pos,rot:head.rot};
+        headDrive={...headDrive,carrierVelocity:true,returnGuard:clear.ok?'advance':'hold'};
+      }
     }
     driveCeresWorkfleetBody(head,headTarget,headDrive,state);
   }

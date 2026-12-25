@@ -35,6 +35,7 @@ import {
   clearPhysicsBodyNativeFailure,
   physicsBodyNativeReady,
   resolvePhysicsBodySpec,
+  shouldSyncPhysicsBodyEntity,
   capturePhysicsTelemetryLazy,
 } from './physicsAuthority.js';
 import {
@@ -445,7 +446,9 @@ export class Sg02DynamicBodyOwner {
     let minted = 0;
     this._clearMoveBands();
     for (const entity of entities) {
-      if (!entity || entity.alive === false || entity.physicsBody === false) continue;
+      // The per-step roster's own rule. A full resync reads entityList, where a bodiless non-colliding
+      // scenery row would be given a default body and stay a solid, unseen ball around its site.
+      if (!shouldSyncPhysicsBodyEntity(entity)) continue;
       if (entity.type === 'projectile') continue; // flown by physics._integrateProjectiles, never a Rapier body
       if (this._playerNativeRebuildBackedOff(entity)) {
         live.add(entity.id);

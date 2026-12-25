@@ -7,7 +7,7 @@ export {
   DOCK_ORBIT_RADIUS_MULT, DOCK_ORBIT_STEP_DEG, dockOrbitWaypoint,
   applyAutoTargetHelmProfile, resolveAutopilotTarget,
 } from '../core/flight/flightPresentationReads.js';
-import { consumeCeresBreakerControl, publishCeresWorkfleetActuation } from './ceresWorkfleet.js';
+import { consumeCeresBreakerControl, publishCeresWorkfleetActuation, ceresWorkfleetCarrierResuming } from './ceresWorkfleet.js';
 import { isPlayerSaucer } from '../data/saucer.js';
 import { SOLSTICE } from '../data/solstice.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
@@ -593,6 +593,7 @@ export const flightV3 = {
         pass.source = pass.environment = pass.assist = null;
         continue;
       }
+      if (ceresWorkfleetCarrierResuming(entity, state)) continue;
       const intent = entity.data?.intent;
       if (!npcDriveRequested(entity, intent)) continue;
       const helm = npcFlightHelmOwner(entity, state, this.helpers);

@@ -158,6 +158,9 @@ export const pl09RecoveryTug = {
     for (const e of list) {
       if (!e || e.type !== 'ship' || e.alive === false || !e.pos) continue;
       if (e.id === state.playerId || e === wreck) continue;
+      // The refinery tender is mid-service at a named client; an unpaid ambient tow never pulls it off
+      // that duty (towed from there it drags along the refinery's own hull).
+      if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(e)) continue;
       const d = Math.hypot(e.pos.x - wreck.pos.x, e.pos.z - wreck.pos.z);
       if (d > PL09_TUNING.leaseRangeWu) continue;
       const destPos = { x: wreck.pos.x + 400, z: wreck.pos.z + 400 };

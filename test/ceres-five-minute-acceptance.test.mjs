@@ -7537,8 +7537,10 @@ async function runSeed47ToolkitCameraReposition() {
   assert.deepEqual(playerSetup.hostilesAfter, playerSetup.hostilesBefore,
     'production fixture setup may restage only the player, never an authored pack member');
   let tick = startTick;
-  state.tick = startTick;
-  state.simTime = startTick * dt;
+  // The two SG-02 setup steps below land the world on startTick: the pilot brain's tick only moves
+  // forward (5e3d35f8bc2), so the clock must never be wound back after a step has run.
+  state.tick = startTick - 2;
+  state.simTime = (startTick - 2) * dt;
   physicsSystem = runtime.getSystem('physics');
   // The authoritative runtime binds production feature maps only while stepping. Start SG-02 in
   // that bound frame, await its async owner, then publish readiness in a second bound frame.
@@ -7664,7 +7666,7 @@ async function runSeed47ToolkitCameraReposition() {
   let observeFirstPointableAcquisition = false;
   let firstPointableAcquisition = null;
   const applyPublicControls = (controls) => {
-    for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Digit0', 'Digit2', 'ShiftLeft']) {
+    for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyX', 'Digit2', 'ShiftLeft']) {
       inputSystem._keys[key] = false;
     }
     if (Number(controls.moveZ) > 0) inputSystem._keys.KeyW = true;
@@ -7672,7 +7674,8 @@ async function runSeed47ToolkitCameraReposition() {
     if (Number(controls.turnIntent) < 0) inputSystem._keys.KeyA = true;
     if (Number(controls.turnIntent) > 0) inputSystem._keys.KeyD = true;
     if (controls.brake === true && Number(controls.moveZ) === 0) {
-      inputSystem._keys.Digit0 = true;
+      // Full stop left Digit0 with b931aac851; pressing it now only coasts. X is the full-stop key.
+      inputSystem._keys.KeyX = true;
     }
     if (controls.boost === true) inputSystem._keys.ShiftLeft = true;
     if (controls.deployRepulsor === true) inputSystem._keys.Digit2 = true;
