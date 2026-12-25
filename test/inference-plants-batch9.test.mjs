@@ -11,6 +11,7 @@ import { pl65LooseContainer, PL65_FREED_EVENT } from '../src/systems/plants/pl65
 import { pl68Leftovers, PL68_SNAPPED_EVENT } from '../src/systems/plants/pl68Leftovers.js';
 import { pl70HadEnough, PL70_ESCAPED_EVENT, PL70_RETURNED_EVENT } from '../src/systems/plants/pl70HadEnough.js';
 import { pl07Witness, PL07_WITNESSED_EVENT, PL07_STOPPED_EVENT, PL07_REPORTED_EVENT } from '../src/systems/plants/pl07Witness.js';
+import { heat } from '../src/systems/heat.js';
 import { pl09RecoveryTug, PL09_DISPATCHED_EVENT, PL09_BEAT_EVENT, PL09_CUT_EVENT } from '../src/systems/plants/pl09RecoveryTug.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
@@ -315,12 +316,18 @@ test('PL-70: healthy or heavy last hostiles never break', () => {
 });
 
 // ─── PL-07 Witness ───
+// The real heat owner raises and publishes, so the plant reads the packet the game sends.
+function commitCrime(h) {
+  const law = Object.assign(Object.create(heat), { state: h.state, bus: h.bus, _lastEmit: -1e9 });
+  h.state.player.heat = 0;
+  law._raise(0.2, 'unprovoked hit');
+}
 test('PL-07: the bus witnesses, the window runs, and an unstopped report settles as a fine at the dock', () => {
   const h = boot(pl07Witness, { sectorId: 'sector_ceres_belt' });
   const busEntity = h.helpers.spawnEntity({
     type: 'ship', pos: { x: 300, z: 0 }, data: { transitBus: true, name: "Late Benny's bus" },
   });
-  h.bus.emit('crime:recorded', { kind: 'assault' });
+  commitCrime(h);
   assert.equal(h.bus.find(PL07_WITNESSED_EVENT).length, 1, 'the bus witnessed it');
   tick(h.inst, h.state, 19);
   assert.equal(h.bus.find(PL07_REPORTED_EVENT).length, 1, 'unstopped, Benny calls it in');
@@ -341,7 +348,7 @@ test('PL-07: holding the bus on the Line inside the window stops the report', ()
   const busEntity = h.helpers.spawnEntity({
     type: 'ship', pos: { x: 300, z: 0 }, data: { transitBus: true },
   });
-  h.bus.emit('law:offense', { kind: 'theft' });
+  commitCrime(h);
   assert.equal(h.bus.find(PL07_WITNESSED_EVENT).length, 1);
   // Player puts the bus on their Massline before the window lapses.
   h.state.combat.attachments.byId = { att1: { ownerId: 1, targetId: busEntity.id } };
@@ -355,7 +362,7 @@ test('PL-07: holding the bus on the Line inside the window stops the report', ()
 
 test('PL-07: no bus in range means no witness', () => {
   const h = boot(pl07Witness, { sectorId: 'sector_ceres_belt' });
-  h.bus.emit('crime:recorded', { kind: 'assault' });
+  commitCrime(h);
   assert.equal(h.bus.find(PL07_WITNESSED_EVENT).length, 0);
   h.inst.destroy();
 });

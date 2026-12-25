@@ -97,8 +97,8 @@ export const KILN_LINES = Object.freeze({
     ]),
   }),
   'seeker:returned': Object.freeze({
-    on: 'swarm:returnToSender',
-    when: null,
+    on: 'stunt:trickDetected',
+    when: Object.freeze({ trickId: 'return_to_sender' }),
     perRun: 1,
     foundryOnly: false,
     afterS: 0,

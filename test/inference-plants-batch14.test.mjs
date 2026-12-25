@@ -326,7 +326,7 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
   const h2 = boot(pl92Clean, 'sector_ceres_belt');
   parkAtARealGate(h2);
   h2.state.world.pl92CleanSeconds = 3599;
-  h2.bus.emit('crime:recorded', {});
+  h2.bus.emit('heat:changed', { value: 0.2, previousValue: 0 });
   tick(h2.inst, h2.state, 2);
   assert.equal(h2.bus.find(PL92_WAVED_EVENT).length, 0, 'no wave after a crime');
   assert.ok(h2.state.world.pl92CleanSeconds < 3, 'the clock restarted');

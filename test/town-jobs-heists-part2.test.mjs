@@ -13,6 +13,7 @@ import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/pl
 import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/systems/plants/heistVanesOwnHull.js';
 import { PLANT_COUNT, plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
 
 function boot(plant, sectorId) {
   const state = {
@@ -255,7 +256,9 @@ test('cold side: pinned, the patch sets itself hands-free for the 1500 bonus', (
   const crack = { x: TRENCH.anchor.x + TRENCH.crackOffset.x, z: TRENCH.anchor.z + TRENCH.crackOffset.z };
   patch.pos.x = crack.x - 30;
   patch.pos.z = crack.z;
-  h.bus.emit('pin:applied', { targetId: patch.id });
+  // The receipt the Pin really publishes, on a plate it really may stake.
+  assert.equal(isDynamicPhysicsBodyEntity(patch), true);
+  h.bus.emit('massSeed:staked', { targetId: patch.id });
   tick(h, 12);
   const fixed = h.bus.find('jobs13:coldSide:fixed');
   assert.equal(fixed.length, 1);

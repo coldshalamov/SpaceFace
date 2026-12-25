@@ -49,7 +49,7 @@ export const jobColdSideFurnace = {
       if (!this.bus || typeof this.bus.on !== 'function') return;
       this._unsubs.push(this.bus.on(ev, fn));
     };
-    on('pin:applied', (p) => {
+    on('massSeed:staked', (p) => {
       if (!this._done && this._patchId != null && p && String(p.targetId) === String(this._patchId)) {
         this._pinned = true;
       }

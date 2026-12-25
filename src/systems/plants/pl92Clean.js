@@ -19,19 +19,8 @@ export const pl92Clean = {
     this._lastHeat = null;
     this._waved = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const reset = () => {
-      const state = this.state;
-      if (!state) return;
-      const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
-      world.pl92CleanSeconds = 0;
-      this._waved = false;
-    };
-    for (const event of ['crime:recorded', 'law:offense']) {
-      const off = this.bus.on(event, reset);
-      if (typeof off === 'function') this._unsubs.push(off);
-    }
-    // Heat can rise with no recorded crime behind it (a customs-weir bolt, scan suspicion), so
-    // any rise restarts the hour. The heat system names the pair value / previousValue.
+    // Crimes, customs-weir bolts and scan suspicion all raise heat, and any rise restarts the
+    // hour. The heat system names the pair value / previousValue.
     const offHeat = this.bus.on('heat:changed', (p) => {
       const state = this.state;
       if (!state || !p) return;

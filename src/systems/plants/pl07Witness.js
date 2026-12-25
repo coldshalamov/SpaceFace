@@ -57,9 +57,6 @@ export const pl07Witness = {
     this._pending = null; // { busId, reportAtS }
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    on('crime:recorded', (p) => this._onCrime(p));
-    on('law:offense', (p) => this._onCrime(p));
-    on('law:crimeWitnessed', (p) => this._onCrime(p));
     on('heat:changed', (p) => this._onHeat(p));
     on('dock:docked', () => this._settleFine());
     on('sector:exit', () => { this._pending = null; });
@@ -79,19 +76,12 @@ export const pl07Witness = {
     return best;
   },
 
-  _onCrime(p) {
-    const s = this.state;
-    if (!s || s.mode !== 'flight') return;
-    if (s.run && s.run.kind === 'survival') return;
-    if (this._pending) return; // one open report at a time
-    this._witnessNow();
-  },
-
   _onHeat(p) {
     const s = this.state;
     if (!s || s.mode !== 'flight') return;
     if (s.run && s.run.kind === 'survival') return;
-    if (!p || !(Number(p.delta) > 0 || Number(p.to) > Number(p.from || 0))) return;
+    // Every crime that counts raises heat; the heat system names the pair value / previousValue.
+    if (!p || !(Number(p.value) > Number(p.previousValue))) return;
     if (s.ui && (s.ui.docked === true || s.ui.dockedStationId != null)) return;
     if (this._pending) return;
     this._witnessNow();
