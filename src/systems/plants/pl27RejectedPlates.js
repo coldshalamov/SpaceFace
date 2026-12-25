@@ -1,6 +1,7 @@
 // PL-27 The rejected plates — a pile of tetherable rejects on the Vesta apron. Feed one to the
 // furnace and the next pour runs bigger. Physical, countable, honest.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL27_MELTED_EVENT = 'plants:pl27:plateMelted';
@@ -24,12 +25,14 @@ export const pl27RejectedPlates = {
   name: 'plants27',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._plateIds = [];
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    const on = lifecycle.listen(this);
+    // A new or loaded game recycles ids: the pile is stacked again, the old numbers forgotten.
+    const restack = () => { this._spawned = false; this._plateIds = []; };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, restack);
   },
 
   update(dt, state) {
@@ -60,7 +63,8 @@ export const pl27RejectedPlates = {
     // Any plate into the furnace mouth: flare, bonus, gone.
     for (const id of [...this._plateIds]) {
       const plate = state.entities.get(id);
-      if (!plate || plate.alive === false || !plate.pos) continue;
+      // The stamp too: a body id can come round again after a sector jump.
+      if (!plate || plate.alive === false || !plate.pos || !plate.data?.pl27Plate) continue;
       if (Math.hypot(plate.pos.x - T.furnacePos.x, plate.pos.z - T.furnacePos.z) <= T.furnaceRadiusWu) {
         plate.alive = false;
         this._plateIds.splice(this._plateIds.indexOf(id), 1);
@@ -84,6 +88,7 @@ export const pl27RejectedPlates = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

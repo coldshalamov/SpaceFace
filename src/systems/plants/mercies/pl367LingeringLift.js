@@ -24,6 +24,7 @@
 
 import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
+import { resolvePickupAcceptance } from '../../../core/pickupAcceptance.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_367_RIDE_EVENT = 'plants:pl367:ride';
@@ -47,6 +48,7 @@ export const LINGERING_LIFT_TUNING = Object.freeze({
 });
 
 export const PL_367_CARVED_FLAG = 'plantsPl367Carved';
+export const PL_367_GIFT_TAKEN_FLAG = 'plantsPl367GiftTaken';
 
 /** Pure: the dead station, car dock (bottom), and top-of-spine positions. */
 export function liftPositions(t = LINGERING_LIFT_TUNING) {
@@ -136,18 +138,31 @@ export function createPl367LingeringLift() {
       this._riding = false;
       this._carveStartAt = null;
       this._giftAtRideStart = false;
+      this._giftClaim = null;
       const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => {
-        // The gift taken is the stash spent: no thanks beat, and no new stash.
-        if (p && p.pickupId != null && p.pickupId === this._giftPodId) this._giftPodId = null;
+        // Held until update(): the hold answers on this same payload, and a full one takes nothing.
+        if (p && p.pickupId != null && p.pickupId === this._giftPodId
+          && p.collectorId === this.state?.playerId) this._giftClaim = p;
       });
-      on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
+      on('sector:exit', () => { this._settleGift(); this._despawnProps(); });
+      on('save:loaded', () => { this._giftClaim = null; this._despawnProps(); });
       on('game:newGame', () => this._hardReset());
+    },
+
+    /** The gift taken is the stash spent, for good: the flag rides the save. */
+    _settleGift() {
+      const claim = this._giftClaim;
+      this._giftClaim = null;
+      if (!claim || !(resolvePickupAcceptance(claim, 1).accepted > 0)) return;
+      this._giftPodId = null;
+      const flags = this._flags();
+      if (flags) flags[PL_367_GIFT_TAKEN_FLAG] = true;
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
+      this._giftClaim = null;
       this._despawnProps();
       this._riding = false;
       this._carveStartAt = null;
@@ -155,6 +170,7 @@ export function createPl367LingeringLift() {
     },
 
     _hardReset() {
+      this._giftClaim = null;
       this._despawnProps();
       this._progress = 0;
       this._riding = false;
@@ -189,6 +205,7 @@ export function createPl367LingeringLift() {
     update(dt) {
       const s = this.state;
       if (!s || s.mode !== 'flight') return;
+      this._settleGift();
       const inSector = s.world?.currentSectorId === LINGERING_LIFT_TUNING.sectorId;
       if (!inSector) { if (this._stationId != null) this._despawnProps(); return; }
       const now = this._now();
@@ -318,7 +335,8 @@ export function createPl367LingeringLift() {
                 t: now,
               });
               this._giftAtRideStart = false; // one thanks per left gift
-            } else if (this._giftPodId == null && typeof spawn === 'function') {
+            } else if (this._giftPodId == null && typeof spawn === 'function'
+              && this._flags()?.[PL_367_GIFT_TAKEN_FLAG] !== true) {
               const pod = spawn({
                 type: 'payload',
                 pos: { x: car.pos.x + 8, z: car.pos.z + 4 },
