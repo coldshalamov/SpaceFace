@@ -2,17 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audio } from '../src/audio/audioSystem.js';
 import { pickupHoldIsFull } from '../src/core/pickupAcceptance.js';
-import { cargo, addCargo, removeCargo } from '../src/systems/cargo.js';
+import { cargo, removeCargo } from '../src/systems/cargo.js';
 import { instrumentScenario } from './helpers/infInstrumentScenario.mjs';
 
 const ORE = 'cmdty_scrap_metal';
+const ICE = 'cmdty_ice_water';
+// One slot, stacked 20 deep for both goods: 17 aboard leaves room for three more.
+const THREE_SHORT = 17;
+const PACKED = 20;
 const FULL_CUE = 'sfx_mining_cargo_full';
 
-function boot(used = 0) {
+function boot(aboard = THREE_SHORT, commodityId = ORE) {
   const h = instrumentScenario([cargo]);
   h.state.player.cargo = {
-    items: used ? { [ORE]: used } : {}, usedVolume: used, usedMass: used,
-    capVolume: 3, capMass: 100,
+    slotCount: 1, slots: [{ commodityId, qty: aboard }],
+    items: { [commodityId]: aboard }, usedVolume: aboard, usedMass: aboard,
+    capVolume: 80, capMass: 100,
   };
   const ear = Object.create(audio);
   ear.init({ state: h.state, bus: h.bus, helpers: {} });
@@ -67,7 +72,7 @@ test('INST-36 seed 4242: partial acceptance and its refusal alias share one full
 });
 
 test('INST-36 seed 4242: an already full loaded hold is silent until it frees and fills again', () => {
-  const h = boot(3);
+  const h = boot(PACKED);
   try {
     h.scoop(1);
     h.bus.emit('save:loaded', {});
@@ -83,24 +88,22 @@ test('INST-36 seed 4242: an already full loaded hold is silent until it frees an
   } finally { h.close(); }
 });
 
-test('FIX2 INST-36 seed 4242: a fractional gap chirps on the first whole-unit refusal only', () => {
-  const h = boot();
+test('FIX2 INST-36 seed 4242: a refused ore chirps once while another stack still has room', () => {
+  const h = boot(2, ICE);
   try {
-    assert.equal(addCargo(h.state, 'cmdty_ice_water', 2), 2);
-    assert.equal(h.state.player.cargo.usedVolume, 2.8);
     assert.equal(h.fullCues().length, 0);
     assert.equal(h.scoop(1).acceptedAmount, 0);
-    assert.equal(h.fullCues().length, 1, '0.2 free cannot admit one scrap unit');
+    assert.equal(h.fullCues().length, 1, 'no slot can take scrap');
     for (let i = 0; i < 4; i++) {
       h.bus.emit('cargo:changed', {});
       h.bus.emit('audio:cue', { id: 'presentation.mining.cargo_full', cueId: 'mining.cargo.full' });
       h.scoop(1);
     }
     assert.equal(h.fullCues().length, 1, 'unchanged cargo and aliases cannot rearm refusal');
-    assert.equal(removeCargo(h.state, 'cmdty_ice_water', 1), 1);
+    assert.equal(removeCargo(h.state, ICE, 2), 2);
     assert.equal(h.scoop(1).acceptedAmount, 1);
-    assert.equal(h.fullCues().length, 1, 'the accepted unit still leaves a fractional gap');
-    assert.equal(h.scoop(1).acceptedAmount, 0);
+    assert.equal(h.fullCues().length, 1, 'opening the last slot is not a full hold');
+    assert.equal(h.scoop(PACKED).acceptedAmount, PACKED - 1);
     assert.equal(h.fullCues().length, 2, 'freeing real capacity rearms one crossing');
   } finally { h.close(); }
 });
