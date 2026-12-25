@@ -489,6 +489,8 @@ async function walkGlbs(dirRel, out) {
   try { entries = await readdir(abs, { withFileTypes: true }); } catch { return; }
   for (const entry of entries) {
     if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '.devshots' || entry.name === '.dev' || entry.name === '.vercel') continue;
+    // At the root only: further local copies of the tree (release builds, worktrees, scratch).
+    if (!dirRel && /^(\.worktrees|\.campaign|\.tmp.*|scratch|build|dist)$/.test(entry.name)) continue;
     const childRel = dirRel ? `${dirRel}/${entry.name}` : entry.name;
     if (entry.isDirectory()) await walkGlbs(childRel, out);
     else if (entry.isFile() && entry.name.toLowerCase().endsWith('.glb')) out.push(childRel);
