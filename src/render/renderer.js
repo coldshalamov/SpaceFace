@@ -16699,7 +16699,10 @@ export const render = {
       );
     }
     if (!world) return false;
-    const handle = world.handleForEntityId(entity.id, this._presentationHandleScratch);
+    // A drawn actor can be built before any picture has given it a row: a Continue builds its hulls
+    // under the cover. An unbound hull counts as built and is never retried, so mint the row here.
+    const handle = world.handleForEntityId(entity.id, this._presentationHandleScratch)
+      || (actor === entity ? world.allocateEntity(entity) : null);
     if (!handle) return false;
     if (!mesh.userData) mesh.userData = {};
     const stableKey = presentationBindingStableKey(this.state, entity, mesh.userData, actor === entity);
@@ -21334,6 +21337,30 @@ export const render = {
       this._bindPresentationMesh(player, mounted);
     }
     if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
+  },
+
+  // Loading hands its built hulls to the drawn actors that own them. No picture runs under the cover, so
+  // _bindPresentedRows never does, and a Continue's hull stayed unbound until the load gave up.
+  bindCoveredPacketHulls() {
+    const view = this.state.render?.combatActors;
+    if (view?.active !== true) return;
+    for (const actor of view.entities.values()) {
+      const mesh = this._meshes.get(actor.id), data = mesh?.userData;
+      if (!mesh || data?.fieldRockOrigin || !view.owns(actor.id, actor.occupantGeneration)) continue;
+      const entity = this.state.entities.get(actor.id);
+      const saved = entity !== actor && entity?.occupantGeneration === actor.occupantGeneration ? entity : null;
+      if (actor.mesh !== mesh || data?.combatActorEpoch !== view.epoch) {
+        // Only a hull made for this life: the actor's own, its saved ship's, or one stamped for it.
+        if (actor.mesh !== mesh && saved?.mesh !== mesh && !(data?.presentationEntityId === actor.id
+            && data.presentationOccupantGeneration === actor.occupantGeneration)) continue;
+        if (!this._bindPresentationMesh(actor, mesh)) continue;
+      }
+      // The pilot entity holds its hull too, as after a New Game: the rope hardware mounts from it.
+      if (saved && actor.isPlayer && saved.mesh !== mesh) {
+        saved.mesh = mesh;
+        (saved.view ??= { root: mesh }).root = mesh;
+      }
+    }
   },
 
   _posePresentedCamera(alpha, worldFrame, hold) {

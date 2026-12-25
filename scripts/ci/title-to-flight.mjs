@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Proof that the game starts: both title doors reach flight on software graphics, driven by real
-// keyboard and pointer input. Any page error fails, and so does a shader the graphics driver refused
-// or one of the game's own files the server could not give. No frame-rate or response-time bar: a slow
-// runner is not a broken game. Run by the "boot" job in .github/workflows/check.yml and, for its
-// timings, by .github/workflows/drawing-proof.yml. On the laptop:
-//   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm]
+// keyboard and pointer input, and a saved Adventure comes back through Continue after a reload. Any page
+// error fails, and so does a shader the graphics driver refused or one of the game's own files the server
+// could not give. No frame-rate or response-time bar: a slow runner is not a broken game. Run by the
+// "boot" job in .github/workflows/check.yml and, for its timings, by .github/workflows/drawing-proof.yml.
+// On the laptop:
+//   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm|continue]
 // TITLE_TO_FLIGHT_REPORT=<file> also writes what each door cost as JSON.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -55,6 +56,24 @@ const MODES = {
       return mode && mode !== 'menu' ? 'launched' : false;
     }, fly, { timeout: SLOW }).then(consumePageConditionValue);
     if (next === 'card') await page.locator(fly).click({ timeout: SLOW });
+  },
+  // The save has to outlive the page: New Game, fly, quicksave, reload, and back in by the same door.
+  async continue(page, { readShaders }) {
+    await MODES.adventure(page);
+    await fly(page, 'adventure');
+    await page.evaluate(() => { window.SF.bus.on('save:completed', () => { window.__sfSaved = true; }); });
+    await page.keyboard.press('F5');
+    await page.waitForFunction(() => window.__sfSaved === true, null, { timeout: SLOW });
+    await readShaders(); // the reload starts the program counters again
+    // The leave guard asks before a flight is unloaded; this player says yes.
+    page.once('dialog', (dialog) => { dialog.accept().catch(() => {}); });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: SLOW });
+    await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
+    // Only an isolated page gives the loaded ships to combat packet actors, the path that once stalled.
+    assert.equal(await page.evaluate(() => window.crossOriginIsolated), true, 'the page is not cross-origin isolated');
+    await enterDoor(page, 'newGame');
+    await page.locator('#sf-confirm-root.sf-confirm--in').getByRole('button', { name: /^Continue\b/ })
+      .click({ timeout: SLOW });
   },
 };
 
@@ -210,7 +229,9 @@ try {
       await page.addInitScript(watchWebGl);
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
-      await MODES[mode](page);
+      // A door that reloads hands in its shader verdicts first: the page forgets them.
+      const readShaders = async () => shaderErrors.push(...(await page.evaluate(() => window.__sfWebGl.read())).failures);
+      await MODES[mode](page, { readShaders });
       await fly(page, mode);
       const gl = await page.evaluate(() => window.__sfWebGl.read());
       shaderErrors.push(...gl.failures);

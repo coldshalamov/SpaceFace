@@ -1468,6 +1468,8 @@ export class LoadSession {
   // A refused draw or a missing restored pilot still owes the submission.
   serviceFrame(state, render, ui = null) {
     if (this.aborted || state.render?.loadSession !== this || !render || render._contextLost) return;
+    // Still loading: nothing draws, so hulls built under the cover are handed to their actors here.
+    if (state.mode === 'loading') { render.bindCoveredPacketHulls?.(); return; }
     if (state.mode !== 'flight' || !this.veil.holdsSim) return;
     if (this.veil.openingSubmitted && Number.isFinite(this.paint.firstPlayableFrameAt)
         && state.render.contextRecovery?.awaitingWorldSubmit == null) return;
