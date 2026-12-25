@@ -29,11 +29,13 @@ export const MAGPIE_TUNING = Object.freeze({
 
 /** Pure: the hold manifest read — items flattened to {label, qty} rows, capped. */
 export function holdManifest(cargo, maxItems = MAGPIE_TUNING.maxItemsRead) {
-  const items = cargo && Array.isArray(cargo.items) ? cargo.items : [];
+  const items = cargo && cargo.items;
+  if (!items || typeof items !== 'object' || Array.isArray(items)) return [];
   const rows = [];
-  for (const item of items) {
-    if (!item || !item.commodityId || !(item.qty > 0)) continue;
-    rows.push({ label: magpieLabel(item.commodityId), qty: item.qty, commodityId: item.commodityId });
+  for (const [commodityId, rawQty] of Object.entries(items)) {
+    const qty = Number(rawQty);
+    if (!commodityId || !(qty > 0)) continue;
+    rows.push({ label: magpieLabel(commodityId), qty, commodityId });
     if (rows.length >= maxItems) break;
   }
   return rows;

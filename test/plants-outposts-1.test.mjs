@@ -326,7 +326,7 @@ test('PL-116 the cooldown ledger stays bounded: FIFO evict at cooldownCap, newes
 test('PL-117 Magpie reads hold items on open radio; empty hold: "Nothing. Bold."', () => {
   const state = makeState({
     world: { currentSectorId: MAGPIE_TUNING.sectorId },
-    player: { cargo: { items: [{ commodityId: 'cmdty_ore_iron', qty: 2 }] } },
+    player: { cargo: { items: { cmdty_ore_iron: 2 } } },
   });
   fixtureStation(state, 'station_rhea_cinder', { x: -640, z: 520 });
   makePlayer(state, { x: -640, z: 100 }, { x: 30, z: 0 });
@@ -345,7 +345,7 @@ test('PL-117 Magpie reads hold items on open radio; empty hold: "Nothing. Bold."
   assert.equal(commsOf(rec).length, 1, 'once per approach');
 
   // empty hold gets the exact row line
-  state.player.cargo.items = [];
+  state.player.cargo.items = {};
   bus.emit('sector:exit', { sectorId: MAGPIE_TUNING.sectorId });
   magpieReadsPlant.update(1);
   assert.equal(commsOf(rec, 'Nothing. Bold.').length, 1, 'exact empty-hold line');
