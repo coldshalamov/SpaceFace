@@ -87,14 +87,14 @@ export function ceresPrismGalleryCells() {
 // and a wreck drift. Every spec carries the zone it was authored against.
 
 export const SKER_GATEMOUTH_WICK_ID = OPTIC_SITE_IDS.SKER_GATEMOUTH_WICK;
-// Gateward rim of zone_sker_gatecamp, on the bearing of the Pallas Drift gate.
+// Far rim of zone_sker_gatecamp. It was sited on the gate side; the Pallas Drift gate has since
+// moved in to (640,-950), so the camp now lies between them and the mouth no longer faces it.
 export const SKER_GATEMOUTH_WICK_ORIGIN = Object.freeze({ x: 1730, z: -1630 });
 
 /**
  * Reach Gate-Camp, Sker Haven — a gate-mouth fuse, not a gallery. Six diamonds
- * run down the inbound lane (heading 90° lays +ix on +z, so the fuse points into
- * the sector and the mouth at ix=0 faces the Pallas gate). A bolt fired along the
- * lane enters the mouth and walks the whole fuse; the far tip dies into a stone
+ * run in a line (heading 90° lays +ix on +z, so the mouth at ix=0 faces -z).
+ * A bolt fired along the line enters the mouth and walks the whole fuse; the far tip dies into a stone
  * end wall instead of a field. Two jaw mirrors sit exactly on the mouth's rear
  * diagonals, so the mouth's own rear splinters bank back off the jaws.
  */
