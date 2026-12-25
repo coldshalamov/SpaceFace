@@ -68,6 +68,7 @@ test('the lane init carries the contract and census, and a later settings edit r
   assert.equal(init.scenarioContractPath, 'p/47a.json');
   assert.equal(init.scenarioContractHash, 'abc');
   assert.equal(init.modelTruthCensusBytes, census.bytes, 'the page census is shared, not copied');
+  assert.ok(!worker.transfers.some((list) => list.includes(census.bytes)), 'and never handed over');
   assert.equal(init.modelTruthCensusDigest, census.digest);
   worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
     modelTruthCensusDigest: init.modelTruthCensusDigest,
