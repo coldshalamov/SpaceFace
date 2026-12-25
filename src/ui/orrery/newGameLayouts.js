@@ -530,6 +530,15 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
      the pips and keep only name+number; the relative bands now fit under each of the two columns. */
   ${NGD} .sf-ng-sheet .sfs--compact .sfs__stat { padding:3px 0 4px; }
 }
+/* Below the release-yard layout (frontDoorLayouts, 1100×640 and up) the sheet stood in the stage, where the
+   hero render was drawn over TOUGHNESS and HANDLING. It hangs in the form column under the insurance note,
+   the offsets being that column and its gap (screenLayouts.js). Open Options takes the column back. */
+@media (min-width:701px) and (max-width:1099.98px) and (min-height:601px), (min-width:1100px) and (min-height:601px) and (max-height:639.98px) {
+  ${NGD} .orr-ng-caption > .sf-ng-sheet { position:absolute !important; top:232px !important; margin:0 !important;
+    left:calc(-1 * (clamp(340px, 25vw, 470px) + clamp(40px, 4.4vw, 104px))) !important; width:clamp(340px, 25vw, 470px) !important; }
+  ${NGD} .orr-ng-caption > .sf-ng-sheet .sfs--compact { max-width:none; }
+  ${NGD}:has(.sf-ng-options[open]) .orr-ng-caption > .sf-ng-sheet { visibility:hidden !important; }
+}
 /* 801–1100 wide, ≤600 tall (960×540, 801×461): the six-stat sheet arrived after the hero box was placed
    for this band, so the hull render, its ring and the WASP / PELICAN names sat on MUSCLE and the
    stat gloss. The sheet lays its six cells out three across (two rows, not three), the hover gloss stands
