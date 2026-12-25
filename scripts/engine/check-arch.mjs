@@ -1411,19 +1411,15 @@ export function measureFlightPrograms(source) {
   return { counts: { [PROGRAMS]: collection.elements.length } };
 }
 
-function areaOf(file) {
-  const end = file.indexOf('/', 4);
-  return end < 0 ? 'src' : file.slice(0, end);
-}
+// File growth is judged per commit, so an ordinary fix never meets a shared number and a
+// split file nets to zero. A commit past this many net source lines has to say why.
+export const COMMIT_GROWTH_LIMIT = 300;
 
-export function measureAreaLines(sources) {
-  const counts = {};
-  for (const [file, source] of sourceEntries(sources)) {
-    if (!isSourceFile(file)) continue;
-    const area = areaOf(file);
-    counts[area] = (counts[area] || 0) + countLines(source);
-  }
-  return { counts: sortedCounts(counts) };
+export function netSourceGrowth(numstat) {
+  return String(numstat).split('\n').reduce((sum, row) => {
+    const [added, removed, file] = row.split('\t');
+    return file && isSourceFile(file) ? sum + Number(added) - Number(removed) : sum;
+  }, 0);
 }
 
 const CLOCK_ROW_CACHE = new WeakMap();
@@ -1433,7 +1429,6 @@ const COUNT_ROW_MEASURERS = {
   largeFiles: (row, options) => measureLargeFiles(options.sources || {}),
   presentationBoundary: (row, options) => measurePresentationBoundary(options.sources || {}),
   flightPrograms: (row, options) => measureFlightPrograms(options.sources.get(PROGRAMS)),
-  areaLines: (row, options) => measureAreaLines(options.areaSources),
 };
 for (const rowId of CLOCK_ROW_IDS) {
   COUNT_ROW_MEASURERS[rowId] = (row, options) => {
@@ -1491,11 +1486,10 @@ function measureRows(ratchet, options = {}) {
 // file comes from that commit's Git blobs, never the working tree; otherwise from disk.
 // Row measurements use the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
-  // Only totals need unchanged neighbours. Core cycles also need the whole core graph.
-  const areas = options.changed && new Set([...options.changed].filter(isSourceFile).map(areaOf));
+  // A commit check reads the changed files, plus the whole core graph for its cycles.
   const allFiles = (options.exportFiles ? [...options.exportFiles] : listSrcFiles())
     .filter(file => file.startsWith('src/') && isSourceFile(file)
-      && (!areas || areas.has(areaOf(file)) || file === PROGRAMS));
+      && (!options.changed || options.changed.has(file) || file.startsWith('src/core/') || file === PROGRAMS));
   const committed = options.commit
     ? readCommittedContents({ root: options.root ?? ROOT, commit: options.commit, files: allFiles })
     : null;
@@ -1524,7 +1518,7 @@ export function collectCurrent(ratchet = null, options = {}) {
     threeDomHits,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet, { ...options, sources, areaSources: committed ?? sources }),
+    rows: measureRows(ratchet, { ...options, sources }),
   };
 }
 
@@ -1819,11 +1813,20 @@ if (isMainModule()) {
     for (const line of summarizeRatchets(tightened)) console.log(line);
     process.exit(0);
   }
+  if (indexed) {
+    const grown = netSourceGrowth(git('diff-tree', '-r', '--no-renames', '--numstat', base, candidate, '--', 'src'));
+    const before = JSON.parse(git('show', base + ':' + LIMITS)).changeReason;
+    if (grown > COMMIT_GROWTH_LIMIT && (!ratchet.changeReason?.trim() || ratchet.changeReason === before)) {
+      failures.push(`[growth] this commit adds ${grown} net source lines (limit ${COMMIT_GROWTH_LIMIT})`);
+    }
+  }
   for (const f of failures) console.error(`check-arch FAIL ${f}`);
-  if (indexed && ok) process.exit(0);
+  if (indexed && !failures.length) process.exit(0);
   if (!options.changed) for (const s of suggestions) console.log(`check-arch note: ${s}`);
-  if (!ok) {
-    console.error(`check-arch: ${failures.length} violation(s); ratchets may only stay the same or shrink`);
+  if (!ok || failures.length) {
+    console.error(`check-arch: ${failures.length} violation(s). Delete what you replace or make room in the file. `
+      + 'If the growth is deliberate, raise the number in scripts/engine/ratchets.json (growth needs none), '
+      + 'write a new changeReason there, and commit that file with your change.');
     process.exit(1);
   }
   console.log('check-arch ok');

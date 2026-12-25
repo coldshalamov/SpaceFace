@@ -20,7 +20,7 @@ import {
   measureLargeFiles,
   measurePresentationBoundary,
   measureFlightPrograms,
-  measureAreaLines,
+  netSourceGrowth,
   needsReason,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
@@ -642,16 +642,9 @@ test('a new UI import of a registered non-glass sim system fails the presentatio
   assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
 });
 
-test('a split module cannot hide area growth and nested folders share a limit', () => {
-  const areaLines = measureAreaLines({
-    'src/main.js': 'boot()',
-    'src/render/a.js': 'one();\n',
-    'src/render/fx/b.js': 'two();\nthree();',
-    'src/render/model.png': 'ignored',
-  });
-  assert.deepEqual(areaLines.counts, { src: 1, 'src/render': 3 });
-  const limits = { rows: { areaLines: { kind: 'count', counts: { src: 1, 'src/render': 2 } } } };
-  assert.equal(evaluateRatchets({ rows: { areaLines } }, limits).ok, false);
+test('commit growth is net across source files, so a split file counts nothing', () => {
+  assert.equal(netSourceGrowth('0\t400\tsrc/render/big.js\n402\t0\tsrc/render/half.js'), 2);
+  assert.equal(netSourceGrowth('10\t3\tsrc/a.js\n-\t-\tsrc/render/model.png\n'), 7);
 });
 
 test('count only flight collection entries without executing the generated module', () => {
@@ -661,7 +654,7 @@ test('count only flight collection entries without executing the generated modul
 });
 
 test('growth, new exceptions and removed limits need an explanation even when totals fall', () => {
-  const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { areaLines: { kind: 'count', counts } } });
+  const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts } } });
   const old = limits({ a: 8, b: 3 });
   assert.equal(needsReason(old, limits({ a: 7 })), false);
   assert.equal(needsReason(old, limits({ b: 4 })), true);
