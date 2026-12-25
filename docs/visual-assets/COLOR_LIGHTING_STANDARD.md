@@ -2,7 +2,7 @@
 
 Active color/lighting calibration for the live renderer. Companion to
 [`LOOK.md`](LOOK.md) (art direction and the single owner of every look value), `FORGE.md` (authored bodies),
-`sectorVisualProfiles.js` (per-sector rig), `bloom.js` (post), and the field/VFX
+`sectorVisualProfiles.js` (per-sector rig), `post/postPresentation.js` (post), and the field/VFX
 readability bibles. This file names numbers, not taste.
 
 ## 1. Rendering intent
@@ -96,7 +96,7 @@ Rules:
   explosion, beam, shield, mining, thrust, or field event casts consistent light
   without each presenter inventing its own numbers. The pools above are unchanged.
 
-## 5. Emissive + bloom (authored source: `src/render/bloom.js`)
+## 5. Emissive + bloom (authored source: `src/render/post/postPresentation.js`)
 
 - Engine cores, muzzle cores, explosion cores, nav/beacon/glow finishes, and
   shield seams are the only HDR emissive sources. Paint never emits.
@@ -107,7 +107,7 @@ Rules:
   levels are what make a lamp read as neon. Sector post scales strength/threshold
   mildly (±0.16 strength scale, threshold bias ≤ 0).
 - Output dither (`POST_DITHER_LSB` and the gated block at the end of
-  `composeSpacePostPresentation`, bloom.js). Banding in the final 8-bit encode
+  `composeSpacePostPresentation`, postPresentation.js). Banding in the final 8-bit encode
   is broken up by a static ±1 LSB triangular dither on every preset; film
   grain, which runs on Balanced and High only, was previously the only dither
   and is too weak to remove banding on its own (±0.38 LSB in darks, fading to
@@ -123,27 +123,25 @@ Rules:
   Cost: about 0.06 ms (0.056–0.062) on a 0.9–1.0 ms composite pass on the Intel
   iGPU at 1600x1000, about 0.035 ms at render scale 0.75 — from an isolated
   timing of the composite shader on a synthetic scene, not an in-game capture.
-  `design/archive/perf/PERF_BUDGET.md` §6 still asks for a before/after capture if the
-  budget presets matter. The opt-in render-graph photo-filter route
-  (`post/spaceRenderGraph.js`) writes the dither into a half-float grade target
-  and `PHOTO_GRADE_FRAG` does the single 8-bit write without a dither of its
-  own; the noise rides through that grade ahead of the rounding, so it is
-  expected to keep working there (a ramp model of the Chrome filter: longest
-  run 584 to 6 px), but nobody has captured that route.
+  Take a before/after capture if the budget presets matter. The opt-in photo filter
+  (`post/spaceRenderGraph.js`, `uPhotoGrade`) grades in the same composite shader,
+  after the dither and ahead of the single 8-bit write, so the noise rides through
+  the grade and is expected to keep working there (a ramp model of the Chrome
+  filter: longest run 584 to 6 px), but nobody has captured that route.
 - Grade, contrast, saturation, ink, bloom colour and vignette are Look values
   per mood (`post`): grade amount 0.7–0.9, vignette 0.20–0.26, contrast
   1.12–1.22, saturation 1.10–1.22, ink ≤ 0.26 (the retired pass ran 1.0). Toe:
-  `DEFAULT_POST_PRESENTATION.toe` in bloom.js is 0; the live renderer lifts it
-  to `DEFAULT_CINEMATIC_TOE` (0.0039, one 8-bit code) through `SECTOR_POST_TOE`.
-  Grain: `SECTOR_POST_GRAIN` 0.03 (renderer.js) on Balanced and High, 0 on the
+  `DEFAULT_POST_PRESENTATION.toe` in postPresentation.js is 0; the live renderer lifts it
+  to `DEFAULT_CINEMATIC_TOE` (0.0039, one 8-bit code) through `resolveAuthoredSectorPost`.
+  Grain: 0.03 (same function) on Balanced and High, 0 on the
   budget presets (`low`, `igpu60`, `integrated`).
 - Colored bloom is bounded: hot cores may bloom white/colored; shadowed paint
   must not bloom at any setting.
 
-## 6. Budget (authored source: `design/archive/perf/PERF_BUDGET.md`)
+## 6. Budget
 
 Light-count cost is per-fragment on every lit material: NUM_POINT_LIGHTS 0→6→22
-measured 77→119→329 ms on the reference D3D11 probe. Hence the fixed 8.
+measured 77→119→329 ms on the reference D3D11 probe. Hence the small fixed pool.
 No new real-time lights without removing one or proving p95 holds on the
 owner's iGPU class (`probe-frame-solid`, crowded Helios, before/after).
 

@@ -91,7 +91,7 @@ not just inspected as a file.
 
 ### 8. It is wired, and it is current
 - A built-but-unconnected texture is not done. Trace source → release GLB → render package →
-  `renderPackageManifest.js`, and confirm the ordinary player route shows it.
+  `src/render/assetIndex.json` (rebuilt by `scripts/build-asset-index.mjs`), and confirm the ordinary player route shows it.
 - Rebuild through the owning scripts rather than editing release GLBs by hand, so a future rebuild
   reproduces the change.
 - The strongest available proof is **byte identity**: rebuild and confirm the shipped package hash
@@ -148,8 +148,8 @@ information it needs.
 2026-11-28. It classified 2,199 slots as textured and 1,270 as bare by design. It found zero
 missing-map defects under its role rules.
 
-The [model review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
-records what those surfaces look like and where the bindings need adjustment. Refresh the binding
+The December 2 model review (git history: `design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md`)
+recorded what those surfaces looked like and where the bindings needed adjustment. Refresh the binding
 screen against the current packages when a material changes.
 
 | Area | State |

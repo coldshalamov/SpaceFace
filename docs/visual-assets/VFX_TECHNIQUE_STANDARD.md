@@ -50,8 +50,8 @@ are not a default foundation for all destruction.
 
 Filter continuous edges and unresolved frequencies instead of sparkling pixels. Stable event
 seeds choose curl, rupture openings and timing; source size, velocity, direction and material
-choose the composition. Simulation RNG is never consumed. Quarks carries bounded supporting
-parcels and solid debris; it complements the large form rather than substituting generic glitter.
+choose the composition. Simulation RNG is never consumed. Particles carry bounded supporting
+parcels and solid debris; they complement the large form rather than substituting generic glitter.
 Power-off removes the active boundary while residue continues on a decelerating clock. Pause and
 reduced-motion/flash remain authoritative.
 
@@ -167,7 +167,7 @@ only in this register. This register is **not** a declaration that every listed 
 | `field_skim` (data-defined) | `shield-response` | `src/data/fields.js` defines it; the dedicated sheet presentation (parallel intake banks, inward scoops) lives in `src/render/forceLanguage/` since 2026-09-16 — see [`VFX_FORCE_LANGUAGE_STANDARD_2026-09-16.md`](./VFX_FORCE_LANGUAGE_STANDARD_2026-09-16.md). Generic field fallback is still not an accepted sheet recipe. |
 | Bounded hazard/energy volumes and momentum-sink influence/state cues | `shield-response` | Energy and momentum-sink presentation imported by `src/render/vfx.js`; physical gas/dust is not the field boundary cue. |
 | World-space action/state tells: AI doctrine/flee/formation, law heat/scans, station/NPC/Ceres work signatures, charging/jump cues, nav/tool/seam lights and markers | `shield-response` | Presentation-cue and job/law controllers; only the in-world optical/state output is covered, not HUD/screen chrome. |
-| Emitted combustion, lingering smoke, soot, dust clouds and low-hull `damageVenting` | `gas-smoke-dust` | Independently emitted matter in live VFX pools; current Quarks damage-venting consumer is foreign work in progress, not a newly accepted family. Pool membership does not license a soft-card silhouette. |
+| Emitted combustion, lingering smoke, soot, dust clouds and low-hull `damageVenting` | `gas-smoke-dust` | Independently emitted matter in live VFX pools. Pool membership does not license a soft-card silhouette. |
 | Environmental fly-through gas, dust, haze and particulate fields | `gas-smoke-dust` | World-dressing owners; not a sky-star exception even when distant in one frame. |
 | `reentry`; live planetary skim / reentry sheath | `gas-smoke-dust` | `src/render/vfx.js` `_initPlanetSkim` / `_updatePlanetSkim` and energy materials; hot compression/matter envelope with wake support, not an engine nozzle. |
 | Solid spall, mining chips, rock/ice fragments, wreckage and debris fields | `debris-cargo` | Independently persistent/tumbling matter; supporting fragments inside an impact remain part of that impact recipe. |
@@ -193,12 +193,11 @@ allowlist and distant-impostor records are not broadened.
 respectively, not additional world-effect classes. The unused legacy starfield remains unused.
 Listing, classifying or renaming something never clears its rejection or changes its live status.
 
-The current `src/render/vfx/quarksSystem.js` is another shared substrate, not a ninth class:
-`impactSpall`, `muzzleSparks`, `collisionSpall`, `shrapnel`, `casingEjection` and `miningEjecta` support heavy-impact;
-`shieldShards` supports shield-response; `retroVenting` supports engine-jet; `damageVenting` is
-gas-smoke-dust. Independently persistent solids route to debris-cargo. A comment advertising cargo
-swirls is not an implemented family: pickup/magnet presentation still belongs to its actual VFX owner.
-These mappings describe inspected source and do not accept the in-progress Quarks migration.
+The current `src/render/vfx/gpuParticlePool.js` is another shared substrate, not a ninth class:
+contact sparks and spall support heavy-impact, shield bursts support shield-response, engine grains
+support engine-jet, and `damageVenting` smoke is gas-smoke-dust. Independently persistent solids
+route to debris-cargo. Pickup/magnet presentation still belongs to its actual VFX owner.
+These mappings describe inspected source and are not a visual acceptance.
 
 ## 3. Derived rules — one shared contract
 
@@ -415,7 +414,7 @@ reference IDs), preserved rejection outcomes and evidence for any narrow qualifi
 run the focused checker and preserve that coherent candidate before optional prose polish. Keep
 inventory statuses factual rather than marking old implementations accepted to obtain green.
 
-The [.01 receipt](../../design/archive/program/roadmap/receipts/PQ-190.01-REPORT.md) owns this leaf's closure
+The .01 receipt (git history: `design/archive/program/roadmap/receipts/PQ-190.01-REPORT.md`) records this leaf's closure
 and fresh-route findings. This standard owns the reusable recipes; the inventory owns construction
 status. Neither classification nor a green static scan grants visual acceptance to an unobserved
 implementation. Preserve that distinction when the next asset task uses this handoff.

@@ -68,9 +68,9 @@ fan for a beam, white glow strips around fields). It was ripped out. The rules:
 - **The shaded side stays readable.** `LOOK_BASE.rig.ambientGain` / `fillGain` and the surface
   response control the shadow side. Keep directional form without burying texture or making a
   bright rim the only part visible; dark moods may be lower-key without becoming black cutouts.
-- **Headlights** ([`src/render/headlights.js`](../../src/render/headlights.js), values
-  `LOOK_HEADLIGHT`): a fixed pool of SpotLights mounted with the rig before shader warm-up. Slot 0
-  rides the player's bow; the rest go to the nearest powered NPC hulls. Mounted high on the bow and
+- **Headlights** ([`src/render/nocturne/headlightSources.js`](../../src/render/nocturne/headlightSources.js), values
+  `LOOK_HEADLIGHT`): NOCTURNE owns them. The player's bow lamp is one dedicated SpotLight; lamps on
+  nearby powered NPC hulls are sources that compete for the shared local lights. Mounted high on the bow and
   pitched down, because the chase camera sees the tops of things. Switched by intensity, never by
   visibility (the light count is part of every shader program).
 - **Effect lights are calibrated.** three.js measures point lights physically (inverse square). Every
@@ -90,7 +90,7 @@ shader uniforms by one module. Nothing else in the renderer hardcodes a look con
 | Authored moods (`arcade`, `neon_noir`, `sodium_yard`, `forge_heat`, `cold_drift`, `dust_gold`, `void_signal`), which sector wears which, lamp gain | [`src/data/lookMoods.js`](../../src/data/lookMoods.js) |
 | Runtime: shared uniforms, mood lerp on sector change, tuning seam | [`src/render/look.js`](../../src/render/look.js) |
 | Surface response (every lit hull): paint value and chroma, light bands, shadow and light tint, contour, clear coat, rim, paint ceiling | [`src/render/illustratedSurface.js`](../../src/render/illustratedSurface.js) (`sfLook*`) |
-| Post: split-tone grade, contrast, saturation and vibrance, ink amount, bloom colour, vignette colour; three-scale bloom halo | [`src/render/bloom.js`](../../src/render/bloom.js) (`uLook*`), shared by `post/spaceRenderGraph.js` |
+| Post: split-tone grade, contrast, saturation and vibrance, ink amount, bloom colour, vignette colour; three-scale bloom halo | [`src/render/post/postPresentation.js`](../../src/render/post/postPresentation.js) (`uLook*`), composed by `post/spaceRenderGraph.js` |
 | Light rig: mood supplies the four light colours; the sector profile keeps intensities, sky and exposure | `resolveLookLighting` / `resolveLookPost`, called from `renderer.js` |
 | Lamp rhythm (which lamps blink, flash-and-decay envelopes, reduced-flash steady gain) | [`src/data/lampChannels.js`](../../src/data/lampChannels.js); runtime [`src/render/lampBus.js`](../../src/render/lampBus.js) (`sfLamp*`) |
 
@@ -151,7 +151,7 @@ Measured on the owner's machine class (Intel integrated, 1600x1000, live game, i
 at the opening, close zoom and the trade hub. The clear coat is one environment fetch and one loop
 over the three sun lights, skipped on rough or metal surfaces. No lights, passes over a tenth of a
 megapixel, textures or program variants were added. The final 8-bit encode carries a static
-one-LSB triangular dither (`POST_DITHER_LSB` in `bloom.js`); it is measurable but small, about
+one-LSB triangular dither (`POST_DITHER_LSB` in `post/postPresentation.js`); it is measurable but small, about
 0.06 ms on a 0.9 ms composite pass on the Intel iGPU in an isolated timing, not an in-game capture
 (numbers and caveats: [COLOR_LIGHTING_STANDARD.md](COLOR_LIGHTING_STANDARD.md) §5).
 

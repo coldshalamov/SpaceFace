@@ -46,10 +46,10 @@ Read the picture in this order. Preserve danger and player decisions first, then
 | Beams | `src/render/combat/persistentBeams.js` | Two-layer core/sheath, travelling structure and a work face at the authoritative contact |
 | Destruction | `src/render/combat/explosionRupture.js`, `phasedExplosions.js` | Phase timing and surface splits. FragmentBursts supplies opaque debris, fire and smoke use the thermal atlas |
 | Impact/contact | `src/render/forceLanguage/weaponDischargePool.js`, `weapons/heavyImpactVfx.js`, `combat/arcadeStructuralFx.js` | Family contact beats, heavy structural consequence, scorch and spall |
-| Particle matter | `src/render/vfx/quarksSystem.js`, `forceParticleFlow.js` | Bounded debris, sparks, gas/combustion and field parcels; no new particle engine |
+| Particle matter | `src/render/vfx/gpuParticlePool.js`, `forceParticleFlow.js` | Bounded debris, sparks, gas/combustion and field parcels; no new particle engine |
 | Materials / diagnostics | `src/render/vfx/materialDirector.js`, `materialEnvironment.js` | Combined occupancy, strongest actual contact and one shared contact light |
 | Lights | `src/render/vfxColorLightDirector.js`, `src/render/weapons/weaponLights.js` | Six event lights + two weapon lights; presets are the only identity table |
-| Post | `src/render/bloom.js` (default present) | Selective bloom and tone mapping. VFX must read without it |
+| Post | `src/render/post/postPresentation.js`, `post/spaceRenderGraph.js` (default present) | Selective bloom and tone mapping. VFX must read without it |
 
 ## Power kit
 
