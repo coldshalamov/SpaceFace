@@ -159,6 +159,13 @@ const nativeAsleep = (runtime, e) => {
   return !!(rec && rec.body && typeof rec.body.isSleeping === 'function' && rec.body.isSleeping());
 };
 const ARROW_WU = 240;
+// Round one's waiting Wasps sit among the gate-court rocks: a throw that meets one within the
+// frames the speed is read over measures the collision, not the throw.
+const CLEAR_RUN_WU = 80;
+const clearRun = (state, rock) => !state.entityList.some((e) => e !== rock && e && e.alive !== false && e.pos
+  && e.collides !== false
+  && e.pos.x - rock.pos.x > 0 && e.pos.x - rock.pos.x < CLEAR_RUN_WU
+  && Math.abs(e.pos.z - rock.pos.z) < (e.radius || 0) + (rock.radius || 0) + 6);
 // Not covered here: the box AND the arrow landing in the same sim step. src/systems/input.js routes a
 // left press to telekinesis only once the sim reports aim, so that press goes to the guns and the
 // cast never fires (aim stays open with its box). Owned by the input lane, not this test.
@@ -219,9 +226,11 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
     const asleep = rocks.filter((e) => e.physicsSleeping === true && nativeAsleep(runtime, e));
     assert.ok(asleep.length >= 3, 'after 20 s of sim time the gate-court rocks are asleep in the physics owner');
     let sleepingThrow = null;
+    let first = null, second = null;
 
     await t.test('the sleeping rock is caught and thrown', async (st) => {
-      const rock = asleep[0];
+      const rock = first = asleep.find((e) => clearRun(state, e));
+      assert.ok(rock, 'a sleeping rock has a clear run along the arrow');
       assert.equal(rock.physicsSleeping, true, 'still asleep before the gesture');
       assert.equal(nativeAsleep(runtime, rock), true, 'its Rapier body is asleep');
       sleepingThrow = await boxAndThrow(h, rock, {}, true);
@@ -234,7 +243,8 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
 
     await t.test('control: an awake rock of the same court is thrown the same way', async (st) => {
       await recharge(h);
-      const rock = asleep[1];
+      const rock = second = asleep.find((e) => e !== first && clearRun(state, e));
+      assert.ok(rock, 'a second rock has a clear run along the arrow');
       // A small sideways nudge wakes it; the throw is many times bigger.
       assert.equal(deliverPhysicalImpulse(state, rock, { x: 0, z: rock.mass * 4 }, { kind: 'test_nudge', tag: 'test_nudge' },
         { scaleEnvironment: false }), true, 'the nudge is accepted');
@@ -252,8 +262,8 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
     await t.test('the quick gesture (each drag lands inside one sim step, as at the crawl) catches a sleeping rock too', async () => {
       await recharge(h);
       // Thrown rocks fly through the court: take a rock that is asleep now and has not been thrown.
-      const rock = gateCourtRocks(state).find((e) => e !== asleep[0] && e !== asleep[1]
-        && e.physicsSleeping === true && nativeAsleep(runtime, e));
+      const rock = gateCourtRocks(state).find((e) => e !== first && e !== second
+        && e.physicsSleeping === true && nativeAsleep(runtime, e) && clearRun(state, e));
       assert.ok(rock, 'another gate-court rock is still asleep');
       const { ticks } = await boxAndThrow(h, rock, { moves: 1, oneStep: true }, true);
       assert.ok(ticks.rightDown === ticks.rightUp && ticks.leftDown === ticks.leftUp && ticks.leftDown > ticks.rightUp,
