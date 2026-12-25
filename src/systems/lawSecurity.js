@@ -2756,7 +2756,9 @@ export const lawSecurity = {
       }
     }
 
-    const holdTargetId = anchor.wreckEntityId != null ? anchor.wreckEntityId : anchor.podEntityId;
+    // Fly to the body the standoff is measured from: a survivor pod while one is out, else the wreck.
+    const pod = anchor.podEntityId != null ? entityById(state, anchor.podEntityId) : null;
+    const holdTargetId = pod && pod.alive !== false ? pod.id : anchor.wreckEntityId;
     const holdTarget = holdTargetId != null ? entityById(state, holdTargetId) : null;
     const holdTargetSpeed = holdTarget && holdTarget.vel
       ? Math.hypot(Number(holdTarget.vel.x) || 0, Number(holdTarget.vel.z) || 0)

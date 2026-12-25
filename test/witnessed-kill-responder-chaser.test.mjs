@@ -94,6 +94,9 @@ async function runWitnessedKillSplit(seed) {
   runtime.runTicks(30, DT);
 
   const victimKillPos = { x: victim.pos.x, z: victim.pos.z };
+  // Helios is high security: a first offence draws a hail and a fine, a second one patrol
+  // (f5a06207f0). The split needs the full response, which the third offence brings.
+  state.player.heatOffenceCount = 2;
 
   {
     bus.emit('combat:damage', {
@@ -118,7 +121,8 @@ async function runWitnessedKillSplit(seed) {
       type: victim.type,
       pos: victimKillPos,
       factionId: victim.factionId,
-      victimClass: 'civilian',
+      // What combat sends: the hull's class, which the heat owner prices the murder by.
+      victimClass: victim.data.shipClass || victim.type,
     });
   }
 
@@ -141,7 +145,11 @@ async function runWitnessedKillSplit(seed) {
 
     const wreckId = incident.victimAnchor?.wreckEntityId;
     const liveWreck = wreckId != null ? state.entities.get(wreckId) : null;
-    const wreckPos = liveWreck ? liveWreck.pos : incident.victimAnchor || victimKillPos;
+    // The stay-behind patrol stands over the survivor pod while one is out, else the wreck: a hull
+    // that a passing ship knocks flying is not worth a patrol.
+    const pod = state.entities.get(incident.victimAnchor?.podEntityId);
+    const wreckPos = pod && pod.alive !== false ? pod.pos
+      : liveWreck ? liveWreck.pos : incident.victimAnchor || victimKillPos;
 
     const dispatched = incident.responderIds
       .map((id) => state.entities.get(id))
