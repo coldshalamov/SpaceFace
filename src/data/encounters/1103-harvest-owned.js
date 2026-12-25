@@ -12,7 +12,6 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isAlive } from '../../core/entityIndexRead.js';
 import { distXZ } from '../../core/math.js';
-import { entityNeedsPhysics } from '../../world/activityAdmission.js';
 
 export const encounterOrder = 1103;
 export const trigger = deepFreeze({
@@ -181,8 +180,7 @@ export const runtime = Object.freeze({
     const r = distXZ(core.pos, sorter.pos);
     if (r <= SORTER_RADIUS + CORE_RADIUS + INTAKE_PAD_WU) return this._settle(d, live, h, 'processed');
     if (r >= ESCAPE_WU) return this._settle(d, live, h, 'recovered');
-    // A core physics is not stepping keeps every impulse queued for it, and takes them all at once on waking.
-    if (r <= DRAW_WU && step > 0 && entityNeedsPhysics(core)) {
+    if (r <= DRAW_WU && step > 0) {
       const ux = (sorter.pos.x - core.pos.x) / r, uz = (sorter.pos.z - core.pos.z) / r;
       kick(state, core, ux * DRAW_ACCEL * step, uz * DRAW_ACCEL * step, 'sorter_draw');
     }

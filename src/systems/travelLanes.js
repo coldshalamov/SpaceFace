@@ -929,7 +929,8 @@ export const travelLanes = {
 
   _boostSlingBody(entity, dt, cruise, ring = CERES_SLING_RING, crossed = false) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
-    // A ship physics is not stepping keeps every impulse queued for it, and takes them all at once on waking.
+    // An unstepped ship is not on the ride. Its one catch-up is as big as a throw, and it would still be
+    // waiting when the ship woke somewhere else.
     if (!entityNeedsPhysics(entity)) return false;
     if (!crossed && !pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) < SLING_ALIGN_DOT_MIN) return false;
@@ -987,7 +988,7 @@ export const travelLanes = {
    */
   _flingSlingBody(entity, dt, cruise, ring = CERES_SLING_RING) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
-    // Same rule as the boost: an unstepped ship is not on the ride yet, and its one catch-up is kept for later.
+    // Same as the boost, and the ship's one throw of this sojourn is not spent on a hull that cannot take it.
     if (!entityNeedsPhysics(entity)) return false;
     if (!pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) >= SLING_ALIGN_DOT_MIN) return false;
