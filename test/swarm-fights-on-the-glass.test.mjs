@@ -207,14 +207,21 @@ test('the first three Wasps go down at the door and the other seven are diving f
   for (let i = 0; i < 180; i++) runtime.step(DT);
   for (const e of first) { e.alive = false; e.hull = 0; bus.emit('entity:killed', { id: e.id, killerId: player.id }); }
   let dive1 = null; let near = Infinity;
+  const came = new Set();
   bus.on('ai:telegraph', (p) => { if (kindOf(state.entities.get(p.entityId)) === 'wasp_swarmer') dive1 ??= state.tick; });
   const t0 = state.tick;
   for (let i = 0; i < 10 * 60; i++) {
     player.hull = player.hullMax; runtime.step(DT);
-    for (const e of pack()) near = Math.min(near, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
+    for (const e of pack()) {
+      const gap = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      near = Math.min(near, gap);
+      if (gap < 90) came.add(e.id);
+    }
   }
   assert.ok(dive1 && dive1 - t0 <= 4.5 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
   assert.ok(near < 90, `they come in past the wreckage (${near.toFixed(0)})`);
+  // One lucky ship is not the pack: the crate, the rocks and the three wrecks lie between them and him.
+  assert.ok(came.size >= 5, `most of the seven come in (${came.size})`);
 });
 
 test('a ship outside its leash comes back on the same tick after a save', () => {

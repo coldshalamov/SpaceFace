@@ -226,7 +226,8 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
       h.step();
       h.fire();
     }, () => stop === 'run:waveStarted' || (state.tick >= heard['haul:burst'][0]?.tick + 8 && apart())
-      || state.tick >= heard['haul:burst'][0]?.tick + 40);
+      // Or soon all the same, before the pieces have had time to pile into a wall or a wreck.
+      || state.tick >= heard['haul:burst'][0]?.tick + 16);
     h.step();
     note();
     const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
