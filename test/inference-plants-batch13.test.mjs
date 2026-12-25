@@ -146,7 +146,7 @@ test('PL-74: paint pod on the Plate splashes the third colour', () => {
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL74_STRIPED_EVENT).length, 1);
   assert.equal(h.state.world.pl74ThirdColourStripe, true);
-  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'thermal.mark' && e.payload.color), 'the paint patch');
+  assert.equal(h.bus.find('presentation:vfxCue').length, 0, 'no paint patch: the splatter look was rejected');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A third-colour stripe splashes across the Plate until next repaint.'));
   h.inst.destroy();
 });
