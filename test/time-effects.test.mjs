@@ -1147,7 +1147,7 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
   assert.match(
     main,
     // The worker wait owns the token before any ready callback can start the world.
-    /bus\.on\('game:new',[\s\S]*const startWhenSimLaneReady[\s\S]*runTransitionGuard\.claimNewGame\([\s\S]*startNewGameTransition\(token\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
+    /bus\.on\('game:new',[\s\S]*const startWhenSimLaneReady[\s\S]*runTransitionGuard\.claimNewGame\([\s\S]*startNewGameTransition\(token, null, replayToken\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
     'the entire new-game token/start operation must serialize behind an active save restore',
   );
   assert((main.match(/runTransitionGuard\.isCurrent\(transitionToken\)/g) || []).length >= 7,
