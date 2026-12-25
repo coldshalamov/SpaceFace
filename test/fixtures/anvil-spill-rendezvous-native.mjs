@@ -18,7 +18,7 @@ try{
  const frames=[];const capture=label=>frames.push({label,tick:s.tick,simTime:s.simTime,receipt:structuredClone(receiver.data.itinerary.anvilSpillReturn),entities:[receiver,pod,player].map(e=>({id:e.id,type:e.type,pos:{...e.pos},vel:{...e.vel},rot:e.rot,radius:e.radius,hull:e.hull,data:structuredClone(e.data)}))});capture('measured-start');
  const start={receiver:{...receiver.pos},pod:{...pod.pos},player:{...player.pos},tick:s.tick};
  const report=()=>({start,tick:s.tick,elapsed:(s.tick-start.tick)/60,receiver:{pos:receiver.pos,vel:receiver.vel,hull:receiver.hull,phase:receiver.data.itinerary.phase,cargo:receiver.data.cargoManifest.totalQty},pod:{pos:pod.pos,vel:pod.vel,hull:pod.hull,amount:pod.data.amount},player:{pos:player.pos,vel:player.vel,hull:player.hull},tether:s.player.tether,receiverTravel:Math.hypot(receiver.pos.x-start.receiver.x,receiver.pos.z-start.receiver.z),podTravel:Math.hypot(pod.pos.x-start.pod.x,pod.pos.z-start.pod.z),relativeSpeed:Math.hypot(pod.vel.x-receiver.vel.x,pod.vel.z-receiver.vel.z),payloadData:pod.data,receipt:receiver.data.itinerary.anvilSpillReturn,facts:!!anvilSpillReturnFacts(s,receiver),ready:!!anvilSpillReturnQuote(s,receiver)});
- keys.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});keys.ingestLaneDomEvent({type:'cursorProjection',x:pod.pos.x,z:pod.pos.z});f.step(2);
+ keys.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});keys.ingestLaneDomEvent({type:'cursorProjection',x:pod.pos.x,z:pod.pos.z,tetherPointer:{x:pod.pos.x,z:pod.pos.z,active:true}});f.step(2);
  key('KeyF',true);f.step();key('KeyF',false);f.step(2);
  if(s.player.tether?.targetId!==pod.id){console.log(JSON.stringify({ok:false,reason:'normal acquisition failed',...report()}));process.exitCode=1;}
  else{
@@ -43,7 +43,7 @@ try{
  };
 
 
- key('Digit0',true);key('KeyF',true);f.step(12);key('BracketLeft',true);f.step(8);key('BracketLeft',false);key('KeyF',false);
+ key('Digit0',true);f.step(12);key('BracketLeft',true);f.step(8);key('BracketLeft',false);
  let ready=false,preChoice=null;for(let i=0;i<600;i++){
   f.step();const left=receiver.data.itinerary.anvilSpillReturn.rendezvousRemainingS;
   if(i>0&&left===previousBudget&&!cancellationLogged){cancellationLogged=true;console.log(JSON.stringify({firstUnchargedTick:s.tick,nativeDiagnostic:nativeDiagnostic(),state:report()}));capture('first-cancellation');}

@@ -36,15 +36,15 @@ try{
  assert.equal(await phys.prepareBackend(s),true);step(3);
  const start={...pod.pos};
  keys.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
- keys.ingestLaneDomEvent({type:'cursorProjection',x:pod.pos.x,z:pod.pos.z});step(2);
+ keys.ingestLaneDomEvent({type:'cursorProjection',x:pod.pos.x,z:pod.pos.z,tetherPointer:{x:pod.pos.x,z:pod.pos.z,active:true}});step(2);
  key('KeyF',true);step();key('KeyF',false);step(2);
  assert.equal(s.player.tether?.targetId,pod.id,'ordinary Massline key acquires original spill');
- key('Digit0',true);key('KeyF',true);step(12);key('BracketLeft',true);step(8);key('BracketLeft',false);key('KeyF',false);
+ key('Digit0',true);step(12);key('BracketLeft',true);step(8);key('BracketLeft',false);
  let ready=null;
  for(let i=0;i<600;i++){
   step();
   const distance=Math.hypot(pod.pos.x-receiver.pos.x+60,pod.pos.z-receiver.pos.z);
-  if(distance<21){key('BracketLeft',false);key('KeyF',false);}
+  if(distance<21)key('BracketLeft',false);
   ready=anvilSpillReturnQuote(s,receiver);if(ready && Math.hypot(pod.pos.x-start.x,pod.pos.z-start.z)>20)break;ready=null;
  }
  assert.ok(ready,JSON.stringify({reason:'native service approach',player:player.pos,pod:pod.pos,receiver:receiver.pos,velocity:pod.vel,tether:s.player.tether,facts:anvilSpillReturnFacts(s,receiver)?.ready}));
