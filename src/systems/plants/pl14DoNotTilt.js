@@ -101,7 +101,11 @@ export const pl14DoNotTilt = {
       if (knocks === 0) {
         if (this.bus) {
           this.bus.emit(PL14_BELL_EVENT, { podId: pod.id, t: now });
-          this.bus.emit('audio:sfx', { id: 'bell_ring' });
+          this.bus.emit('audio:cue', {
+            id: 'world.toll',
+            position: { x: pod.pos.x, z: pod.pos.z },
+            gain: 0.6,
+          });
           this.bus.emit('economy:grantCredits', {
             amount: PL14_TUNING.rewardCr, reason: 'pl14_gentle_delivery', label: 'DO NOT TILT',
           });
@@ -139,7 +143,11 @@ export const pl14DoNotTilt = {
     if (this.bus && !pod.data.tilted) {
       pod.data.tilted = true;
       this.bus.emit(PL14_TILTED_EVENT, { podId: pod.id, knocks: pod.data.knockCount, source, t: now });
-      this.bus.emit('audio:sfx', { id: 'glass_rattle' });
+      this.bus.emit('audio:cue', {
+        id: 'combat.impact.ceramic',
+        position: pod.pos ? { x: pod.pos.x, z: pod.pos.z } : null,
+        gain: 0.65,
+      });
       this.bus.emit('toast', { text: 'Something inside the DO NOT TILT pod rattles loudly.', kind: 'warn', ttl: 3.2 });
     }
   },

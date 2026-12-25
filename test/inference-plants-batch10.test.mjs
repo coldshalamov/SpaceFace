@@ -127,6 +127,7 @@ test('PL-14: carried like an egg to Phoebe the bell rings and pays; knocked it i
     'the pod crosses the gate with the player');
   tick(h.inst, h.state, 0.3);
   assert.equal(h.bus.find(PL14_BELL_EVENT).length, 1, 'the bell rings by itself');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'world.toll'), 'bell routes through live audio:cue');
   assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 2200);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A bell rings by itself across Phoebe dock.'));
   assert.equal(h.bus.find(PL14_TILTED_DELIVERY_EVENT).length, 0, 'no dust on a clean carry');
@@ -139,6 +140,7 @@ test('PL-14: one hard knock rattles it forever — Phoebe opens dust', () => {
   const pod = h.state.entityList.find((e) => e.data && e.data.pl14DoNotTilt);
   h.bus.emit('physics:impact', { aId: 1, bId: pod.id, preSolveClosingSpeed: 34 });
   assert.equal(h.bus.find(PL14_TILTED_EVENT).length, 1, 'tilted once');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'combat.impact.ceramic'), 'glass rattle routes through live audio:cue');
   assert.equal(pod.data.knockCount, 1);
   assert.ok(h.bus.find('toast').some((e) => /rattles loudly/.test(e.payload.text)));
   // Soft bumps do not count.
