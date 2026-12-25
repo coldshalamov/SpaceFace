@@ -41,6 +41,11 @@ test('the original Sker pair physically joins and reaches the real Hollow Hub', 
     h.close();
   }
 });
+// Spawn clearance seats the escort a ring out; with no physics here, fly it in by hand.
+const flyEscortIn = h => {
+  h.escort.pos.x = h.hauler.pos.x - 60;
+  h.escort.pos.z = h.hauler.pos.z + 42;
+};
 test('old clock-only progress is not a receipt and missing save resets the outgoing run', () => {
   assert.equal(normalizePallasShift({
     seed: 4242,
@@ -54,13 +59,15 @@ test('holding, leases, exact identities and terminal loss do not become phantom 
     native: false
   });
   try {
+    // Traffic takes its turn every sixth tick in the game, so each turn carries a tenth of a second.
     const tick = (n = 1) => {
-      for (let i = 0; i < n; i++) {
-        h.state.tick++;
-        h.owner.update(1 / 60, h.state);
+      for (let i = 0; i < n; i += 6) {
+        h.state.tick += 6;
+        h.owner.update(1 / 10, h.state);
         h.sim.bus.flush();
       }
     };
+    flyEscortIn(h);
     tick(100);
     assert.equal(h.state.traffic.pallasWorkLoop.phase, 'running');
     const row = h.state.traffic.pallasWorkLoop,
@@ -116,9 +123,10 @@ test('traffic Continue state resets dwell, preserves finite passage and drops le
     native: false
   });
   try {
-    for (let i = 0; i < 100; i++) {
-      h.state.tick++;
-      h.owner.update(1 / 60, h.state);
+    flyEscortIn(h);
+    for (let i = 0; i < 100; i += 6) {
+      h.state.tick += 6;
+      h.owner.update(1 / 10, h.state);
     }
     const before = h.owner.serialize();
     assert.equal(before.pallasWorkLoop.phase, 'running');

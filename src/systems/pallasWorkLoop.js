@@ -4,6 +4,7 @@ import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftA
 import { nativeJobPose } from './jobBodyPose.js';
 import { resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { distXZOrInfinity } from '../core/math.js';
+import { systemCadenceTicks } from '../sim/schedule.js';
 // Retained export for callers; these are measured passage stages, not the obsolete cargo claims.
 export const PALLAS_HANDOFF_ORDER = Object.freeze(['escort_join', 'sker_marks', 'hollow_hub']);
 const terminal = new Set(['arrived', 'lost']);
@@ -12,6 +13,8 @@ const copy = p => ({
   z: p.z
 });
 const stopped = p => p && Math.hypot(p.vel.x, p.vel.z) <= 8;
+// Traffic runs this step on its own beat, not every tick. A wait only restarts after a missed beat.
+const BEAT_TICKS = systemCadenceTicks('traffic');
 const roles = [['hauler', C.hauler], ['escort', C.escort]];
 function bodyPose(owner, entity) {
   if (!Number.isFinite(entity?.pos?.x) || !Number.isFinite(entity.pos.z)
@@ -180,7 +183,8 @@ export function stepPallasWorkLoop(state, dt, owner = null) {
   const row = rowOf(state);
   if (!owner || owner._restoreEpochPending || state.mode !== 'flight') return row;
   if (owner._pallasLastRow === row && owner._pallasLastStepTick === state.tick) return row;
-  if (owner._pallasLastRow !== row || owner._pallasLastStepTick !== state.tick - 1) row.dwell = 0;
+  const since = state.tick - owner._pallasLastStepTick;
+  if (owner._pallasLastRow !== row || !(since > 0 && since <= BEAT_TICKS)) row.dwell = 0;
   owner._pallasLastRow = row;
   owner._pallasLastStepTick = state.tick;
   if (row.phase === 'running') row.holding = true;
