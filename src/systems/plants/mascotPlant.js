@@ -42,8 +42,6 @@ export const MASCOT_TUNING = Object.freeze({
   mascotHull: 80,
   numberRange: 89,           // painted numbers read like racing numbers: 10..98
   scanThrottleS: 0.5,
-  deviceScanCap: 12,
-  memoryCap: 8,
 });
 
 /** Pure: the painted number a run's mascot wears. */

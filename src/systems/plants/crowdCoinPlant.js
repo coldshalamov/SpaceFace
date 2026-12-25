@@ -17,7 +17,7 @@
 // - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
 // - The scrap is ordinary 'pickup' bodies (kind 'scrap', wallet 'run'); only the despawn of
 //   plant-minted ids is commanded (taunt repossession).
-// - Bounded state: kill window ring, one live gift, memoryCap per run; per-run reset on run:ended.
+// - Bounded state: kill window ring and one live gift; per-run reset on run:ended.
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
@@ -41,8 +41,6 @@ export const CROWD_COIN_TUNING = Object.freeze({
   bowRangeWu: 80,
   otherFighterOffsetWu: 900,
   killWindowCap: 12,         // bounded per-round kill ring
-  scanCap: 64,
-  memoryCap: 16,
 });
 
 /** Pure: a thrown kill? The lethal body was a massline-throw, or a collision you impacted. */
