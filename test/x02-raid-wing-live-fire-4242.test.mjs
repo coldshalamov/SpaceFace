@@ -1,7 +1,7 @@
 // X-02 — live integration. Boots the real production runtime (node-safe lane, seed 4242 — the
 // stranger/replay harness pattern) and drives the opening rail to the raid beat. Roping the raider
 // is the whole lesson (a2516702c7), so on that latch the Claim Jumper's wing says its piece and
-// leaves: it never fires, never touches anyone, opens no law case and flies away from the pilot.
+// leaves: it never fires, never touches anyone, opens no law case, flies off the field and is gone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -9,11 +9,12 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { EGRESS } from '../src/data/aiBehaviours.js';
 import { createStrangerPilot, createServices } from '../scripts/lib/bench/playthroughPilots.mjs';
 
 const DT = 1 / 60;
 const CAP_TICKS = 60 * 220;
-const OBSERVE_TICKS = 60 * 20;
+const OBSERVE_TICKS = 60 * 90; // a parked wing drifts home at about a minute
 const STUB_LEDGER = {
   recordTrade() {}, recordCreditsNoSale() {}, recordDecision() {}, recordNote() {}, sampleVerbs() {},
 };
@@ -127,17 +128,20 @@ test('X-02: the latch on the raider sends the wing away without a shot or a law 
   assert.equal(wing.data.ai.roe, 'hold_fire');
   assert.equal(wing.data.ai.activity.reason, 'onboarding_raid:withdrawn');
 
-  // The pilot's ship coasts on after the latch, so measure from where it sat at the latch:
-  // any distance gained is then the wing's own flying.
-  const seat = { x: player.pos.x, z: player.pos.z };
-  const gap = () => Math.hypot(wing.pos.x - seat.x, wing.pos.z - seat.z);
-  const gapAtLatch = gap();
-  for (let i = 0; i < OBSERVE_TICKS && wing.alive !== false && state.entities.get(wing.id) === wing; i++) {
+  const exits = [];
+  bus.on('ai:egressExit', (p) => exits.push(p.entityId));
+  const present = () => wing.alive !== false && state.entities.get(wing.id) === wing;
+  const gap = () => Math.hypot(wing.pos.x - player.pos.x, wing.pos.z - player.pos.z);
+  let lastGap = gap();
+  for (let i = 0; i < OBSERVE_TICKS && present(); i++) {
     runtime.runTicks(1, DT);
+    if (present()) lastGap = gap();
   }
 
   assert.ok(player.alive !== false, 'the stranger survives the lesson');
-  assert.ok(gap() > gapAtLatch + 200, `the wing flew off (${Math.round(gapAtLatch)} to ${Math.round(gap())} wu)`);
+  assert.ok(!present(), `the wing is gone, not parked ${Math.round(lastGap)} wu from the pilot`);
+  assert.ok(exits.includes(wing.id), 'it left by the flee exit');
+  assert.ok(lastGap >= EGRESS.distanceWu, `it was out of the fight when it went (${Math.round(lastGap)} wu)`);
   assert.equal(wingFires.length, 0, 'the wing never fires');
   assert.equal(wingHits.length, 0, `the wing touched nobody: ${JSON.stringify(wingHits.slice(0, 4))}`);
   const lawAgainstWing = incidents.filter((r) =>

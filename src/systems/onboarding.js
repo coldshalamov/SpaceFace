@@ -54,6 +54,7 @@ import { SHIP_BY_ID } from '../data/ships.js';
 import { substanceFor } from '../core/physicsAuthority.js';
 import { towClassMassFor } from './shipCapabilities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { EGRESS } from '../data/aiBehaviours.js';
 import { berthAnchorFor } from '../data/collisionProxyManifests.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSelectableHostile, selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
@@ -3905,10 +3906,16 @@ export const onboarding = {
       // it: once the wing is running it is no longer hunting the pilot.
       wing.data.ai.forcePlayerTarget = false;
       wing.data.ai.huntPlayer = false;
+      // A running hull that has lost sight of the pilot flies to its order's anchor, so the anchor
+      // lies past the exit range, straight away from the pilot. At the wing's own seat it brought
+      // the wing back to its post a minute later.
+      const pilot = this.state.entities?.get?.(this.state.playerId)?.pos || wing.pos;
+      const dx = wing.pos.x - pilot.x, dz = wing.pos.z - pilot.z;
+      const reach = EGRESS.distanceWu * 1.5 / (Math.hypot(dx, dz) || 1);
       wing.data.ai.activity = normalizeActivity({
         kind: ActivityKind.DISENGAGE,
         reason: 'onboarding_raid:withdrawn',
-        anchor: wing.pos,
+        anchor: { x: pilot.x + dx * reach, z: pilot.z + dz * reach },
         leashRadius: 0,
         startedTick: this.state.tick | 0,
         targetId: null,
