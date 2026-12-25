@@ -390,6 +390,8 @@ const V1_BEAT_KEYS = Object.freeze([
   'focus', 'burst', 'disengage', 'seam', 'dock', 'choice',
 ]);
 
+const DOCK_SAMPLE_ERRAND = 'Bring the 47-A sample to Helios Station.';
+
 // SEED-ST-04 — the taught verbs print their key. Each rail line that teaches a control names
 // that control's LIVE bound key once, resolved when the line is spoken or bound to the
 // objective, never at table-authoring time (a rebind is honored on the next beat; touch
@@ -402,7 +404,7 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   dock: (state, line) => {
     const aboard = state?.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
       && m.params?.sampleRecovered === true && m.params.blackLineTug?.phase !== 'lost');
-    const said = aboard ? 'Bring the 47-A sample to Helios Station.' : line;
+    const said = aboard ? DOCK_SAMPLE_ERRAND : line;
     const key = verbBindingLabel(state, 'dock');
     return key ? `${said} Press ${key} to fly ${aboard ? 'there' : 'to Helios Station'}.` : said;
   },
@@ -4184,6 +4186,12 @@ export const onboarding = {
     const st = this.state;
     const ob = st.onboarding;
     if (!ob || !ob.active || ob.finished || !st.nav) return;
+    // The dock line is kept from the way in. Once the black ship has the sample, stop asking for it.
+    if (BEATS[ob.currentBeat]?.key === 'dock' && ob.beatAction?.startsWith(DOCK_SAMPLE_ERRAND)
+      && st.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
+        && m.params?.blackLineTug?.phase === 'lost')) {
+      ob.beatAction = taughtVerbLine(st, 'dock', BEATS[ob.currentBeat].line);
+    }
     // Entry/recovery stamps are automatic. Do not let them replace a player-selected local course
     // while its own autopilot/ribbon is still active; explicit map course actions can retarget it.
     if (hasPlayerSelectedNavWaypoint(st) || trackedOpeningTicket(st)) {

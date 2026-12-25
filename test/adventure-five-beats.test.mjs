@@ -113,6 +113,25 @@ test('a raider latch ends the beat with one instruction and the wing withdraws',
   assert.equal(h.beat(), 'dock');
 });
 
+test('the dock step stops asking for the 47-A sample once the black ship takes it', (t) => {
+  const h = harness(t);
+  h.install47a();
+  h.start();
+  const sample = () => h.state.missions.active.find((job) => job.storyTag === CONTRACT_47A_B0_TAG).params;
+  h.latch(h.reachRaider());
+  sample().sampleRecovered = true;
+  h.tick();
+  assert.equal(h.beat(), 'dock');
+  assert.equal(h.state.nav.waypoint.reason, 'Bring the 47-A sample to Helios Station.');
+  const said = h.lines.length;
+
+  Object.assign(sample(), { sampleRecovered: false, blackLineTug: { phase: 'lost' } });
+  h.tick();
+  assert.equal(h.ob.beatAction, 'Dock at Helios Station.');
+  assert.equal(h.state.nav.waypoint.reason, 'Dock at Helios Station.');
+  assert.equal(h.lines.length, said, 'the screen corrects itself without speaking again');
+});
+
 test('the first Helios dock holds Kessler\'s job and the hull ticket; turning Kessler\'s in pays, ends the rail and opens the board', (t) => {
   const h = harness(t);
   const ticket = h.install47a();
