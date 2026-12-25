@@ -654,6 +654,8 @@ test('PL-270 positive: carry it aboard and things read as luck', () => {
   step(plant, state);
   const medal = helpers.spawned.find((e) => e.data.plantsPl270Medal);
   assert.ok(medal, 'the medal is a real prop');
+  assert.equal(medal.collides, false, 'ships can scoop the medal within pickup radius');
+  assert.equal(medal.physicsBody, false, 'medal opts out of Rapier solid contact');
   assert.match(medal.data.scanLabel, new RegExp(PL_270_MEDAL_NOTE.replaceAll('*', '')));
 
   playerAt(state, berth.x, berth.z);

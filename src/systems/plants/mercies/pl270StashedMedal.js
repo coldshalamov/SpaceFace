@@ -64,9 +64,10 @@ export function medalSpec(pos, sold = false) {
     vel: { x: 0, z: 0 },
     radius: 3,
     mass: 4,
-    physicsBody: { mass: 4 },
     hull: 1,
     hullMax: 1,
+    collides: false,
+    physicsBody: false,
     flags: { persistent: true },
     data: {
       parentType: 'story_prop',
