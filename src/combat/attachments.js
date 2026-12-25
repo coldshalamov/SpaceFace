@@ -861,9 +861,9 @@ export function createAttachmentService(context) {
       } catch (_) {
         telemetry = null;
       }
-      // Only live reads are shared: a null probe means reconcile may recreate the
-      // joint, and the new joint must be queried fresh by updateTelemetryAndBreak.
-      if (telemetry) tickTelemetry.set(attachment.id, telemetry);
+      // Only live reads are shared: a null probe means reconcile may recreate the joint, queried fresh later.
+      // A load rebuilds the native joint by itself, so a live line with no handle gets its own back here.
+      if (telemetry) { tickTelemetry.set(attachment.id, telemetry); attachment.physicsHandle ||= { id: attachment.id }; }
       if (telemetry) continue;
       const def = catalog.attachments.get(attachment.defId);
       if (!def) { pending++; continue; }
