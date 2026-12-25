@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from '../lib/playwrightCspPolling.mjs';
-import { acquireVisualProbeServer } from '../lib/visualProbeServer.mjs';
+// The server that answers the save route as the launchers do. A bare static server does not: the title
+// then cannot list saves, and Adventure asks which campaign instead of opening the ship picker.
+import { startBenchServer } from '../lib/benchServer.mjs';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const OUT = fileURLToPath(new URL('../../.devshots/title-to-flight/', import.meta.url));
 const SLOW = 180_000; // one software-graphics step (boot, setup, launch)
 const door = (action) => `[data-screen="mainMenu"] [data-action="${action}"]`;
@@ -90,13 +91,29 @@ async function fly(page, mode) {
   }
 }
 
+// What the page was showing when a step gave up, so the log alone says where the door led.
+function describePage() {
+  const state = window.SF?.state;
+  const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const veil = document.getElementById('boot-overlay');
+  const focus = document.activeElement;
+  return {
+    mode: state?.mode ?? null,
+    streaming: window.SF?.ctx?.gameStreaming ?? null,
+    dialog: document.querySelector('#sf-confirm-root.sf-confirm--in')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 300) ?? null,
+    screens: [...document.querySelectorAll('#screens [data-screen]')].filter(shown).map((el) => el.dataset.screen),
+    overlay: shown(veil) && !veil.classList.contains('hidden') ? veil.textContent.replace(/\s+/g, ' ').trim().slice(0, 300) : null,
+    focus: focus ? `${focus.tagName} ${focus.className} ${focus.dataset?.action || ''}`.trim() : null,
+    launchButtons: [...document.querySelectorAll('.sf-ng-launch')].map((el) => (shown(el) ? 'visible' : 'hidden')),
+  };
+}
+
 const wanted = process.argv.slice(2);
 const modes = wanted.length ? wanted : Object.keys(MODES);
 assert.ok(modes.every((mode) => Object.hasOwn(MODES, mode)), `modes are ${Object.keys(MODES).join(', ')}`);
 
 await mkdir(OUT, { recursive: true });
 const { chromium } = await loadPlaywright();
-const server = await acquireVisualProbeServer({ root: ROOT });
 let browser;
 let failed = false;
 try {
@@ -106,11 +123,16 @@ try {
   });
   for (const mode of modes) {
     const startedAt = Date.now();
-    // A context per mode: a fresh profile, as a first-time player has.
+    // An empty, throwaway save drawer and a context per mode: a fresh profile, as a first-time player has.
+    const server = await startBenchServer();
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
     const pageErrors = [];
     const consoleErrors = [];
+    // Chromium's console line for a missing file does not name it; these do.
+    const badRequests = new Set();
+    page.on('response', (response) => { if (response.status() >= 400) badRequests.add(`${response.status()} ${response.url()}`); });
+    page.on('requestfailed', (request) => badRequests.add(`${request.failure()?.errorText || 'failed'} ${request.url()}`));
     page.on('pageerror', (error) => pageErrors.push(String(error.stack || error.message || error)));
     page.on('crash', () => pageErrors.push('the page crashed'));
     page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 500)); });
@@ -129,13 +151,16 @@ try {
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
       for (const line of consoleErrors.slice(-20)) console.error(`  console error: ${line}`);
+      const shown = await page.evaluate(describePage).catch((why) => `unreadable: ${why.message}`);
+      console.error(`  page showed: ${JSON.stringify(shown)}`);
       await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
     } finally {
+      for (const line of badRequests) console.log(`  bad request (${mode}): ${line}`);
       await context.close().catch(() => {});
+      await server.close();
     }
   }
 } finally {
   await browser?.close().catch(() => {});
-  await server.close();
 }
 process.exit(failed ? 1 : 0);
