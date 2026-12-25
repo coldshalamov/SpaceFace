@@ -1,5 +1,6 @@
 // PQ-175.01 — each arena's props are toys. Seed 17510.
-// Three usable props per room; a scenario uses them to kill or escape.
+// Three usable props per fixed-furniture room; Cryo's are its two movable thermal props.
+// A scenario uses them to kill or escape.
 // Hazards move mass (debris / debris_current / nebula). Never radiation.
 // fh2-x-swarm-rooms-cut: Cinder Sluice and Storm Lattice left Swarm; the two space levels are
 // the toy rooms Swarm keeps.
@@ -49,11 +50,17 @@ test('library names the two space-level law arenas and idle rooms stay inside tw
   }
 });
 
-test('per arena idle install authors three toys and never radiation', () => {
+// Cryo's zero-g rebuild (36fc8afd1a) swapped its shutter and two plates for the hulks of the level.
+function assertFurnished(arenaId, toys) {
+  if (arenaId === CRYO_ARENA_ID) assert.deepEqual(toys.map((toy) => toy.id).sort(), ['coolant_tank', 'heat_manifold']);
+  else assert.ok(toys.length >= ARENA_TOY_MIN, `${arenaId} toy count ${toys.length}`);
+}
+
+test('per arena idle install authors its toys and never radiation', () => {
   for (const arenaId of ARENAS) {
     const preview = previewArenaModule(arenaId, 'idle');
     const toys = listArenaToys(preview.install);
-    assert.ok(toys.length >= ARENA_TOY_MIN, `${arenaId} toy count ${toys.length}`);
+    assertFurnished(arenaId, toys);
     const check = validateArenaToys(toys);
     assert.equal(check.ok, true, `${arenaId} ${JSON.stringify(check.issues)}`);
     for (const toy of toys) {
@@ -210,7 +217,8 @@ test('live survivalArena install on seed 17510 registers authored toys, not a th
     const installed = named(h.emitted, 'survivalArena:installed').at(-1);
     const diag = survivalArena.diagnostics();
     assert.ok(installed, `${arenaId} install event`);
-    assert.ok(installed.payload.toys >= ARENA_TOY_MIN, `${arenaId} event toys ${installed.payload.toys}`);
+    assertFurnished(arenaId, toys);
+    assert.equal(installed.payload.toys, toys.length, `${arenaId} event toys ${installed.payload.toys}`);
     assert.equal(diag.toyCount, toys.length, `${arenaId} diagnostic count`);
     assert.deepEqual(diag.toyIds.slice().sort(), toys.map((toy) => toy.id).sort(), `${arenaId} toy ids`);
     assert.ok(h.fakeFields.live.size <= ARENA_FIELD_SLOT_IDS.length, `${arenaId} field slots ${h.fakeFields.live.size}`);

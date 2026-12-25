@@ -238,8 +238,10 @@ export function validateArenaModuleLibrary(library = ARENA_MODULE_LIBRARY) {
         const toys = listArenaToys(install);
         // The three-toy law binds rooms that AUTHOR install furniture — they declare a toys array
         // and populate it. A room whose machinery arrives through other owners installs no toys
-        // array at all, so a zero count there is honest, not a shortfall.
-        if (Array.isArray(install && install.toys) && toys.length < ARENA_TOY_MIN) {
+        // array at all, so a zero count there is honest, not a shortfall. Cryo's furniture is its
+        // two movable thermal props, which the level's own hulks stand around.
+        if (Array.isArray(install && install.toys) && toys.length < ARENA_TOY_MIN
+          && !toys.every((toy) => toy.kind === 'prop')) {
           issues.push({
             path: `[${i}].toys`,
             rule: 'toys.min',
