@@ -35,15 +35,16 @@ export const pl75SnaggedTender = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     // A new or loaded world has discarded the tender, so its latches go with it.
-    const startOver = () => {
+    const forget = () => {
       this._spawned = false;
       this._tenderId = null;
-      this._resolved = false;
       this._hardYank = false;
     };
+    // A new game starts the scene over. A load keeps a paid scene paid.
+    const startOver = () => { forget(); this._resolved = false; };
     on('game:new', startOver);
     on('game:newGame', startOver);
-    on('save:loaded', startOver);
+    on('save:loaded', forget);
     on('tether:releaseRated', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
@@ -75,6 +76,7 @@ export const pl75SnaggedTender = {
     const T = PL75_TUNING;
 
     if (!this._spawned) {
+      if (this._resolved) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;

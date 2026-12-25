@@ -28,15 +28,16 @@ export const pl40TailInRock = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     // A new or loaded world has discarded the wedge, so its latches go with it.
-    const startOver = () => {
+    const forget = () => {
       this._spawned = false;
       this._rockId = null;
       this._tailId = null;
-      this._freed = false;
     };
+    // A new game starts the scene over. A load keeps a paid scene paid.
+    const startOver = () => { forget(); this._freed = false; };
     on('game:new', startOver);
     on('game:newGame', startOver);
-    on('save:loaded', startOver);
+    on('save:loaded', forget);
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
   },
@@ -51,6 +52,7 @@ export const pl40TailInRock = {
     const T = PL40_TUNING;
 
     if (!this._spawned) {
+      if (this._freed) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;

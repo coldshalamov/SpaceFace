@@ -912,7 +912,8 @@ test('PL-268 wake gift: ride the wake into port, two farewell flashes at the gat
   assert.equal(isRidingWake(superhauler, player), true, 'behind, close, at speed (ship_atlas mass 200)');
   assert.equal(isRidingWake(superhauler, { ...player, pos: { x: 60, z: 0 } }), false, 'ahead of the hauler is not its wake');
   let farewell = false;
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
     if (superhauler.data && superhauler.data.lampsFlashing === true) { farewell = true; break; }
   }
@@ -926,12 +927,14 @@ test('PL-268 wrong choice: ride it again the same day — you get the wash inste
   host._initWake();
   const gate = fixtureStation(state, 'st1', { x: 100, z: 0 }, { dockRadius: 90 });
   const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 200, rot: 0 });
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
   }
   assert.ok(eventsOf(rec, PLANTS_WAKE_EVENT).length === 1);
   // Ride it again the same day: the wash, not the farewell.
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
   }
   assert.equal(eventsOf(rec, PLANTS_WAKE_EVENT).length, 1, 'no second farewell');

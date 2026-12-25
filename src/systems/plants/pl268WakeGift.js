@@ -140,15 +140,17 @@ export const wakeOps = {
       row = { startedAt: now, held: 0, day, lastAt: now };
       memory.set(e.id, row);
     }
+    // Traffic calls this every few ticks, not every tick: count the sim time that really passed.
+    const gap = Math.min(0.5, Math.max(0, now - row.lastAt));
     row.lastAt = now;
 
-    if (!isRidingWake(e, player)) { row.held = Math.max(0, row.held - 0.5); return false; }
+    if (!isRidingWake(e, player)) { row.held = Math.max(0, row.held - gap * 30); return false; }
 
     // Honk for more: boosting hard inside the wake after the farewell earns the wash.
     const boosted = now - this._wakeBoostAt <= 4;
     if (row.done && boosted) return this._startWash(e, player, now, 'honked');
 
-    row.held += 1 / 60;
+    row.held += gap;
     if (row.held < WAKE_TUNING.rideHoldS) return false;
 
     // The gate: a real station within reach of the hauler.
@@ -171,6 +173,7 @@ export const wakeOps = {
       row.done = false; // a new day: the farewell can be earned again
     }
     row.done = true;
+    row.held = 0; // the wash is for riding it again, not for still being there
     this._wakeDayDone = day;
     // The helmsman flashes lamps twice in farewell at the gate.
     const ed = e.data || (e.data = {});
@@ -183,6 +186,10 @@ export const wakeOps = {
   },
 
   _startWash(e, player, now, why) {
+    // One wash per provocation: the next needs another whole ride, or another honk.
+    const row = this._wakeMemory?.get(e.id);
+    if (row) row.held = 0;
+    this._wakeBoostAt = -Infinity;
     this._wakeRun = { haulerId: e.id, until: now + WAKE_TUNING.washBeatS, lastAt: now };
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('audio:cue', { id: 'warning', position: null, gain: 0.45, rate: 0.8 });
