@@ -2897,11 +2897,15 @@ export const missions = {
       this._refreshNavigation({ silent: true });
       if (restoredRecovery) {
         const waypoint = nav.waypoint;
-        if (waypoint?.recoverySource && waypoint.targetEntityId != null && waypoint.stable) {
-          // Saves intentionally drop transient IDs/stamps. The mission's durable field/slot
-          // proves the restored source; World revalidates its fresh witness at the normal seam.
-          this.bus.emit('ui:setCourse', { pos: waypoint.pos, label: waypoint.label,
-            waypointKind: 'mission', missionId: tracked.id, recoverySource: waypoint.recoverySource,
+        const sampleBody = waypoint?.contract47aSample === true ? this._contract47aSampleBody(tracked) : null;
+        const hasSampleBody = !!(sampleBody && waypoint.targetEntityId === sampleBody.id && waypoint.stable);
+        const hasRecoveryRock = !!(waypoint?.recoverySource && waypoint.targetEntityId != null && waypoint.stable);
+        if (hasSampleBody || hasRecoveryRock) {
+          // Saves intentionally drop transient IDs/stamps. The mission's live sample body (or legacy
+          // durable field/slot) proves the restored source; World revalidates its fresh witness at the normal seam.
+          this.bus.emit('ui:setCourse', { type: 'waypoint', pos: waypoint.pos, label: waypoint.label,
+            waypointKind: 'mission', missionId: tracked.id,
+            ...(hasRecoveryRock ? { recoverySource: waypoint.recoverySource } : { contract47aSample: true }),
             targetEntityId: waypoint.targetEntityId, stable: waypoint.stable,
             arrivalRadius: 48, autopilot: resumeRecovery });
         } else if (nav.autopilot) {
@@ -3104,6 +3108,7 @@ export const missions = {
     if (m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)) {
       const source = this._resolveContract47aSampleSource(m);
       if (source) {
+        const isSampleBody = source.data?.contract47aSample === true;
         return {
           ...base,
           label: '47-A sample',
@@ -3117,6 +3122,9 @@ export const missions = {
           ...(source.id != null ? {
             targetEntityId: source.id,
             stable: captureEntitySelection(source),
+            ...(isSampleBody ? { contract47aSample: true } : {}),
+            ...(!isSampleBody && source.type === 'asteroid' && m.params.sampleSource
+              ? { recoverySource: { ...m.params.sampleSource } } : {}),
           } : {}),
         };
       }
@@ -3656,9 +3664,18 @@ export const missions = {
     if (!m || m.storyTag !== CONTRACT_47A_B0_TAG) return null;
     const p = m.params || (m.params = {});
     const sector = this.state.world?.currentSectorId;
-    if (m.destSectorId && sector !== m.destSectorId) return p.samplePos ? { type: 'sample_site', pos: p.samplePos } : null;
+    if (m.destSectorId && sector !== m.destSectorId) {
+      const offSectorPos = p.sampleBodyPos || p.samplePos;
+      return offSectorPos ? { type: 'sample_site', pos: offSectorPos } : null;
+    }
     let body = this._contract47aSampleBody(m);
-    if (body) return body;
+    if (body) {
+      if (!p.sampleSource || !p.samplePos) this._resolveContract47aSampleSite(m);
+      if (body.pos && Number.isFinite(body.pos.x) && Number.isFinite(body.pos.z)) {
+        p.sampleBodyPos = { x: body.pos.x, z: body.pos.z };
+      }
+      return body;
+    }
     const site = p.sampleBodyPos ? { pos: p.sampleBodyPos } : this._resolveContract47aSampleSite(m);
     if (!site?.pos || !this.helpers?.spawnEntity) return site;
     body = this.helpers.spawnEntity({

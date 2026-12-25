@@ -724,7 +724,10 @@ function scoreCandidateFromMetrics(field, target, m, dx, dz, distance, opts, hos
     // cursor paint on another body always wins cleanly.
     prior += PRIOR_TURN_PIVOT * (field.cursor ? 0.35 : 1);
   }
-  let score = rayContrib + nearContrib + deadCentreContrib + flybyContrib + wingContrib + prior;
+  // Fly-by (0..89.5 deg) and wing (38..100 deg) are one close-pass lift with overlapping bands;
+  // combine non-additively so an off-axis body in 38..89.5 deg never collects W_FLYBY twice.
+  const closePassContrib = flybyContrib >= wingContrib ? flybyContrib : wingContrib;
+  let score = rayContrib + nearContrib + deadCentreContrib + closePassContrib + prior;
   if (ownership === 'ally') {
     const paintStrength = m.deadCentre > 0 ? m.deadCentre : m.point * m.point;
     const allyFactor = field.directCursor

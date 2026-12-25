@@ -214,8 +214,21 @@ function runtimeFor(contacts, options = {}) {
   f.system.update(DT, f.state);
   assert.equal(f.state.player.flybyFocus.targetId, target.id, 'fixture arms exact flyby target');
 
-  // Reproduce the public inter-system timing rather than calling flybyFocus.update() again.
+  // Per 7080959443 (owner 2026-12-07), an explicitly selected object in reach (lockedKind === 'object')
+  // claims the Line ahead of Focus; when no object is selected (or a hostile is Tab-locked), active
+  // Focus still wins over nearer clutter even in nearest-mode latch assistance.
   f.state.player.targetId = clutter.id;
+  const selectedLatch = tetherGameplay._acquireTarget.call(
+    { _targetScratch: [] },
+    f.p,
+    { maxLength: 390 },
+    f.state,
+    true,
+  );
+  assert.equal(selectedLatch?.entity?.id, clutter.id,
+    'explicitly selected object in reach claims the Line ahead of Focus');
+
+  f.state.player.targetId = null;
   const latch = tetherGameplay._acquireTarget.call(
     { _targetScratch: [] },
     f.p,
@@ -224,7 +237,7 @@ function runtimeFor(contacts, options = {}) {
     true,
   );
   assert.equal(latch?.entity?.id, target.id,
-    'active Focus hard-prefers its validated target even when selected target and nearest clutter disagree');
+    'active Focus prefers its validated target over nearer clutter when no object is selected');
 }
 
 // A Focus lease can outlive tether reach (720 wu hold range versus a 390 wu tether). Physical

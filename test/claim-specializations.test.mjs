@@ -104,6 +104,13 @@ function makeEconomyStub(priceTable = {}) {
       if (key in this.prices) return this.prices[key];
       return this.prices[goodId] != null ? this.prices[goodId] : 50;
     },
+    // Commit 5c2960791f switched relay sales to quote() over the full lot.
+    quote(stationId, goodId, side, qty) {
+      const unit = this.priceOf(stationId, goodId, side);
+      const count = Math.max(0, Math.floor(Number(qty) || 0));
+      if (!(unit > 0) || !(count > 0)) return { ok: false, qty: 0, total: 0 };
+      return { ok: true, qty: count, total: unit * count };
+    },
   };
 }
 
@@ -115,9 +122,24 @@ function boot({ seed = 47, sectorId = FRONTIER, credits = 200000, researched = t
   const ctx = { state, bus, helpers: {}, registry };
 
   // Economy single-writer: the test bus applies grant/charge so affordability reads stay live.
+  // Commit cef2ab0e8c added requireFull/commit/result atomic settlement for outpost charges.
   bus.on('economy:chargeCredits', (p) => {
     const amt = Math.max(0, Math.round(p.amount || 0));
-    state.player.credits = Math.max(0, (state.player.credits || 0) - amt);
+    const current = state.player.credits || 0;
+    if (p.requireFull) {
+      if (current < amt || (p.expectedCredits != null && current !== p.expectedCredits)) {
+        p.result = false;
+        return;
+      }
+      if (typeof p.commit === 'function' && p.commit() !== true) {
+        p.result = false;
+        return;
+      }
+      state.player.credits = current - amt;
+      p.result = true;
+      return;
+    }
+    state.player.credits = Math.max(0, current - amt);
   });
   bus.on('economy:grantCredits', (p) => {
     const amt = Math.max(0, Math.round(p.amount || 0));
@@ -921,12 +943,13 @@ test('local-map ownership markers make all three jobs distinct and actionable', 
     {
       specId: 'spec_refinery', kind: 'claim-refinery', glyph: '▣', role: 'REFINERY',
       ledger: { status: 'active', stores: { inputU: 48, inputCapU: 240, outputU: 12, outputCapU: 120 }, throughput: { refineRatePerS: 0.5 } },
-      tells: [/48\/240u ore/i, /12\/120u ready/i, /0\.5 ore\/s/i],
+      // Commit df01ea648d replaced abbreviated "u" with plain "units" on player-facing lines.
+      tells: [/48\/240 units ore/i, /12\/120 units ready/i, /0\.5 ore\/s/i],
     },
     {
       specId: 'spec_relay', kind: 'claim-relay', glyph: '⬡', role: 'RELAY',
       ledger: { status: 'active', stores: { inputU: 75, inputCapU: 300, outputU: 0, outputCapU: 0 }, convoy: { etaS: 37 }, flows: { soldTotalCr: 1820 } },
-      tells: [/75\/300u freight/i, /convoy 37s/i, /1,820 cr sold/i],
+      tells: [/75\/300 units freight/i, /convoy 37s/i, /1,820 cr sold/i],
     },
     {
       specId: 'spec_bastion', kind: 'claim-bastion', glyph: '⬟', role: 'BASTION',

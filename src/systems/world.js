@@ -7598,11 +7598,33 @@ export const world = {
       const waypoint = this.state.nav.waypoint;
       const kind = payload.waypointKind || payload.kind || 'local';
       const missionId = payload.missionId;
-      const missionOwnsWaypoint = kind === 'mission' && payload.type === 'waypoint' && missionId != null
-        && waypoint?.kind === 'mission' && waypoint.missionId === missionId
-        && this.state.ui?.trackedMissionId === missionId
+      const sampleMissionId = missionId ?? bound?.data?.missionTag ?? null;
+      const sampleMission = sampleMissionId != null
+        ? this.state.missions?.active?.find((mission) => mission && mission.id === sampleMissionId
+          && mission.status === 'active' && mission.storyTag === 'campaign47a:b0:recovery')
+        : null;
+      const targets47aSampleBody = !payload.recoverySource && (
+        payload.contract47aSample === true
+        || (kind === 'mission' && bound?.data?.contract47aSample === true)
+      );
+      if (targets47aSampleBody) {
+        const validSampleBody = !!(bound && bound.alive !== false && bound.id === targetEntityId
+          && bound.data?.contract47aSample === true
+          && sampleMission && sampleMission.params?.sampleRecovered === false
+          && sampleMission.params?.blackLineTug?.phase !== 'lost'
+          && (!sampleMission.destSectorId || sampleMission.destSectorId === this.state.world.currentSectorId)
+          && bound.data.missionTag === sampleMission.id
+          && (!payload.stable || resolveEntitySelection(this.state, payload.stable) === bound)
+          && Number.isFinite(bound.pos?.x) && Number.isFinite(bound.pos?.z));
+        if (!validSampleBody) return null;
+        pos.x = bound.pos.x; pos.z = bound.pos.z;
+      }
+      const resolvedMissionId = targets47aSampleBody ? sampleMission.id : missionId;
+      const missionOwnsWaypoint = kind === 'mission' && payload.type === 'waypoint' && resolvedMissionId != null
+        && waypoint?.kind === 'mission' && waypoint.missionId === resolvedMissionId
+        && this.state.ui?.trackedMissionId === resolvedMissionId
         && (!waypoint.sectorId || waypoint.sectorId === this.state.world.currentSectorId)
-        && this.state.missions?.active?.some(mission => mission.id === missionId && mission.status === 'active');
+        && this.state.missions?.active?.some(mission => mission.id === resolvedMissionId && mission.status === 'active');
       const sameMissionBody = missionOwnsWaypoint && bound?.id === targetEntityId && payload.stable && waypoint.stable
         && resolveEntitySelection(this.state, waypoint.stable) === bound
         && Number.isFinite(bound.pos?.x) && Number.isFinite(bound.pos?.z);
@@ -7619,13 +7641,17 @@ export const world = {
         && pos.x === waypoint.pos?.x && pos.z === waypoint.pos?.z;
       this.state.nav.route = null;
       this.state.nav.autoTravel = false;
-      this.state.nav.waypoint = sameScaleFix ? waypoint : sameMissionFix ? { ...waypoint, pos } : {
-        kind: scaleTrack || (kind === 'mission' && !payload.recoverySource) ? 'local' : kind,
+      this.state.nav.waypoint = sameScaleFix ? waypoint
+        : sameMissionFix ? { ...waypoint, pos, ...(targets47aSampleBody ? { contract47aSample: true } : {}) } : {
+        kind: scaleTrack || (kind === 'mission' && !payload.recoverySource && !targets47aSampleBody) ? 'local' : kind,
         label,
         reason: payload.reason || label,
         pos,
         ...(payload.recoverySource ? { missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
+        ...(targets47aSampleBody ? { missionId: sampleMission.id, stationId: null,
+          sectorId: sampleMission.destSectorId || this.state.world.currentSectorId,
+          contract47aSample: true } : {}),
         // DEMO-ADV-2: the berth key stamps the course it plots with its own provenance, so the
         // opening rail can retire exactly that run and never a course the pilot plotted. Carried
         // verbatim from the ui:setCourse payload; a chart or radar course has neither field.
@@ -7670,6 +7696,7 @@ export const world = {
         ...(payload.rendezvous === true && stableTarget ? { rendezvous: true } : {}),
         ...(payload.recoverySource ? { missionId: payload.missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
+        ...(targets47aSampleBody ? { missionId: sampleMission.id, contract47aSample: true } : {}),
       };
       if (stableTarget) this.state.nav.autopilot.stable = stableTarget;
       // Flying to a job that already owns the marker: the course is the ship's, the mark stays the job's.

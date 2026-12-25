@@ -3047,10 +3047,14 @@ export const missionStoryOps = {
     const source = this._resolveContract47aSampleSource(mission);
     const waypoint = this.state.nav?.waypoint;
     const binding = mission.params.sampleSource;
-    const replaceOwnFix = source?.type === 'asteroid' && binding && waypoint?.kind === 'mission'
-      && waypoint.missionId === mission.id && !waypoint.onboarding && waypoint.recoverySource
-      && (waypoint.targetEntityId !== source.id || ['sectorId', 'fieldId', 'slotId', 'resourceSlotId']
-        .some(key => waypoint.recoverySource[key] !== binding[key]));
+    const replaceOwnFix = waypoint?.kind === 'mission' && waypoint.missionId === mission.id && !waypoint.onboarding
+      && (
+        (source?.data?.contract47aSample === true && source.id != null
+          && (waypoint.targetEntityId !== source.id || !waypoint.stable || !!waypoint.recoverySource))
+        || (source?.type === 'asteroid' && binding && waypoint.recoverySource
+          && (waypoint.targetEntityId !== source.id || ['sectorId', 'fieldId', 'slotId', 'resourceSlotId']
+            .some(key => waypoint.recoverySource[key] !== binding[key])))
+      );
     // Track the cold-start contract, but leave nav free while the staged tutorial owns the opening
     // waypoint (onboarding builds markerId/onboarding:true). After tutorial:finished, release
     // restores mission/story navigation ownership. The scene can admit a better source between

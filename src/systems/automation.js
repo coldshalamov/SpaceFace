@@ -3027,19 +3027,20 @@ export const automation = {
     return true;
   },
 
-  decommissionOutpost(id) {
+  decommissionOutpost(id, opts = null) {
     const a = this.state.automation;
     const idx = a.outposts.findIndex((o) => o.id === id);
     if (idx < 0) return false;
     if (this._outpostTransfers?.has(a.outposts[idx])) return false;
-    if ((a.outposts[idx].storage || 0) >= 1 || outpostInputUsed(a.outposts[idx]) >= 1) {
+    const allowNonEmpty = opts && opts.allowNonEmpty === true;
+    if (!allowNonEmpty && ((a.outposts[idx].storage || 0) >= 1 || outpostInputUsed(a.outposts[idx]) >= 1)) {
       this.toast('Collect output and stored inputs first.', 'warn');
       return false;
     }
     this._releaseOutpostEntity(a.outposts[idx]);
     a.outposts.splice(idx, 1);
     this.bus.emit('automation:outpostsChanged', { id, action: 'decommissioned' });
-    this.toast('Outpost decommissioned', 'info');
+    if (!opts || opts.silent !== true) this.toast('Outpost decommissioned', 'info');
     return true;
   },
 

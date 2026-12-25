@@ -2342,7 +2342,7 @@ export const claims = {
       const definition = OUTPOST_BY_ID.get(outpost.defId);
       if (!definition?.retiredInto) continue;
       if (bodies.some(body => body.retiredOutpostId === outpost.id)) {
-        owner.decommissionOutpost(outpost.id); continue;
+        owner.decommissionOutpost(outpost.id, { allowNonEmpty: true, silent: true }); continue;
       }
       const specialization = BODY_SPECIALIZATION_BY_ID.get(definition.retiredInto);
       const hasPosition = Number.isFinite(outpost.pos?.x) && Number.isFinite(outpost.pos?.z);
@@ -2360,12 +2360,16 @@ export const claims = {
       const amount = Math.max(0, Number(outpost.storage) || 0);
       const goodId = outpost.storageGoodId || outpostOutputGoodId(definition);
       if (amount > 0) body.spec.store.output[goodId] = amount;
+      for (const [inputId, rawQty] of Object.entries(outpost.inputStock || {})) {
+        const inputQty = Math.max(0, Number(rawQty) || 0);
+        if (inputQty > 0) body.spec.store.input[inputId] = (body.spec.store.input[inputId] || 0) + inputQty;
+      }
       // A nonempty old bank keeps its commodity identity, even when it exceeds a new cap.
       body.spec.upkeepDebt = Math.max(0, Number(outpost.upkeepDebt) || 0);
       if (outpost.status === 'raided') {
         body.spec.status = 'raided'; body.spec.statusUntil = (state.simTime || 0) + Math.max(0, Number(outpost.raidCooldown) || 0);
       } else if (outpost.status === 'distressed' && body.spec.upkeepDebt > 0) body.spec.status = 'cold';
-      if (!owner.decommissionOutpost(outpost.id)) continue;
+      if (!owner.decommissionOutpost(outpost.id, { allowNonEmpty: true, silent: true })) continue;
       bodies.push(body);
       this._receipt(body, 'outpost_refinery_retired', 'Outpost re-chartered as an Industrial Refinery; stored goods retained',
         { outpostId: outpost.id, goodId, qty: amount });
@@ -2418,7 +2422,7 @@ export const claims = {
       // Release through automation's public mutation method (fail-closed). An event here would be
       // descriptive only: automation has no releaseOutpost subscriber and remains the sole writer.
       const released = automationSystem && typeof automationSystem.decommissionOutpost === 'function'
-        ? automationSystem.decommissionOutpost(o.id)
+        ? automationSystem.decommissionOutpost(o.id, { allowNonEmpty: true, silent: true })
         : false;
       if (!released) { receipt.kept += 1; continue; }
       if (a.outposts.some((x) => x.id === o.id)) { receipt.kept += 1; continue; }
@@ -2449,8 +2453,13 @@ export const claims = {
         } else {
           // banked production carries over as the real output good (may exceed the new cap —
           // grandfathered; caps gate new intake, migration never destroys goods)
-          body.spec.store.output[outpostOutputGoodId(def)] = qty;
+          const outputGoodId = o.storageGoodId || outpostOutputGoodId(def);
+          body.spec.store.output[outputGoodId] = qty;
         }
+      }
+      for (const [inputId, rawQty] of Object.entries(o.inputStock || {})) {
+        const inputQty = Math.max(0, Number(rawQty) || 0);
+        if (inputQty > 0) body.spec.store.input[inputId] = (body.spec.store.input[inputId] || 0) + inputQty;
       }
       state.claims.bodies.push(body);
       this._receipt(body, 'migrated', 'Re-chartered from sector outpost');
