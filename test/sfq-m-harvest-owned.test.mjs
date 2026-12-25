@@ -140,19 +140,20 @@ test('shooting the core apart is final and pays nothing', () => {
 
 test('the ordinary sector-day roll (seed 4242) draws it off the starter corridor and it fires there without force', () => {
   const zones = zonesForSector(SECTOR);
-  // One seed's 60-day window shifts with any change to the shared pool (4242 now first draws it on
-  // day 84), so the 60-sector-day reach is read across seeds.
+  // One seed's first draw shifts with any change to the shared pool (4242 now waits until day 84),
+  // so the reach is read over an unpicked run of seeds.
   const firstDraw = (seed) => {
-    for (let day = 0; day < 360; day++) {
+    for (let day = 0; day < 120; day++) {
       const item = planEncountersDay(seed, SECTOR, day, zones).find((row) => row.shapeId === SHAPE);
       if (item) return { day, item };
     }
     return null;
   };
-  const draws = [SEED, 1, 7, 99, 8008, 12345].map(firstDraw);
-  assert.ok(draws.every(Boolean), `${SHAPE} is drawn by the ordinary roll in ${SECTOR}`);
-  assert.ok(draws.filter((draw) => draw.day < 60).length >= 5, 'it normally turns up within 60 sector-days');
-  const planned = draws[0].item;
+  const draws = Array.from({ length: 24 }, (_, i) => firstDraw(i + 1));
+  assert.ok(draws.every(Boolean), `${SHAPE} is drawn within 120 sector-days on every seed`);
+  assert.ok(draws.filter((draw) => draw.day < 60).length >= 22, 'it normally turns up within 60 sector-days');
+  const planned = firstDraw(SEED)?.item;
+  assert.ok(planned, `${SHAPE} is drawn by the ordinary roll for seed ${SEED}`);
   assert.ok(ENCOUNTERS[SHAPE].zoneTypes.includes(planned.zoneType), 'it lands on one of its authored zone types');
   const helios = zonesForSector('sector_helios_prime');
   for (let day = 0; day < 60; day++) {

@@ -1,5 +1,5 @@
 // The title worker prepares code before the run is chosen (b59ea43148); the lane then posts init.
-// This checks the lane's live forwards on that channel and the boot's completion mark.
+// This checks what that init carries, the lane's live forwards on the channel and the boot's mark.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -40,8 +40,9 @@ function fakeWorkerRig(t) {
   return { workers, WorkerImpl: FakeWorker, host };
 }
 
-test('a settings edit after the lane sends init reaches the worker exactly once', async (t) => {
+test('the lane init carries the contract and census, and a later settings edit reaches the worker once', async (t) => {
   const rig = fakeWorkerRig(t);
+  const census = { bytes: new SharedArrayBuffer(8), digest: 'c'.repeat(64) };
   rig.host.start({ WorkerImpl: rig.WorkerImpl, now: () => 0 });
   const worker = rig.workers[0];
   let lane = null;
@@ -53,13 +54,23 @@ test('a settings edit after the lane sends init reaches the worker exactly once'
     registry: {}, bus,
     flags: { lane: 'worker', warnings: [], sab: false },
     host: rig.host,
+    census,
+    helpers: { scenarioContract: { scenario: 'contract-doc' }, scenarioContractPath: 'p/47a.json',
+      scenarioContractHash: 'abc' },
   });
   assert.ok(lane, 'the adopted channel builds the lane');
   worker.emit({ kind: 'boot', workerDataPresent: false });
   const inits = worker.delivered.filter((m) => m.kind === 'init');
   assert.equal(inits.length, 1, 'one init, on the prepared worker');
   const init = inits[0];
+  // The worker has no filesystem and must not fetch its own census: both ride the init.
+  assert.deepEqual(init.scenarioContract, { scenario: 'contract-doc' });
+  assert.equal(init.scenarioContractPath, 'p/47a.json');
+  assert.equal(init.scenarioContractHash, 'abc');
+  assert.equal(init.modelTruthCensusBytes, census.bytes, 'the page census is shared, not copied');
+  assert.equal(init.modelTruthCensusDigest, census.digest);
   worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    modelTruthCensusDigest: init.modelTruthCensusDigest,
     leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
   await lane.readyPromise;
 

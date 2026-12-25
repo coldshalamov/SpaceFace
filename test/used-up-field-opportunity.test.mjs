@@ -204,6 +204,8 @@ test('the onward seam re-materializes after sector eviction; a mined rock stays 
       .sort((a, b) => String(a.data.asteroidSlotId).localeCompare(String(b.data.asteroidSlotId)));
     assert.ok(!back.some((e) => e.data.asteroidSlotId === minedSlot),
       `seed ${seed}: the mined rock stays mined`);
+    assert.equal(new Set(back.map((e) => e.data.asteroidSlotId)).size, back.length,
+      `seed ${seed}: one rock per spot`);
     // A spot occupied at first placement may fill on return, always at its recorded position.
     const slotPos = (rocks) => rocks.map((e) => ({ slot: e.data.asteroidSlotId, x: e.pos.x, z: e.pos.z }));
     const spots = nextFieldOpportunityRecord(h.state, HELIOS).rockSpots;

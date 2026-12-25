@@ -688,8 +688,13 @@ test('LIFE-28: failed expansion (allocation refused) keeps the former frame usab
   await f.settle();
   const after = f.lane.getDiagnostics();
   assert.equal(after.poseTable.tick, goodTick, 'stale receipts changed nothing');
-  assert.equal(expansionOf(after).pendingGeneration, -1, 'a foreign incarnation opens nothing');
+  assert.equal(expansionOf(after).staleReceipts, 0, 'the channel drops a foreign incarnation before the lane counts it');
   assert.equal(expansionOf(after).activations, 0);
+
+  // The same receipt under the live tag does arrive, and is refused: nothing is pending for it.
+  const { generation, incarnation, attemptId } = f.posts.find(m => m.kind === 'renderTableExpansionRequest');
+  f.injectToLane({ kind: 'renderTableExpansionCandidate', generation, incarnation, attemptId });
+  assert.equal(expansionOf(f.lane.getDiagnostics()).staleReceipts, 1, 'a settled generation cannot reopen');
 });
 
 const beamWeaponId = SHIPPED_WEAPONS.find(def => def.id !== 'wpn_incinerator_m').id;
