@@ -110,6 +110,7 @@ export function observeProductionTender(runtime) {
 
 // Names the other hull, so a red run says who drifted into the tender.
 function describeBody(e) {
+  if(!e?.pos)return 'no other hull';
   const d=e.data||{};
   return [e.type,d.defId,d.worldRecordId||d.activityActorSlotId||d.activityObjectSlotId,d.jobId,d.ai?.role||d.role,
     `at ${Math.round(e.pos.x)},${Math.round(e.pos.z)}`,`speed ${Math.hypot(e.vel?.x||0,e.vel?.z||0).toFixed(1)}`].filter(Boolean).join(' ');
@@ -124,10 +125,10 @@ export function assertTenderNativeContacts(native, record, tick) {
     native.world.contactPair(collider,other,manifold=>{
       for(let i=0;i<manifold.numContacts();i++){
         const depth=manifold.contactDist(i);
-        if(depth<worst.depth)worst={depth,actorId:record.entity.id,targetId:target.entity.id,other:describeBody(target.entity)};
+        if(depth<worst.depth)worst={depth,actorId:record.entity.id,targetId:target.entity.id,other:target.entity};
       }
     });
   });
-  assert.ok(worst.depth>=-.05,`tick ${tick}: tender native contact ${worst.actorId}/${worst.targetId} depth ${worst.depth} with ${worst.other}`);
+  assert.ok(worst.depth>=-.05,`tick ${tick}: tender native contact ${worst.actorId}/${worst.targetId} depth ${worst.depth} with ${describeBody(worst.other)}`);
   return worst;
 }

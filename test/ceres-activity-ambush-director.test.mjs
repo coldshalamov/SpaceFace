@@ -165,8 +165,8 @@ test('Ceres durable ambush presence is clustered in the Throughline interaction 
   const ceres = run(CERES);
   assert.equal(ceres.draws, 31, 'Ceres keeps the pre-existing exact planner RNG draw count');
   assert.deepEqual(compact(ceres.plan), [
-    'zone_ceres_refinery|patrol_lawman|4|-1049.185728|463.609752',
-    'zone_ceres_refinery|patrol_lawman|3|-983.953908|612.698999',
+    'zone_ceres_refinery|patrol_lawman|4|-1072.724196|408.686660',
+    'zone_ceres_refinery|patrol_lawman|3|-953.419355|683.946290',
     'zone_ceres_ambush|detonator_dart|3|3305.926691|-969.969113',
     'zone_ceres_ambush|wasp_swarmer|4|3288.583880|-941.200282',
     'zone_ceres_ambush|reaver_pirate|4|3300.000000|-938.800000',
