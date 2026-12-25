@@ -280,3 +280,20 @@ test('B071 a hard sector exit tears the body down and re-entry respawns the same
   assert.equal(newCore.data.missionTag, mission.id);
   h.sim.dispose();
 });
+
+test('a tow accepted before the yard rule is not handed back inside the delivery yard', () => {
+  const h = boot();
+  const mission = forceOffer(h, 'station_ceres');
+  const core = slagCore(h, mission);
+  const station = destStation(h, mission);
+  // An older save remembers a pickup 200 WU from the dock.
+  mission.params.towHome = { x: station.pos.x - 200, z: station.pos.z };
+  h.sim.bus.emit('ui:abandonMission', { missionId: mission.id, keepTow: true });
+  h.state.simTime += 121;
+  h.missionsSys.update(1 / 60, h.state);
+  assert.ok(Math.hypot(core.pos.x - station.pos.x, core.pos.z - station.pos.z) > 700,
+    'the yard crew leaves it outside the delivery radius');
+  h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+  assert.equal(mission.status, 'active', 'docking alone pays nothing');
+  h.sim.dispose();
+});

@@ -3439,7 +3439,8 @@ export const missionObjectiveOps = {
     const core = this.state.entities.get(m.targetEntityIds[0]);
     if (!core?.alive || core.data?.missionTag !== m.id || physicalRoleOf(core) !== PHYSICAL_ROLE.SLAG_CORE) return;
     retry.returnAt = null;
-    const { x, z } = m.params.towHome;
+    // An older save's pickup may sit inside the delivery yard, where docking alone pays.
+    const { x, z } = outsideBerth(m.params.towHome, starterBuoySpec(m, sectorLocalToGlobalForSector) ? null : this._missionBerthPos(m), 0);
     Object.assign(core.pos, { x, z });
     if (core.prevPos) Object.assign(core.prevPos, { x, z });
     Object.assign(core.vel, { x: 0, z: 0 });
