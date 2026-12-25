@@ -612,7 +612,7 @@ export function normalizeHeliosFreightTallyList(rows) {
 export function heliosFreightTallies(state) {
   return normalizeHeliosFreightTallyList(state && state.traffic && state.traffic.heliosFreightTallies);
 }
-export const HELIOS_BERTH_MAX_DRIFT = 20;
+export const HELIOS_BERTH_MAX_DRIFT = 4;
 export function lawPresenceRole(role) {
   return role === 'patrol' || role === 'escort';
 }

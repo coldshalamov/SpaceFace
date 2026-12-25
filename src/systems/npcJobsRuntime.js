@@ -245,6 +245,9 @@ const HELIOS_STARTER_FIELD_ID = 'f_helios_starter';
 const HELIOS_STARTER_MINER_SHIFT_S = 6;
 const HELIOS_SEAM_MINER_SLOT_ID = 'helios_seam_miner';
 const HELIOS_STARTER_ROCK_MAX_DRIFT = 20;
+// A face still moving this fast this far from its mark has been knocked loose: work another one.
+const HELIOS_STARTER_ROCK_CHASE_DRIFT = 4;
+const HELIOS_STARTER_ROCK_CHASE_WU = 48;
 // A miner's lot changes hands only across a shared berth: the receiving hull must load within
 // this of where the lot was set down (a station's berth spread, not a sector).
 const LOT_HANDOFF_RANGE = 260;
@@ -813,6 +816,10 @@ function heliosFaceBinding(entry) {
     && entry.job.kind === NPC_JOB_KIND.MINER && entry.sectorId === HELIOS_STARTER_SECTOR_ID
     && typeof b.identityKey === 'string' && b.identityKey.length <= 512
     && b.identityKey.startsWith(`${HELIOS_STARTER_SECTOR_ID}:f_helios_starter:`) ? b : null;
+}
+
+function starterRockDrift(rock) {
+  return rock?.vel ? Math.hypot(rock.vel.x || 0, rock.vel.z || 0) : 0;
 }
 
 function starterRockMineable(rock) {
@@ -4286,6 +4293,7 @@ export const npcJobsRuntime = {
     let best = null;
     forEachFieldRock(this.state, (rock) => {
       if (!starterRockMineable(rock) || heliosClaimAwaitingWitness(this.state, rock)) return;
+      if (starterRockDrift(rock) > HELIOS_STARTER_ROCK_CHASE_DRIFT) return;
       const dx = rock.pos.x - ax;
       const dz = rock.pos.z - az;
       const d2 = dx * dx + dz * dz;
@@ -4307,6 +4315,9 @@ export const npcJobsRuntime = {
     const binding = !field.authored && heliosFaceBinding(entry);
     if (!field.authored && entry.job.payload?.heliosWorkFace
       && (!binding || heliosFaceKey(rock) !== binding.identityKey)) return null;
+    const mark = field.waypoint.pos;
+    if (mark && rock?.pos && starterRockDrift(rock) > HELIOS_STARTER_ROCK_CHASE_DRIFT
+      && Math.hypot(rock.pos.x - mark.x, rock.pos.z - mark.z) > HELIOS_STARTER_ROCK_CHASE_WU) return null;
     return starterRockMineable(rock) && !heliosClaimAwaitingWitness(this.state, rock) ? rock : null;
   },
 

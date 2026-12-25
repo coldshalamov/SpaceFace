@@ -1249,7 +1249,9 @@ export const mining = {
 
     const miner = state.entities.get(minerId);
     const piloted = minerId === state.playerId;
-    const impact = this._beamContactPoint(ast, miner, piloted);
+    const impact = !piloted && isHeliosShiftCrew(miner, ast)
+      ? this._nearestSeamPoint(ast, this._beamContactPoint(ast, miner, false))
+      : this._beamContactPoint(ast, miner, piloted);
     const seam = this._seamYield(ast, impact, miner, piloted ? def.surfaceCut : null);
     const contact = (piloted && seam.point) || impact || this._surfacePoint(ast, miner);
     const workingBeam = piloted && this._beaming && this._lockTargetId === ast.id;
@@ -3358,6 +3360,19 @@ export const mining = {
     return rayCircleContact(miner.pos, aim, ast.pos, ast.radius || 6);
   },
 
+  // A claim crew reads its own face: the beam goes on the seam nearest the side it works from.
+  // Aimed at the rock's centre, a six-second shift landed off-seam and knocked nothing loose.
+  _nearestSeamPoint(ast, contact) {
+    let best = contact, bestDistance = Infinity;
+    if (!contact) return best;
+    for (const seam of this._ensureAsteroidSeams(ast)) {
+      const point = seamWorldPoint(ast, seam);
+      const distance = Math.hypot(point.x - contact.x, point.z - contact.z);
+      if (distance < bestDistance) { best = point; bestDistance = distance; }
+    }
+    return best;
+  },
+
   // Pointer aim names a point on the projected face. Stick aim cuts along the
   // projected ray. Both can reach the seam marks the scanner draws inside the rock.
   _seamYield(ast, impact, miner, profile) {
@@ -3722,6 +3737,12 @@ function rayCircleContact(origin, aim, center, radius) {
   const t = t0 >= 0 ? t0 : t1 >= 0 ? t1 : null;
   if (t == null) return null;
   return { x: origin.x + dx * t, z: origin.z + dz * t };
+}
+
+function isHeliosShiftCrew(miner, ast) {
+  const data = miner?.data;
+  return data?.minerShiftRockId === ast.id && (data.activityActorSlotId === 'helios_starter_cutter'
+    || data.activityActorSlotId === 'helios_seam_miner');
 }
 
 function seamWorldPoint(ast, seam) {

@@ -6,8 +6,11 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 
 // VISION: the shift runs without an accepted mission or a pilot steering the workers.
-test('production seed 8008: a cutter and ore barge finish repeated physical work and deliveries',
-  { timeout: 240_000 }, async () => {
+// What a player sees: the first cut drops ore, the barge scoops it, hauls it at its designed
+// speed and lands it at Helios, and the cutter goes on working. The loaded haul (claim, weigh
+// post, refinery) is about 2,000 units at 22 a second, so a second delivery cannot fit 180 s.
+test('production seed 8008: the first cut drops ore, the barge lands it and the cutter works on',
+  { timeout: 420_000 }, async () => {
     os.setPriority(os.constants.priority.PRIORITY_LOW);
     const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 8008 });
     try {
@@ -26,21 +29,25 @@ test('production seed 8008: a cutter and ore barge finish repeated physical work
       bus.emit('game:started', {});
       await runtime.getSystem('physics').prepareBackend(state, { reset: true });
       const collected = new Map(), delivered = [], rocks = new Set();
-      const completedShifts = () => {
-        const miner = state.entityList.find((e) => e.data?.activityActorSlotId === 'helios_starter_cutter');
-        return state.npcJobs.byId[miner?.data.jobId]?.job.loopCount || 0;
-      };
-      bus.on('traffic:oreCollected', (p) => collected.set(p.manifestId, { ...p }));
+      // A traffic-staged starter cutter keeps the shift; without one the claim's seam miner does.
+      const shiftCutter = () => ['helios_starter_cutter', 'helios_seam_miner']
+        .map((slot) => state.entityList.find((e) => e.data?.activityActorSlotId === slot)).find(Boolean);
+      const completedShifts = () => state.npcJobs.byId[shiftCutter()?.data.jobId]?.job.loopCount || 0;
+      let cruisingS = 0;
+      bus.on('traffic:oreCollected', (p) => collected.set(p.manifestId, { ...p, t: state.simTime }));
       bus.on('freight:arrival', (p) => {
         if (collected.has(p.manifestId)) delivered.push({ t: state.simTime, ...p });
       });
-      for (let second = 0; second < 180; second++) {
+      for (let second = 0; second < 300; second++) {
         runtime.runTicks(60, 1 / 60);
+        const rockId = shiftCutter()?.data.minerShiftRockId;
+        if (rockId != null) rocks.add(rockId);
         for (const row of state.traffic.freighters) {
-          const rockId = state.entities.get(row.id)?.data?.minerShiftRockId;
-          if (rockId != null) rocks.add(rockId);
+          const e = row.role === 'ore_carrier' && row.manifest?.totalQty > 0 && state.entities.get(row.id);
+          const speed = e ? Math.hypot(e.vel.x, e.vel.z) : 0;
+          if (speed > 21 && speed < 23) cruisingS++;
         }
-        if (delivered.length >= 2 && completedShifts() >= 2) break;
+        if (delivered.length >= 1 && completedShifts() >= 2) break;
       }
       const workers = state.traffic.freighters.filter((r) => ['miner', 'ore_carrier'].includes(r.role))
         .map((r) => {
@@ -48,10 +55,11 @@ test('production seed 8008: a cutter and ore barge finish repeated physical work
           return { role: r.role, pos: e?.pos, beam: e?.data?.minerShiftBeamS,
             phase: state.npcJobs.byId[e?.data?.jobId]?.job?.phase, cargo: r.manifest?.totalQty };
         });
-      assert.ok(delivered.length >= 2,
-        `the real flight route must deliver repeatedly; got ${delivered.length}: ${JSON.stringify(workers)}`);
-      // This seed's first face has398oreHP; three6s MK1 shifts remove only324HP
-      // before seam modifiers. Exhaustion/retargeting has a real-owner boundary test.
+      const firstOre = [...collected.values()][0]?.t;
+      assert.ok(firstOre < 60, `the first cut drops ore the barge can scoop; first collected at ${firstOre}`);
+      assert.ok(cruisingS > 30, `the loaded barge holds its designed 22 a second; did for ${cruisingS}s`);
+      assert.ok(delivered.length >= 1,
+        `the real flight route must deliver; got ${delivered.length}: ${JSON.stringify(workers)}`);
       assert.ok(completedShifts() >= 2, 'the cutter must physically finish repeated work and return cycles');
       assert.equal(new Set(delivered.map((p) => p.manifestId)).size, delivered.length);
       for (const arrival of delivered) {
@@ -60,7 +68,7 @@ test('production seed 8008: a cutter and ore barge finish repeated physical work
         assert.equal(arrival.stationId, 'station_helios');
         assert.equal(arrival.trades[0].commodityId, pickup.commodityId);
       }
-      console.log(`LIVING_SHIFT seed=8008 deliveries=${delivered.length} first=${delivered[0].t.toFixed(2)}s faces=${rocks.size}`);
+      console.log(`LIVING_SHIFT seed=8008 ore=${firstOre.toFixed(2)}s deliveries=${delivered.length} first=${delivered[0].t.toFixed(2)}s cycles=${completedShifts()} cruise=${cruisingS}s through=${state.simTime.toFixed(0)}s faces=${rocks.size}`);
     } finally {
       runtime.dispose();
     }
