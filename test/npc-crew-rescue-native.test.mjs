@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stableId } from '../src/ai/contracts.js';
+import { systemCadenceTicks } from '../src/sim/schedule.js';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { crewRescueNativeFixture } from './fixtures/npc-crew-rescue-native.mjs';
@@ -58,7 +59,9 @@ for (const restore of [false, true]) test(`native ordinary crew rescue ${restore
       assert.ok(envelope.data?.combat || envelope.combat, 'whole save envelope');
       assert.equal(save.loadEnvelope(envelope), true);
       f.physics._finishNativeRestore(); f.state.mode = 'flight';
-      assert.equal(await f.physics.prepareBackend(f.state), true); f.step(2);
+      assert.equal(await f.physics.prepareBackend(f.state), true);
+      // The job runtime turns at 10 Hz and re-claims a saved casualty on its first turn after Continue.
+      f.step(systemCadenceTicks('npcJobsRuntime'));
       const resolve = id => f.state.entityList.filter(e => e.alive && e.data?.worldRecordId === id);
       assert.equal(resolve(ids.tender).length, 1); assert.equal(resolve(ids.casualty).length, 1);
       [tender] = resolve(ids.tender); [casualty] = resolve(ids.casualty);
