@@ -239,7 +239,7 @@ for (const slung of [false, true]) {
   });
 }
 
-test('X-02 the bridge: before the latch the wing is denied; after it the player at (0,0) is legal', () => {
+test('X-02 the bridge: before the latch the wing is denied, and the latch that ends the lesson sends it off', () => {
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
@@ -249,17 +249,17 @@ test('X-02 the bridge: before the latch the wing is denied; after it the player 
   assert.equal(authorizeAIEngagement({ state: h.state, self: wing, target: player }).ok !== true, true,
     'hold_fire refuses before the latch');
   // A different hostile at the same spot is still denied by station protection.
-  const impostor = h.ob.helpers && null;
   const stranger = { id: 777, type: 'ship', alive: true, team: 1, pos: { x: 200, z: 0 },
     data: { onboardingRaidWing: false, ai: { roe: 'weapons_free', motive: 'raid',
       engagementTrigger: 'provoked', zoneId: 'helios', approachTelegraph: 'shown' } } };
   h.entities.set(777, stranger);
   const out = authorizeAIEngagement({ state: h.state, self: stranger, target: player });
   assert.equal(out.ok !== true, true, 'a different hostile at the same spot is still denied');
-  // After the latch: roe goes free and the bridge admits the wing specifically.
+  // Roping the raider is the whole lesson, so the same latch releases the wing (a2516702c7).
   h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(wing.data.ai.roe, 'weapons_free');
-  assert.equal(isOnboardingRaidWingAuthorized(h.state, wing, player), true);
+  assert.equal(raid.wingDone, true);
+  assert.equal(wing.data.ai.roe, 'hold_fire');
+  assert.equal(isOnboardingRaidWingAuthorized(h.state, wing, player), false);
   assert.ok(h.comms.some((c) => c.text === 'Hands off his boat.'), 'the wing speaks for its crew');
 });
 
@@ -278,25 +278,14 @@ test('X-02 at 18 hull the wing flees, disarms, and the bridge closes behind it',
   assert.ok(h.comms.some((c) => c.text === "Not for his cut. I'm gone."), 'the exit speaks once');
 });
 
-test('X-02 the wing speaks once per arming, including after a player-death restage', () => {
+test('X-02 a second latch on the raider adds no wing line', () => {
   const h = rig();
   const raid = stage(h);
-  const wing = h.entities.get(raid.ids.wing);
-  const openings = () => h.comms.filter((c) => c.text === 'Hands off his boat.').length;
   h.bus.emit('tether:latched', { targetId: raid.ids.raider });
+  const said = h.comms.length;
   h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(openings(), 1, 're-latching an armed wing does not repeat its opening');
-  assert.equal(wing.data.ai.roe, 'weapons_free');
-
-  h.ob._respawnRaidRaider(null);
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(openings(), 1, 'gun-kill restage keeps the armed wing quiet');
-
-  h.bus.emit('player:death');
-  assert.equal(wing.data.ai.roe, 'hold_fire');
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(openings(), 2, 'the disarmed wing announces its next arming');
-  assert.equal(wing.data.ai.roe, 'weapons_free');
+  assert.equal(h.comms.length, said);
+  assert.equal(h.comms.filter((c) => c.text === 'Hands off his boat.').length, 1);
 });
 
 test('X-02 restages keep the wing id; after wingDone no wing respawns', () => {
@@ -337,26 +326,20 @@ test('X-02 a wing stray into the towed raider converges like a gun kill', () => 
 // X-02 review round 2: a morale scatter exits through pirateDisengage's markFleeing shape —
 // fsm/passive/pirateDisengaged over a FLEE record — without touching wingDone. A later latch
 // must adopt that honest exit, not restamp a dead-letter ATTACK_RUN on a routed hull.
-test('X-02 a morale-scattered wing is adopted as done and never re-arms', () => {
+test('X-02 a morale-scattered wing is adopted as done and never arms', () => {
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(wing.data.ai.roe, 'weapons_free');
-  assert.equal(wing.data.combat.targetId, 1);
   // markFleeing's shape, as a tumble-shock rout would leave it.
   wing.data.ai.fsm = 'flee';
   wing.data.ai.passive = true;
   wing.data.ai.pirateDisengaged = true;
-  wing.data.ai.roe = 'hold_fire';
-  const openings = () => h.comms.filter((c) => c.text === 'Hands off his boat.').length;
-  assert.equal(openings(), 1);
   h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(raid.wingDone, true, 'the rout is adopted, not re-armed');
+  assert.equal(raid.wingDone, true, 'the rout is adopted, not armed');
   assert.equal(wing.data.ai.roe, 'hold_fire', 'no dead-letter weapons_free');
-  assert.equal(wing.data.ai.forcePlayerTarget, false, 'the player pin clears with the slot');
-  assert.equal(wing.data.combat.targetId, null, 'the stale target clears');
-  assert.equal(openings(), 1, 'a routed wing does not announce a second arming');
+  assert.equal(wing.data.ai.forcePlayerTarget, false);
+  assert.equal(h.comms.filter((c) => c.text === 'Hands off his boat.').length, 0,
+    'a routed wing does not announce itself');
   // _stepRaidWing reaches the same state on its own for a scatter between beats.
   const h2 = rig();
   const raid2 = stage(h2);
@@ -372,7 +355,7 @@ test('X-02 a morale-scattered wing is adopted as done and never re-arms', () => 
 // leader-killed scatter and difficultyDirector's pin-release stamp bare forceFlee/fsm:'flee'
 // with no durable marker and are built to expire so the hull re-presses — the raider is the
 // squad's fallback leader, so a gun kill on it scatters the wing for a few seconds mid-lesson.
-test('X-02 a temporary scatter or pacing hold is not adopted — the wing still re-arms', () => {
+test('X-02 a temporary scatter or pacing hold is not adopted as the wing\'s exit', () => {
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
@@ -386,25 +369,6 @@ test('X-02 a temporary scatter or pacing hold is not adopted — the wing still 
   h.ob._stepRaidWing();
   assert.equal(raid.wingDone == null || raid.wingDone === false, true,
     'a leader-killed shock is not an exit');
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(raid.wingDone == null || raid.wingDone === false, true,
-    'the latch does not adopt a scattered wing');
-  assert.equal(wing.data.ai.roe, 'weapons_free', 'the scatter still arms for the lesson');
-  // The shock lapses (wingMorale deletes its own stamps) and the wing re-presses.
-  delete wing.data.ai.forceFlee;
-  delete wing.data.ai.fsm;
-  delete wing.data.ai._wingMoraleUntil;
-  delete wing.data.ai._moraleUntil;
-  delete wing.data.morale;
-  h.ob._stepRaidWing();
-  assert.equal(raid.wingDone == null || raid.wingDone === false, true,
-    'an expired hold leaves the slot open');
-  assert.equal(wing.data.ai.roe, 'weapons_free', 'the re-pressed wing keeps its armament');
-  // ...and its own authored exit still lands afterwards.
-  wing.hull = 18;
-  h.ob._stepRaidWing();
-  assert.equal(raid.wingDone, true, 'the scripted hull exit still works');
-  assert.equal(wing.data.ai.roe, 'hold_fire');
   // The pacing hold shape (difficultyDirector) — forceFlee alone — is likewise transient.
   const h2 = rig();
   const raid2 = stage(h2);
@@ -423,8 +387,6 @@ test('X-02 a player-death restage disarms cleanly and respects an honest exit', 
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(wing.data.ai.roe, 'weapons_free');
   // Stale pins a live fire loop could leave on the hull — the restage must drop all of them.
   wing.data.ai.huntPlayer = true;
   wing.data.combat.lockTarget = 1;
@@ -437,8 +399,6 @@ test('X-02 a player-death restage disarms cleanly and respects an honest exit', 
   assert.equal(wing.data.combat.lockTarget, null, 'a stale lock does not follow the respawn');
   assert.equal(raid.ids.wing, wing.id, 'the slot survives for the replay');
   assert.equal(raid.wingDone == null || raid.wingDone === false, true, 'a live wing is not done');
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
-  assert.equal(wing.data.ai.roe, 'weapons_free', 'the replayed lesson re-arms on the latch');
   // A wing that already routed keeps its honest record through the restage.
   const h2 = rig();
   const raid2 = stage(h2);
@@ -484,7 +444,6 @@ test('X-02 a pacing-pinned wing off-field is never egress-despawned mid-beat', (
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
   h.state.tick = 15;            // EGRESS_SCAN_TICKS boundary
   h.state.simTime = 100;
   // The pin-release shape: forceFlee + a far-future private hold, hull already off-field.
@@ -502,12 +461,6 @@ test('X-02 a pacing-pinned wing off-field is never egress-despawned mid-beat', (
   stepEgressExits(h.state, [wing], h.bus);
   assert.equal(wing.data.despawnAt == null, true, 'a stale stamp releases on the live-beat wing');
   assert.equal(wing.data._egressExitAt == null, true);
-  // The hold expiring on a still-resident hull is what re-presses the armed run.
-  delete wing.data.ai.forceFlee;
-  delete wing.data.ai._pacingFleeUntil;
-  delete wing.data.ai.moraleFleeReason;
-  assert.equal(isOnboardingRaidWingAuthorized(h.state, wing, h.entities.get(1)), true,
-    'a survived hold re-opens the fire bridge');
   // Once the beat owns the exit (wingDone) the exemption ends: the same fleeing hull at the
   // same spot takes the ordinary despawn deadline — the bound still bounds the designed exit.
   wing.hull = 18;
