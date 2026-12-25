@@ -591,9 +591,14 @@ test('all seven validated receipts produce six distinct material compositions', 
     h.player.pos.x=admitted.x;h.player.pos.z=admitted.z;
     h.state.simTime=.2;h.system._updateCeresJobActionVfx(.1);h.system._updateStationOperationVfx();
     const owner=h.system._stationOperationVfx;
-    assert.ok(owner.batch.count>=3, contract.slotId);
-    const id=owner.inspect().instances[0].kind;
-    signatures.set(id,Array.from({length:owner.batch.count},(_,i)=>owner.batch.attributes[1].getX(i)).join(','));
+    // An unload nobody accepted moves no cargo: only the idle face shows (c6b84902c5).
+    if(contract.profileIndex===1&&!contract.effectApplied){
+      assert.equal(owner.batch.count,1,contract.slotId);
+    }else{
+      assert.ok(owner.batch.count>=3, contract.slotId);
+      const id=owner.inspect().instances[0].kind;
+      signatures.set(id,Array.from({length:owner.batch.count},(_,i)=>owner.batch.attributes[1].getX(i)).join(','));
+    }
     assert.equal(h.system._liveTrailStreakCount,0);assert.equal(h.system._liveSpriteCount,0);
     h.system.destroy();
   }
@@ -628,19 +633,20 @@ test('reduced motion and flash retain static geometry at a lower cadence and amp
 });
 
 test('ore-cut retains three native full-motion bites and two reduced-motion bites', () => {
-  const runLifetime = options => {
+  // Reduced motion keeps the rails and work face and drops the moving packet (c6b84902c5).
+  const runLifetime = (options, leastSurfaces) => {
     const h=makeVfxHarness(options);let maxSurfaces=0;
     assert.ok(h.system._onCeresJobActionReceipt(h.receipts.get('ceres_seam_miner')));
     for(let frame=0;frame<10;frame++){
       h.state.simTime=(frame+1)*.1;h.system._updateCeresJobActionVfx(.1);h.system._updateStationOperationVfx();
       maxSurfaces=Math.max(maxSurfaces,h.system._stationOperationVfx.batch.count);
     }
-    assert.ok(maxSurfaces>=5,'native bites supply the conductor and surface work');
+    assert.ok(maxSurfaces>=leastSurfaces,'native bites supply the conductor and surface work');
     const result={pulses:h.system.inspect().ceresJobActions.emitted,active:h.system.inspect().ceresJobActions.active,
       surfaces:h.system._stationOperationVfx.batch.count};h.system.destroy();return result;
   };
-  assert.deepEqual(runLifetime({}),{pulses:3,active:0,surfaces:0});
-  assert.deepEqual(runLifetime({motionReduce:true,flashReduce:true}),{pulses:2,active:0,surfaces:0});
+  assert.deepEqual(runLifetime({}, 5),{pulses:3,active:0,surfaces:0});
+  assert.deepEqual(runLifetime({motionReduce:true,flashReduce:true}, 4),{pulses:2,active:0,surfaces:0});
 });
 
 test('ambient admission cannot evict hero residents and owner cleanup is selective', () => {
