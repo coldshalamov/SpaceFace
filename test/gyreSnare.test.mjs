@@ -4116,7 +4116,8 @@ test('a same-tick multi-absorb publishes absorbR for the BIGGEST meal', async ()
   // The ledger is PER TICK — a later small meal re-reads its own radius instead
   // of ratcheting to the hold's lifetime wreck.
   rock(t.sim, core.pos.x, core.pos.z + 1, 2, 5);
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // index registers
+  // With no core prelude the lane reads the live roster, so a fresh spawn is eaten on
+  // its first step.
   t.state.input.actions.gyreSnare = true; t.sim.step();
   assert.equal(t.state.gyreSnare.absorbR, 5,
     `the next tick's meal re-reads its own size (got ${t.state.gyreSnare.absorbR})`);
