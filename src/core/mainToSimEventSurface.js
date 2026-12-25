@@ -352,7 +352,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:heliosBay7Scan',
   'ui:loadingHidden',
   'ui:loadingHoldReleased',
-  'ui:navigate',
   'ui:nextPracticeShip',
   'ui:popScreen',
   'ui:pushScreen',

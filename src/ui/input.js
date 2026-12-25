@@ -1883,13 +1883,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
             const beforeTop = backlogList.scrollTop;
             backlogList.scrollTop = beforeTop + (dir === 'down' ? PAD_SCROLL_STEP_PX : -PAD_SCROLL_STEP_PX);
             if (backlogList.scrollTop !== beforeTop) {
-              bus.emit('ui:navigate', {});
               bus.emit('audio:cue', { id: 'hover' });
             }
           }
         } else {
           moveFocus(dir, backlogEl);
-          bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
         }
       }
@@ -1917,7 +1915,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       for (const dir of directions) {
         if (directionStep(dir)) {
           moveFocus(dir, root, [...listGamepadFocusables(cargoPanel), ...listGamepadFocusables(deck)]);
-          bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
         }
       }
@@ -1937,12 +1934,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (modalOpen) {
       if (def && def.id === 'station') {
         if (gp.actions.tabPrev && gp.actions.tabPrev.pressed && cycleStationTab(-1)) {
-          bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
           return;
         }
         if (gp.actions.tabNext && gp.actions.tabNext.pressed && cycleStationTab(1)) {
-          bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
           return;
         }
@@ -2015,9 +2010,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       }
 
       // CONTROLLER-1: the right stick scrolls the focused pane (right stick down = read on).
-      if (scrollFocusedPane(gp.axes.rightY, null, dt)) {
-        bus.emit('ui:navigate', {});
-      }
+      scrollFocusedPane(gp.axes.rightY, null, dt);
 
       // Direction repeat handling.
       let moved = false;
@@ -2027,7 +2020,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         moved = true;
       }
       if (moved) {
-        bus.emit('ui:navigate', {});
         bus.emit('audio:cue', { id: 'hover' });
       }
     }
