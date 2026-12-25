@@ -126,7 +126,8 @@ export const heistNinthMouthDoor = {
       if (door.data) door.data.sealed = false;
       if (this.bus) {
         this.bus.emit('jobs13:ninthDoor:opened', { t: now });
-        this.bus.emit('vfx:burst', { pos: { x: door.pos.x, z: door.pos.z }, kind: 'impact', source: 'ninth_door' });
+        this.bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark',
+          pos: { x: door.pos.x, z: door.pos.z }, radius: 22, life: 1.2, color: '#8a929c' });
         this.bus.emit('toast', { text: 'The Ninth Mouth door grinds open on its track.', kind: 'info', ttl: 3.4 });
       }
       if (typeof this.helpers?.spawnEntity === 'function') {

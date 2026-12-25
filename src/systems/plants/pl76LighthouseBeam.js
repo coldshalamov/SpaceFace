@@ -36,6 +36,7 @@ export const pl76LighthouseBeam = {
     this._lastBeamAngle = null;
     this._inBeamLast = false;
     this._flashed = false;
+    this._secondFlashAt = null;
   },
 
   update(dt, state) {
@@ -58,6 +59,10 @@ export const pl76LighthouseBeam = {
       }
       this._spawned = true;
       return;
+    }
+    if (this._secondFlashAt != null && now >= this._secondFlashAt) {
+      this._secondFlashAt = null;
+      this._flashLamp();
     }
     if (this._flashed) return;
 
@@ -88,10 +93,16 @@ export const pl76LighthouseBeam = {
       world.pl76KeeperNod = true;
       if (this.bus) {
         this.bus.emit(PL76_FLASHED_EVENT, { t: now });
-        this.bus.emit('vfx:burst', { pos: { x: T.anchor.x, z: T.anchor.z }, kind: 'double_flash' });
+        this._flashLamp();
+        this._secondFlashAt = now + 0.45;
         this.bus.emit('toast', { text: 'Veil lighthouse flashes twice for you.', kind: 'good', ttl: 3.6 });
       }
     }
+  },
+
+  _flashLamp() {
+    this.bus?.emit('presentation:vfxCue', { id: 'plants.pl76.keeperFlash', lane: 'plants',
+      pos: { x: PL76_TUNING.anchor.x, z: PL76_TUNING.anchor.z }, color: '#eaf6ff', particles: 4, lights: 2, magnitude: 2 });
   },
 
   destroy() {

@@ -102,7 +102,8 @@ export const tumblerVaultHeistPlant = {
     if (this.bus) {
       this.bus.emit('tumblerVault:clampPulled', { clampIndex: index, how, count: this._clampsPulled, t: Number(this.state.simTime) || 0 });
       if (clamp && clamp.pos) {
-        this.bus.emit('vfx:burst', { pos: { x: clamp.pos.x, z: clamp.pos.z }, kind: 'clamp_snap', source: 'tumblerVault' });
+        this.bus.emit('presentation:vfxCue', { id: 'plants.tumbler.clampSnap', lane: 'plants',
+          pos: { x: clamp.pos.x, z: clamp.pos.z }, color: '#cfe8ff', particles: 8, lights: 1, magnitude: 1 });
       }
       this.bus.emit('audio:sfx', { id: 'clamp_snap' });
     }

@@ -2089,7 +2089,6 @@
 | `vestaOreCache:choose` | `ui/recoveryEncounterPrompt.js` | `systems/world.js` |
 | `vestaOreCache:decisionReady` | `systems/worldCacheRecovery.js` | `ui/recoveryEncounterPrompt.js` |
 | `vestaOreCache:resolved` | — | `systems/stationContacts.js`, `ui/recoveryEncounterPrompt.js` |
-| `vfx:burst` | `systems/capitalBossRuntime.js`, `systems/plants/heistNinthMouthDoor.js`, `systems/plants/jobBellLoad.js`, `systems/plants/jobPlateWithYourName.js`, `systems/plants/jobWrongAddress.js`, `systems/plants/pl47HotContainer.js`, `systems/plants/pl49WeddingConvoy.js`, `systems/plants/pl64TheHeckler.js`, `systems/plants/pl68Leftovers.js`, `systems/plants/pl73RibStreetBall.js`, `systems/plants/pl74PaintPod.js`, `systems/plants/pl76LighthouseBeam.js`, `systems/plants/pl88Crowd.js`, `systems/plants/pl96SomethingBig.js`, `systems/plants/tumblerVaultHeist.js`, `systems/stageKillers.js` ×3 | — |
 | `voice:cancel` | `ui/alerts.js` ×2, `ui/survivalHud.js` | `ui/voiceArbiter.js` |
 | `voice:centre` | `systems/survivalAnnounce.js`, `ui/calloutVoice.js` | `ui/voiceArbiter.js` |
 | `voice:clear` | `ui/survivalHud.js`, `ui/voiceArbiter.js` ×3 | `ui/alerts.js`, `ui/freightTalk.js` |

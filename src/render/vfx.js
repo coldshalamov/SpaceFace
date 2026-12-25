@@ -4617,7 +4617,7 @@ export const vfx = {
   },
 
   _spawnPresentationSprite(p, pos, style, radius, admissionPriority) {
-    const reduced = !!(p && p.flashReduced);
+    const reduced = !!(p && p.flashReduced) || this._isReduced();
     // No rings around things (owner 2026-11-23): downgrade any SPR_RING/SPR_FRESNEL presentation
     // request to a compact flash or puff so impacts, shields, and breaks never paint circles.
     const rawKind = reduced ? SPR_PUFF : style.spriteKind;
@@ -4821,6 +4821,10 @@ export const vfx = {
       }
       // well — cool inward cyan sink pulse
       return presentationStyle('#a6f0ff', '#39d0ff', SPR_FLASH, { radial: true, lightPeak: 2.8, lightDistance: 150, speed0: 40, speedJitter: 46, life0: 0.32, size0: 1.6, size1: 0.2, drag: 1.1 });
+    }
+    // Set pieces and room hazards name their own ink; an unnamed cue stays violet.
+    if (p && typeof p.color === 'string' && p.color) {
+      return presentationStyle(p.color, p.color, SPR_FLASH, { radial: true, lightPeak: 3.2, lightDistance: 150, speed0: 18, speedJitter: 32 });
     }
     return presentationStyle('#ffffff', '#b060ff', SPR_RING, { radial: true, lightPeak: 3.2, lightDistance: 150, speed0: 18, speedJitter: 32 });
   },
@@ -6370,7 +6374,7 @@ export const vfx = {
 
   _onCeresJobActionReceipt(receipt) {
     this._wakeVfx('ceresJobActions', 'stationOperation');
-    if (!this._ceresJobActionVfx?.accept(receipt, this.state, this.helpers)) return false;
+    if (!this._ceresJobActionVfx?.accept(receipt, this.state)) return false;
     for (const slot of this._ceresJobActionVfx.slots) {
       if (slot.alive && slot.receiptId === receipt.receiptId) {
         this._getStationOperationVfx().acceptJob(slot, receipt, this.state);

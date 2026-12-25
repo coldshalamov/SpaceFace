@@ -87,7 +87,8 @@ export const pl49WeddingConvoy = {
         this._resolved = true;
         if (this.bus) {
           this.bus.emit(PL49_UNDER_EVENT, { t: now });
-          this.bus.emit('vfx:burst', { pos: { x: lineX, z: midZ }, kind: 'festive_gold' });
+          this.bus.emit('presentation:vfxCue', { id: 'plants.pl49.ribbonGold', lane: 'plants',
+            pos: { x: lineX, z: midZ }, color: '#ffcc44', particles: 10, lights: 2, magnitude: 3 });
           this.bus.emit('toast', { text: 'Wedding convoy flashes gold — clean pass under the ribbons.', kind: 'good', ttl: 3.8 });
         }
       }

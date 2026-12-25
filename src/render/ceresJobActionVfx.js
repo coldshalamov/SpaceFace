@@ -1,14 +1,10 @@
 // Event-driven punctuation for the seven authored Ceres job completions.
 //
-// Traffic remains the causal owner. This module accepts only its exact v1 receipt, snapshots the
-// live actor/target/route coordinates while that synchronous authority still exists, and retains
-// detached scalars in a small presentation pool. It never looks an entity up during update and it
-// never writes simulation state.
+// Traffic remains the causal owner: it checks the live job, actor and target, then sends one v1
+// receipt carrying the actor/target/route coordinates. This module runs on the page, which has no
+// job kernel, so it accepts only that receipt shape for an authored row and keeps detached scalars
+// in a small presentation pool. It never looks an entity up and it never writes simulation state.
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
-import { NPC_JOB_SCHEMA } from '../systems/npcJobs.js';
-import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { finiteXZ } from '../core/math.js';
 
 export const CERES_JOB_ACTION_RECEIPT_EVENT = 'traffic:jobActionReceipt';
 export const CERES_JOB_ACTION_RECEIPT_SCHEMA = 'spaceface.trafficJobActionReceipt.v1';
@@ -130,110 +126,14 @@ const CONTRACT_BY_SLOT = new Map(
 const RECEIPT_FIELDS = Object.freeze([
   'schema', 'receiptId', 'actionId', 'sectorId', 'routeId', 'jobId', 'jobKind', 'action',
   'sequence', 'kernelSequence', 'actorSlotId', 'actorId', 'targetRef', 'targetKind',
-  'targetId', 'effectType', 'effectApplied', 'simTime',
+  'targetId', 'effectType', 'effectApplied', 'simTime', 'points',
 ]);
 
-function exactCeresSectorAuthority(entity) {
-  if (!entity) return false;
-  const data = entity.data || {};
-  let present = false;
-  const a = entity.homeSectorId;
-  const b = data.homeSectorId;
-  const c = data.sectorId;
-  if (a != null) { present = true; if (a !== CERES_ACTIVITY_SECTOR_ID) return false; }
-  if (b != null) { present = true; if (b !== CERES_ACTIVITY_SECTOR_ID) return false; }
-  if (c != null) { present = true; if (c !== CERES_ACTIVITY_SECTOR_ID) return false; }
-  return present;
-}
+const POINT_FIELDS = Object.freeze(['sourceX', 'sourceZ', 'targetX', 'targetZ', 'routeX', 'routeZ']);
 
 function exactEntityId(value) {
   return (typeof value === 'number' && Number.isSafeInteger(value))
     || (typeof value === 'string' && value.length > 0);
-}
-
-function terminalWorldRecord(state, recordId) {
-  if (typeof recordId !== 'string' || !recordId) return false;
-  const records = state && state.world && state.world.records && state.world.records.byId;
-  const record = records && records[recordId];
-  return !!record && (record.alive === false
-    || record.outcome === 'destroyed'
-    || record.outcome === 'defeated');
-}
-
-function targetWorldRecordId(entity, contractEntry, seed) {
-  if (contractEntry.targetMatch === 'actor-slot') {
-    const targetContract = CONTRACT_BY_SLOT.get(contractEntry.targetValue);
-    return targetContract
-      ? stableRecordId(
-          seed,
-          CERES_ACTIVITY_SECTOR_ID,
-          RECORD_KIND.CONVOY,
-          targetContract.entry.worldRecordSlotId,
-        )
-      : null;
-  }
-  if (contractEntry.targetMatch === 'world-site') return contractEntry.targetValue;
-  const data = entity && entity.data;
-  return data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-}
-
-function exactTargetEntity(entity, contractEntry, state, seed) {
-  if (!entity || entity.alive === false || !finiteXZ(entity.pos)
-    || !exactCeresSectorAuthority(entity)) return false;
-  const data = entity.data || {};
-  let matches = false;
-  switch (contractEntry.targetMatch) {
-    case 'station':
-      matches = entity.type === 'station' && data.stationId === contractEntry.targetValue;
-      break;
-    case 'field-slot':
-      matches = entity.type === 'asteroid'
-        && data.activityObjectSlotId === contractEntry.targetValue;
-      break;
-    case 'actor-slot':
-      matches = entity.type === 'ship'
-        && data.activityActorSlotId === contractEntry.targetValue
-        && data.ceresActivityCast === true
-        && data.ceresActivityJobOwned === true
-        && data.worldRecordId === targetWorldRecordId(entity, contractEntry, seed);
-      break;
-    case 'world-site':
-      matches = entity.type === 'fx' && data.worldRecordId === contractEntry.targetValue;
-      break;
-    default:
-      return false;
-  }
-  return matches && !terminalWorldRecord(
-    state,
-    targetWorldRecordId(entity, contractEntry, seed),
-  );
-}
-
-function uniqueExactTargetEntity(entities, contractEntry, state, seed) {
-  // Keyed-map fast path, exact only under full coverage: entities.size === _indexedIds.size
-  // means every map member is an indexed carrier, so the slot sets enumerate the entire
-  // candidate population. A bare-map/unindexed member shrinks the keyed view — fall back to
-  // the historical whole-map walk, preserving the old result for every member.
-  const index = state && state.entityIndex;
-  const indexReady = entityIndexMarked(index) && index.ready === true
-    && index._indexedIds instanceof Set && entities
-    && entities.size === index._indexedIds.size;
-  let keyed = null;
-  if (indexReady) {
-    if (contractEntry.targetMatch === 'field-slot') {
-      keyed = index.byActivityObjectSlotId.get(contractEntry.targetValue) || null;
-    } else if (contractEntry.targetMatch === 'actor-slot') {
-      keyed = index.byActivityActorSlotId.get(contractEntry.targetValue) || null;
-    }
-  }
-  const source = keyed || entities.values();
-  let unique = null;
-  for (const entity of source) {
-    if (!exactTargetEntity(entity, contractEntry, state, seed)) continue;
-    if (unique !== null) return null;
-    unique = entity;
-  }
-  return unique;
 }
 
 function resetSnapshot(out) {
@@ -249,7 +149,7 @@ function resetSnapshot(out) {
   return out;
 }
 
-function writeValidatedSnapshot(receipt, state, helpers, out) {
+function writeValidatedSnapshot(receipt, state, out) {
   resetSnapshot(out);
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return false;
   for (let i = 0; i < RECEIPT_FIELDS.length; i++) {
@@ -277,93 +177,18 @@ function writeValidatedSnapshot(receipt, state, helpers, out) {
   const recomputedId = `ceres-job-action:${receipt.jobId}:${receipt.action}:${receipt.sequence}:${receipt.targetRef}`;
   if (receipt.receiptId !== recomputedId || receipt.actionId !== recomputedId) return false;
 
-  const entities = state && state.entities;
-  const world = state && state.world;
-  if (!entities || typeof entities.get !== 'function'
-    || !world || world.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
-  const actor = entities.get(receipt.actorId);
-  const actorData = actor && actor.data;
-  const seed = state.meta && state.meta.seed || 1;
-  const expectedWorldRecordId = stableRecordId(
-    seed,
-    CERES_ACTIVITY_SECTOR_ID,
-    RECORD_KIND.CONVOY,
-    expected.worldRecordSlotId,
-  );
-  if (terminalWorldRecord(state, expectedWorldRecordId)) return false;
-  if (!actor || actor.id !== receipt.actorId || actor.alive === false || actor.type !== 'ship'
-    || !finiteXZ(actor.pos) || !exactCeresSectorAuthority(actor)
-    || !actorData || actorData.jobId !== receipt.jobId
-    || actorData.activityActorSlotId !== expected.slotId
-    || actorData.ceresActivityCast !== true || actorData.ceresActivityJobOwned !== true
-    || actorData.worldRecordId !== expectedWorldRecordId
-    || receipt.jobId !== `job:${expectedWorldRecordId}`) return false;
-
-  const npcJobs = helpers && helpers.npcJobs;
-  const entry = npcJobs && typeof npcJobs.get === 'function'
-    ? npcJobs.get(receipt.jobId)
-    : null;
-  const job = entry && entry.job;
-  if (!entry || !job || job.schema !== NPC_JOB_SCHEMA || job.corrupt === true
-    || job.materialized !== true || job.id !== receipt.jobId || job.kind !== expected.jobKind
-    || job.phase !== expected.action || job.progress !== 1
-    || job.sequence !== receipt.kernelSequence || job.simTime !== receipt.simTime
-    || entry.kind !== expected.jobKind || entry.sectorId !== CERES_ACTIVITY_SECTOR_ID
-    || entry.worldRecordId !== actorData.worldRecordId || entry.entityId !== receipt.actorId) return false;
-  if (expected.jobKind === 'hauler') {
-    const runSequence = job.payload && job.payload.activityRunSeq;
-    if (!Number.isSafeInteger(runSequence) || runSequence < 0
-      || receipt.sequence !== runSequence) return false;
-  }
-  const route = job.route;
-  if (!Array.isArray(route) || job.routeIndex !== expected.waypointIndex) return false;
-  const waypoint = route[job.routeIndex];
-  if (!waypoint || waypoint.id !== expected.waypointId
-    || waypoint.targetRef !== expected.targetRef || !finiteXZ(waypoint.pos)) return false;
-
-  let targetX = waypoint.pos.x;
-  let targetZ = waypoint.pos.z;
-  if (expected.targetMatch === 'activity') {
-    if (receipt.targetId !== null || expected.targetKind !== 'activity') return false;
-  } else {
-    if (!exactEntityId(receipt.targetId)) return false;
-    const target = uniqueExactTargetEntity(entities, expected, state, seed);
-    if (!target || target !== entities.get(receipt.targetId) || target.id !== receipt.targetId) return false;
-    if (expected.targetMatch === 'actor-slot') {
-      const targetContract = CONTRACT_BY_SLOT.get(expected.targetValue);
-      if (!targetContract) return false;
-      const expectedTargetWorldRecordId = stableRecordId(
-        seed,
-        CERES_ACTIVITY_SECTOR_ID,
-        RECORD_KIND.CONVOY,
-        targetContract.entry.worldRecordSlotId,
-      );
-      const targetJobId = `job:${expectedTargetWorldRecordId}`;
-      if (!target.data || target.data.worldRecordId !== expectedTargetWorldRecordId
-        || (target.data.jobId != null && target.data.jobId !== targetJobId)) return false;
-      if (target.data.jobId != null) {
-        const targetJobEntry = npcJobs.get(targetJobId);
-        if (!targetJobEntry || targetJobEntry.worldRecordId !== expectedTargetWorldRecordId
-          || targetJobEntry.sectorId !== CERES_ACTIVITY_SECTOR_ID
-          || targetJobEntry.entityId !== target.id
-          || !targetJobEntry.job || targetJobEntry.job.id !== targetJobId
-          || targetJobEntry.job.materialized !== true
-          || targetJobEntry.job.corrupt === true) return false;
-      }
-    }
-    targetX = target.pos.x;
-    targetZ = target.pos.z;
-  }
+  if (expected.targetMatch === 'activity'
+    ? receipt.targetId !== null
+    : !exactEntityId(receipt.targetId)) return false;
+  if (state?.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
+  const points = receipt.points;
+  if (!points || typeof points !== 'object'
+    || !POINT_FIELDS.every((field) => Number.isFinite(points[field]))) return false;
 
   out.contractIndex = row.index;
   out.profileIndex = expected.profileIndex;
   out.receiptId = receipt.receiptId;
-  out.sourceX = actor.pos.x;
-  out.sourceZ = actor.pos.z;
-  out.targetX = targetX;
-  out.targetZ = targetZ;
-  out.routeX = waypoint.pos.x;
-  out.routeZ = waypoint.pos.z;
+  for (let i = 0; i < POINT_FIELDS.length; i++) out[POINT_FIELDS[i]] = points[POINT_FIELDS[i]];
   return true;
 }
 
@@ -403,10 +228,10 @@ export function createCeresJobActionVfxController() {
   let lastProfileId = null;
 
   const controller = {
-    accept(receipt, state, helpers) {
+    accept(receipt, state) {
       // Validation is deliberately complete before the dedupe lookup: a malformed spoof can never
       // poison the bounded replay ledger for a later valid receipt with the same claimed id.
-      if (!writeValidatedSnapshot(receipt, state, helpers, snapshot)) {
+      if (!writeValidatedSnapshot(receipt, state, snapshot)) {
         rejectedInvalid++;
         return false;
       }

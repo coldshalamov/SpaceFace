@@ -75,7 +75,8 @@ export const pl73RibStreetBall = {
       if (this.bus) {
         this.bus.emit('entity:retired', { id: ball.id, cause: 'plants:pl73:returned', t: now });
         this.bus.emit(PL73_RETURNED_EVENT, { ballId: ball.id, t: now });
-        this.bus.emit('vfx:burst', { pos: { x: T.windowPos.x, z: T.windowPos.z }, kind: 'soft_cheer' });
+        this.bus.emit('presentation:vfxCue', { id: 'plants.pl73.windowCheer', lane: 'plants',
+          pos: { x: T.windowPos.x, z: T.windowPos.z }, color: '#ffd9a0', particles: 4, lights: 1, magnitude: 1 });
         this.bus.emit('toast', { text: 'The ball bounces straight back through the Rib Street window.', kind: 'good', ttl: 3.4 });
       }
     }

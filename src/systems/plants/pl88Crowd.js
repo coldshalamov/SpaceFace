@@ -91,7 +91,12 @@ export const pl88Crowd = {
       this._outcome = 'win';
       if (this.bus) {
         this.bus.emit(PL88_WIN_EVENT, { t: now });
-        this.bus.emit('vfx:burst', { kind: 'dock_lamp_flash', x: player.pos.x, z: player.pos.z });
+        for (const id of this._spectatorIds) {
+          const fan = state.entities.get(id);
+          if (!fan || fan.alive === false || !fan.pos) continue;
+          this.bus.emit('presentation:vfxCue', { id: 'plants.pl88.dockLamp', lane: 'plants',
+            pos: { x: fan.pos.x, z: fan.pos.z }, color: '#fff0a8', particles: 3, lights: 1, magnitude: 1 });
+        }
         this.bus.emit('toast', { text: 'Spectators cheer — dock lamps flash.', kind: 'good', ttl: 4 });
       }
     }

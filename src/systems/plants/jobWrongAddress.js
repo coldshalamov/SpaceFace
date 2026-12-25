@@ -127,7 +127,8 @@ export const jobWrongAddress = {
         this._clinicLight(state, 'amber');
         if (this.bus) {
           this.bus.emit('jobs13:wrongAddress:damaged', { t: now });
-          this.bus.emit('vfx:burst', { pos: { x: crate.pos.x, z: crate.pos.z }, kind: 'impact', source: 'noon_train' });
+          this.bus.emit('presentation:vfxCue', { id: 'plants.wrongAddress.trainStrike', lane: 'plants',
+            pos: { x: crate.pos.x, z: crate.pos.z }, color: '#ffb35c', particles: 10, lights: 1, magnitude: 2 });
           this.bus.emit('toast', { text: 'A train string strikes the crate — the clinic light burns amber.', kind: 'warn', ttl: 4 });
         }
       }

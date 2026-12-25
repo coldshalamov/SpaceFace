@@ -72,7 +72,8 @@ export const pl74PaintPod = {
       if (this.bus) {
         this.bus.emit('entity:retired', { id: pod.id, cause: 'plants:pl74:striped', t: now });
         this.bus.emit(PL74_STRIPED_EVENT, { podId: pod.id, t: now });
-        this.bus.emit('vfx:burst', { pos: { x: T.platePos.x, z: T.platePos.z }, kind: 'paint_splash' });
+        this.bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark',
+          pos: { x: T.platePos.x, z: T.platePos.z }, radius: 24, life: 2, color: '#ff5fb0' });
         this.bus.emit('toast', { text: 'A third-colour stripe splashes across the Plate until next repaint.', kind: 'good', ttl: 3.6 });
       }
     }

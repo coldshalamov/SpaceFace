@@ -142,7 +142,8 @@ export const pl68Leftovers = {
       jawId: jaw.id, targetId: target.id, snap: this._snaps, t: now,
     });
     this.bus.emit('audio:cue', { id: 'confirm', position: jaw.pos, gain: 0.8, rate: 0.6 });
-    this.bus.emit('vfx:burst', { kind: 'jaw_snap', pos: { x: jaw.pos.x, z: jaw.pos.z } });
+    this.bus.emit('presentation:vfxCue', { id: 'plants.pl68.jawSnap', lane: 'plants',
+      pos: { x: jaw.pos.x, z: jaw.pos.z }, color: '#ffb35c', particles: 8, lights: 1, magnitude: 2 });
     this.bus.emit('audio:sfx', { id: 'iron_jaw_snap' });
     if (this._snaps >= PL68_TUNING.maxSnaps && jaw.data) {
       jaw.data.jawArmed = false; // springs spent — the jaw stays as dead weight, still throwable

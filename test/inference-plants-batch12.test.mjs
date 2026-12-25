@@ -496,7 +496,7 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
   h.player.pos.x = hot.pos.x + 30; h.player.pos.z = hot.pos.z;
   h.bus.emit('physics:impact', { aId: 1, bId: hot.id, impulse: 900, preSolveClosingSpeed: 26 });
   assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 1);
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'thermal_flare'));
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'thermal.mark' && e.payload.pos), 'the vent cloud');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Now you know why the convoy kept back.'));
   const vent = lastImpulse(h.player);
   assert.ok(vent, 'the vent shoves you too');

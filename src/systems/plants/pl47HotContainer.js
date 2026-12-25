@@ -141,7 +141,10 @@ export const pl47HotContainer = {
     }
     if (this.bus) {
       this.bus.emit(PL47_DISTURBED_EVENT, { containerId: this._hotId, t: now });
-      this.bus.emit('vfx:burst', { pos: hot && hot.pos ? { x: hot.pos.x, z: hot.pos.z } : null, kind: 'thermal_flare' });
+      if (hot && hot.pos) {
+        this.bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark',
+          pos: { x: hot.pos.x, z: hot.pos.z }, radius: PL47_TUNING.impulseRangeWu * 0.5, life: 0.9, color: '#ff7a30' });
+      }
       this.bus.emit('audio:sfx', { id: 'vent_burst' });
       this.bus.emit('toast', { text: 'Now you know why the convoy kept back.', kind: 'warn', ttl: 3.6 });
     }

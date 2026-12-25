@@ -110,7 +110,10 @@ export const pl64TheHeckler = {
     const telemetry = s.run?.telemetry;
     if (telemetry && Object.getPrototypeOf(telemetry) === Object.prototype) telemetry.pl64TapedUp = true;
     this.bus.emit(PL64_SILENCED_EVENT, { droneId: this._droneId, strikerId, t: now });
-    this.bus.emit('vfx:burst', { kind: 'drone_pop', pos: drone && drone.pos ? { x: drone.pos.x, z: drone.pos.z } : null });
+    if (drone && drone.pos) {
+      this.bus.emit('presentation:vfxCue', { id: 'plants.pl64.dronePop', lane: 'plants',
+        pos: { x: drone.pos.x, z: drone.pos.z }, color: '#d7e6ff', particles: 10, lights: 1, magnitude: 1 });
+    }
     this.bus.emit('audio:sfx', { id: 'heckler_pop' });
     this._droneId = null;
     this._knockedOutWave = Number(s.run?.wave) || 0;

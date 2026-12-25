@@ -115,7 +115,6 @@ function killWithRoom(state, bus, helpers, killer, entity, credited, now) {
       killerId: killer.id, entityId: entity.id, line: killer.dryKillLine,
       bountyCr, playerCredited: credited, t: now,
     });
-    bus.emit('vfx:burst', { pos: { x: entity.pos.x, z: entity.pos.z }, kind: killer.damageType, source: 'stage_killer' });
     bus.emit('audio:sfx', { id: killer.damageType === 'crush' ? 'crush_collapse' : 'burnout', pos: { x: entity.pos.x, z: entity.pos.z } });
     if (credited) {
       bus.emit('economy:grantCredits', { amount: bountyCr, reason: `stageKiller:${killer.id}`, label: 'ROOM KILL' });
@@ -195,7 +194,8 @@ function tickPlanetLimb(state, bus, helpers, killer, bodies, dt, now) {
     if (data.reentryHeat >= killer.heatStreakAt && data.reentryStreaked !== true) {
       data.reentryStreaked = true;
       if (bus && typeof bus.emit === 'function') {
-        bus.emit('vfx:burst', { pos: { x: body.pos.x, z: body.pos.z }, kind: 'reentry_streak', source: 'stage_killer' });
+        bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark', targetId: body.id,
+          pos: { x: body.pos.x, z: body.pos.z }, radius: (body.radius || 8) * 2, life: 0.9, color: '#ff8a30' });
       }
     }
     const speed = Math.hypot(body.vel.x, body.vel.z);
@@ -230,7 +230,8 @@ function tickStarCorona(state, bus, helpers, killer, bodies, dt, now) {
       const mass = Math.max(1, body.mass || 1);
       shove(body, (dx / d) * killer.flarePushAccel * mass * 0.5, (dz / d) * killer.flarePushAccel * mass * 0.5, 'stageKiller:coronaFlare');
       if (isPlayerEntity(state, body) && bus && typeof bus.emit === 'function') {
-        bus.emit('vfx:burst', { pos: { x: body.pos.x, z: body.pos.z }, kind: 'corona_flare', source: 'stage_killer' });
+        bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark', targetId: body.id,
+          pos: { x: body.pos.x, z: body.pos.z }, radius: (body.radius || 8) * 3, life: 0.8, color: '#ffb03a' });
       }
     }
     data.coronaHeat = heat;

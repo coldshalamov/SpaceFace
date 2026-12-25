@@ -126,7 +126,8 @@ export const jobBellLoad = {
       state.world.ceresBellCracked = true;
       if (this.bus) {
         this.bus.emit('plants:pl135:bellCracked', { t: Number(state.simTime) || 0 });
-        this.bus.emit('vfx:burst', { pos: { x: bellPos.x, z: bellPos.z }, kind: 'impact', source: 'ceres_bell_crack' });
+        this.bus.emit('presentation:vfxCue', { id: 'plants.bell.crack', lane: 'plants',
+          pos: { x: bellPos.x, z: bellPos.z }, color: '#ffd27a', particles: 16, lights: 1, magnitude: 4 });
       }
       this._settle(state, 'cracked', 0, 'The crack of the Ceres Bell carries across the belt.');
       return;

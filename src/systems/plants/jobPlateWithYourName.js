@@ -108,7 +108,8 @@ export const jobPlateWithYourName = {
       this._done = true;
       if (this.bus) {
         this.bus.emit('jobs13:vestaPlate:quenched', { t: now });
-        this.bus.emit('vfx:burst', { pos: { x: plate.pos.x, z: plate.pos.z }, kind: 'steam', source: 'coolant_fall' });
+        this.bus.emit('presentation:vfxCue', { id: 'thermal.mark', kind: 'thermalMark', thermalKind: 'coolant',
+          pos: { x: plate.pos.x, z: plate.pos.z }, radius: 26, life: 1.4 });
         this.bus.emit('toast', { text: 'Coolant fall quenches the plate in steam — ruined. You owe Drip a favour.', kind: 'warn', ttl: 4 });
       }
       return;
