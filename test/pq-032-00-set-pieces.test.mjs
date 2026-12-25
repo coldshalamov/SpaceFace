@@ -78,9 +78,10 @@ test('PQ-032.00 a live jump leaves tow cargo outside the delivery radius, and do
   const origin = sector.stations.find((row) => row.id === 'station_reach');
   const expanse = ['sector_charon_expanse', 'station_expanse'];
   const runs = [0, 1, 2, 3, 4, 5].map((i) => [SEED + i, ...expanse]);
-  // 3229: the spawn clearance walk steps back toward the yard. Ash Cache authors its cargo 200 WU out.
-  runs.push([3229, ...expanse], [SEED, 'sector_ashfall_reach', 'station_ashcache']);
-  for (const [seed, destSectorId, destStationId] of runs) {
+  // Ash Cache authors its cargo 200 WU out. The last run puts a rock on the cargo's spot and places
+  // it again: it must go sideways, neither into the yard nor into the rock.
+  runs.push([SEED, 'sector_ashfall_reach', 'station_ashcache'], [3204, ...expanse, true]);
+  for (const [seed, destSectorId, destStationId, blocked] of runs) {
     const sim = createSimulation({ seed, systems: [missions, world], updateOrder: [] });
     const { state } = sim;
     state.mode = 'flight';
@@ -108,7 +109,18 @@ test('PQ-032.00 a live jump leaves tow cargo outside the delivery radius, and do
     player.pos.z = state.world.entryPoint.z;
     jobs.spawnTargetsForSector(destSectorId);
     const mission = state.missions.active.find((row) => row.type === 'tow_recovery');
-    const core = state.entities.get(mission.targetEntityIds[0]);
+    let core = state.entities.get(mission.targetEntityIds[0]);
+    if (blocked) {
+      const spot = { x: core.pos.x, z: core.pos.z };
+      core.alive = false;
+      mission.targetEntityIds.length = 0;
+      sim.spawn({ type: 'asteroid', team: 2, pos: { ...spot }, vel: { x: 0, z: 0 }, radius: 30,
+        mass: 500, hull: 500, hullMax: 500, collides: true });
+      jobs.spawnTargetsForSector(destSectorId);
+      core = state.entities.get(mission.targetEntityIds[0]);
+      assert.ok(Math.hypot(core.pos.x - spot.x, core.pos.z - spot.z) > core.radius + 30,
+        'the cargo is clear of the rock on its spot');
+    }
     const berth = [...state.entities.values()].find((row) => row.type === 'station'
       && row.data?.stationId === destStationId);
     assert.ok(Math.hypot(core.pos.x - berth.pos.x, core.pos.z - berth.pos.z) > PHYSICAL_BERTH_WU,

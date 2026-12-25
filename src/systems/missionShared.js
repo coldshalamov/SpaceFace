@@ -388,6 +388,16 @@ export function outsideBerth(pos, berth, extraWu) {
   const k = (PHYSICAL_BERTH_WU + 40 + extraWu) / (d || 1);
   return { x: berth.x + (d ? dx : 1) * k, z: berth.z + dz * k };
 }
+// Spawn-clearance candidates on the body's own circle round the yard: a blocked spot steps aside,
+// alternating, and never inward.
+export function aroundBerth(pos, berth) {
+  const d = Math.hypot(pos.x - berth.x, pos.z - berth.z) || 1;
+  const from = Math.atan2(pos.z - berth.z, pos.x - berth.x);
+  return (attempt) => {
+    const at = from + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 80 / d;
+    return { x: berth.x + Math.cos(at) * d, z: berth.z + Math.sin(at) * d };
+  };
+}
 // Story B2/B3 dest-dock (latch-dock, throw, sling). Leftover authored / sling_in keep PHYSICAL_BERTH_WU.
 // Live limit is dest station hull or dock radius + cargo radius + this slack.
 export const STORY_LATCH_DOCK_SLACK_WU = 24;
