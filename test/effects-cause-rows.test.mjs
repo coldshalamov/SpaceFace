@@ -302,11 +302,13 @@ test('a field edge is the real radius, a shot keeps its body, and a ricochet nee
     'FX-37: the inferred ricochet from approach geometry is retired');
   assert.doesNotMatch(impactVfx, /ricochetSecondPath\(/,
     'FX-37: the weapon impact path never infers a second ricochet path');
-  const grazeAt = impactVfx.indexOf('if (graze) {');
+  const grazeAt = impactVfx.indexOf('const graze = hit.graze');
   assert.ok(grazeAt >= 0, 'FX-37: the graze branch is present in _onProjectileHit');
-  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeAt));
-  assert.match(grazeBody, /_impactParticleCone\(pos\.x, pos\.z, Math\.atan2\(hit\.tangentZ, hit\.tangentX\), \.42/,
-    'FX-37: a graze produces the tangent fan');
+  const grazeReturn = impactVfx.indexOf('if (graze ||', grazeAt);
+  assert.ok(grazeReturn > grazeAt, 'FX-37: graze returns right after the unified spark fan');
+  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeReturn) + 7);
+  assert.match(grazeBody, /_impactParticleCone\(fan\.x, fan\.z, angle, graze \? \.42 : \.85/,
+    'FX-37: a graze produces the narrow .42 fan');
   assert.doesNotMatch(grazeBody, /_spawnProjectileTrailStreak/,
     'FX-37: the graze fan carries no approach-only ricochet leader streak');
 });

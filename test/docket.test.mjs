@@ -168,7 +168,7 @@ test('save whitelist is bounded and both save capture paths include memory',()=>
  const task=saver._saveCapturePlan().find(([key])=>key==='docket');assert.deepEqual(task[1](),expected);
  return import('node:fs/promises').then(async fs=>{const s=await fs.readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');
   assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('docket', .*?save\._callSerialize\('docket'\)/);
-  assert.match(s,/this\._callDeserialize\('docket', data\.docket\)/);});
+  assert.match(s,/\brestore\('docket'\)/);});
 });
 test('every line passes the shipping-paperwork register lint',()=>{
  for(const [k,text] of Object.entries(DOCKET_LINES)) assert.deepEqual(violatesRegister(text),[],`${k}: ${text}`);

@@ -16,13 +16,10 @@ import { buildStoryView, recallText } from '../src/chronicler/narrative.js';
 const ROOT = new URL('../', import.meta.url);
 const BRAND_CSS = readFileSync(new URL('styles/brand-mark.css', ROOT), 'utf8');
 
-test('SHIFT-16: one clipped print edge on the loss plate brand only', () => {
+test('SHIFT-16: the Run Over loss plate brand stays unclipped (spray tag removed clip-path in 566bc87783)', () => {
   const death = BRAND_CSS.match(/\.sf-mark--death\s*\{([^}]*)\}/);
   assert.ok(death, 'the death brand rule exists');
-  assert.match(death[1], /clip-path:\s*polygon\(/, 'the loss plate clips one edge');
-  const rest = BRAND_CSS.replace(death[0], '');
-  assert.doesNotMatch(rest, /clip-path/, 'no other brand variant carries the clip');
-  assert.equal((BRAND_CSS.match(/clip-path/g) || []).length, 1, 'exactly one clipped edge in the sheet');
+  assert.doesNotMatch(BRAND_CSS, /clip-path/, 'no brand variant carries a clipped print edge');
 });
 
 function stateWith({ shipSpeed, sectorId = 'sector_alpha' } = {}) {

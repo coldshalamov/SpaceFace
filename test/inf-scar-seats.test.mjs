@@ -135,9 +135,9 @@ test('non-seats are rejected by the reinforcement law too', () => {
 test('the live owner is wired: absorption happens before the history book and never spawns', () => {
   const presenter = readFileSync(new URL('../src/render/weapons/presenter.js', import.meta.url), 'utf8');
   assert.match(presenter, /import \{ findScarSeat, reinforceScarSeat \} from '\.\/scarSeats\.js';/);
-  const seat = presenter.indexOf('const seatIndex = findScarSeat(');
-  const book = presenter.indexOf('noteHullScorchStrike(');
+  const seat = presenter.indexOf('const seatIndex = captured.attached ? findScarSeat(');
+  const book = presenter.indexOf('noteHullScorchStrike(', seat);
   assert.ok(seat >= 0 && book > seat, 'the seat check runs before the kept-mark book');
-  assert.match(presenter, /if \(seatIndex >= 0\) \{\s*reinforceScarSeat\(this\.scorches\.slots\[seatIndex\]/s,
+  assert.match(presenter, /if \(seatIndex >= 0 && this\.scorches\.slots\[seatIndex\]\.part === captured\.part\) \{\s*this\.scorches\.slots\[seatIndex\]\.heat0 = heat;\s*reinforceScarSeat\(this\.scorches\.slots\[seatIndex\]/s,
     'an absorbed strike reinforces the wound and skips the spawn');
 });

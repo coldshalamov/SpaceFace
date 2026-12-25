@@ -356,6 +356,23 @@ async function fractureSearchResult(rows, configure = () => {}, exactReference =
     configure(h);
     let queries = 0, queryRadius;
     const restore = [];
+    if (h.native._batchIO?.ballProbe) {
+      const originalBatchIO = h.native._batchIO;
+      const originalBallProbe = originalBatchIO.ballProbe;
+      h.native._batchIO = {
+        ...originalBatchIO,
+        ballProbe(world, radius) {
+          queryRadius = radius;
+          const inner = originalBallProbe.call(originalBatchIO, world, radius);
+          if (!inner) return inner;
+          return {
+            touches(collider, at) { queries++; return inner.touches(collider, at); },
+            free() { return inner.free(); },
+          };
+        },
+      };
+      restore.push(() => { h.native._batchIO = originalBatchIO; });
+    }
     for (const record of h.native.records.values()) for (const collider of record.colliders) {
       const original = collider.contactShape;
       collider.contactShape = function (...args) { queries++; queryRadius = args[0].radius; return original.apply(this, args); };

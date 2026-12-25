@@ -284,9 +284,12 @@ test('A02 §11: the save owner carries the formations key end-to-end', () => {
   const table = process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
   assert.ok(table.includes("def('formations', 'serialize:formations', (save, state) => save._callSerialize('asteroidFormations')"),
     'section table entry present (every capture lane reads it)');
-  // The restore runs on the chunked lane (one yield per system) since the save restore was sliced; the
-  // synchronous entry point is gone, so a revert to it must fail this pin.
-  assert.ok(src.includes("yield* this._callDeserializeChunked('asteroidFormations', data.formations)"),
+  // The restore runs on the chunked lane via the registered section table (SAVE-S5 moved
+  // _callDeserializeChunked('asteroidFormations') into sectionTable.js chunked('asteroidFormations'));
+  // the synchronous entry point is gone, so a revert to it must fail this pin.
+  assert.ok(table.includes("chunked('asteroidFormations')"),
+    'chunked restore registered on the section table');
+  assert.ok(src.includes("yield* restore('formations')"),
     'restore entry present on the chunked lane');
   assert.ok(!src.includes("this._callDeserialize('asteroidFormations', data.formations)"),
     'no synchronous formations restore beside it');

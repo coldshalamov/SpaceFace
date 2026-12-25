@@ -139,8 +139,9 @@ test('silhouettes are a family, not one ball', () => {
   assert.equal(tendon.parts.length, 1);
   const barb = tooth.parts.find((part) => part.id.includes('barb'));
   assert.ok(partCentroid(barb).x > 0);
-  assert.ok(colorChannelMax(tendon.parts[0].color) <= 0.45);
+  assert.equal(tendon.parts[0].color, 0xa62f4c);
   assert.equal(suture.parts[0].color, 0xf4f1ea);
+  assert.ok(colorChannelMax(tendon.parts[0].color) < colorChannelMax(suture.parts[0].color));
   assert.ok(colorChannelMax(suture.parts[0].color) >= 0.9);
   assert.ok(suture.parts.every((part) => part.tissue));
   const forks = bolusSilhouette('bolus_tendril').parts.filter((part) => part.id.startsWith('fork_'));

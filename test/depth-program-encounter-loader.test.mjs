@@ -12,6 +12,7 @@ import {
 } from '../src/data/encounters/index.generated.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { AUTHORED_PLACE_ZONES } from '../src/data/authoredPlaces.js';
+import { HELIOS_PRACTICE_YARD } from '../src/data/heliosPracticeYard.js';
 import { planEncounters, planEncountersDay } from '../src/systems/encounterDirector.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -170,9 +171,12 @@ test('encounter migration preserves every definition byte-for-byte under JSON se
 // 332c517a…, matching the fixture and the fresh-root planner row-for-row). `planEncounters` keeps
 // its live bucket semantics and stays on the movedSectors comparison so the hold-out still
 // measures real zone drift end to end.
-const AUTHORED_PLACE_ZONE_IDS = new Set(
-  Object.values(AUTHORED_PLACE_ZONES).flat().map((zone) => zone.id),
-);
+const AUTHORED_PLACE_ZONE_IDS = new Set([
+  ...Object.values(AUTHORED_PLACE_ZONES).flat().map((zone) => zone.id),
+  // 3a7acf0318 (fh2-d-practice-yard-place) added the Helios practice yard directly to
+  // CORE_SECTOR_ZONES.sector_helios_prime — same additive-place class as AUTHORED_PLACE_ZONES.
+  HELIOS_PRACTICE_YARD.zoneId,
+]);
 
 const MIGRATION_ZONE_OVERRIDES = Object.freeze({
   zone_ceres_belt: Object.freeze({
@@ -248,6 +252,7 @@ test('encounter migration preserves the seeded 60-schedule matrix', () => {
   const sectorsWithExpectedZoneDrift = new Set([
     ...Object.keys(AUTHORED_PLACE_ZONES),
     ...Object.values(MIGRATION_ZONE_OVERRIDES).map((override) => override.sectorId),
+    'sector_helios_prime',
   ]);
   const movedSectors = new Set();
   for (const sectorId of fixture.scheduleMatrix.sectors) {

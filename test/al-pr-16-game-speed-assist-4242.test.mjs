@@ -122,7 +122,7 @@ test('the profile round trip keeps 0.7 and a legacy profile restores 1', () => {
   const storage = local();
   globalThis.localStorage = storage;
   const bus = createBus();
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  save.init({ state, bus, helpers: { playerProfile: storage }, registry: { get: () => null } });
   bus.emit('settings:changed', { section: 'gameplay' });
 
   const stored = readProfileSettings(storage);

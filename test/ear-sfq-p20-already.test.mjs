@@ -18,6 +18,7 @@ import { COLLISION_CUE } from '../src/data/collisionCue.js';
 
 const SEED = 4242;
 const audioSrc = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
+const combatVoicePolicySrc = readFileSync(new URL('../src/audio/combatVoicePolicy.js', import.meta.url), 'utf8');
 const voiceSrc = readFileSync(new URL('../src/audio/elementaryVoices.js', import.meta.url), 'utf8');
 
 function sliceBetween(src, startNeedle, endNeedle) {
@@ -69,7 +70,7 @@ test('seed 4242: massline load raises the voice, and a release is not a break', 
 
 test('seed 4242: weapon families are different verbs, and coasting is not thrust', () => {
   assert.equal(SEED, 4242);
-  const table = sliceBetween(audioSrc, 'export const WEAPON_FAMILY_RECIPE', 'export function recipeForWeapon');
+  const table = sliceBetween(audioSrc, 'export const WEAPON_FAMILY_RECIPE', '});');
   const pairs = [...table.matchAll(/(\w+):\s*'(sfx_[a-z0-9_]+)'/g)];
   const recipe = (family) => {
     const row = pairs.find((p) => p[1] === family);
@@ -78,8 +79,10 @@ test('seed 4242: weapon families are different verbs, and coasting is not thrust
   };
   const verbs = ['beam', 'missile', 'kinetic', 'rail', 'emp', 'plasma'].map(recipe);
   assert.equal(new Set(verbs).size, verbs.length, verbs.join(','));
-  assert.match(audioSrc, /return 'sfx_wpn_heavy_beam'/);
-  assert.match(audioSrc, /return 'sfx_wpn_unclassified'/);
+  assert.match(audioSrc, /import \{[^}]*\brecipeForWeapon\b[^}]*\} from '\.\/combatVoicePolicy\.js';/);
+  assert.match(combatVoicePolicySrc, /export function recipeForWeapon/);
+  assert.match(combatVoicePolicySrc, /return 'sfx_wpn_heavy_beam'/);
+  assert.match(combatVoicePolicySrc, /return 'sfx_wpn_unclassified'/);
   // Engine effort: throttle and speed are separate. A coast at speed is silence;
   // braking speaks with the stick at zero. Not pitch-tied only to world speed.
   assert.match(voiceSrc, /export function engineEffortVoice/);

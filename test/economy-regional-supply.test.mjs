@@ -150,7 +150,8 @@ test('determinism: repeated materialization is deep-equal', () => {
     const a = pressureRecipesForRegion(id);
     const b = pressureRecipesForRegion(id);
     assert.deepEqual(a, b);
-    assert.notEqual(a, b); // fresh arrays, same content
+    assert.equal(a, b); // cached frozen canonical array (323650f453)
+    assert.equal(Object.isFrozen(a), true);
   }
   assert.deepEqual(allRegionalPressureRecipes(), allRegionalPressureRecipes());
 });

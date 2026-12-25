@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dequantize } from '@gltf-transform/functions';
@@ -31,7 +32,7 @@ const stages={
 for(const [stage,file] of Object.entries(stages))test(`${stage}: real keeper metal and full aperture match the Circuit packaged fit at every LOD`,async()=>{
   await MeshoptDecoder.ready;
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
-  const doc=await io.readBinary(new Uint8Array(readFileSync(new URL('../'+file,import.meta.url))));
+  const doc=await io.read(fileURLToPath(new URL('../'+file,import.meta.url)));
   await doc.transform(dequantize());
   const tiers=[[],[],[]];
   for(const node of doc.getRoot().listNodes()) {

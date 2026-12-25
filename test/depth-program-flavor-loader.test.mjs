@@ -185,7 +185,8 @@ test('flavor packs meet the V2 count and identity contracts', () => {
   const margin = band.find((entry) => entry.id === 'the_margin');
   assert.equal(margin.lines.filter((entry) => entry.text.includes('Tessera')).every((entry) => entry.eventKey), true);
   const staticChannel = band.find((entry) => entry.id === 'the_static');
-  assert.deepEqual(staticChannel.lines.filter((entry) => entry.repBand).map((entry) => entry.repBand), ['hostile', 'neutral', 'allied']);
+  assert.deepEqual(staticChannel.lines.filter((entry) => entry.repBand && !entry.eventKey).map((entry) => entry.repBand), ['hostile', 'neutral', 'allied']);
+  assert.deepEqual(staticChannel.lines.filter((entry) => entry.repBand && entry.eventKey === 'player.downed_raider').map((entry) => entry.repBand), ['hostile', 'neutral']);
   const numbersDrop = band.find((entry) => entry.id === 'numbers_station').lines.find((entry) => entry.role === 'unique_wreck_bearing');
   assert.deepEqual({ seeded: numbersDrop.seeded, perSaveCap: numbersDrop.perSaveCap }, { seeded: true, perSaveCap: 1 });
   const bleed = band.find((entry) => entry.id === 'landmark_bleed');

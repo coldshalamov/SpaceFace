@@ -179,7 +179,8 @@ test('bounded and direct save capture include BRACKET, restored before world hyd
  const table=await readFile(new URL('../src/save/sectionTable.js',import.meta.url),'utf8');
  assert.match(table,/def\('bracket', null, \(save, state\) => save\._callSerialize\('bracket'\)/);
  const s=await readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');
- assert.match(s,/this\._callDeserialize\('bracket', data\.bracket\)/);
+ assert.match(s,/restore\('bracket'\)/);
+ assert.ok(s.indexOf("restore('bracket')") < s.indexOf("restore('world')"), 'bracket restores before world hydration');
 });
 test('authored sounds are distinct, spatial and registered in live recipe bank',async()=>{
  assert.equal(new Set(BRACKET_AUDIO_RECIPES.map(r=>r.id)).size,4);

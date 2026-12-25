@@ -530,6 +530,7 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
     assert.equal(touches, warmCount);
     const boundary = boundaries[earlierCount];
     const authored = boundary.userData.hull;
+    const originalWorldScale = authored.userData.authoredWorldScale;
     const originalBounds = new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3());
     assert.ok(originalBounds.x > 0 && authored.userData.renderContract.authoredParts.includes(record.url));
     const leaves = (root) => {
@@ -643,7 +644,7 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
     assert.equal(authored.userData.authoredWorldScale, expectedScale);
     authored.updateMatrixWorld(true);
     const firstBounds = new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3());
-    assert.ok(firstBounds.distanceTo(originalBounds.clone().multiplyScalar(live.radius / 30)) < 1e-4,
+    assert.ok(firstBounds.distanceTo(originalBounds.clone().multiplyScalar(expectedScale / originalWorldScale)) < 1e-4,
       `${firstBounds.toArray()} should scale from ${originalBounds.toArray()}`);
 
     assert.equal(parkFoundryFlightBoundary(boundary, renderer, scene, state, 1), true);
@@ -655,9 +656,11 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
     state.render.worldSubmittedFrames = 2;
     assert.ok(takeFoundryFlightBoundary(next, renderer, scene, state) === boundary, 'the parked root is reusable after submission');
     assert.equal(authored.userData.placeTargetRadius, next.radius);
+    const nextExpectedScale = census.drawScale * (next.radius / census.gameplay.entityRadius);
+    assert.equal(authored.userData.authoredWorldScale, nextExpectedScale);
     authored.updateMatrixWorld(true);
     assert.ok(new THREE.Box3().setFromObject(authored).getSize(new THREE.Vector3())
-      .distanceTo(originalBounds.clone().multiplyScalar(next.radius / 30)) < 1e-4);
+      .distanceTo(originalBounds.clone().multiplyScalar(nextExpectedScale / originalWorldScale)) < 1e-4);
     assert.equal(touches, warmCount, 'claim and reuse require no new GPU preparation');
 
     scene.add(boundary);

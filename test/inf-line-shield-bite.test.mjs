@@ -115,7 +115,7 @@ test('a destroyed occupant\'s contact cannot paint onto the recycled id', () => 
 
 test('the destroy path retires contacts: renderer calls clearShieldContacts per entity', () => {
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const destroyBody = renderer.match(/_onPresentationEntityDestroyed\(receipt = \{\}\) \{[\s\S]*?\n  \},\n/);
+  const destroyBody = renderer.match(/_onPresentationEntityDestroyed\(receipt = \{\}\) \{[\s\S]*?\r?\n  \},\r?\n/);
   assert.ok(destroyBody, 'the presentation destroy handler exists');
   assert.match(destroyBody[0], /clearShieldContacts\(id\)/,
     'a dead occupant\'s shield contacts die with it, not with its recycled id\'s replacement');

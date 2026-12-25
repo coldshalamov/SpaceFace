@@ -70,9 +70,13 @@ test('the edge arrow prints the kind; the radar keeps an authored name that fits
   assert.equal(haloKindWord({
     data: { enemyTypeId: 'dreadnought_boss', boss: { kind: 'swarm', name: 'Tidal Engine', wave: 10 } },
   }), 'Tidal Engine');
+  // Swarm trims minimap contact names to empty (afbc067088 / FX-PIT-GLASS-TRIM).
   assert.equal(contactDisplayName({
     data: { enemyTypeId: 'dreadnought_boss', name: 'Iron Maw', boss: { kind: 'swarm', name: 'Manifold Warden', wave: 10 } },
-  }, 'wall', { isSwarm: true }), 'Manifold Warden');
+  }, 'wall', { isSwarm: true }), '');
+  assert.equal(contactDisplayName({
+    data: { enemyTypeId: 'dreadnought_boss', name: 'Iron Maw', boss: { kind: 'swarm', name: 'Manifold Warden', wave: 10 } },
+  }, 'wall', { isSwarm: false }), 'Manifold Warden');
   assert.equal(
     contactDisplayName({ data: { enemyTypeId: 'reaver_pirate', callsign: 'Gray Havoc' } }, 'reach'),
     'Gray Havoc',

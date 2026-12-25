@@ -518,9 +518,9 @@ test('site zoom is armed only where there is status to read, and released by the
   assert.match(release, /if \(!siteZoomHold\) return;/, 'the release is a one-shot');
   assert.match(release, /if \(toWork && renderer3d\) renderer3d\.setZoomRegister\('work'\)/);
 
-  // Armed immediately after begin(), which resets the register to work.
-  const start = slice(SCREEN_SRC, '      renderer3d.begin({ motionReduce,', '\n      sceneTimeS = 0;');
-  assert.match(start, /armSiteZoom\(\);/);
+  // Armed immediately after beginBoard(), which resets the register to work.
+  const start = slice(SCREEN_SRC, '    const boardPublication = createPublishedDrillBoardGate({', '\n        try { updateHud(); }');
+  assert.match(start, /beginBoard\(drill\);[\s\S]*armSiteZoom\(\);/);
 
   // Released to WORK by a drive/build key or a board pointer-down; Z and the wheel hand the
   // register to the player instead of forcing it back.

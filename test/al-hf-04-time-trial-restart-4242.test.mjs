@@ -21,6 +21,7 @@ import { BINDINGS } from '../src/ui/bindings.js';
 import { observeRacingGhost } from '../src/systems/racingGhosts.js';
 import { raceRecordKey } from '../src/systems/racingSteer.js';
 import { gateApproach } from '../src/systems/racingGeometry.js';
+import { installRacingProfile } from '../src/save/store/racingStorage.js';
 
 const DT = 1 / 60;
 const LEVEL = RACE_LEVELS[0];
@@ -68,7 +69,9 @@ function fixture(mode = 'time-trial', writes = []) {
   state.missions.active = [mission];
   const mis = Object.create(missions);
   mis.init(ctx);
-  globalThis.localStorage = stubStorage(writes);
+  const storage = stubStorage(writes);
+  globalThis.localStorage = storage;
+  installRacingProfile(storage);
   const drive = (ticks = 1) => {
     for (let i = 0; i < ticks; i++) {
       state.tick = (state.tick | 0) + 1;
@@ -235,7 +238,7 @@ test('an active Massline tether refuses the restart and changes nothing', () => 
   assert.equal(player.pos.z, pos.z);
   assert.equal(mission.params.raceStartSimS, elapsed);
   assert.equal(mission.params.nextGate, gate);
-  const refusal = events.find(([name, p]) => name === 'toast' && /Massline/i.test(p.text));
+  const refusal = events.find(([name, p]) => name === 'toast' && /Release the line before restarting/i.test(p.text));
   assert.ok(refusal, 'tether refusal toast fired');
 });
 

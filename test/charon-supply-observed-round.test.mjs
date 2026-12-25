@@ -10,6 +10,7 @@ const sourceRoot = process.env.SPACEFACE_CHARON_SOURCE_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const view = await import(pathToFileURL(path.join(sourceRoot, 'src/world/charonSupplyReadout.js')));
 const { admitReceipt } = await import(pathToFileURL(path.join(sourceRoot, 'src/ui/hudAttention.js')));
+const { jsonClone } = await import(pathToFileURL(path.join(sourceRoot, 'src/core/jsonTree.js')));
 const C = view.CHARON_SUPPLY;
 const source = readFileSync(path.join(sourceRoot, 'src/world/charonSalvageSupply.js'), 'utf8');
 // Run the real observer with the real readout and normalizer; do not boot or fake
@@ -22,7 +23,7 @@ assert.ok(observer && normalizerStart >= 0 && normalizerEnd > 0);
 const normalizer = tail.slice(0, normalizerEnd + 1).replace(/^export /, '');
 const helper = name => source.split('\n').find(line => line.startsWith(`const ${name} =`));
 const makeObserver = new Function('C', 'live', 'book', 'charonApproachFlight', 'charonApproachCenter',
-  'charonSupplyApproachCue', 'charonSupplyMilestoneCue',
+  'charonSupplyApproachCue', 'charonSupplyMilestoneCue', 'jsonClone',
   `${helper('whole')}\n${helper('clone')}\n${observer}\n${normalizer}
    return { approach: approachCharonSupply, reset: owner => approachWindows.delete(owner) };`);
 
@@ -48,7 +49,7 @@ function fixture() {
   const emitted = [];
   const owner = { state, bus: { emit: (type, payload) => emitted.push({ type, ...payload }) } };
   const watcher = makeObserver(C, view.charonSupplyLive, view.charonSupplyBook, view.charonApproachFlight,
-    view.charonApproachCenter, view.charonSupplyApproachCue, view.charonSupplyMilestoneCue);
+    view.charonApproachCenter, view.charonSupplyApproachCue, view.charonSupplyMilestoneCue, jsonClone);
   const at = distance => {
     player.pos.x = center.x + distance; player.pos.z = center.z;
     state.simTime++; state.tick += 60; watcher.approach(owner);
@@ -116,13 +117,13 @@ test('cue validation rejects forged milestone kinds, stale lives, tampering and 
 test('SUPPLY ROUTE gives an actual receiver distance and handoff drift without claiming center distance is contact', () => {
   const f = fixture(); f.at(400);
   let lines = view.charonSupplyHailLines(f.state, f.hauler);
-  assert.match(lines[1], /hull contact.*within 2 WU\/s.*release your tether/);
-  assert.match(lines[1], /AIR HAULER is 400 WU from you/);
+  assert.match(lines[1], /hull contact.*within 2 m\/s.*release your tether/);
+  assert.match(lines[1], /AIR HAULER is 400 m from you/);
   f.phase('collect', 'aboard'); f.cutter.pos.x += 30; f.cutter.pos.z += 40;
   f.hauler.vel = { x: 4, z: 0 }; f.cutter.vel = { x: 1, z: 0 };
   lines = view.charonSupplyHailLines(f.state, f.hauler);
-  assert.match(lines[1], /hull gap of 4 WU or less.*within 2 WU\/s/);
-  assert.match(lines[1], /50 WU between hull centers · 3.0 WU\/s relative drift/);
+  assert.match(lines[1], /hull gap of 4 m or less.*within 2 m\/s/);
+  assert.match(lines[1], /50 m between hull centers · 3.0 m\/s relative drift/);
   assert.doesNotMatch(lines[1], /handoff ready|arrival confirmed/i);
 });
 
