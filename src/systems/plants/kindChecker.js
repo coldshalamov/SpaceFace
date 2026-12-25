@@ -134,7 +134,7 @@ export const kindCheckerPlant = {
     if (!isCustomsStation(info)) return;
     const player = this._player();
     if (!player) return;
-    const cargoMass = Math.max(0, Number(player.cargo && player.cargo.usedMass) || 0);
+    const cargoMass = Math.max(0, Number(s.player && s.player.cargo && s.player.cargo.usedMass) || 0);
     const over = overweightOf(cargoMass);
 
     const row = this._memory.get('checker') || {

@@ -785,12 +785,14 @@ test('PL-299: demand payment on the spot, twice, and the pool crosses your hull 
 
 function pl300Setup() {
   const state = makeState({
+    player: { cargo: { usedMass: 0 } },
     content: { sectors: [{ id: 's1', stations: [
       { id: 'customs1', services: ['toll', 'scan', 'refuel'] },
       { id: 'plain1', services: ['dock'] },
     ] }] },
   });
   const player = makePlayer(state);
+  delete player.cargo;
   const h = makeHarness(state);
   kindCheckerPlant.init({ state, bus: h.bus, helpers: h.helpers });
   return { state, player, ...h };
@@ -802,7 +804,7 @@ test('PL-300: the checker waves a small overweight with the chalk, and a fixed r
   assert.equal(overweightOf(40), 10, 'the tolerance reads');
   assert.equal(checkerVerdict({ overMass: 0, now: 0 }), 'clean');
   // Not customs, not a checker.
-  player.cargo.usedMass = 40;
+  state.player.cargo.usedMass = 40;
   bus.emit('dock:range', { stationId: 'plain1', shipId: player.id, inRange: true });
   assert.equal(eventsOf(rec, KIND_CHECKER_EVENT).length, 0);
   // First overweight: the chalk, exact.
@@ -814,11 +816,11 @@ test('PL-300: the checker waves a small overweight with the chalk, and a fixed r
   assert.equal(chalk.data.swarmFloorPad.label, KIND_CHECKER_CHALK_LABEL);
   assert.ok(eventsOf(rec, KIND_CHECKER_EVENT, 'waved').length === 1);
   // Fix it before you return: an under-tolerance docking inside the window banks the fix.
-  player.cargo.usedMass = 10;
+  state.player.cargo.usedMass = 10;
   bus.emit('dock:range', { stationId: 'customs1', shipId: player.id, inRange: true });
   assert.ok(eventsOf(rec, KIND_CHECKER_EVENT, 'fixed').length === 1, 'the fix is counted');
   // The next overweight is waved too.
-  player.cargo.usedMass = 45;
+  state.player.cargo.usedMass = 45;
   bus.emit('dock:range', { stationId: 'customs1', shipId: player.id, inRange: true });
   assert.equal(commsOf(rec, KIND_CHECKER_WAVE_AGAIN_LINE).length, 1, 'the waiver speaks once more');
   const chalk2 = rec.spawns.filter((e) => e.data && e.data.swarmFloorPad).pop();
@@ -827,7 +829,7 @@ test('PL-300: the checker waves a small overweight with the chalk, and a fixed r
 
 test('PL-300: come back the same and the checker remembers exactly, then stops waving entirely', () => {
   const { state, player, rec, bus } = pl300Setup();
-  player.cargo.usedMass = 40;
+  state.player.cargo.usedMass = 40;
   bus.emit('dock:range', { stationId: 'customs1', shipId: player.id, inRange: true });
   assert.equal(commsOf(rec, KIND_CHECKER_CHALK_LINE).length, 1);
   // The fix window closes with no clean return.
