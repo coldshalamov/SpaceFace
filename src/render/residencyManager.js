@@ -2552,8 +2552,6 @@ export function isLiveFirstFlightEffect(object) {
   if (name.startsWith('rcs-system:')) return true;
   // Count-0 combat pools are excluded from the opening leaf census, then first-draw
   // inside bloom and brick Intel. These are the live pools, not SF_Precompile_* copies.
-  if (name === 'SF_VFX_ParticleShardStreaks') return true;
-  if (name === 'SF_TrailStreakInstances') return true;
   if (name === 'ShipNavLight_Pool' || name === 'ShipShieldBubble_Pool') return true;
   if (data.shipAuxPool === 'navLight' || data.shipAuxPool === 'shieldBubble') return true;
   if (name.startsWith('SF_VFX_') && name.endsWith('_sprite_instances')) return true;
@@ -2572,11 +2570,6 @@ export function isLiveFirstFlightEffect(object) {
   // in the first-flight cook, and the first visible draw linked 12-15 programs inside bloomScene
   // (241 ms, 485 ms bricks on Intel/ANGLE). Warm them with the other live pools.
   if (name === 'SF_ActionAnswers' || name === 'sf-energy-massline') return true;
-  // The rest of the tether vocabulary: swing trace, latch rim and chain readout are hidden at
-  // init and reveal on the first latch/whip. Warm them with the same cohort so tethering cannot
-  // link a program inside a presented frame.
-  if (name === 'sf-massline-swing-trace' || name === 'sf-massline-latch-rim'
-    || name === 'sf-massline-chain-readout') return true;
   // Field device strand (pips, chevrons, banks, vanes, ribs, berms, knots, domes): instanced meshes built
   // once at effects init at count 0. A Crucible arena's fields light them in the first half second of
   // flight, where the pip program still linked on first draw (swarm probe, 2026-09-13).

@@ -5,7 +5,7 @@
 //     SF_FilteredForceParticleTransport (1.2 s), SF_ArcadePhysicalShardMaterial (1.1 s),
 //     SF_StructuralPlateMaterial (arcade structural fx, 0.46 s in the fxs2 smoke)
 //   - thruster plume layers `plume:<family>:core|distortion` (0.8-1.9 s)
-//   - engine trail surfaces (`SF_TrailStreakInstances`, `SF_RibbonTrail`, unnamed ShaderMaterials)
+//   - engine trail surfaces (`SF_RibbonTrail`, unnamed ShaderMaterials)
 // fx2 (10v10 vs master) cut the set to what still links >250 ms after the lift on master:
 //   sf-overflow-jets (<=1.1 s), SF_ActionPrimitiveMatter (0.78 s), SF_StructuralPlateMaterial
 //   (0.39 s), plume:family_industrial_main_plume:core (0.71 s), liquid plasma (0.53 s) and

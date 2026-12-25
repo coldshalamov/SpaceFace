@@ -268,7 +268,7 @@ import {
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { PersistentCombatBeamPool, beamViewDistance, createPersistentBeamPrecompileMeshes } from './combat/persistentBeams.js';
 import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
-import { FLIPBOOK_SHEETS, flipbookSheetPath, isCachedFlipbookTexture } from './combat/flipbookSprites.js';
+import { isCachedFlipbookTexture } from './combat/flipbookSprites.js';
 import {
   createWeaponVfxPresenter,
   createEnergyBoltPrecompileMesh,
@@ -709,19 +709,15 @@ function getThrusterTexture(id) {
     undefined,
     () => { tex.userData.spacefaceLoadFailed = true; },
   );
-  configureVfxImage(tex, 'thruster', id, THREE.NoColorSpace, 4);
+  tex.name = `sf-thruster:${id}`;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
   tex.userData.spacefaceThrusterTexture = true;
   _thrusterTexVfx.set(id, tex);
   return tex;
-}
-
-function configureVfxImage(texture, family, id, colorSpace, anisotropy) {
-  texture.name = `sf-${family}:${id}`;
-  texture.colorSpace = colorSpace;
-  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = anisotropy;
 }
 
 function kestrelThrusterTextureIds() {
@@ -741,59 +737,6 @@ function loadKestrelThrusterTextures() {
   const textures = Object.create(null);
   for (const id of kestrelThrusterTextureIds()) textures[id] = getThrusterTexture(id);
   return textures;
-}
-
-/** Prepare authored VFX images for one picture lifetime. The caller owns the returned binding. */
-export async function preparePictureVfxTextures({ loadTexture, signal, flipbooks = true }) {
-  signal?.throwIfAborted();
-  const thrusterTextures = Object.create(null);
-  const flipbookTextures = flipbooks ? Object.create(null) : null;
-  const owned = new Set();
-  function dispose() {
-    for (const texture of owned) texture.dispose();
-    owned.clear();
-  }
-  async function load(path, id, family, colorSpace, anisotropy) {
-    const colorSpaceConversion = colorSpace === THREE.NoColorSpace ? 'none' : 'default';
-    try {
-      const texture = await loadTexture(path, signal, { colorSpace, colorSpaceConversion });
-      owned.add(texture);
-      signal?.throwIfAborted();
-      configureVfxImage(texture, family, id, colorSpace, anisotropy);
-      return texture;
-    } catch (cause) {
-      if (signal?.aborted) signal.throwIfAborted();
-      throw new Error(`Could not prepare authored VFX texture ${path}`, { cause });
-    }
-  }
-  const pending = [];
-  for (const id of kestrelThrusterTextureIds()) {
-    pending.push((async () => {
-      const texture = await load(`assets/fx/thruster/${id}.png`, id, 'thruster', THREE.NoColorSpace, 4);
-      texture.userData.spacefaceThrusterTexture = true;
-      thrusterTextures[id] = texture;
-    })());
-  }
-  for (const id of flipbooks ? Object.keys(FLIPBOOK_SHEETS) : []) {
-    pending.push((async () => {
-      const texture = await load(flipbookSheetPath(id), id, 'flipbook', FLIPBOOK_SHEETS[id].data ? THREE.NoColorSpace : THREE.SRGBColorSpace, 2);
-      texture.userData.spacefaceFlipbook = true;
-      flipbookTextures[id] = texture;
-    })());
-  }
-  const results = await Promise.allSettled(pending);
-  const failure = results.find((result) => result.status === 'rejected');
-  if (failure || signal?.aborted) {
-    dispose();
-    signal?.throwIfAborted();
-    throw failure.reason;
-  }
-  return Object.freeze({
-    thrusterTextures: Object.freeze(thrusterTextures),
-    flipbookTextures: flipbookTextures && Object.freeze(flipbookTextures),
-    owns: (texture) => owned.has(texture),
-    dispose,
-  });
 }
 
 // A01-02 freight lane lights: runway dashes along the Foundry's haul lane.
@@ -1543,6 +1486,7 @@ export const vfx = {
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     this._cryoRenderRegistry = ctx.registry;
+    // Only headless tests pass this (their flipbook sheets); the game passes none and the pool loads its own.
     this._vfxTextures = ctx.vfxTextures || null;
     this._t = 0;
     this._scene = null;
@@ -12477,7 +12421,7 @@ export const vfx = {
 
   _initEnergy() {
     if (!this._scene) return;
-    const textures = this._vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
+    const textures = loadKestrelThrusterTextures();
     const fleet = new FamilyProductionFleet(THREE, {
       textures,
       maxShips: FLEET_MAX_SHIPS,
@@ -15064,7 +15008,7 @@ const VFX_SALVO_SECTIONS = [
       // trail immediately, then compiles plume layers on the first real burn — and a late compile
       // can leave the pilot with no propulsion feedback. Recipe-driven so startup and live draw
       // cannot silently drift apart.
-      const thrusterTextures = ctx.vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
+      const thrusterTextures = loadKestrelThrusterTextures();
       const packs = listThrusterRecipePacks();
       for (let i = 0; i < packs.length; i++) {
         const pack = packs[i];

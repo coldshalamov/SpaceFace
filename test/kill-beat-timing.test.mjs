@@ -1,5 +1,6 @@
-// One kill beat per size class (rc.kill-beat): first visible feedback on the kill event's own
-// frame, ONE explosion per kill at event time + a fixed per-class offset, never early under a burst.
+// One kill beat per kill (rc.kill-beat): a ship, drone or freighter holds its drawn hull for
+// KILL_HOLD_S from the frame that shows the kill, anything else waits its class offset from contact.
+// Then ONE explosion and one voice, never early under a burst. vanquish-1 checks the held picture.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -11,6 +12,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { combat } from '../src/systems/combat.js';
 import { swarmChain } from '../src/systems/swarmChain.js';
+import { KILL_HOLD_S } from '../src/render/feel.js';
 import { vfx, KILL_BEAT_RECIPES, killBeatRecipe } from '../src/render/vfx.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
@@ -104,8 +106,8 @@ function liveFlight(t, kind) {
   return { ...render, ctx, lifetime, played, spawn, kill };
 }
 
-const killAt = (id, x = 100) => Object.freeze({
-  id, type: 'ship', alive: false, pos: { x, z: 40 }, vel: { x: 60, z: 0 }, rot: 0.4, radius: 12, mass: 16,
+const killAt = (id, x = 100, type = 'ship') => Object.freeze({
+  id, type, alive: false, pos: { x, z: 40 }, vel: { x: 60, z: 0 }, rot: 0.4, radius: 12, mass: 16,
   presentation: Object.freeze({
     cause: 'gun', position: Object.freeze({ x, z: 40 }), direction: Object.freeze({ x: 1, z: 0 }),
     targetVelocity: Object.freeze({ x: 60, y: 0, z: 0 }),
@@ -122,23 +124,30 @@ test('recipe rows: small 0, medium 40 ms, large 80 ms, capital 120 ms', () => {
   assert.equal(killBeatRecipe('nonsense'), KILL_BEAT_RECIPES.ordinary);
 });
 
-test('first visible feedback is on the kill event frame, for every class', () => {
+test('a craft kill of every class holds, then flashes and explodes once', () => {
   for (const classId of Object.keys(KILL_BEAT_RECIPES)) {
-    const { system, state } = makeHarness();
+    const { system, state, queued } = makeHarness();
     let sprites = 0;
     const real = system._spawnSprite.bind(system);
     system._spawnSprite = (...a) => { sprites++; return real(...a); };
     state.simTime = 3;
     system._fireKillBeat(killAt(9), classId, 10, 'gun');
-    assert.ok(sprites >= 2, classId + ': white-out and flash core spawn on the event frame (' + sprites + ')');
+    assert.equal(sprites + queued.length, 0, classId + ': the hull is still holding on the event frame');
+    tick(system, state, 3 + KILL_HOLD_S - 0.005);
+    assert.equal(queued.length, 0, classId + ': not before the hold ends');
+    tick(system, state, 3 + KILL_HOLD_S);
+    assert.equal(queued.length, 1, classId + ': when the hold ends');
+    assert.ok(sprites >= 1, classId + ': the flash spawns with the explosion (' + sprites + ')');
+    tick(system, state, 9);
+    assert.equal(queued.length, 1, classId + ': exactly one beat');
   }
 });
 
-test('one beat per kill, fired at event time + the class offset, never earlier', () => {
+test('a station or wreck fires at contact + the class offset, never earlier', () => {
   for (const [classId, row] of Object.entries(KILL_BEAT_RECIPES)) {
     const { system, state, queued } = makeHarness();
     state.simTime = 3;
-    system._fireKillBeat(killAt(9), classId, 10, 'gun');
+    system._fireKillBeat(killAt(9, 100, 'station'), classId, 10, 'gun');
     if (row.offsetS === 0) assert.equal(queued.length, 1, classId + ': explosion on the event frame');
     else {
       assert.equal(queued.length, 0, classId + ': not on the event frame');
@@ -155,7 +164,7 @@ test('one beat per kill, fired at event time + the class offset, never earlier',
 test('a burst of 20 kills in one tick: none fire early, all fire once at their offset', () => {
   const { system, state, queued } = makeHarness();
   state.simTime = 5;
-  for (let i = 0; i < 20; i++) system._fireKillBeat(killAt(100 + i, 100 + i * 4), 'capital', 10, 'gun');
+  for (let i = 0; i < 20; i++) system._fireKillBeat(killAt(100 + i, 100 + i * 4, 'station'), 'capital', 10, 'gun');
   assert.equal(queued.length, 0, 'nothing fires on the event frame for a 120 ms class');
   tick(system, state, 5.1);
   assert.equal(queued.length, 0, 'none early under the burst');
@@ -165,11 +174,13 @@ test('a burst of 20 kills in one tick: none fire early, all fire once at their o
   assert.equal(queued.length, 20);
 });
 
-test('the entity:killed route runs one beat: small hull explodes on the event, no overload window', () => {
+test('the entity:killed route runs one beat: a small hull explodes after the hold, no overload window', () => {
   const { system, state, bus, queued } = makeHarness();
   state.simTime = 2;
   bus.emit('entity:killed', killAt(9));
   bus.flush?.();
+  assert.equal(queued.length, 0);
+  tick(system, state, 2 + KILL_HOLD_S);
   assert.equal(queued.length, 1);
   tick(system, state, 2.45);
   tick(system, state, 6);
@@ -195,16 +206,13 @@ test('the kill voice waits for the presenting fireball even while the audio cloc
     beginWorldFrame({ presentedS: 1 });
     const payload = { ...killAt(9), killerId: state.playerId, mass };
     bus.emit('entity:killed', payload);
-    const offset = KILL_BEAT_RECIPES[classId].offsetS;
-    if (offset > 0) {
-      host.rt.ctx.currentTime += 0.5;
-      beginWorldFrame({ presentedS: 1 });
-      tick(system, state, 2);
-      assert.equal(queued.length, 0, classId + ': the world is still held');
-      assert.equal(played.length, 0, classId + ': the advanced audio clock cannot fire early');
-      beginWorldFrame({ presentedS: 1 + offset });
-      tick(system, state, 2);
-    }
+    host.rt.ctx.currentTime += 0.5;
+    beginWorldFrame({ presentedS: 1 });
+    tick(system, state, 2);
+    assert.equal(queued.length, 0, classId + ': the world is still held');
+    assert.equal(played.length, 0, classId + ': the advanced audio clock cannot fire early');
+    beginWorldFrame({ presentedS: 1 + KILL_HOLD_S });
+    tick(system, state, 2);
     assert.deepEqual(queued.map((beat) => beat.classId), [classId]);
     assert.equal(played.length, 1, classId + ': one voice covers the kill');
     assert.equal(played[0].at, host.rt.ctx.currentTime);
@@ -237,11 +245,15 @@ test('the corpse sweep leaves combat-killed stations, drones and wrecks to the k
   for (const receipt of due) bus.emitCommittedPresentation('entity:killed', receipt);
   tick(system, state, 1.13);
   assert.deepEqual(played.slice(1).map(({ id, position }) => [id, position.x]), [
-    ['sfx.killCapital', 100], ['sfx.killLightConfirmed', 200], ['sfx.killLightConfirmed', 300],
-  ]);
+    ['sfx.killCapital', 100], ['sfx.killLightConfirmed', 300],
+  ], 'the station and wreck are past their offsets');
+  beginWorldFrame({ presentedS: 1.13 + KILL_HOLD_S });
+  tick(system, state, 1.13 + KILL_HOLD_S);
+  assert.deepEqual(played.slice(3).map(({ id, position }) => [id, position.x]), [['sfx.killLightConfirmed', 200]],
+    'the drone speaks after its hold');
 });
 
-test('late light and heavy kill cues catch up to contact and their Swarm confirmations climb', (t) => {
+test('a late craft receipt still holds from the frame that shows it, and Swarm confirmations climb', (t) => {
   const { system, state, bus, queued, played, spawn, kill } = liveFlight(t, 'survival');
   const due = [];
   bus.installCommittedPresentationCapture((event, receipt) => {
@@ -255,14 +267,17 @@ test('late light and heavy kill cues catch up to contact and their Swarm confirm
     const body = spawn('ship', mass, 100 + state.tick);
     kill(body);
     beginWorldFrame({ presentedS: deliveredAt });
+    const before = played.length;
     bus.emitCommittedPresentation('entity:killed', due.shift());
+    beginWorldFrame({ presentedS: deliveredAt + KILL_HOLD_S - 0.005 });
+    tick(system, state, deliveredAt);
+    assert.equal(played.length, before, 'the hull is still holding, however late the receipt');
+    beginWorldFrame({ presentedS: deliveredAt + KILL_HOLD_S });
+    tick(system, state, deliveredAt);
+    assert.equal(played.length, before + 1, 'one voice when the hold ends');
   };
 
   playKill(170, 1, 1.065);
-  assert.equal(played.length, 0, 'the heavy offset has not elapsed');
-  beginWorldFrame({ presentedS: 1.08 });
-  tick(system, state, 1.1);
-  assert.equal(played.length, 1, 'the offset ends 80 ms from contact');
   playKill(16, 1.2, 1.27);
   playKill(16, 1.4, 1.47);
   playKill(170, 1.6, 1.7);
@@ -276,7 +291,7 @@ test('late light and heavy kill cues catch up to contact and their Swarm confirm
     [1.012, 1.024, 1.036, 1.048]);
 });
 
-test('a rack of eight pays eight kills, bursts at 80 ms and leaves no fireball across sectors', (t) => {
+test('a rack of eight pays eight kills, breaks them together and leaves no fireball across sectors', (t) => {
   const { system, state, bus, queued, spawn, kill } = liveFlight(t, 'survival');
   const due = [], credited = [], chains = [];
   bus.on('entity:killed', (p) => { if (p.killerId === state.playerId) credited.push(p); });
@@ -297,9 +312,9 @@ test('a rack of eight pays eight kills, bursts at 80 ms and leaves no fireball a
   const deliver = (receipt) => bus.emitCommittedPresentation('entity:killed', { ...receipt, presentationCommitted: true });
   beginWorldFrame({ presentedS: 2 });
   for (const receipt of due.splice(0)) deliver(receipt);
-  assert.equal(queued.length, 0, 'heavy beats wait for the 80 ms offset');
-  beginWorldFrame({ presentedS: 2.08 });
-  tick(system, state, 2.08);
+  assert.equal(queued.length, 0, 'every hull holds first');
+  beginWorldFrame({ presentedS: 2 + KILL_HOLD_S });
+  tick(system, state, 2 + KILL_HOLD_S);
   assert.deepEqual(queued.map((q) => [q.p.id, q.p.pos.x]), bodies.map((b) => [b.id, b.pos.x]), 'all eight, distant included, once each');
   assert.equal(new Set(queued.map((q) => q.p.pos.x)).size, 8, 'no duplicate positions');
   state.simTime = 2.2;
@@ -310,7 +325,7 @@ test('a rack of eight pays eight kills, bursts at 80 ms and leaves no fireball a
   deliver(due.shift());
   assert.equal(queued.length, 8, 'the ninth beat is still pending');
   bus.emit('sector:enter', { sectorId: 'helios_core' });
-  beginWorldFrame({ presentedS: 2.3 });
+  beginWorldFrame({ presentedS: 2.2 + KILL_HOLD_S + 0.01 });
   tick(system, state, 2.3);
   assert.equal(queued.length, 8, 'sector reset leaves no ghost fireball');
   assert.ok(!queued.some((q) => q.p.id === ghost.id));

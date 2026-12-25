@@ -102,8 +102,6 @@ test('first-flight effect roots are the live plume, plasma, combat pools, and 47
       fn({ name: 'sf-retro-jets-root', userData: {} });
       fn({ name: 'SF_RibbonTrail', userData: {} });
       fn({ name: 'Evidence_Spindle_47A', userData: {} });
-      fn({ name: 'SF_VFX_ParticleShardStreaks', userData: {} });
-      fn({ name: 'SF_TrailStreakInstances', userData: {} });
       fn({ name: 'SF_VFX_glow_sprite_instances', userData: {} });
       fn({ name: 'ShipNavLight_Pool', userData: { shipAuxPool: 'navLight' } });
       fn({ name: 'SF_WeaponEnergyBolts', userData: {} });
@@ -130,8 +128,6 @@ test('first-flight effect roots are the live plume, plasma, combat pools, and 47
     'sf-retro-jets-root',
     'SF_RibbonTrail',
     'Evidence_Spindle_47A',
-    'SF_VFX_ParticleShardStreaks',
-    'SF_TrailStreakInstances',
     'SF_VFX_glow_sprite_instances',
     'ShipNavLight_Pool',
     'SF_WeaponEnergyBolts',

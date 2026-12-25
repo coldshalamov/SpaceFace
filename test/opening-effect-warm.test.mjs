@@ -96,7 +96,6 @@ test('one subject per measured effect family; families that do not link post-lif
   scene.add(mesh('d', 'SF_ActionPrimitiveMatter'));
   scene.add(mesh('e', 'Forge_ore_barge_paint'));
   scene.add(mesh('f', 'SF_FilteredForceParticleTransport'));
-  scene.add(mesh('SF_TrailStreakInstances', ''));
   scene.add(mesh('SF_RibbonTrail', ''));
   const jets = new THREE.Group(); jets.name = 'sf-overflow-jets'; jets.add(mesh('jet', ''));
   scene.add(jets);

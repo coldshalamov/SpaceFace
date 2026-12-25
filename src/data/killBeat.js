@@ -1,5 +1,7 @@
-// Offsets in seconds from contact. Flash, sparks, tumble and the hero stop answer the
-// contact itself. Picture and sound share the fireball's class offset.
+// Offsets in seconds from contact. Sparks, tumble and the hero stop answer the contact itself.
+// A ship, drone, freighter or the player first holds its drawn hull for KILL_HOLD_S
+// (render/feel.js) and then breaks; the fireball offsets below time everything else.
+// Flash, fireball and kill voice always share one moment (vfx._fireKillBeat).
 export const IMPACT_CHAIN = Object.freeze({
   contactS: 0,
   flashEndS: 2 / 60,

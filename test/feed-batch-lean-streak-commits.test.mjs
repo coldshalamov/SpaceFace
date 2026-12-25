@@ -24,7 +24,7 @@ function makeOwner() {
   const system = Object.create(vfx);
   system.init({
     state, bus: createBus(), helpers: { player: () => player },
-    vfxTextures: { flipbookTextures: { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() }, owns: () => true },
+    vfxTextures: { flipbookTextures: { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() }, owns: () => true },
   });
   return { system, state };
 }

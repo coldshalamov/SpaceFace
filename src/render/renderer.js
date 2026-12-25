@@ -21670,10 +21670,9 @@ export const render = {
               && Number(this.state.render.pendingPipelineAdmissions()) > 0
               && !getLoadSession(this).opening.preSubmitDrain) {
             getLoadSession(this).opening.preSubmitDrain = Promise.resolve()
-              // Bounded like the other drains (8 s mirrors flushPipelinesBehindShell):
-              // a never-settling admission entry used to keep the drain non-null
-              // forever, parking every later re-kick for the rest of the window.
-              .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+              // No deadline of its own: it settles with the flight table, whose program
+              // wait gives up after 60 s. The next re-kick waits for that.
+              .then(() => this.state.render.drainPendingPipelineAdmissions())
               .catch(() => {})
               .finally(() => { getLoadSession(this).opening.preSubmitDrain = null; });
           }
@@ -21884,9 +21883,8 @@ export const render = {
               : 0;
             if (pending > 0 && !getLoadSession(this).opening.preSubmitDrain) {
               getLoadSession(this).opening.preSubmitDrain = Promise.resolve()
-                // Same 8 s bound as the gate above — a wedged plan must not park the
-                // re-kick slot forever.
-                .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+                // As at the gate above: no deadline here, one drain in flight at a time.
+                .then(() => this.state.render.drainPendingPipelineAdmissions())
                 .catch(() => {})
                 .finally(() => { getLoadSession(this).opening.preSubmitDrain = null; });
             }

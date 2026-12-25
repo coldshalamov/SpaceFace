@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
-import { preparePictureVfxTextures } from '../src/render/vfx.js';
+import { FLIPBOOK_SHEETS, flipbookSheetPath, getFlipbookTexture } from '../src/render/combat/flipbookSprites.js';
 import { createInstancedSpriteBuckets } from '../src/render/combat/instancedSpritePool.js';
 
 // The sheets are 8-bit, non-interlaced RGBA; undo the per-row PNG filter.
@@ -92,17 +92,19 @@ test('fire and smoke stay inside their tiles, carry colour under clear texels an
 });
 
 test('the combat loader supplies a single linear motion field for fire and smoke', async () => {
-  const pack = await preparePictureVfxTextures({loadTexture: async path => {
-    if (path.endsWith('thermal_motion.png')) {
-      const file = await readFile(new URL('../' + path, import.meta.url));
-      assert.equal(file.readUInt32BE(16),512);
-      assert.equal(file.readUInt32BE(20),512);
-    }
-    return new THREE.Texture();
-  }});
-  const flow = pack.flipbookTextures.motion;
+  const file = await readFile(new URL('../' + flipbookSheetPath('motion'), import.meta.url));
+  assert.equal(file.readUInt32BE(16), 512);
+  assert.equal(file.readUInt32BE(20), 512);
+  // The live loader needs only an image element to start a load.
+  const image = { addEventListener() {}, removeEventListener() {} };
+  const hadDocument = globalThis.document;
+  globalThis.document = { createElementNS: () => image };
+  let flow;
+  try { flow = getFlipbookTexture('motion'); } finally { globalThis.document = hadDocument; }
+  const sheets = Object.fromEntries(Object.keys(FLIPBOOK_SHEETS)
+    .map(family => [family, family === 'motion' ? flow : new THREE.Texture()]));
   assert.equal(flow.colorSpace,THREE.NoColorSpace);
-  const { flip } = createInstancedSpriteBuckets(new THREE.Scene(),4,undefined,undefined,undefined,undefined,pack.flipbookTextures);
+  const { flip } = createInstancedSpriteBuckets(new THREE.Scene(),4,undefined,undefined,undefined,undefined,sheets);
   for (const [name, channel] of [['fire',1],['smoke',2]]) {
     const material = flip[name].mesh.material;
     assert.equal(material.uniforms.uFlow.value,flow);
@@ -114,15 +116,11 @@ test('the combat loader supplies a single linear motion field for fire and smoke
   assert.equal(flip.spark.mesh.material.uniforms.uAdditive.value,1);
   assert.equal(flip.fire.mesh.material.uniforms.uAdditive.value,2);
   const pool = createGpuParticlePool(new THREE.Scene(), {
-    puffCapacity: 4, smokeSheet: pack.flipbookTextures.smoke, smokeFlow: flow,
+    puffCapacity: 4, smokeSheet: sheets.smoke, smokeFlow: flow,
   });
   assert.equal(pool.families.puff.material.uniforms.uFlow.value, flow);
   assert.equal(pool.families.puff.material.uniforms.uFlowChannel.value, 2);
   pool.dispose();
-  let disposed = 0;
-  flow.addEventListener('dispose',()=>disposed++);
-  pack.dispose();
-  assert.equal(disposed,1);
 });
 
 import { vfx } from '../src/render/vfx.js';

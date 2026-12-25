@@ -1,16 +1,9 @@
-// Engine-trail surface factory — ribbon, streak mesh (single contract). The retired gaussian
-// point-sprite particle material lived here; pooled sparks now render as instanced fluid-streak
-// shards from particleShards.js.
+// Engine-trail surface factory: the hull and fleet ribbons, plus the streak shader and card that
+// vfx/gpuParticlePool.js builds its streak family from.
 import * as THREE from 'three';
-import {
-  assertDynamicBufferOwnerWritable,
-  commitDynamicBufferOwner,
-  markDynamicBufferItems,
-  registerDynamicBufferOwner,
-} from './dynamicBufferRanges.js';
 import { sampleEqualSpacingPath } from './thruster/systems/pathSampler.js';
 
-// Shared by the hull ribbon and both streak programs.
+// Shared by the hull ribbon and the streak shader.
 const TRAIL_GLSL_LIB = /* glsl */`
   float trailHash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -67,10 +60,6 @@ const TRAIL_GLSL_LIB = /* glsl */`
   }
 `;
 
-const TRAIL_MATRIX = 0;
-const TRAIL_COLOR = 1;
-const TRAIL_OPACITY = 2;
-
 /**
  * Maximum history insertions a single delayed frame may request.
  *
@@ -110,8 +99,8 @@ export const RIBBON_ARCH_RAD = 1.02;
 export const RIBBON_BANK_GAIN = 2.6;
 export const RIBBON_BANK_RISE = 0.55;
 
-// Both streak lanes share the same radiance curve: lower the floor from 0.65 to 0.28 while
-// retaining the 1.20 peak. The quadratic term concentrates brightness in the procedural core.
+// Streak radiance: a 0.28 floor under a 1.20 peak. The quadratic term concentrates brightness in
+// the procedural core.
 const TRAIL_STREAK_RADIANCE_GLSL = /* glsl */`
   float trailStreakRadiance(float streak) {
     return 0.28 + streak * 0.72 + streak * streak * 0.20;
@@ -342,32 +331,6 @@ export function createBatchedRibbonTrailMaterial() {
   });
 }
 
-const TRAIL_STREAK_VERT = /* glsl */`
-  varying vec2 vTrailUv;
-  void main() {
-    vTrailUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const TRAIL_STREAK_FRAG = /* glsl */`
-  precision mediump float;
-  ${TRAIL_GLSL_LIB}
-  ${TRAIL_STREAK_RADIANCE_GLSL}
-  uniform float uTrailScroll;
-  uniform float uTrailTime;
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying vec2 vTrailUv;
-  void main() {
-    float along = fract(vTrailUv.y + uTrailScroll);
-    float side = vTrailUv.x * 2.0 - 1.0;
-    float streak = trailSampleProcedural(along, side, uTrailTime);
-    if (streak < 0.008) discard;
-    gl_FragColor = vec4(uColor * trailStreakRadiance(streak), uOpacity * streak);
-  }
-`;
-
 const INSTANCED_TRAIL_STREAK_VERT = /* glsl */`
   attribute vec3 aTrailColor;
   attribute float aTrailOpacity;
@@ -400,25 +363,6 @@ const INSTANCED_TRAIL_STREAK_FRAG = /* glsl */`
   }
 `;
 
-export function createTrailStreakMaterial(color) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTrailScroll: { value: 0 },
-      uTrailTime: { value: 0 },
-      uColor: { value: new THREE.Color(color || '#ffffff') },
-      uOpacity: { value: 0.5 },
-    },
-    vertexShader: TRAIL_STREAK_VERT,
-    fragmentShader: TRAIL_STREAK_FRAG,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
-    side: THREE.DoubleSide,
-    forceSinglePass: true,
-  });
-}
-
 export function createInstancedTrailStreakMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -445,130 +389,6 @@ export function createTrailStreakGeometry() {
     _sharedStreakGeo.rotateX(-Math.PI / 2);
   }
   return _sharedStreakGeo;
-}
-
-/** One streak-mesh slot (procedural ShaderMaterial) — not a sprite. */
-export function createTrailStreakSlot(scene) {
-  const mesh = new THREE.Mesh(createTrailStreakGeometry(), createTrailStreakMaterial('#ffffff'));
-  mesh.visible = false;
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 11;
-  scene.add(mesh);
-  return mesh;
-}
-
-export function initTrailStreakPool(scene, cap) {
-  const pool = createTrailStreakPool(cap);
-  scene.add(pool.mesh);
-  pool.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-    id: 'trail-streak-instances',
-    mesh: pool.mesh,
-    attributes: [
-      { name: 'matrix', attribute: pool.mesh.instanceMatrix },
-      { name: 'color', attribute: pool.colorAttribute },
-      { name: 'opacity', attribute: pool.opacityAttribute },
-    ],
-  });
-  return pool;
-}
-
-function createTrailStreakPool(cap) {
-  const capacity = Math.max(1, Math.floor(cap || 1));
-  const geometry = createTrailStreakGeometry().clone();
-  const colorAttribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-  const opacityAttribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-  colorAttribute.setUsage(THREE.DynamicDrawUsage);
-  opacityAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aTrailColor', colorAttribute);
-  geometry.setAttribute('aTrailOpacity', opacityAttribute);
-
-  const mesh = new THREE.InstancedMesh(geometry, createInstancedTrailStreakMaterial(), capacity);
-  mesh.name = 'SF_TrailStreakInstances';
-  mesh.count = 0;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 11;
-
-  return {
-    mesh,
-    capacity,
-    colorAttribute,
-    opacityAttribute,
-    _transform: new THREE.Object3D(),
-    _pendingFullRepublish: false,
-  };
-}
-
-export function updateTrailStreakInstance(pool, index, {
-  x, y, z, vx, vz, width, length, opacity, color,
-}) {
-  if (!pool || !pool.mesh || index < 0 || index >= pool.capacity || !Number.isInteger(index)) {
-    throw new RangeError(`trail instance index ${index} exceeds pool capacity`);
-  }
-  assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-  const transform = pool._transform;
-  transform.position.set(x, y || 0.4, z);
-  // UV 0 is on local +Z; keep UV 0 → 1 along the supplied XZ axis.
-  transform.rotation.set(0, -Math.atan2(vz || 0, vx || 0) - Math.PI * 0.5, 0);
-  transform.scale.set(Math.max(0.01, width), 1, Math.max(0.01, length));
-  transform.updateMatrix();
-  pool.mesh.setMatrixAt(index, transform.matrix);
-  pool.colorAttribute.setXYZ(index,
-    color && Number.isFinite(color.r) ? color.r : 1,
-    color && Number.isFinite(color.g) ? color.g : 1,
-    color && Number.isFinite(color.b) ? color.b : 1);
-  pool.opacityAttribute.setX(index, Math.max(0, opacity));
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_MATRIX, index);
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_COLOR, index);
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_OPACITY, index);
-}
-
-export function commitTrailStreakInstances(pool, liveCount, { scroll, time } = {}) {
-  if (!pool || !pool.mesh || liveCount < 0 || liveCount > pool.capacity || !Number.isInteger(liveCount)) {
-    throw new RangeError(`trail live count ${liveCount} exceeds pool capacity`);
-  }
-  if (pool.dynamicBufferOwner) {
-    if (liveCount > 0 && pool._pendingFullRepublish) {
-      // Slot reuse after clear: republish the whole active prefix once before the
-      // count commit clips pending spans to it. The coordinator keeps the marked
-      // span pending until a drawn publication consumes it.
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_MATRIX, 0, liveCount);
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_COLOR, 0, liveCount);
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_OPACITY, 0, liveCount);
-      pool._pendingFullRepublish = false;
-    }
-    commitDynamicBufferOwner(pool.dynamicBufferOwner, liveCount);
-  } else {
-    pool.mesh.count = liveCount;
-    pool.mesh.instanceMatrix.needsUpdate = true;
-    pool.colorAttribute.needsUpdate = true;
-    pool.opacityAttribute.needsUpdate = true;
-    if (liveCount > 0) pool._pendingFullRepublish = false;
-  }
-  pool.mesh.visible = liveCount > 0;
-  pool.mesh.material.uniforms.uTrailTime.value = time || 0;
-  pool.mesh.material.uniforms.uTrailScroll.value = scroll || 0;
-}
-
-export function clearTrailStreakInstances(pool) {
-  if (!pool || !pool.mesh) return;
-  // Count-only retirement now; the next positive commit republishes in full once.
-  pool._pendingFullRepublish = true;
-  if (pool.dynamicBufferOwner) commitDynamicBufferOwner(pool.dynamicBufferOwner, 0);
-  else pool.mesh.count = 0;
-  pool.mesh.visible = false;
-}
-
-export function updateTrailStreakMesh(mesh, {
-  x, y, z, vx, vz, width, length, opacity, scroll, time,
-}) {
-  mesh.visible = true;
-  mesh.position.set(x, y || 0.4, z);
-  mesh.rotation.y = -Math.atan2(vz || 0, vx || 0) - Math.PI * 0.5;
-  mesh.scale.set(Math.max(0.01, width), 1, Math.max(0.01, length));
-  mesh.material.uniforms.uOpacity.value = Math.max(0, opacity);
-  mesh.material.uniforms.uTrailTime.value = time || 0;
-  mesh.material.uniforms.uTrailScroll.value = scroll || 0;
 }
 
 /**

@@ -1716,10 +1716,8 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   });
   await use('trailSurfaces', async () => {
     const m = await R('engineTrailSurfaces.js');
-    return [
-      m.createRibbonTrailMaterial(0xffffff), m.createBatchedRibbonTrailMaterial(),
-      m.createTrailStreakMaterial(0xffffff), m.createInstancedTrailStreakMaterial(),
-    ];
+    // Streaks are drawn by the GPU particle pool's own material, baked under 'gpuParticlePool'.
+    return [m.createRibbonTrailMaterial(0xffffff), m.createBatchedRibbonTrailMaterial()];
   });
   await use('floorMarks', async () => {
     const scene = new THREE.Scene();
