@@ -35,8 +35,8 @@ const RELEASE_PATH = `assets/ships/release/parts/${PART_FILE}`;
 // The reviewed source candidate is frozen at admission. Any change here invalidates the evidence
 // record at assets/ships/m5_claim_outposts/evidence/place_claim_outpost_relay.json and both
 // manifest rows, which pin these exact bytes.
-const SOURCE_SHA256 = '945d66a35df8d0c2c4b553cb8b5e5653c30fbae07a21cb17563f29f83cd7e005';
-const SOURCE_BYTES = 3189868;
+const SOURCE_SHA256 = '935fe5d4e308aec3b50310672ba20b3f01b1518f37ac593e55d9f0bec9227d9c';
+const SOURCE_BYTES = 3183248;
 const RELEASE_SHA256 = '278c8f9b7a5d62f7af004b8d1a13b57686dff1375e03ef604df9428d323d5bd3';
 const RELEASE_BYTES = 1003424;
 const TECHNICAL_CANDIDATE_PATH = 'assets/ships/m5_claim_outposts/source_candidates/material_truth_v2/places/place_claim_outpost_relay.glb';
@@ -255,7 +255,10 @@ test('release optimization preserves the authored contract surface', () => {
   const releaseNodes = nodesByName(release.json);
   assert.equal(releaseNodes.size, sourceNodes.size, 'no contract node is added or dropped');
   assert.equal(releaseNodes.size, 48);
-  assert.equal(triangleCount(release.json), triangleCount(source.json), 'no silent decimation');
+  // The release repair drops zero-area triangles (6cedd536bf). This source carries 34 of them, each
+  // with two corners on one point, all in LOD0; nothing with area is removed.
+  const flat = 34;
+  assert.equal(triangleCount(release.json), triangleCount(source.json) - flat, 'no silent decimation');
   assert.deepEqual(
     (release.json.materials || []).map((material) => material.name),
     (source.json.materials || []).map((material) => material.name),
@@ -264,7 +267,8 @@ test('release optimization preserves the authored contract surface', () => {
 
   for (const level of ['LOD0', 'LOD1', 'LOD2']) {
     assert.equal(lodTriangles(source.json, level), LOD_TRIANGLES[level], `${level}: source triangles`);
-    assert.equal(lodTriangles(release.json, level), LOD_TRIANGLES[level], `${level}: release triangles`);
+    assert.equal(lodTriangles(release.json, level), LOD_TRIANGLES[level] - (level === 'LOD0' ? flat : 0),
+      `${level}: release triangles`);
   }
   assert.ok(LOD_TRIANGLES.LOD0 > LOD_TRIANGLES.LOD1 && LOD_TRIANGLES.LOD1 > LOD_TRIANGLES.LOD2,
     'the LOD chain is a real reduction, not exported copies of LOD0');
