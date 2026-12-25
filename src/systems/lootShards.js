@@ -1256,9 +1256,10 @@ export const lootShards = {
         return;
       }
       const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
-      // Charon reconciles the finite lot before the deferred spawn queue drains.
+      // Charon and Winnow reconcile their finite lots before the deferred spawn queue drains.
       // Transfer custody while the killed hull still identifies its manifest.
-      if (typeof deferJob === 'function' && !ownsFiniteCharonSupplyManifest(state, victim)) {
+      if (typeof deferJob === 'function' && !ownsFiniteCharonSupplyManifest(state, victim)
+          && !ownsFiniteWinnowManifest(state, victim)) {
         if (victim && victim.data
           && victim.data.manifestPayloadDropped !== true
           && this._civilianManifestPayloadEligible(payload, victim)) {
