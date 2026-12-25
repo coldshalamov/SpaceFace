@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Change fields on job rows that already exist in plans/first-hour/fh2-jobs.json, touching nothing else.
-// The partner of fnd-add.mjs: the list is 60,000 lines that many agents edit, so a value is replaced as
+// The partner of fnd-add.mjs: the list is tens of thousands of lines that many agents edit, so a value is replaced as
 // text in place and every other row is proven unchanged before anything is written.
 //
 //   node scripts/fleet/fnd-edit.mjs <spec.mjs> [<spec.mjs> ...] [--dry]
@@ -84,7 +84,7 @@ function splice(text, id, field, value, current) {
   return text.slice(0, from) + row + text.slice(to);
 }
 
-// A few older rows are a whole object on one line. Those are read, changed and written back as one line.
+// Finished and a few older rows are a whole object on one line. Those are read, changed and written back as one line.
 function spliceLine(text, id, field, value) {
   const at = new RegExp('\\n( *)(\\{"id": ?' + escape(JSON.stringify(id)) + ',.*\\})(,?)(?=\\n)').exec(text);
   if (!at) throw Error('Row text not found: ' + id);

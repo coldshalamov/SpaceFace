@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Add job rows and groups to plans/first-hour/fh2-jobs.json from a spec, without rewriting any row
-// that is already there. A director writes the spec; this places it. The work list is 60,000 lines
+// that is already there. A director writes the spec; this places it. The work list is tens of thousands of lines
 // that many agents edit, so rows are appended as text and every existing row is proven unchanged.
 //
 //   node scripts/fleet/fnd-add.mjs <spec.mjs> [<spec.mjs> ...] [--dry]
