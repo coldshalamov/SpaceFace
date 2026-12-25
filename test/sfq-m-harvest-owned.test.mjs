@@ -113,13 +113,20 @@ test('on the real Rapier path the draw brings an untouched core into the intake;
     const m = hOf(live);
     const core = ent(h, m.coreId);
     const start = dist(core.pos, ent(h, m.sorterId).pos);
-    // The pilot is at the claim: a body past physics reach (about 1000 WU) sleeps until approached.
+    // The fire leaves the pilot past physics reach (about 1000 WU), where the core sleeps.
+    for (let i = 0; i < 60 * 30; i++) h.sim.step(SIM_DT);
+    assert.ok(Math.abs(dist(core.pos, ent(h, m.sorterId).pos) - start) < 1, 'asleep: not drawn yet');
+    // The pilot comes to the claim. Half a minute of draw must not land on the core at once.
     h.player.pos.x = core.pos.x + 250; h.player.pos.z = core.pos.z;
+    h.sim.step(SIM_DT);
+    const wakeSpeed = Math.hypot(core.vel.x, core.vel.z);
+    assert.ok(wakeSpeed < 2, `the draw starts gently (${wakeSpeed.toFixed(0)} WU/s)`);
     for (let i = 0; i < 60 * 20; i++) h.sim.step(SIM_DT);
     const after20 = dist(core.pos, ent(h, m.sorterId).pos);
     assert.ok(after20 < start - 40 && after20 > 200, `drawn but not yet taken at 20 s (${after20.toFixed(0)} WU)`);
     for (let i = 0; i < 60 * 80 && !m.settled; i++) h.sim.step(SIM_DT);
-    assert.deepEqual(resolved(h), ['processed']);
+    // The director keeps dealing while the pilot waits; only this claim's receipt is read.
+    assert.deepEqual(h.events.filter((e) => e.name === 'resolved' && e.payload.shape === SHAPE).map((e) => e.payload.outcome), ['processed']);
     assert.deepEqual(grants(h), []);
     const lots = pickups(h).map((p) => [p.data.commodityId, p.data.amount]).sort();
     assert.deepEqual(lots, [['cmdty_alloys', 1], ['cmdty_scrap_metal', 4]]);
