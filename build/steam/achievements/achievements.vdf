@@ -146,11 +146,11 @@
 			{
 				"name"
 				{
-					"english"		"Razor Release"
+					"english"		"Timed throw"
 				}
 				"desc"
 				{
-					"english"		"Let go of a swing at the exact moment: a razor-rated release."
+					"english"		"Let go at the top of a swing."
 				}
 				"icon"		"SF_RAZOR_RELEASE_achieved.jpg"
 				"icon_gray"		"SF_RAZOR_RELEASE_unachieved.jpg"
@@ -758,7 +758,7 @@
 				}
 				"desc"
 				{
-					"english"		"Land a razor-rated release that kills."
+					"english"		"Kill with a perfectly timed throw."
 				}
 				"icon"		"SF_PERFECT_CUT_achieved.jpg"
 				"icon_gray"		"SF_PERFECT_CUT_unachieved.jpg"

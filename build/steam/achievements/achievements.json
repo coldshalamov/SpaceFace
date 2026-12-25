@@ -147,8 +147,8 @@
       "order": 8,
       "id": "razor_release",
       "apiName": "SF_RAZOR_RELEASE",
-      "name": "Razor Release",
-      "description": "Let go of a swing at the exact moment: a razor-rated release.",
+      "name": "Timed throw",
+      "description": "Let go at the top of a swing.",
       "hidden": false,
       "category": "massline",
       "rule": {
@@ -771,7 +771,7 @@
       "id": "perfect_cut",
       "apiName": "SF_PERFECT_CUT",
       "name": "Perfect Cut",
-      "description": "Land a razor-rated release that kills.",
+      "description": "Kill with a perfectly timed throw.",
       "hidden": false,
       "category": "massline",
       "rule": {
