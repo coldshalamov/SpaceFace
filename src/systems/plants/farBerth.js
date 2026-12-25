@@ -21,7 +21,7 @@
 //   the lease is refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -112,25 +112,18 @@ export function predictQueueCut(player, hull, stations = [], tuning = FAR_BERTH_
   return { speed, dist, stationId };
 }
 
+const freshFarBerthRow = (now) => ({ lastCutAt: -Infinity, lastAt: now });
+const farBerthRowStale = (old, now) => now - old.lastAt > FAR_BERTH_TUNING.chalkWindowS * 2;
+
 /**
  * Memory-row builder (pure): per-hull cut bookkeeping with FIFO + stale eviction at the cap.
  */
 export function farBerthRowFor(memory, key, now, cap = FAR_BERTH_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > FAR_BERTH_TUNING.chalkWindowS * 2) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastCutAt: -Infinity, lastAt: now };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshFarBerthRow, farBerthRowStale);
 }
+
+const freshFarBerthStationRow = (now) => ({ cuts: 0, windowStartAt: -Infinity, chalkPropId: null, tugId: null, shadowUntil: -Infinity, lastAt: now });
 
 /**
  * Per-station cut ledger row (pure builder). Station rows carry the window counters the dock
@@ -138,15 +131,7 @@ export function farBerthRowFor(memory, key, now, cap = FAR_BERTH_TUNING.memoryCa
  */
 export function farBerthStationRowFor(memory, stationId, now, cap = FAR_BERTH_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(`station:${stationId}`);
-  if (!(now >= row?.lastAt)) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { cuts: 0, windowStartAt: -Infinity, chalkPropId: null, tugId: null, shadowUntil: -Infinity, lastAt: now };
-    memory.set(`station:${stationId}`, row);
-  }
-  return row;
+  return cappedRow(memory, `station:${stationId}`, now, cap, freshFarBerthStationRow);
 }
 
 /**

@@ -15,7 +15,7 @@
 //   (The patrol only sweeps and taps; the tug spawns as its own hull.)
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -66,30 +66,21 @@ export function playerPlayingDead(player, now, row, tuning = MISTAKEN_TUNING) {
   return Number.isFinite(row.stillSince) && row.stillSince >= 0 && now - row.stillSince >= tuning.stillForS;
 }
 
+const freshMistakenRow = (now) => ({
+    stillSince: -1,
+    phase: 'idle', // idle | sweeping | grace | towed
+    phaseAt: -Infinity,
+    tapsDone: 0,
+    lastAt: now,
+});
+const mistakenRowStale = (old, now) => now - old.lastAt > MISTAKEN_TUNING.towCooldownS * 2;
+
 /**
  * Memory-row builder (pure): per-patrol sweep bookkeeping, FIFO + stale eviction at the cap.
  */
 export function mistakenRowFor(memory, key, now, cap = MISTAKEN_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > MISTAKEN_TUNING.towCooldownS * 2) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      stillSince: -1,
-      phase: 'idle', // idle | sweeping | grace | towed
-      phaseAt: -Infinity,
-      tapsDone: 0,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshMistakenRow, mistakenRowStale);
 }
 
 export const mistakenOps = {

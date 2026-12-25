@@ -13,7 +13,7 @@
 //   leased steer-out beat, aborted when refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { isPlantPort, plantStations } from '../plantEntityViews.js';
@@ -78,24 +78,15 @@ export function roomRadiusFor(exploits, tuning = KNOWN_BY_NAME_TUNING) {
   return Math.max(tuning.minRoomWu, tuning.roomRadiusWu - shrink);
 }
 
+const freshKnownRow = (now) => ({ lastRoomAt: -Infinity, grants: 0, windowStartAt: -Infinity, muttered: false, lastAt: now });
+const knownRowStale = (old, now) => now - old.lastAt > KNOWN_BY_NAME_TUNING.exploitWindowS * 4;
+
 /**
  * Memory-row builder (pure): per-hull room bookkeeping, FIFO + stale eviction at the cap.
  */
 export function knownRowFor(memory, hullId, now, cap = KNOWN_BY_NAME_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > KNOWN_BY_NAME_TUNING.exploitWindowS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastRoomAt: -Infinity, grants: 0, windowStartAt: -Infinity, muttered: false, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshKnownRow, knownRowStale);
 }
 
 export const knownByNameOps = {

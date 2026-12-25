@@ -10,27 +10,20 @@
 //
 // Pure functions only: no bus, no module-level mutable state. Memory bounds via TOW_WATCH_TUNING.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 export const TOW_WATCH_TUNING = Object.freeze({
   memoryCap: 4,          // bounded latch rows (one live view per plant host)
   staleS: 240,           // an event-driven latch older than this is stale without confirmation
 });
+
+const freshTowRow = (now) => ({ targetId: null, latchedAt: -Infinity, lastAt: now });
 
 /**
  * Memory-row builder (pure): the single tow-latch row, FIFO + stale eviction at the cap.
  */
 export function towRowFor(memory, now, cap = TOW_WATCH_TUNING.memoryCap) {
   if (!memory) return null;
-  let row = memory.get('tow');
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { targetId: null, latchedAt: -Infinity, lastAt: now };
-    memory.set('tow', row);
-  }
-  return row;
+  return cappedRow(memory, 'tow', now, cap, freshTowRow);
 }
 
 /** tether:snapCatch receipt: latch the tow view onto this target. */

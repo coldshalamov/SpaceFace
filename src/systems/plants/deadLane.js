@@ -17,7 +17,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, live `state.player.tether` as
 // authority. Plants never read invented player stamps.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -62,24 +62,15 @@ export function inDeadLaneZone(pos, darkBeacons, tuning = DEAD_LANE_TUNING) {
   return false;
 }
 
+const freshDeadLaneRow = (now) => ({ lastHornAt: -Infinity, horns: 0, lastAt: now });
+const deadLaneRowStale = (old, now) => now - old.lastAt > DEAD_LANE_TUNING.hornCooldownS * 6;
+
 /**
  * Memory-row builder (pure): per-hull horn bookkeeping, FIFO + stale eviction at the cap.
  */
 export function deadLaneRowFor(memory, hullId, now, cap = DEAD_LANE_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > DEAD_LANE_TUNING.hornCooldownS * 6) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastHornAt: -Infinity, horns: 0, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshDeadLaneRow, deadLaneRowStale);
 }
 
 /**

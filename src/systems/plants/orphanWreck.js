@@ -18,7 +18,7 @@
 // payoff fires only when the player has actually tethered the wreck (latched at arrival or
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -58,24 +58,15 @@ export function isOrphanFiler(entity, rec = null, state = null) {
   return reactionHull(entity, state) && !entity.data?.orphanWreck;
 }
 
+const freshOrphanRow = (now) => ({ lastFileAt: -Infinity, files: 0, lastAt: now });
+const orphanRowStale = (old, now) => now - old.lastAt > ORPHAN_TUNING.hullFileCooldownS * 8;
+
 /**
  * Memory-row builder (pure): per-hull filing bookkeeping, FIFO + stale eviction at the cap.
  */
 export function orphanRowFor(memory, hullId, now, cap = ORPHAN_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > ORPHAN_TUNING.hullFileCooldownS * 8) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastFileAt: -Infinity, files: 0, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshOrphanRow, orphanRowStale);
 }
 
 /**

@@ -18,7 +18,7 @@
 // plantsBoardName stamp other plant modules read. One prop per station, replaced on re-chalk,
 // despawned with the sector.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, plantStations } from '../plantEntityViews.js';
 
@@ -71,21 +71,14 @@ export function findBoardsInSight(state, pos, maxRange = TWO_NAMES_TUNING.sightR
   return out;
 }
 
+const freshTwoNamesRow = (now) => ({ name: null, deedKey: null, lastCertainAt: -Infinity, lastAt: now });
+
 /**
  * Memory-row builder (pure): per-station board row, FIFO + stale eviction at the cap.
  */
 export function twoNamesRowFor(memory, stationId, now, cap = TWO_NAMES_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { name: null, deedKey: null, lastCertainAt: -Infinity, lastAt: now };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshTwoNamesRow);
 }
 
 export const twoNamesOps = {

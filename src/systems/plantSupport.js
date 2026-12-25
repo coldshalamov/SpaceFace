@@ -9,6 +9,27 @@ export function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+// One encounter's capped memory ledger. A clock that ran backwards makes a row
+// fresh again. At the cap, rows the caller calls stale (and rewound ones) go
+// first, then the oldest; without isStale only the oldest go.
+export function cappedRow(memory, key, now, cap, makeRow, isStale) {
+  let row = memory.get(key);
+  if (row && !(now >= row.lastAt)) row = null;
+  if (!row) {
+    if (memory.size >= cap) {
+      if (isStale) {
+        for (const [id, old] of memory) {
+          if (!(now >= old.lastAt) || isStale(old, now)) memory.delete(id);
+        }
+      }
+      while (memory.size >= cap) memory.delete(memory.keys().next().value);
+    }
+    row = makeRow(now);
+    memory.set(key, row);
+  }
+  return row;
+}
+
 // Roadside traffic owns its actors and story memory. Individual encounters
 // override cleanup for props with leases, and subscribe to their own actions
 // after the shared travel and world-replacement listeners.

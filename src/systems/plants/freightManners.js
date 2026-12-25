@@ -14,7 +14,7 @@
 //   leased block beat, aborted when refused.
 // - Cooldowns per string key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -66,30 +66,21 @@ function crossingAt(player, beacons, tuning, speed) {
   return null;
 }
 
+const freshMannersRow = (now) => ({
+    yields: 0,
+    lastYieldAt: -Infinity,
+    slighted: 0,
+    flashedAt: -Infinity,
+    lastAt: now,
+});
+const mannersRowStale = (old, now) => now - old.lastAt > FREIGHT_MANNERS_TUNING.yieldCooldownS * 8;
+
 /**
  * Memory-row builder (pure): manners bookkeeping, FIFO + stale eviction at the cap.
  */
 export function mannersRowFor(memory, key, now, cap = FREIGHT_MANNERS_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > FREIGHT_MANNERS_TUNING.yieldCooldownS * 8) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      yields: 0,
-      lastYieldAt: -Infinity,
-      slighted: 0,
-      flashedAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshMannersRow, mannersRowStale);
 }
 
 export const freightMannersOps = {

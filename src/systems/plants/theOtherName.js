@@ -16,7 +16,7 @@
 // The chalk is physical: the board prop at the station carries data.swarmFloorPad {label}
 // (rendered by the existing pad-label layer) plus the plantsBoardName stamp PL-250 reads.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -63,21 +63,14 @@ export function broughtInAsleep(entity, tuning = OTHER_NAME_TUNING) {
   return false;
 }
 
+const freshOtherNameRow = (now) => ({ asleepName: null, betterName: null, lastBothAt: -Infinity, lastAt: now });
+
 /**
  * Memory-row builder (pure): the chalked board row, FIFO + stale eviction at the cap.
  */
 export function otherNameRowFor(memory, stationId, now, cap = OTHER_NAME_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { asleepName: null, betterName: null, lastBothAt: -Infinity, lastAt: now };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshOtherNameRow);
 }
 
 export const otherNameOps = {

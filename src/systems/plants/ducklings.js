@@ -18,7 +18,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, with the live `state.player.tether`
 // read as authority. Plants never read invented player stamps.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -61,24 +61,15 @@ export function isDucklingSkiff(entity, rec = null, state = null) {
   return finite(entity.radius, 99) <= DUCKLING_TUNING.skiffRadiusMaxWu;
 }
 
+const freshDucklingRow = (now) => ({ phase: 'none', since: -Infinity, towStartX: 0, towStartZ: 0, lastJoinAt: -Infinity, lastAt: now });
+const ducklingRowStale = (old) => old.phase !== 'riding';
+
 /**
  * Memory-row builder (pure): the duckling slot book keyed by hull id, FIFO + stale eviction.
  */
 export function ducklingRowFor(memory, hullId, now, cap = DUCKLING_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || old.phase !== 'riding') memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { phase: 'none', since: -Infinity, towStartX: 0, towStartZ: 0, lastJoinAt: -Infinity, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshDucklingRow, ducklingRowStale);
 }
 
 // A join aims for the head of its lane. Once riding, each pair trails

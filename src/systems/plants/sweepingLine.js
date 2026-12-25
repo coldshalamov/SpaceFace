@@ -15,7 +15,7 @@
 //   a leased beat, aborted when refused. Pod nudges are physical pushes on spilled pods.
 // - Cooldowns per spill key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { findClearSpawnPoint, spawnClearanceRadius } from '../spawnClearance.js';
@@ -82,31 +82,24 @@ export function sweepNudge(podPos, pilePos, pileRadius) {
   return { x: dx / d, z: dz / d, dist: d };
 }
 
+const freshSweepRow = (now) => ({
+    sweeperId: null,
+    podIds: [],
+    pileX: 0,
+    pileZ: 0,
+    startedAt: -Infinity,
+    joined: false,
+    strayed: false,
+    done: false,
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the single active sweep row (or null).
  */
 export function sweepRowFor(memory, key, now, cap = SWEEP_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      sweeperId: null,
-      podIds: [],
-      pileX: 0,
-      pileZ: 0,
-      startedAt: -Infinity,
-      joined: false,
-      strayed: false,
-      done: false,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshSweepRow);
 }
 
 export const sweepingLineOps = {

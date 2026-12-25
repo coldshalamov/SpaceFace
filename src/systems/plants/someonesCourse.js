@@ -14,7 +14,7 @@
 //   watches (one line of voice), so this plant steers nobody.
 // - Cooldowns per line key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -85,29 +85,22 @@ export function passageAt(anchor, pos, tuning = SWING_LINE_TUNING) {
   return d <= tuning.passageRadiusWu;
 }
 
+const freshSwingLineRow = (now) => ({
+    anchorIds: [],
+    builderId: null,
+    nextAnchor: 0,
+    runStartAt: -Infinity,
+    noddedAt: -Infinity,
+    cutIds: [],
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the line's run bookkeeping, FIFO + stale eviction at the cap.
  */
 export function swingLineRowFor(memory, key, now, cap = SWING_LINE_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      anchorIds: [],
-      builderId: null,
-      nextAnchor: 0,
-      runStartAt: -Infinity,
-      noddedAt: -Infinity,
-      cutIds: [],
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshSwingLineRow);
 }
 
 /**

@@ -14,7 +14,7 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -79,32 +79,23 @@ export function predictHeadOn(player, hauler, tuning = WRONG_WAY_TUNING) {
   return { dist, closing, relSpeed, dotNorm: dot };
 }
 
+const freshWrongWayRow = (now) => ({
+    count: 0,
+    windowStartAt: -Infinity,
+    tugEntityId: null,
+    tugHeldUntil: -Infinity,
+    withFlowSince: -1,
+    tugStandDownAt: -Infinity,
+    lastAt: now,
+});
+const wrongWayRowStale = (old, now) => now - old.lastAt > WRONG_WAY_TUNING.tugWindowS * 4;
+
 /**
  * Memory-row builder (pure): the player's wrong-way window ledger, FIFO + stale eviction.
  */
 export function wrongWayRowFor(memory, key, now, cap = WRONG_WAY_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > WRONG_WAY_TUNING.tugWindowS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      count: 0,
-      windowStartAt: -Infinity,
-      tugEntityId: null,
-      tugHeldUntil: -Infinity,
-      withFlowSince: -1,
-      tugStandDownAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshWrongWayRow, wrongWayRowStale);
 }
 
 export const wrongWayOps = {

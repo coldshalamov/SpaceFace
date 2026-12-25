@@ -19,7 +19,7 @@
 //   when shoved (sway is lamps + voice only) and otherwise flies its own leased loop beat.
 // - Cooldowns per bus key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
@@ -102,31 +102,22 @@ export function busAtStop(bus, stops, tuning = BUS_TUNING) {
   return false;
 }
 
+const freshBusRow = (now) => ({
+    lastShoveAt: -Infinity,
+    podId: null,
+    podKeptAt: -Infinity,
+    lastTalkAt: -Infinity,
+    talks: 0,
+    lastAt: now,
+});
+const busRowStale = (old, now) => now - old.lastAt > BUS_TUNING.busCooldownS * 4;
+
 /**
  * Memory-row builder (pure): per-bus shove/pod bookkeeping, FIFO + stale eviction at the cap.
  */
 export function busRowFor(memory, busId, now, cap = BUS_TUNING.memoryCap) {
   if (!memory || !busId) return null;
-  let row = memory.get(busId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > BUS_TUNING.busCooldownS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      lastShoveAt: -Infinity,
-      podId: null,
-      podKeptAt: -Infinity,
-      lastTalkAt: -Infinity,
-      talks: 0,
-      lastAt: now,
-    };
-    memory.set(busId, row);
-  }
-  return row;
+  return cappedRow(memory, busId, now, cap, freshBusRow, busRowStale);
 }
 
 export const busDoesntMoveOps = {

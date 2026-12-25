@@ -13,7 +13,7 @@
 //   move — alarms and complaint barks only, so this plant leases nobody.
 // - Cooldowns per ship key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantMapOrder } from '../plantEntityViews.js';
 
@@ -64,24 +64,15 @@ export function mooringAlarmHit(player, ship, tuning = MOORING_TUNING) {
   return { dist: d, speed };
 }
 
+const freshMooringRow = (now) => ({ lastAlarmAt: -Infinity, alarms: 0, lastAt: now });
+const mooringRowStale = (old, now) => now - old.lastAt > MOORING_TUNING.shipChirpCooldownS * 4;
+
 /**
  * Memory-row builder (pure): per-ship alarm bookkeeping, FIFO + stale eviction at the cap.
  */
 export function mooringRowFor(memory, shipId, now, cap = MOORING_TUNING.memoryCap) {
   if (!memory || !shipId) return null;
-  let row = memory.get(shipId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > MOORING_TUNING.shipChirpCooldownS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastAlarmAt: -Infinity, alarms: 0, lastAt: now };
-    memory.set(shipId, row);
-  }
-  return row;
+  return cappedRow(memory, shipId, now, cap, freshMooringRow, mooringRowStale);
 }
 
 /**

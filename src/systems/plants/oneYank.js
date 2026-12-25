@@ -19,7 +19,7 @@
 // the pile lands on them — a real impulse through the physics authority
 // (queuePhysicsImpulse, src/core/physicsAuthority.js) plus the deny beat.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -76,33 +76,26 @@ export function yankPull(podPos, stackPos, stackRadius) {
   return { x: dx / d, z: dz / d, dist: d };
 }
 
+const freshOneYankRow = (now) => ({
+    podIds: [],
+    stackX: 0,
+    stackZ: 0,
+    stationId: null,
+    droppedAt: -Infinity,
+    landAt: -Infinity,
+    landed: false,
+    yanked: false,
+    playerTried: false,
+    landedOnPlayer: false,
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the single active drop row, FIFO + stale eviction at the cap.
  */
 export function oneYankRowFor(memory, key, now, cap = ONE_YANK_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      podIds: [],
-      stackX: 0,
-      stackZ: 0,
-      stationId: null,
-      droppedAt: -Infinity,
-      landAt: -Infinity,
-      landed: false,
-      yanked: false,
-      playerTried: false,
-      landedOnPlayer: false,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshOneYankRow);
 }
 
 export const oneYankOps = {

@@ -14,7 +14,7 @@
 //   pod and classifies player bumps — it never steers a hull.
 // - Cooldowns per pod key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -59,24 +59,15 @@ export function isSnaggedHostEligible(entity, rec = null, state = null) {
   return loaded;
 }
 
+const freshSnaggedRow = (now) => ({ hostId: null, phase: 'hung', lastBumpAt: -Infinity, lastAt: now });
+const snaggedRowStale = (old) => old.phase !== 'hung';
+
 /**
  * Memory-row builder (pure): snagged-pod bookkeeping keyed by pod id, FIFO + stale eviction.
  */
 export function snaggedRowFor(memory, podId, now, cap = SNAGGED_TUNING.memoryCap) {
   if (!memory || !podId) return null;
-  let row = memory.get(podId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || old.phase !== 'hung') memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { hostId: null, phase: 'hung', lastBumpAt: -Infinity, lastAt: now };
-    memory.set(podId, row);
-  }
-  return row;
+  return cappedRow(memory, podId, now, cap, freshSnaggedRow, snaggedRowStale);
 }
 
 /**
