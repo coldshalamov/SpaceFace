@@ -877,7 +877,9 @@ export const onboarding = {
       if ((p && p.used | 0) > 0) this._showHint('firstSalvageBay', firstUseLine('firstSalvageBay'), {});
     }));
     this._unsubs.push(bus.on('salvage:bayCashedIn', (p) => {
-      if ((p && p.credits | 0) > 0) this._showHint('firstSalvageCashIn', firstUseLine('firstSalvageCashIn'), {});
+      // The arrival raises this one, so a flight tip's window must not queue it: it would be
+      // dropped as stale at this berth and the pilot would leave without hearing it.
+      if ((p && p.credits | 0) > 0) this._showHint('firstSalvageCashIn', firstUseLine('firstSalvageCashIn'), {}, { atBerth: true });
     }));
 
     // X-07: the vent pays a named lesson once each — a clean cut teaches the release, and a
@@ -1259,7 +1261,7 @@ export const onboarding = {
 
   // state.player.hints. If the flag is already true (hint was shown before, even in a prior save),
   // this is a no-op. Respects the tutorialHints setting.
-  _showHint(key, text, payload, { fromQueue = false } = {}) {
+  _showHint(key, text, payload, { fromQueue = false, atBerth = false } = {}) {
     const st = this.state;
     if (isRacingCorridorSession(st)) return;
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return;
@@ -1271,8 +1273,8 @@ export const onboarding = {
     // for its full display window. Preserve FIFO order so same-tick event bursts cannot
     // mark several hints seen while the HUD only has room to show the last one.
     if (!fromQueue && (this._tutorialRailOwnsVoice()
-      || (this._deferredHints && this._deferredHints.size > 0)
-      || now < this._firstUseHintUntilS)) {
+      || (!atBerth && ((this._deferredHints && this._deferredHints.size > 0)
+        || now < this._firstUseHintUntilS)))) {
       if (!this._deferredHints) this._deferredHints = new Map();
       if (this._deferredHints.size < 12 && !this._deferredHints.has(key)) {
         this._deferredHints.set(key, { text, payload, queuedAtS: now, dockEpoch: this._dockEpoch || 0 });
