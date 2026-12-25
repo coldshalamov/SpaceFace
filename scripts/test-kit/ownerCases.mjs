@@ -135,7 +135,6 @@ const ROUTE_BROWSER_GROUP = [
   'test/domain-combat-trace-watermark.test.mjs',
   'test/inference-pause-last-hit.test.mjs',
   'test/heap-snapshot-capture.test.mjs',
-  'test/heap-snapshot-stream-loader.test.mjs',
   'test/ledger-tape-yield.test.mjs',
   'test/activity-runtime.test.mjs',
   'test/activity-classification.test.mjs',

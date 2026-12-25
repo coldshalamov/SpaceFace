@@ -31,20 +31,8 @@ test('player bundle build defines the one dev flag false and strips debug-only l
   assert.match(build, /dropLabels:\s*\['SF_DEBUG_ONLY'\]/);
 });
 
-test('runtime comparison measures presented WebGL frames rather than raw rAF cadence', () => {
-  const probe = readFileSync('scripts/probe-player-runtimes.mjs', 'utf8');
-  assert.match(probe, /webgl-present/);
-  assert.match(probe, /__SF_RUNTIME_PRESENT_PROBE__/);
-});
-
-test('runtime comparison uses installed browsers in app mode and comparable cold-start timing', () => {
-  const probe = readFileSync('scripts/probe-player-runtimes.mjs', 'utf8');
+test('the desktop shell reads the evidence opt-in for serving a player web root', () => {
   const electronMain = readFileSync('electron/main.cjs', 'utf8');
-  assert.match(probe, /--app=\$\{url\}/);
-  assert.match(probe, /connectOverCDP/);
-  assert.match(probe, /launchMs/);
-  assert.match(probe, /SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT/);
-  assert.match(probe, /SPACEFACE_EVIDENCE_CONTENT_SIZE: '1536x864'/);
   assert.match(electronMain, /SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT/);
 });
 

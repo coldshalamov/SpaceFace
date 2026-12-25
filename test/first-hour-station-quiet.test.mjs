@@ -10,7 +10,6 @@
 // Run:
 //   node --test test/first-hour-station-quiet.test.mjs
 // Adjacent checks (not modified by this lane):
-//   npm run check:station-broadcast
 //   npm run check:economy-born-missions
 //   npm run check:first-hour
 

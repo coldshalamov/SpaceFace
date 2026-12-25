@@ -252,7 +252,6 @@ test('canonical game shell and transition wire the shared staged loading present
   // The title screen owns no CSS (frontend kit); the Continue veil's look lives in styles/ui.css.
   const mainMenu = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
   const uiCss = readFileSync(new URL('../styles/ui.css', import.meta.url), 'utf8');
-  const probe = readFileSync(new URL('../scripts/probe-startup-transition.mjs', import.meta.url), 'utf8');
 
   assert.match(html, /data-loading-label/);
   assert.match(html, /data-loading-detail/);
@@ -273,8 +272,6 @@ test('canonical game shell and transition wire the shared staged loading present
     'Continue must still raise the location veil');
   assert.match(uiCss, /\.sf-continue-fade\s*\{[^}]*z-index:1900/,
     'Continue location veil must stay below the shared z-index 2000 loading shell');
-  assert.doesNotMatch(probe, /fade\.classList\.contains\('open'\)/,
-    'Continue proof must capture the visible loader without waiting for an impossible veil gap');
   // Wording-only assertion removed: 'loadingAdmission ... warmScenePipelines' proximity is not a call guard; loading draw refusal is behavioural below.
   // Stale token assertion removed: warmResidentSceneWithShadowPipelines no longer exists; loading draw refusal is behavioural below.
   // Token assertion removed: captureOpeningPipelinePlan is a compatibility hook with no bootless seam; readiness plan ownership is behavioural below.

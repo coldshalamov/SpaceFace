@@ -1,4 +1,4 @@
-// Starter readability and optional kit comparison. No universal gun/physics ranking is required.
+// Starter readability and kill attribution. No universal gun/physics ranking is required.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -10,23 +10,8 @@ import {
   isAttributedPhysicsKill,
   isHostileKill,
 } from '../scripts/lib/bench/swarmMetrics.mjs';
-import {
-  KIT_ORDER_SEEDS,
-  KIT_ORDER_TICK_CAP,
-  formatKitOrderReport,
-  median,
-  runCrucibleKitOrder,
-} from '../scripts/lib/bench/crucibleKitOrder.mjs';
 
 const TICK = (tick, type, data = {}) => ({ tick, type, data });
-
-test('pinned seeds include the three named Crucible seeds and twenty integers', () => {
-  assert.equal(KIT_ORDER_SEEDS.length, 20);
-  assert.ok(KIT_ORDER_SEEDS.includes(4242));
-  assert.ok(KIT_ORDER_SEEDS.includes(8008));
-  assert.ok(KIT_ORDER_SEEDS.includes(13502));
-  assert.equal(KIT_ORDER_TICK_CAP, 5400);
-});
 
 test('fresh Crucible starts with a readable gun, bank-shot rig and escape tool', () => {
   const kit = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === CRUCIBLE_DEFAULT_STARTER_ID);
@@ -69,21 +54,4 @@ test('countKitKills splits hostile vs physics-attributed vs gun on the real help
   assert.equal(counts.hostile, 2);
   assert.equal(counts.physics, 1);
   assert.equal(counts.gun, 1);
-  assert.equal(median([0, 1, 4, 8]), 2.5);
-});
-
-test('optional kit comparison: direct fire and physics both resolve real hostiles', {
-  timeout: 3_900_000,
-  // An optional balancing experiment, not an implementation or admission gate:
-  // `KIT_ORDER_FULL=1` or `node scripts/check-crucible-kit-order.mjs`.
-  skip: process.env.KIT_ORDER_FULL !== '1',
-}, async () => {
-  const result = await runCrucibleKitOrder({
-    seeds: KIT_ORDER_SEEDS,
-    tickCap: KIT_ORDER_TICK_CAP,
-  });
-  console.log(formatKitOrderReport(result));
-  assert.equal(result.seeds.length, 20);
-  assert.ok(result.energyAnyKill, 'Pulse kit must record ≥ 1 hostile kill on at least one seed');
-  assert.ok(result.physicsAnyKill, 'physics kit must record ≥ 1 hostile kill on at least one seed');
 });

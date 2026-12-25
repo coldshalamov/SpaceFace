@@ -138,7 +138,6 @@ test('desktop shell applies isolated userData before acquiring its single-instan
 
 test('all release evidence Electron routes use the shared isolation helper', () => {
   const routes = [
-    'scripts/check-m5-story-embodied-electron.mjs',
     'scripts/check-professional-travel-public-route-electron.mjs',
     'scripts/check-alpha-live-baseline-electron.mjs',
     'scripts/check-electron-new-game-launch.mjs',

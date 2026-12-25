@@ -149,7 +149,7 @@ const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press gh
 const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
 // Overnight B1: soft latch was pixel-tight at combat speed. Base grace is generous; Flyby Focus
-// multiplies further via latchGraceScale(state). Exported for check:overnight:playable.
+// multiplies further via latchGraceScale(state).
 export const CURSOR_LATCH_GRACE = 64;
 
 export const AIM_RAY_GRACE = 22;

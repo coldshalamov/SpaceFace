@@ -3,8 +3,7 @@
 // The packet's table is the contract (design/program/fleet/packets/CONTROLLER-1.md). This file
 // drives the REAL poller (`createGamepad`) with a synthetic standard-mapping pad through
 // navigator.getGamepads, then the REAL input host, so a row is proven by the verb it fires in
-// state.input — not by a source string. Menus are covered by scripts/check-gamepad-screens.mjs
-// and the live pad-only route by scripts/check-controller-route.mjs.
+// state.input — not by a source string. Menus are covered by scripts/check-gamepad-screens.mjs.
 //
 // Run: node --test test/controller-1-pad-show-route.test.mjs
 import test from 'node:test';

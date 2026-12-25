@@ -35,8 +35,8 @@ test('canonical deep-state ladder names all thirteen public-route states without
     'post-ending-sandbox',
   ]);
 
-  // G02/G03 captured the first two rungs through the public capture harness
-  // (scripts/check-deep-state-capture.mjs); every later rung remains honestly planned.
+  // G02/G03 captured the first two rungs through the public capture harness;
+  // every later rung remains honestly planned.
   const CAPTURED = new Set(['fresh-start', 'first-station']);
   for (const fixture of manifest.fixtures) {
     if (CAPTURED.has(fixture.id)) {

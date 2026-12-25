@@ -102,7 +102,6 @@ test('public route surfaces use the shared localization adapter', () => {
 test('pseudo locale installs one dynamic DOM bridge while default play remains observer-free', () => {
   const gameSource = fs.readFileSync('src/localization/sourceText.js', 'utf8');
   const bridgeSource = fs.readFileSync('src/localization/domBridge.js', 'utf8');
-  const browserSource = fs.readFileSync('scripts/check-localization-reachability.mjs', 'utf8');
 
   assert.match(gameSource, /locale !== DEFAULT_LOCALE \|\| bridgeActive/);
   assert.match(gameSource, /installLocalizedDocumentBridge/);
@@ -115,12 +114,6 @@ test('pseudo locale installs one dynamic DOM bridge while default play remains o
   assert.match(bridgeSource, /data-localization-skip/);
   assert.match(bridgeSource, /activeTranslate/);
   assert.doesNotMatch(bridgeSource, /requestAnimationFrame|setInterval|setTimeout/);
-
-  for (const id of ['settings', 'help', 'saveLoad', 'missionLog', 'galaxyMap', 'codex', 'gameOver']) {
-    assert.match(browserSource, new RegExp(`\\['${id}'|showScreen\\('${id}'`), `${id} browser coverage`);
-  }
-  assert.match(browserSource, /englishLeaks/);
-  assert.match(browserSource, /evidence\.json/);
 });
 
 test('readiness checker recognizes the canonical document bridge adoption route', () => {

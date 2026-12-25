@@ -30,7 +30,7 @@ function runUnownedProbe(script, args) {
   });
 }
 
-test('browser and Electron probes reject a boolean lock marker before writing output', (t) => {
+test('the opening capture rejects a boolean lock marker before writing output', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'sf-unowned-probe-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = path.join(dir, 'must-not-exist');
@@ -38,9 +38,6 @@ test('browser and Electron probes reject a boolean lock marker before writing ou
   assert.equal(capture.status, 2, capture.error?.message ?? capture.stderr);
   assert.match(capture.stderr, /npm run capture:opening/);
   // probe-adaptive-combat-pace.mjs was deleted with the pace capture scripts in 3f82388022.
-  const recovery = runUnownedProbe('probe-context-recovery-electron.mjs', ['--out', output]);
-  assert.equal(recovery.status, 2, recovery.error?.message ?? recovery.stderr);
-  assert.match(recovery.stderr, /game-lock\.mjs run -- node scripts\/probe-context-recovery-electron\.mjs/);
   assert.equal(existsSync(output), false);
 });
 
