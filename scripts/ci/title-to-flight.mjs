@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Proof that the game starts: both title doors reach flight on software graphics, driven by real
-// keyboard and pointer input, and any page error fails. No frame-rate or response-time bar: a slow
-// runner is not a broken game. Run by the "boot" job in .github/workflows/check.yml. On the laptop:
+// keyboard and pointer input. Any page error fails, and so does a shader the graphics driver refused
+// or one of the game's own files the server could not give. No frame-rate or response-time bar: a slow
+// runner is not a broken game. Run by the "boot" job in .github/workflows/check.yml and, for its
+// timings, by .github/workflows/drawing-proof.yml. On the laptop:
 //   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm]
+// TITLE_TO_FLIGHT_REPORT=<file> also writes what each door cost as JSON.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from '../lib/load-playwright.mjs';
@@ -91,6 +94,53 @@ async function fly(page, mode) {
   }
 }
 
+// three may be told not to report shader failures (shaderLinkReporter.js), and a shader that failed to
+// link draws black without throwing. So ask the driver about every program the page linked.
+function watchWebGl() {
+  const proto = window.WebGL2RenderingContext?.prototype;
+  if (!proto) return;
+  const programs = new Map(); // live program -> its context
+  const textures = new Set();
+  const failures = [];
+  let linked = 0;
+  const inspect = (gl, program) => {
+    if (gl.getProgramParameter(program, gl.LINK_STATUS) !== false) return; // null: the context is gone
+    const logs = [gl.getProgramInfoLog(program), ...(gl.getAttachedShaders(program) || []).map((s) => gl.getShaderInfoLog(s))];
+    failures.push(logs.filter((log) => log && log.trim()).join(' | ').slice(0, 800) || 'link failed with no log');
+  };
+  const wrap = (name, before) => {
+    const original = proto[name];
+    proto[name] = function (...args) {
+      before.call(this, ...args);
+      return original.apply(this, args);
+    };
+  };
+  wrap('linkProgram', function (program) { linked++; programs.set(program, this); });
+  wrap('deleteProgram', function (program) {
+    if (!programs.has(program)) return;
+    inspect(this, program);
+    programs.delete(program);
+  });
+  wrap('deleteTexture', function (texture) { textures.delete(texture); });
+  const createTexture = proto.createTexture;
+  proto.createTexture = function (...args) {
+    const texture = createTexture.apply(this, args);
+    if (texture) textures.add(texture);
+    return texture;
+  };
+  window.__sfWebGl = {
+    read() {
+      const before = failures.length;
+      for (const [program, gl] of programs) inspect(gl, program);
+      const found = failures.slice();
+      failures.length = before; // live programs are asked again on the next read
+      return { linked, programs: programs.size, textures: textures.size, failures: found };
+    },
+  };
+}
+
+const SHADER_ERROR = /Shader Error|failed to link|VALIDATE_STATUS:? false|shader failed to (compile|link)/i;
+
 // What the page was showing when a step gave up, so the log alone says where the door led.
 function describePage() {
   const state = window.SF?.state;
@@ -113,6 +163,7 @@ const modes = wanted.length ? wanted : Object.keys(MODES);
 assert.ok(modes.every((mode) => Object.hasOwn(MODES, mode)), `modes are ${Object.keys(MODES).join(', ')}`);
 
 await mkdir(OUT, { recursive: true });
+const report = [];
 const { chromium } = await loadPlaywright();
 let browser;
 let failed = false;
@@ -131,26 +182,56 @@ try {
     const consoleErrors = [];
     // Chromium's console line for a missing file does not name it; these do.
     const badRequests = new Set();
-    page.on('response', (response) => { if (response.status() >= 400) badRequests.add(`${response.status()} ${response.url()}`); });
-    page.on('requestfailed', (request) => badRequests.add(`${request.failure()?.errorText || 'failed'} ${request.url()}`));
+    // The game's own files that did not arrive. Its save and diagnostic routes are not files, and a
+    // request the page itself called off (ERR_ABORTED) was not refused by anyone.
+    const missingFiles = new Set();
+    const shaderErrors = [];
+    let requests = 0;
+    const ownFile = (url) => url.startsWith(server.baseUrl) && !new URL(url).pathname.startsWith('/__spaceface');
+    const bad = (url, why) => {
+      badRequests.add(`${why} ${url}`);
+      if (why !== 'net::ERR_ABORTED' && ownFile(url)) missingFiles.add(`${why} ${url}`);
+    };
+    context.on('request', (request) => { if (ownFile(request.url())) requests++; });
+    context.on('response', (response) => { if (response.status() >= 400) bad(response.url(), String(response.status())); });
+    context.on('requestfailed', (request) => bad(request.url(), request.failure()?.errorText || 'failed'));
     page.on('pageerror', (error) => pageErrors.push(String(error.stack || error.message || error)));
     page.on('crash', () => pageErrors.push('the page crashed'));
-    page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 500)); });
+    page.on('console', (message) => {
+      if (SHADER_ERROR.test(message.text()) && message.type() === 'error') shaderErrors.push(message.text().slice(0, 800));
+      if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 500));
+    });
+    const cost = { mode, ok: false };
+    report.push(cost);
     try {
       installCspSafePlaywrightPolling(page);
       await installFrameKeepalive(page);
       await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
+      await page.addInitScript(watchWebGl);
       await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: SLOW });
       await page.waitForFunction(() => !!(window.SF?.state && window.SF?.ctx), null, { timeout: SLOW });
       await MODES[mode](page);
       await fly(page, mode);
+      const gl = await page.evaluate(() => window.__sfWebGl.read());
+      shaderErrors.push(...gl.failures);
+      Object.assign(cost, { seconds: Math.round((Date.now() - startedAt) / 1000), requests, programs: gl.programs, textures: gl.textures });
       assert.equal(pageErrors.length, 0, 'the page reported errors');
-      console.log(`ok   ${mode}: title to flight in ${Math.round((Date.now() - startedAt) / 1000)} s, no page errors`);
+      // A check that saw nothing would pass for ever.
+      assert.ok(gl.linked > 0, 'the shader check saw no shader programs');
+      assert.equal(shaderErrors.length, 0, 'the graphics driver refused a shader');
+      assert.equal(missingFiles.size, 0, 'the game asked for its own files and did not get them');
+      cost.ok = true;
+      console.log(`ok   ${mode}: title to flight in ${cost.seconds} s, no page errors, ${gl.programs} shader programs, ${gl.textures} textures, ${requests} requests`);
     } catch (error) {
       failed = true;
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
       for (const line of consoleErrors.slice(-20)) console.error(`  console error: ${line}`);
+      // A shader failure can be what stopped the flight, so ask even when the assert was never reached.
+      const gl = await page.evaluate(() => window.__sfWebGl.read()).catch(() => null);
+      for (const line of new Set([...shaderErrors, ...(gl?.failures || [])])) console.error(`  shader error: ${line}`);
+      for (const line of missingFiles) console.error(`  missing file: ${line}`);
+      cost.why = error.message;
       const shown = await page.evaluate(describePage).catch((why) => `unreadable: ${why.message}`);
       console.error(`  page showed: ${JSON.stringify(shown)}`);
       await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
@@ -163,5 +244,6 @@ try {
   }
 } finally {
   await browser?.close().catch(() => {});
+  if (process.env.TITLE_TO_FLIGHT_REPORT) await writeFile(process.env.TITLE_TO_FLIGHT_REPORT, JSON.stringify(report, null, 1));
 }
 process.exit(failed ? 1 : 0);

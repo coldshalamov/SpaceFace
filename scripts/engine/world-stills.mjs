@@ -26,7 +26,9 @@
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
 // check on the same machine, close together. Flags: --delta, --threshold (% of pixels).
-// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
+// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader),
+// WS_SETTLE_CAP_MS=N (longer load cap for slow graphics), WS_REPORT=<file> (record/check results as JSON;
+// scripts/ci/drawing-proof.mjs judges a drawing change from it on GitHub).
 // A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
 // leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
 // design/program/engine/stills/ (kept untracked); diffs and actuals go to .devshots/world-stills/diff/.
@@ -332,7 +334,8 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
       if (still.stage) { const staged = await page.evaluate((s) => window.__WS__.stage(s), still.stage); log('  [' + still.id + '] stage ' + still.stage + ' ' + JSON.stringify(staged)); }
       await page.evaluate(() => window.__WS__.attach());
-      const settle = await page.evaluate(() => window.__WS__.settle());
+      const capMs = Number(process.env.WS_SETTLE_CAP_MS) || 0;
+      const settle = await page.evaluate((cap) => window.__WS__.settle(cap ? { capMs: cap } : undefined), capMs);
       if (flags.gpu) {
         if (!settle.settled) throw new Error(`scene still loading after ${settle.frames} frames (readiness: ${settle.scene.text})`);
         const bench = await page.evaluate((hide) => window.__WS__.benchGpu(hide), flags.hide);
@@ -746,7 +749,10 @@ async function main() {
   }
   const index = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')) : { schema: 'spaceface.worldStills.v1', stills: {} };
   let failures = 0;
+  const judged = [];
   for (const r of results) {
+    const row = { id: r.still.id, ...(r.error ? { error: r.error } : { sim: r.digest, pop: r.pop, draw: r.draw }) };
+    judged.push(row);
     if (r.error) { failures++; console.log(`FAIL ${r.still.id}  could not render: ${r.error}`); continue; }
     const id = r.still.id, file = join(STILL_DIR, `${id}.png`);
     if (command === 'record') {
@@ -763,11 +769,13 @@ async function main() {
     if (simMoved) notes.push(`SIM MOVED pop ${rec.pop.digest}->${r.pop.digest}`);
     for (const k of ['calls', 'triangles', 'programs', 'lights']) if (rec.draw[k] !== r.draw[k]) notes.push(`${k} ${rec.draw[k]}->${r.draw[k]}`);
     const d = diffPngs(readFileSync(file), r.png);
+    Object.assign(row, { pct: d.pct, max: d.max, simMoved, changed: d.pct > FAIL_PCT });
     const pass = !simMoved && d.pct <= FAIL_PCT;
     if (!pass) { failures++; mkdirSync(join(WORK, 'diff'), { recursive: true }); if (d.diff) writeFileSync(join(WORK, 'diff', `${id}.diff.png`), d.diff); writeFileSync(join(WORK, 'diff', `${id}.actual.png`), r.png); }
     console.log(`${pass ? 'PASS' : 'FAIL'} ${id}  ${d.pct.toFixed(3)}% px changed, max delta ${d.max}, fallbacks ${r.fallbacks}${notes.length ? `  [${notes.join('; ')}]` : ''}${pass ? '' : `  diff: .devshots/world-stills/diff/${id}.diff.png`}`);
   }
   if (command === 'record') writeFileSync(INDEX, JSON.stringify(index, null, 1) + '\n');
+  if (process.env.WS_REPORT) writeFileSync(process.env.WS_REPORT, JSON.stringify(judged, null, 1) + '\n');
   console.log(`${command.toUpperCase()} ${results.length} stills, ${failures} failures, ${((Date.now() - t0) / 1000).toFixed(0)}s wall`);
   process.exitCode = failures ? 1 : 0;
 }
