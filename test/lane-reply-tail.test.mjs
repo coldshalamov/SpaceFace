@@ -19,7 +19,7 @@ function digest(replies) {
 async function run(profile) {
   const h = await bootSimHost({
     seed: 4242, boot: { kind: 'adventure' }, systemProfile: profile,
-    initExtra: { combatDrawTransport: true }, hostOptions: { onFlightCommit() {} },
+    initExtra: { combatDrawTransport: true }, hostOptions: { onFlightCommit() { return true; } },
   });
   await h.enterFlight({ steps: 1 });
   const replies = [];
