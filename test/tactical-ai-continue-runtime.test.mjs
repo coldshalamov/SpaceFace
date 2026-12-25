@@ -41,7 +41,8 @@ function host({ prefix = false } = {}) {
   }));
   state.playerId = player.id;
   const actor = sim.spawn(makeShipEntitySpec('ship_wasp', {
-    team: 1, factionId: 'faction_reavers', pos: { x: 620, z: -18 }, rot: Math.PI,
+    team: 1, factionId: 'faction_reavers', // Inside the near band: an off-screen ship with no fight on is aggregated and never thinks.
+    pos: { x: 420, z: -18 }, rot: Math.PI,
     ai: { role: 'target_dummy' },
   }));
   actor.flags.persistent = true;
