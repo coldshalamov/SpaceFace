@@ -482,6 +482,19 @@ test('PL-33: dim your lamps for the nod; boost past and be remembered', () => {
   assert.equal(h2.bus.find(PL33_RESPECTED_EVENT).length, 0);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === "Rib Street remembers who didn't dim."));
   h2.inst.destroy();
+
+  // Live massline2 cloak counts as lamps dimmed even while gliding faster than dimSpeedWuS.
+  const h3 = boot(pl33FuneralTow, 'sector_pallas_drift');
+  h3.player.pos.x = T33.anchor.x - 200; h3.player.pos.z = T33.anchor.z;
+  tick(h3.inst, h3.state, 0.2);
+  const tow3 = h3.state.entityList.find((e) => e.data.pl33FuneralTow);
+  h3.state.massline2 = { cloak: { active: true } };
+  h3.player.vel.x = 30; h3.player.vel.z = 0; // above dimSpeedWuS (15), below disrespectSpeedWuS (65)
+  h3.player.pos.x = tow3.pos.x + 40; h3.player.pos.z = tow3.pos.z + 40;
+  tick(h3.inst, h3.state, 3.2);
+  assert.equal(h3.bus.find(PL33_RESPECTED_EVENT).length, 1, 'massline2 cloak earns respect');
+  assert.equal(h3.state.world.pl33Respected, true);
+  h3.inst.destroy();
 });
 
 // ─── PL-34 ───

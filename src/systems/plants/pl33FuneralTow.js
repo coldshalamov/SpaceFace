@@ -78,7 +78,9 @@ export const pl33FuneralTow = {
 
       const dist = Math.hypot(player.pos.x - tow.pos.x, player.pos.z - tow.pos.z);
       const playerSpeed = Math.hypot(player.vel.x || 0, player.vel.z || 0);
-      const quiet = player.quietMode === true || player.cloaked === true
+      const quiet = (state.massline2 && state.massline2.cloak && state.massline2.cloak.active === true)
+        || (player.data && (player.data.cloaked === true || player.data.lampsOff === true))
+        || player.quietMode === true || player.cloaked === true
         || (state.player && (state.player.quietMode === true || state.player.cloaked === true));
 
       // Disrespect: boosting past it close.
