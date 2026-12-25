@@ -55,11 +55,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   "Rope's away.": L('Cabo suelto.', 'Câble parti.', 'Seil weg.', 'Cabo solto.'),
   "Rope's gone.": L('Cabo roto.', 'Câble cassé.', 'Seil gerissen.', 'Cabo partido.'),
   'Ropes singing.': L('Dos cabos cantando.', 'Deux câbles qui chantent.', 'Zwei Seile singen.', 'Dois cabos cantando.'),
-  'Rope strain.': L('Tensión del cabo.', 'Tension du câble.', 'Seil unter Zug.', 'Tensão do cabo.'),
-  'Rope reel.': L('Recogida del cabo.', 'Enroulement du câble.', 'Seil-Aufzug.', 'Recolhimento do cabo.'),
-  'Rope release.': L('Suelta del cabo.', 'Relâche du câble.', 'Seil-Lösung.', 'Soltura do cabo.'),
-  'Rope break.': L('Rotura del cabo.', 'Rupture du câble.', 'Seil-Bruch.', 'Ruptura do cabo.'),
-  'Twin bridle chord.': L('Cuerda de brida doble.', 'Corde de bride double.', 'Doppelleinen-Akkord.', 'Corda dupla de brida.'),
 
   // Ambient fauna and machine captions (the authored recipe sentences).
   'A drifter sings.': L('Una errante canta.', 'Un errant chante.', 'Ein Drifter singt.', 'Um errante canta.'),
@@ -109,7 +104,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   // The line and the winch.
   'The rope lets go.': L('El cabo suelta.', 'Le câble lâche.', 'Das Seil lässt los.', 'O cabo solta.'),
   'The rope snaps.': L('El cabo se rompe.', 'Le câble casse.', 'Das Seil reißt.', 'O cabo arrebenta.'),
-  'The rope is straining.': L('El cabo está en tensión.', 'Le câble est en tension.', 'Das Seil spannt sich.', 'O cabo está sob tensão.'),
   'The winch reels in.': L('El cabrestante recoge.', 'Le treuil enroule.', 'Die Winde spult ein.', 'O guincho recolhe.'),
   'The cable cracks.': L('El cable cruje.', 'Le câble craque.', 'Das Kabel knackt.', 'O cabo estala.'),
   'The rope cuts free.': L('El cabo se corta.', 'Le câble se coupe.', 'Das Seil wird durchtrennt.', 'O cabo é cortado.'),
@@ -139,7 +133,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'The warrant clears.': L('La orden se limpia.', 'Le mandat se dissipe.', 'Der Haftbefehl klingt ab.', 'O mandado é limpo.'),
   'Shields down.': L('Escudos caídos.', 'Boucliers à plat.', 'Schilde unten.', 'Escudos caídos.'),
   'Shields blow out.': L('Los escudos estallan.', 'Les boucliers sautent.', 'Schilde fliegen raus.', 'Os escudos estouram.'),
-  'The reactor runs away.': L('El reactor se desboca.', 'Le réacteur s’emballe.', 'Der Reaktor läuft davon.', 'O reator descontrola-se.'),
 
   // Dock and station.
   'The latch locks.': L('El enganche cierra.', 'Le loquet verrouille.', 'Die Verankerung sperrt.', 'O engate trava.'),
@@ -159,7 +152,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
 
   // Receipts and mission state.
   'Credits received.': L('Créditos recibidos.', 'Crédits reçus.', 'Credits erhalten.', 'Créditos recebidos.'),
-  'The job is yours.': L('El trabajo es tuyo.', 'Le boulot est à toi.', 'Der Job gehört dir.', 'O trabalho é teu.'),
   'Contract complete.': L('Contrato completado.', 'Contrat terminé.', 'Vertrag erfüllt.', 'Contrato concluído.'),
   'Cruise engaged.': L('Crucero activado.', 'Croisière enclenchée.', 'Reiseflug eingelegt.', 'Cruzeiro engatado.'),
 
