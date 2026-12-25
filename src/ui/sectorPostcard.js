@@ -12,12 +12,10 @@
 //     no zones/stations/hazards (never throws).
 //   • sectorPostcard (registry SYSTEMS-only entry, NOT UPDATE_ORDER) — subscribes to
 //     `sector:enter`, stores the card on state.ui.sectorPostcard (additive UI state, NOT in the
-//     sim snapshot hash), routes ONLY the rumor line through ctx.helpers.voice.say({channel:'news'})
-//     (one line, only if a live headline exists — the other fields are silent card text), and
+//     sim snapshot hash), keeps the local headline on the card alongside the greeting, and
 //     mounts a `typeof document`-guarded DOM card that dismisses on any input and never blocks
 //     flight (pointer-events: none).
 //
-// Budget (packet contract): spawn:none · voice:'news' one line max per arrival · draw:+1 DOM card.
 // noTouch honored: world.js / uiRoot.js / bindings.js / sectors.js / sectorZones.js are imported
 // read-only, never edited. HUD rule: clean non-diegetic card — no cockpit/helmet motifs.
 
@@ -309,14 +307,6 @@ export const sectorPostcard = {
     if (!arrival || state.run?.kind === 'survival') {
       this._hide();
       return;
-    }
-    // Voice budget: ONLY the rumor line speaks, on the 'news' channel, at most once per arrival.
-    // All other fields stay silent card text (packet failureMode: voicing every field).
-    if (card.rumor) {
-      const helpers = (this._ctx && this._ctx.helpers) || {};
-      const line = { channel: 'news', text: card.rumor, kind: 'rumor' };
-      if (helpers.voice?.say) helpers.voice.say(line);
-      else this._bus?.emit?.('voice:say', line);
     }
 
     this._render(card, voice);
