@@ -538,6 +538,8 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
     left:calc(-1 * (clamp(340px, 25vw, 470px) + clamp(40px, 4.4vw, 104px))) !important; width:clamp(340px, 25vw, 470px) !important; }
   ${NGD} .orr-ng-caption > .sf-ng-sheet .sfs--compact { max-width:none; }
   ${NGD}:has(.sf-ng-options[open]) .orr-ng-caption > .sf-ng-sheet { visibility:hidden !important; }
+  /* The render ran over the fittings list too; the release-yard layout drops it, and so does this band. */
+  ${NGD} .orr-ng-caption > div.orr-ng-loadout { display:none !important; }
 }
 /* 801–1100 wide, ≤600 tall (960×540, 801×461): the six-stat sheet arrived after the hero box was placed
    for this band, so the hull render, its ring and the WASP / PELICAN names sat on MUSCLE and the
