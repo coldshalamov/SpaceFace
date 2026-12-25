@@ -32,7 +32,7 @@
 
 import { resolveWeaponImpulseForHit } from '../../../../src/combat/impulseKernel.js';
 import { bindStuntEvidence, registerStuntImpulseObserver } from '../../../../src/combat/stuntEvidence.js';
-import { readPhysicsTelemetry } from '../../../../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../../../../src/core/physicsAuthority.js';
 import { WEAPONS } from '../../../../src/data/weapons.js';
 import { makeEnemySpawnSpec } from '../../../../src/systems/combat.js';
 import { fittingsFromDefaultModules } from '../../../../src/systems/ships.js';
@@ -308,6 +308,8 @@ async function runShoveArm(seed, { weaponId, direction, tag, eventTrace, straigh
     spec.data.runCohort = 'survival';
     if (host.state.playerId) spec.data.combat.targetId = host.state.playerId;
     const victim = host.runtime.spawn(spec);
+    // Physics publishes measured post-solve state only for hulls that ask for it.
+    requestPhysicsTelemetry(victim);
 
     const cruise = readCruiseSpeed(victim);
     victim.vel = victim.vel || { x: 0, z: 0 };
@@ -736,7 +738,9 @@ function spawnSittingWasp(host, pos) {
   spec.data.ai.huntPlayer = false;
   spec.data.intent = emptyIntent();
   spec.data.combat = spec.data.combat || {};
-  return host.runtime.spawn(spec);
+  const wasp = host.runtime.spawn(spec);
+  requestPhysicsTelemetry(wasp);
+  return wasp;
 }
 
 function predictedMinePos(player) {
