@@ -56,8 +56,7 @@ export const pl92Clean = {
     // Near a gate or its queue, the patrols wave you straight past.
     const list = state.entityList || [];
     for (const e of list) {
-      if (!e || e.alive === false || !e.pos || !e.data) continue;
-      if (!(e.data.gate === true || e.data.gateQueue === true || e.type === 'gate')) continue;
+      if (!e || e.alive === false || !e.pos || e.data?.isGate !== true) continue;
       if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > PL92_TUNING.gateRangeWu) continue;
       this._waved = true;
       world.pl92CleanPass = true;

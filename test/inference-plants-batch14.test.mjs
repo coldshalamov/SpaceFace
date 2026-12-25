@@ -5,6 +5,8 @@ import { createRunState } from '../src/core/runState.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { SWARM_FLOOR_PLANS } from '../src/data/swarmFloor.js';
 import { core } from '../src/core/coreSystem.js';
+import { world } from '../src/systems/world.js';
+import { SECTORS } from '../src/data/sectors.js';
 
 import { pl84GoodTurn, PL84_PUSHED_EVENT, PL84_TUNING as T84 } from '../src/systems/plants/pl84GoodTurn.js';
 import { pl85Known, PL85_VANE_EVENT, PL85_VENN_EVENT } from '../src/systems/plants/pl85Known.js';
@@ -329,10 +331,19 @@ test('PL-91: enough chaos and a named hunter takes the contract — and arrives'
   h2.inst.destroy();
 });
 
+// The sector's own authored gates, hung by the world system that hangs them in play.
+function parkAtARealGate(h) {
+  h.state.world.sectors = {};
+  const active = { stations: [], gates: [] };
+  const native = Object.assign(Object.create(world), { state: h.state, bus: h.bus, helpers: h.helpers });
+  native._spawnGates(SECTORS.find((s) => s.id === 'sector_ceres_belt'), active, () => 0.5);
+  const gate = h.state.entities.get(active.gates[0].id);
+  h.player.pos.x = gate.pos.x; h.player.pos.z = gate.pos.z + 30;
+}
+
 test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', () => {
   const h = boot(pl92Clean, 'sector_ceres_belt');
-  h.helpers.spawnEntity({ type: 'prop', mass: 200, pos: { x: 100, z: 0 }, data: { gate: true } });
-  h.player.pos.x = 100; h.player.pos.z = 30;
+  parkAtARealGate(h);
   h.state.world.pl92CleanSeconds = 3599;
   tick(h.inst, h.state, 2);
   assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1, 'waved straight past');
@@ -342,8 +353,7 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
 
   // A crime wipes the slate.
   const h2 = boot(pl92Clean, 'sector_ceres_belt');
-  h2.helpers.spawnEntity({ type: 'prop', mass: 200, pos: { x: 100, z: 0 }, data: { gate: true } });
-  h2.player.pos.x = 100; h2.player.pos.z = 30;
+  parkAtARealGate(h2);
   h2.state.world.pl92CleanSeconds = 3599;
   h2.bus.emit('crime:recorded', {});
   tick(h2.inst, h2.state, 2);
