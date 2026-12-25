@@ -134,7 +134,9 @@ export const STILLS = [
   { id: 'strange-cargo', replay: 'adv-sector-traffic', tick: 800, stage: 'strange-cargo', covers: 'Strange cargo: a heartstone leaning, a seed trailing roots, a seed rooted, a drum dark and a drum lit' },
   { id: 'station-fuel-tank', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank', covers: 'Helios fuel tank intact: upright steel drum with hazard stripe and gear-tick dots seated on the station flank, struts into the hull' },
   { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum at 0.9 scale on the station flank, peeled lid, hanging band, ember glints in the split' },
-  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
+  // oneDraw: without it capture() draws about 30 more full frames, and on GitHub's software graphics the still ran past
+  // its 8 minutes (265-394 s when it did finish, the longest of the four in the drawing proof).
+  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, oneDraw: true, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
   ...[['quiet', 'unfed'], ['half', 'half full'], ['brim', 'one piece short of full'], ['swell', 'swelling'], ['burst', 'letting go']]
     .map(([id, what]) => ({ id: `lagrange-star-${id}`, arenaStart: 'lagrange_crucible', tick: 300, stage: `star-${id}`, covers: `Lagrange's star ${what}` })),
@@ -333,9 +335,15 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       if (process.env.WS_NORENDER) { console.log('digest-only', digest, JSON.stringify(await page.evaluate(() => window.__WS__.popDigest()))); continue; }
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
       if (still.stage) { const staged = await page.evaluate((s) => window.__WS__.stage(s), still.stage); log('  [' + still.id + '] stage ' + still.stage + ' ' + JSON.stringify(staged)); }
+      // Take a `oneDraw` still the way a staged one is taken: the same settle and flight frames, then one drawn frame,
+      // with no simulation step. Set from here, not in the host, so both commits of a proof are photographed alike.
+      else if (still.oneDraw) await page.evaluate(() => { Object.assign(window.__S, { stageName: 'one-draw', stageEvents: [], stageHoldFrames: 1, stageTicksPerPicture: 0, stageFocus: null }); });
       await page.evaluate(() => window.__WS__.attach());
       const capMs = Number(process.env.WS_SETTLE_CAP_MS) || 0;
       const settle = await page.evaluate((cap) => window.__WS__.settle(cap ? { capMs: cap } : undefined), capMs);
+      // Printed as they happen, so a still that is stopped for running too long shows which part took the time.
+      const clockS = () => ((Date.now() - t2) / 1000).toFixed(0);
+      log(`  [${still.id}] settled after ${clockS()} s (${settle.frames} frames)`);
       if (flags.gpu) {
         if (!settle.settled) throw new Error(`scene still loading after ${settle.frames} frames (readiness: ${settle.scene.text})`);
         const bench = await page.evaluate((hide) => window.__WS__.benchGpu(hide), flags.hide);
@@ -348,6 +356,7 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
         continue;
       }
       const cap = await page.evaluate(() => window.__WS__.capture());
+      log(`  [${still.id}] captured after ${clockS()} s`);
       if (!cap.submittedFrame) throw new Error('Renderer did not submit the capture frame');
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
