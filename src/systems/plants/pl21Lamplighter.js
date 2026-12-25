@@ -106,9 +106,18 @@ export const pl21Lamplighter = {
     if (this._stalled && darkLamp && darkLamp.alive !== false && darkLamp.pos && darkLamp.data && !darkLamp.data.lit) {
       if (Math.hypot(player.pos.x - darkLamp.pos.x, player.pos.z - darkLamp.pos.z) <= T.darkLampRangeWu) {
         darkLamp.data.lit = true;
+        darkLamp.data.lampsFlashing = true;
+        darkLamp.data.lampFlashUntil = now + 2;
         if (this.bus) {
           this.bus.emit(PL21_DARK_LIT_EVENT, { t: now });
-          this.bus.emit('vfx:burst', { pos: { x: darkLamp.pos.x, z: darkLamp.pos.z }, kind: 'lamp_lit' });
+          this.bus.emit('presentation:vfxCue', {
+            id: 'plants.pl21.lampLit',
+            lane: 'plants',
+            pos: { x: darkLamp.pos.x, z: darkLamp.pos.z },
+            particles: 10,
+            lights: 1,
+            magnitude: 1.2,
+          });
           this.bus.emit('toast', { text: 'Last crescent lamp lit.', kind: 'good', ttl: 3.2 });
         }
       }
