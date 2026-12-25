@@ -17,7 +17,7 @@
 // critical fraction gets one real rescue — a pool tug (team 2, passive) that comes out
 // to you and calls the tow in (R23: a visible tug and a line, never a shove on the hull).
 // The day-your-hull-dies integration is documented as a
-// handoff: PL_285_RESCUE_DUE_EVENT is emitted on the player's entity:killed receipt for
+// handoff: PL_285_RESCUE_DUE_EVENT is emitted on the player:death receipt for
 // the death/respawn owner to consume; no economy or respawn code is touched here.
 //
 // Invariants:
@@ -98,7 +98,7 @@ export function createFarePool() {
       const on = encounter.bindVisit(this);
       on('tether:attached', (p = {}) => this._onTether(p));
       on('tether:broken', (p = {}) => this._onTetherBroken(p));
-      on('entity:killed', (p = {}) => this._onKilled(p));
+      on('player:death', (p = {}) => this._onPlayerDeath(p));
     },
 
     destroy: encounter.destroySession,
@@ -216,10 +216,9 @@ export function createFarePool() {
       this._emit(PL_285_DODGED_EVENT, { t: now });
     },
 
-    _onKilled(p) {
+    _onPlayerDeath() {
       const s = this.state;
-      if (!s || !p) return;
-      if (p.id !== s.playerId) return;
+      if (!s) return;
       // Documented handoff: the death/respawn owner consumes this prepaid-tow receipt.
       if (this._covered) this._emit(PL_285_RESCUE_DUE_EVENT, { hullId: s.playerId, note: RESCUE_DUE_NOTE });
     },

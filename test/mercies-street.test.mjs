@@ -917,7 +917,7 @@ test('PL-285 positive: tow the skiffer in and the pool marks you covered \u2014 
   assert.equal(eventsOf(h.bus, 'plants:pl285:rescue').length, 1, 'towed in, prepaid');
   assert.equal(Math.hypot(player.vel.x, player.vel.z), 0,
     'R23: the prepaid tow arrives and speaks — it never shoves the hull (no invisible force)');
-  h.bus.emit('entity:killed', { id: 'p1' });
+  h.bus.emit('player:death', { recoverable: true });
   assert.equal(eventsOf(h.bus, 'plants:pl285:rescueDue').length, 1,
     'the death/respawn owner receives the prepaid-tow receipt');
   h.plant.destroy();
