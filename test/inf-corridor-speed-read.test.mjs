@@ -123,10 +123,13 @@ test('the hot read is a caution-amber shift, not a green-out or a color swap', (
 });
 
 test('the bracket sweep rate follows the ship closing speed, and a berth calms it', () => {
+  // The speed gain rides the engaged phases (c48c5c7e77): capture sweeps at
+  // base + gain·speed01, an unengaged corridor keeps the base rate, and
+  // 6f7381bac5 (ADV-BERTH-1) retired the corridor brackets that used to march.
   const fast = createDockingCradle();
-  run(fast, { ...HOT_LANE, phase: 'corridor', speed01: 1.2 }, 0.4);
+  run(fast, { ...HOT_LANE, phase: 'capture', speed01: 1.2 }, 0.4);
   const slow = createDockingCradle();
-  run(slow, { ...HOT_LANE, phase: 'corridor', speed01: 0.1 }, 0.4);
+  run(slow, { ...HOT_LANE, phase: 'capture', speed01: 0.1 }, 0.4);
   assert.ok(fast.sweepT > slow.sweepT * 1.5,
     `a hot close must sweep visibly faster (${fast.sweepT.toFixed(3)} vs ${slow.sweepT.toFixed(3)})`);
 

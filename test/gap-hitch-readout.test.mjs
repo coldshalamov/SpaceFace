@@ -13,14 +13,16 @@ test('F3 reads the release flight ledger without pausing, polling GPU timers or 
   const screens = [];
   const bus = createBus();
   const state = { mode: 'flight', ui: {}, settings: {}, player: {}, input: {}, entities: new Map(), render: {} };
-  document.addEventListener = (type, fn, capture) => { if (type === 'keydown' && !capture) keys.push(fn); };
+  // cea45a1d35: one central capture routes keys — capture-phase beginKey must run before routeKey.
+  document.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
   document.removeEventListener = () => {};
   globalThis.window = { document, addEventListener() {}, removeEventListener() {} };
   const recorder = ensureHitchRecorder(state, { bus, devTooling: false });
   const panel = () => document.getElementById('sf-frame-truth');
-  const press = (shiftKey = false, repeat = false) => keys.forEach(fn => fn({
-    target: document.body, key: 'F3', code: 'F3', shiftKey, repeat, preventDefault() {}, stopPropagation() {},
-  }));
+  const press = (shiftKey = false, repeat = false) => {
+    const ev = { target: document.body, key: 'F3', code: 'F3', shiftKey, repeat, preventDefault() {}, stopPropagation() {} };
+    keys.forEach(fn => fn(ev));
+  };
   let input;
   try {
     input = createUiInput({ state, bus }, { isOpen: () => false, pushScreen: id => screens.push(id) });

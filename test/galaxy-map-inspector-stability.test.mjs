@@ -81,7 +81,7 @@ assert.match(details.innerHTML, /Price swing[\s\S]*\+30%[\s\S]*climbing/i,
 assert.match(details.innerHTML, /Control[\s\S]*Concord[\s\S]*50%[\s\S]*holding/i,
   'dominant influence/control and trend are legible without conflating them with legal ownership');
 assert.match(details.innerHTML, /Why it changed/, 'the condition snapshot includes its causal receipt heading');
-assert.match(details.innerHTML, /Crimson Reach raiders[\s\S]*Meridian trade routes[\s\S]*Concord holds Helios Prime uncontested/i,
+assert.match(details.innerHTML, /Crimson Reach raiders[\s\S]*Meridian lanes moved the market[\s\S]*Concord holds Helios Prime uncontested/i, // 39e6982a8b plain-words cause phrases
   'the inspector presents the sanctioned 1–3 cause receipts in stable danger/price/control order');
 const writesAfterFirstSectorRender = details.innerHTMLWrites;
 chartScreen._updateInspector();
@@ -147,14 +147,14 @@ const refreshedHelios = { ...helios, x: 1296, z: -412 };
 chartScreen._selectedTarget = helios;
 chartScreen._updateInspector();
 const firstButton = root.querySelector('#gm-set-course-btn');
-assert(firstButton, 'Helios inspector should expose the Set Waypoint button');
-assert.equal(firstButton.textContent, 'Set Waypoint');
+assert(firstButton, 'Helios inspector should expose the Fly to berth button'); // 96d3c81189
+assert.equal(firstButton.textContent, 'Fly to berth');
 firstButton.focus();
 
 chartScreen._updateInspector();
 const unchangedButton = root.querySelector('#gm-set-course-btn');
 assert.strictEqual(unchangedButton, firstButton,
-  'unchanged inspector refreshes must preserve the exact live Set Waypoint button object');
+  'unchanged inspector refreshes must preserve the exact live Fly to berth button object');
 assert.equal(firstButton.isConnected, true, 'unchanged inspector refresh must not detach the focused button');
 assert.strictEqual(documentRef.activeElement, firstButton,
   'unchanged inspector refresh must preserve keyboard/gamepad focus');
@@ -199,26 +199,17 @@ assert.strictEqual(documentRef.activeElement, firstButton,
 chartScreen._selectedTarget = refreshedHelios;
 chartScreen._updateInspector();
 assert.strictEqual(root.querySelector('#gm-set-course-btn'), firstButton);
-assert.equal(firstButton.textContent, 'Set Waypoint');
+assert.equal(firstButton.textContent, 'Fly to berth');
 firstButton.click();
 
-const setCourseEvents = emitted.filter((event) => event.type === 'ui:setCourse');
-assert.equal(setCourseEvents.length, 1, 'one action activation must emit exactly one ui:setCourse intent');
-assert.deepEqual(setCourseEvents[0].payload, {
-  type: 'station',
-  pos: { x: 1296, z: -412 },
-  label: 'Helios Station',
-  reason: 'Helios Station',
-  waypointKind: 'nav',
-  arrivalRadius: 90,
-  autopilot: true,
-  targetEntityId: 'entity_helios',
-  stationId: 'station_helios',
-}, 'the persistent handler must resolve the current Helios target at activation time');
+const setCourseEvents = emitted.filter((event) => event.type === 'nav:flyToBerth');
+assert.equal(setCourseEvents.length, 1, 'one action activation must emit exactly one nav:flyToBerth intent');
+assert.deepEqual(setCourseEvents[0].payload, { stationId: 'station_helios' },
+  'the persistent handler must resolve the current Helios target at activation time');
 assert.equal(popCount, 1, 'one action activation must pop exactly one screen');
 
 firstButton.focus();
-const beforeDeselectionEvents = emitted.filter((event) => event.type === 'ui:setCourse').length;
+const beforeDeselectionEvents = emitted.filter((event) => event.type === 'nav:flyToBerth').length;
 const beforeDeselectionPops = popCount;
 chartScreen._selectedTarget = null;
 chartScreen._updateInspector();
@@ -230,8 +221,8 @@ assert.equal(firstButton.disabled, true, 'deselecting must disable the unavailab
 assert.notStrictEqual(documentRef.activeElement, firstButton,
   'hiding the focused action must release focus rather than strand it on an unavailable control');
 firstButton.click();
-assert.equal(emitted.filter((event) => event.type === 'ui:setCourse').length, beforeDeselectionEvents,
-  'a deselected hidden/disabled action must emit no ui:setCourse intent');
+assert.equal(emitted.filter((event) => event.type === 'nav:flyToBerth').length, beforeDeselectionEvents,
+  'a deselected hidden/disabled action must emit no nav:flyToBerth intent');
 assert.equal(popCount, beforeDeselectionPops, 'a deselected hidden/disabled action must not pop a screen');
 
 const reselectedHelios = { ...helios, x: 1344, z: -396 };
@@ -243,15 +234,15 @@ assert.equal(firstButton.hidden, false, 'reselection must reveal the action agai
 assert.equal(firstButton.disabled, false, 'reselection must enable the action again');
 assert.equal(firstButton.listenerCount('click'), 1,
   'reselection must not add another activation handler');
-const beforeReselectionEvents = emitted.filter((event) => event.type === 'ui:setCourse').length;
+const beforeReselectionEvents = emitted.filter((event) => event.type === 'nav:flyToBerth').length;
 const beforeReselectionPops = popCount;
 firstButton.click();
-const afterReselectionEvents = emitted.filter((event) => event.type === 'ui:setCourse');
+const afterReselectionEvents = emitted.filter((event) => event.type === 'nav:flyToBerth');
 assert.equal(afterReselectionEvents.length, beforeReselectionEvents + 1,
-  'one reselected action click must emit exactly one ui:setCourse intent');
+  'one reselected action click must emit exactly one nav:flyToBerth intent');
 assert.equal(popCount, beforeReselectionPops + 1,
   'one reselected action click must pop exactly one screen');
-assert.deepEqual(afterReselectionEvents.at(-1).payload.pos, { x: 1344, z: -396 },
+assert.deepEqual(afterReselectionEvents.at(-1).payload, { stationId: 'station_helios' },
   'reselection activation must resolve the latest target rather than a stale captured target');
 
 testRealShowHideLifecycle(chartScreen, ctx, firstButton);
@@ -275,21 +266,21 @@ assert.equal(remountedButton.listenerCount('click'), 1,
 assert.equal(remountedButton.hidden, false);
 assert.equal(remountedButton.disabled, false);
 
-const beforeOldButtonEvents = emitted.filter((event) => event.type === 'ui:setCourse').length;
+const beforeOldButtonEvents = emitted.filter((event) => event.type === 'nav:flyToBerth').length;
 const beforeOldButtonPops = popCount;
 firstButton.click();
-assert.equal(emitted.filter((event) => event.type === 'ui:setCourse').length, beforeOldButtonEvents,
+assert.equal(emitted.filter((event) => event.type === 'nav:flyToBerth').length, beforeOldButtonEvents,
   'the old disconnected action must not retain an activation listener after remount');
 assert.equal(popCount, beforeOldButtonPops,
   'the old disconnected action must not pop a screen after remount');
 
 remountedButton.click();
-const afterRemountEvents = emitted.filter((event) => event.type === 'ui:setCourse');
+const afterRemountEvents = emitted.filter((event) => event.type === 'nav:flyToBerth');
 assert.equal(afterRemountEvents.length, beforeOldButtonEvents + 1,
-  'one click on the live remounted action must emit exactly one ui:setCourse intent');
+  'one click on the live remounted action must emit exactly one nav:flyToBerth intent');
 assert.equal(popCount, beforeOldButtonPops + 1,
   'one click on the live remounted action must pop exactly one screen');
-assert.deepEqual(afterRemountEvents.at(-1).payload.pos, { x: 1777, z: -333 },
+assert.deepEqual(afterRemountEvents.at(-1).payload, { stationId: 'station_helios' },
   'the remounted handler must resolve the target selected after mount');
 
 await testScheduledRefreshCadence(chartScreen, ctx, remountedButton);

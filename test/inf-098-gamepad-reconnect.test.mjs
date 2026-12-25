@@ -171,7 +171,8 @@ test('INF-098 a release plus re-press after reconnect is a real fresh edge', () 
 });
 
 test('INF-098 continuous flight controls require neutral then re-press after lifecycle release', () => {
-  const pads = [fakePad([5, 7], [0, -1, 0.5, -0.25])]; // RB + RT + both sticks out
+  // e18edc6d6f ([FND:PLAY-BREAK-ROLL]): RB became the roll; boost moved to L3 (button 10).
+  const pads = [fakePad([10, 7], [0, -1, 0.5, -0.25])]; // L3 + RT + both sticks out
   const restore = installNavigator(pads);
   const fixture = bootFlightInput();
   try {
@@ -190,7 +191,7 @@ test('INF-098 continuous flight controls require neutral then re-press after lif
       'the first held sample after blur stays neutral',
     );
     assert.equal(fixture.host.gamepad.actions.fire.held, true, 'raw RT remains truthful');
-    assert.equal(fixture.host.gamepad.actions.boost.held, true, 'raw RB remains truthful');
+    assert.equal(fixture.host.gamepad.actions.boost.held, true, 'raw L3 remains truthful');
     assert.equal(fixture.host.gamepad.axes.leftY, -1, 'raw drive stick remains truthful');
     assert.equal(fixture.host.gamepad.axes.rightX > 0.4, true, 'raw aim stick remains truthful');
     assert.equal(fixture.state.input.actions, actions, 'state.input.actions keeps its stable object contract');
@@ -207,7 +208,7 @@ test('INF-098 continuous flight controls require neutral then re-press after lif
     assert.equal(fixture.host._gamepadLifecycleActionAllowed('leftStick'), true);
     assert.equal(fixture.host._gamepadLifecycleActionAllowed('rightStick'), true);
 
-    pads[0] = fakePad([5, 7], [0, -1, 0.5, -0.25]);
+    pads[0] = fakePad([10, 7], [0, -1, 0.5, -0.25]);
     fixture.step();
     assert.deepEqual(
       { fire: fixture.state.input.fire, boost: fixture.state.input.boost, moveZ: fixture.state.input.moveZ },
@@ -221,7 +222,7 @@ test('INF-098 continuous flight controls require neutral then re-press after lif
 });
 
 test('INF-098 modal and mode fences keep continuous pad holds quarantined', () => {
-  const pads = [fakePad([5, 7], [0, -1, 0, 0])];
+  const pads = [fakePad([10, 7], [0, -1, 0, 0])];
   const restore = installNavigator(pads);
   const fixture = bootFlightInput();
   try {
@@ -242,7 +243,7 @@ test('INF-098 modal and mode fences keep continuous pad holds quarantined', () =
 
     pads[0] = fakePad([]);
     fixture.step();
-    pads[0] = fakePad([5, 7], [0, -1, 0, 0]);
+    pads[0] = fakePad([10, 7], [0, -1, 0, 0]);
     fixture.step();
     assert.equal(fixture.state.input.fire, true, 'neutral then re-press restores fire');
     assert.equal(fixture.state.input.boost, true, 'neutral then re-press restores boost');
@@ -253,7 +254,7 @@ test('INF-098 modal and mode fences keep continuous pad holds quarantined', () =
 });
 
 test('INF-098 continuous pad quarantine survives disconnect and reconnect', () => {
-  const pads = [fakePad([5, 7], [0, -1, 0, 0])];
+  const pads = [fakePad([10, 7], [0, -1, 0, 0])];
   const restore = installNavigator(pads);
   const fixture = bootFlightInput();
   try {
@@ -263,20 +264,20 @@ test('INF-098 continuous pad quarantine survives disconnect and reconnect', () =
     fixture.step();
     assert.equal(fixture.state.input.fire, false);
 
-    pads[0] = fakePad([5, 7], [0, -1, 0, 0]);
+    pads[0] = fakePad([10, 7], [0, -1, 0, 0]);
     fixture.step();
     assert.equal(fixture.host.gamepad.isConnected(), false, 'held reconnect does not reacquire the pad');
     assert.equal(fixture.state.input.fire, false);
 
     pads[0] = fakePad([]);
     fixture.step();
-    pads[0] = fakePad([5, 7], [0, -1, 0, 0]);
+    pads[0] = fakePad([10, 7], [0, -1, 0, 0]);
     fixture.step();
     assert.equal(fixture.state.input.fire, false, 'the reacquire gesture remains quarantined');
 
     pads[0] = fakePad([]);
     fixture.step();
-    pads[0] = fakePad([5, 7], [0, -1, 0, 0]);
+    pads[0] = fakePad([10, 7], [0, -1, 0, 0]);
     fixture.step();
     assert.equal(fixture.state.input.fire, true, 'release then re-press after reconnect works');
   } finally {

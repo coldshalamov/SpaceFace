@@ -46,7 +46,8 @@ test('a bust receipt names the exact fine and seizure without retaining a panel'
     });
     const receipt = h.bus.emitLog.find((e) => e.evt === 'toast' && /CUSTOMS BUST/.test(e.payload.text));
     assert.ok(receipt, 'the scan result remains visible');
-    assert.match(receipt.payload.text, /1200/);
+    // 3108a23b96 ("the money you read away from the dock reads grouped"): fines group.
+    assert.match(receipt.payload.text, /1,200/);
     assert.match(receipt.payload.text, /4 units seized/);
     assert.equal(h.state.ui.customsPrompt, undefined);
   } finally {

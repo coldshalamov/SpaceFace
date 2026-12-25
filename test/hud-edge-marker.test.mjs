@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
-import { resolveObjectiveEdgePlacement } from '../src/ui/hudEdgeMarkerPlacement.js';
+import { resolveFlightEdgePlacement } from '../src/ui/flightViewProjection.js';
 
 // Real HUD layout (Chromium lays out the actual HUD DOM and CSS; no rects are hand-set).
 // The flight fixture's Helios Relay waypoint is 4.6 km north-east, so its off-screen goal marker
@@ -11,11 +11,23 @@ import { resolveObjectiveEdgePlacement } from '../src/ui/hudEdgeMarkerPlacement.
 const FLIGHT_OBJECTIVE_URL = 'tools/ui-bench.html?screen=flight&hudState=fight&minimap=objective&chrome=0';
 const LARGE_TEXT_FLIGHT_OBJECTIVE_URL = 'tools/ui-bench.html?screen=flight-large-text&hudState=fight&minimap=objective&chrome=0';
 const PLAYER_AT_ORIGIN = { pos: { x: 0, z: 0 } };
-const HELIOS_RELAY = { pos: { x: -3400, z: 3100 } };
-// Screen right is -X and screen up is +Z (the fixed chase-view radar convention).
-const EAST_LOW = { pos: { x: -4000, z: -1300 } };
-const SOUTH_WEST = { pos: { x: 1600, z: -4000 } };
-const NORTH_BESIDE_UTILITY = { pos: { x: -2208, z: 4000 } };
+// Since 5fb64eb12f the goal marker seats from the live camera projection
+// (resolveFlightEdgePlacement), not the fixed-axes pure placement. The bench's top-down
+// stand-in projects world +X to screen right and +Z to screen down (tools/ui-bench.js
+// mountFlightHud), so the goals below sit in the world hemisphere that lands on the
+// intended screen edge through that projection; distances are unchanged by the flips.
+const HELIOS_RELAY = { pos: { x: 3400, z: -3100 } };
+const EAST_LOW = { pos: { x: 4000, z: 1300 } };
+const SOUTH_WEST = { pos: { x: -1600, z: 4000 } };
+const NORTH_BESIDE_UTILITY = { pos: { x: 2208, z: -4000 } };
+
+// The bench stand-in's worldToScreen (tools/ui-bench.js:2229), replicated for expectations.
+function benchProj(width, height, target) {
+  return { x: width / 2 + target.pos.x * 0.4, y: height * 0.62 + target.pos.z * 0.4 };
+}
+function expectedPlacement(width, height, target) {
+  return resolveFlightEdgePlacement(width, height, benchProj(width, height, target), 34);
+}
 
 async function openFlight(page, baseUrl, viewport, { waypoint = null, largeText = false } = {}) {
   await page.setViewportSize(viewport);
@@ -118,7 +130,7 @@ test('an off-screen goal strip clears the top-right utility row and returns to t
 
     // With the desktop utility row painted, the north-east goal marker is on the glass edge and
     // its whole strip sits in the free span left of the buttons.
-    await openFlight(page, server.baseUrl, { width: 1280, height: 720 });
+    await openFlight(page, server.baseUrl, { width: 1280, height: 720 }, { waypoint: HELIOS_RELAY });
     const present = await readMarker(page);
     assert.ok(present, 'the flight HUD paints the goal marker');
     assert.match(present.className, /sf-objarrow--edge/, 'the north-east goal is an edge marker');
@@ -137,17 +149,17 @@ test('an off-screen goal strip clears the top-right utility row and returns to t
       assert.equal(rectsIntersect(present.arrowRect, button.rect), false,
         `the goal chevron must not sit under the ${button.text} button`);
     }
-    const presentedBearing = resolveObjectiveEdgePlacement(1280, 720, PLAYER_AT_ORIGIN, HELIOS_RELAY, 34);
+    const presentedBearing = expectedPlacement(1280, 720, HELIOS_RELAY);
     assert.ok(present.angleRad != null && Math.abs(present.angleRad - presentedBearing.angleRad) < 1e-6,
       'the chevron still points along the true bearing');
 
     // Below 1100px wide the utility row is absent (its chips live on the comms tape). The goal
     // marker sits at the plain edge clamp with its whole bearing angle, as before the layout pass.
-    await openFlight(page, server.baseUrl, { width: 1000, height: 576 });
+    await openFlight(page, server.baseUrl, { width: 1000, height: 576 }, { waypoint: HELIOS_RELAY });
     const absent = await readMarker(page);
     assert.ok(absent, 'the flight HUD paints the goal marker on the small window');
     assert.equal(absent.buttons.length, 0, 'the utility row is absent at 1000×576');
-    const plain = resolveObjectiveEdgePlacement(1000, 576, PLAYER_AT_ORIGIN, HELIOS_RELAY, 34);
+    const plain = expectedPlacement(1000, 576, HELIOS_RELAY);
     assert.ok(Math.abs(absent.x - plain.x) < 0.01,
       `without the utility row the marker keeps the plain edge x clamp (got ${absent.x}, expected ${plain.x})`);
     assert.ok(Math.abs(absent.y - plain.y) < 0.01,
@@ -207,7 +219,7 @@ test('an off-screen goal strip steps above the bottom-right dock on the right ed
       assert.ok(present.labelRect.bottom <= dock.rect.top - 11,
         `${tag}: the caption steps above the dock with the 12px panel gap (bottom ${present.labelRect.bottom}, dock top ${dock.rect.top})`);
       assertStripClearsPanels(present, tag);
-      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, EAST_LOW, 34);
+      const bearing = expectedPlacement(viewport.width, viewport.height, EAST_LOW);
       assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
         `${tag}: the chevron still points along the true bearing`);
     }
@@ -248,7 +260,7 @@ test('an off-screen goal strip steps right of the bottom-left cluster on the bot
       assert.ok(present.labelRect.left >= cluster.rect.right + 11,
         `${tag}: the caption steps right of the cluster with the 12px panel gap (left ${present.labelRect.left}, cluster right ${cluster.rect.right})`);
       assertStripClearsPanels(present, tag);
-      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, SOUTH_WEST, 34);
+      const bearing = expectedPlacement(viewport.width, viewport.height, SOUTH_WEST);
       assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
         `${tag}: the chevron still points along the true bearing`);
     }
@@ -295,7 +307,7 @@ test('at Large text a top-edge goal beside the utility row reserves the measured
       assert.ok(present.labelRect.right <= utility.rect.left - 11,
         `${tag}: the caption reserves its measured width beside the utility row (caption right ${present.labelRect.right}, row left ${utility.rect.left})`);
       assertStripClearsPanels(present, tag);
-      const bearing = resolveObjectiveEdgePlacement(viewport.width, viewport.height, PLAYER_AT_ORIGIN, NORTH_BESIDE_UTILITY, 34);
+      const bearing = expectedPlacement(viewport.width, viewport.height, NORTH_BESIDE_UTILITY);
       assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
         `${tag}: the chevron still points along the true bearing`);
     }

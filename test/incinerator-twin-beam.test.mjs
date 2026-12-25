@@ -75,7 +75,9 @@ test('rays independently hit and clip; one battery spends and releases once per 
   assert.ok(rays.every(r=>Math.abs(r.from.z-r.to.z)<1e-8));
   assert.ok(a.hull<a.hullMax && b.hull<b.hullMax);
   assert.equal(events.length,2); assert.ok(events[0].to.x<events[1].to.x);
-  assert.ok(Math.abs(cap-w.ship.cap-def.energyCost*DT)<1e-6);
+  // Wave B (5fb64eb12f): a player beam has no capacitor requirement — it cuts while held;
+  // only NPC beams drain cap. The player battery therefore spends nothing here.
+  assert.equal(w.ship.cap, cap);
   const beamFramesUrl = new URL('../src/runtime/combatBeamFrames.js', import.meta.url);
   const drawPacketUrl = new URL('../src/runtime/combatDrawPacket.js', import.meta.url);
   if (existsSync(beamFramesUrl) && existsSync(drawPacketUrl)) {

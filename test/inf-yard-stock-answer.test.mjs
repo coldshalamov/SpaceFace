@@ -44,7 +44,8 @@ test('a satisfied need asks no yard question and a corrupt read still answers ho
 test('the yard read answers from the docked berth without the economy mirror', () => {
   const state = {
     ui: { dockedStationId: 'station_helios_prime' },
-    economy: { markets: { station_helios_prime: { cmdty_ore_iron: { stock: 7 } } } },
+    // 6fddfd284f: shelf restock reads eq/dents, not the legacy stock count alone.
+    economy: { markets: { station_helios_prime: { cmdty_ore_iron: { stock: 7, eq: 7 } } } },
   };
   const read = yardStockOf(state, 'cmdty_ore_iron');
   assert.deepEqual(read, { stock: 7, soldOut: false, restockSeconds: null },

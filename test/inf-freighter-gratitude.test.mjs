@@ -9,6 +9,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { noteStandingOrderCompletion, captainGratitudeDue } from '../src/systems/captainStandingOrders.js';
 import { missions } from '../src/systems/missions.js';
+import { addCargo, unitsPerSlotFor } from '../src/systems/cargo.js';
+import { slotCountForCargoCap } from '../src/data/cargoSlots.js';
 
 function captainMission(cycle) {
   return {
@@ -73,8 +75,11 @@ test('docking anywhere else leaves the gift waiting', () => {
 
 test('a full hold keeps the gift waiting for the next dock', () => {
   const { state, sys } = host();
-  state.player.cargo.capVolume = 1;
-  state.player.cargo.usedVolume = 1;
+  // The hold fills by slots since 7592bb895f; usedVolume alone no longer bounds it.
+  const fillerCap = slotCountForCargoCap(state.player.cargo.capVolume)
+    * unitsPerSlotFor(state, 'cmdty_ore_iron');
+  assert.equal(addCargo(state, 'cmdty_ore_iron', fillerCap), fillerCap, 'precondition: hold is slot-full');
+  assert.equal(addCargo(state, 'cmdty_food', 1), 0, 'precondition: no slot room left');
   for (let cycle = 0; cycle < 3; cycle++) noteStandingOrderCompletion(state, captainMission(cycle));
   sys._settleCaptainGratitude('station_helios');
   assert.equal(state.player.cargo.items.cmdty_food, undefined, 'nothing lands into a full hold');

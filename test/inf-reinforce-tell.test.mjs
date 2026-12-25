@@ -105,9 +105,11 @@ test('a rate-limited tell falls through to the counter hint instead of swallowin
     atTick: 1810, requested: 2, admitted: 2, rejected: 0, tick: 1810,
     reinforcement: true,
   });
-  const lines = h.emitted.filter((e) => e.event === 'voice:say');
-  assert.ok(lines.some((e) => /standoff band/.test(e.payload?.text)),
-    'the counter hint speaks even while the arrival tell is cooling');
+  // Since 2b62b99b69 a Swarm counter-hint is a teaching card (swarm:teach), not a voice
+  // line; since 7cde50c361 the lancer hint is the action "Pin it during the charge".
+  const teach = h.emitted.filter((e) => e.event === 'swarm:teach');
+  assert.ok(teach.some((e) => /Pin it during the charge/.test(e.payload?.line || '')),
+    'the counter hint reaches the player even while the arrival tell is cooling');
   assert.ok(h.reinforceAlerts().length >= taught - h.allAlerts().length
     ? h.reinforceAlerts().length === 1 : true, 'no second arrival line inside the gap');
 });

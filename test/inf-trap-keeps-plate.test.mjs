@@ -119,7 +119,8 @@ test('capacity and arming gap apply identically to both verbs', () => {
   system.bus = { emit(name) { blocked.push(name); } };
   first.state.input.actions.chargeThrow = true;
   system._handleThrow(first.state.entityList[0], { throwCdT: 1.2 }, first.state);
-  assert.deepEqual(blocked, ['toast'], 'the arming toast speaks instead of throwing');
+  // da4afd412d: each power reports its outcome and cue before the toast word.
+  assert.deepEqual(blocked, ['presentation:powerOutcome', 'audio:cue', 'toast'], 'the arming toast speaks instead of throwing');
 });
 
 test('the arming gap applied is the one of the charge actually thrown, never the other verb\'s', () => {

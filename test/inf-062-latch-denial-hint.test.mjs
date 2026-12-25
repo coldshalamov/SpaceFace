@@ -107,7 +107,9 @@ test('INF-062: three straight denials earn one contextual hint naming the block'
     h.denied('no-target');
     const shown = h.hints();
     assert.equal(shown.length, 1, 'the third consecutive denial earns exactly one hint');
-    assert.match(shown[0].payload.text, /Target .* first/i, 'the line names the targeting block');
+    // bdd8d17e38 ([FND:PLAY-ROPE-NO-SILENT-NO-WORDS]): latch denials name their fix —
+    // the no-target line is now "Aim at a rock."
+    assert.match(shown[0].payload.text, /Aim at a rock/, 'the line names the targeting block');
     h.denied('no-target');
     h.denied('no-target');
     assert.equal(h.hints().length, 1, 'once-only: further failure never repeats it');

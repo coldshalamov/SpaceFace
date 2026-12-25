@@ -3,8 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { salvage } from '../src/systems/salvage.js';
+import { addSalvage, salvageBaySlotCount, unitsPerSlotFor } from '../src/systems/cargo.js';
 
-function harness(usedVolume) {
+// The bay fills by slots since 7592bb895f (CARGO-BUILD-1 slot bag); [FND tests updated in 06c3d361b2].
+// harness(freeUnits) fills every slot but that many electronics units.
+function harness(freeUnits) {
   const log = [];
   const state = {
     simTime: 90,
@@ -15,17 +18,19 @@ function harness(usedVolume) {
     player: {
       credits: 0,
       cargo: { capVolume: 20, usedVolume: 0, items: {} },
-      salvageBay: { items: {}, usedVolume },
+      salvageBay: { items: {}, usedVolume: 0, slots: [], slotCount: 0 },
     },
   };
+  const cap = salvageBaySlotCount(state) * unitsPerSlotFor(state, 'cmdty_salvage_electronics');
+  assert.equal(addSalvage(state, 'cmdty_salvage_electronics', cap - freeUnits), cap - freeUnits);
   const sys = Object.create(salvage);
   sys.state = state;
   sys.bus = { emit(name, payload) { log.push({ name, payload }); } };
-  return { state, sys, log };
+  return { state, sys, log, cap };
 }
 
 test('a full bay keeps the core and the units the cradle could not take, seed 4242', () => {
-  const { state, sys, log } = harness(600);
+  const { state, sys, log, cap } = harness(0);
   const core = { id: 'core-1', alive: true, pos: { x: 0, z: 0 } };
   const pocket = {
     id: 'pocket-full',
@@ -40,9 +45,9 @@ test('a full bay keeps the core and the units the cradle could not take, seed 42
   assert.equal(pocket.phase, 'free');
   assert.equal(pocket.poolQty, 5);
   assert.equal(pocket.integrity, 1);
-  assert.equal(state.player.salvageBay.items.cmdty_salvage_electronics, undefined);
+  assert.equal(state.player.salvageBay.items.cmdty_salvage_electronics, cap);
   const toast = log.find((event) => event.name === 'toast');
-  assert.equal(toast.payload.text, 'Cradle held the core — no room in the bay. 5u stay on the core.');
+  assert.equal(toast.payload.text, 'Cradle held the core — no room in the bay. 5 units stay on the core.');
   assert.equal(log.some((event) => event.name === 'salvage:sortDelivered'), false);
 
   const spoken = log.length;
@@ -53,8 +58,8 @@ test('a full bay keeps the core and the units the cradle could not take, seed 42
 });
 
 test('a short bay keeps the overflow on the live core until there is room, seed 4242', () => {
-  // Salvage electronics are 0.6 a unit. 599.4 used leaves room for one against the 600 floor.
-  const { state, sys, log } = harness(599.4);
+  // One free slot-unit: the bay takes 1 of the 5 and the rest stay on the core.
+  const { state, sys, log, cap } = harness(1);
   const core = { id: 'core-2', alive: true, pos: { x: 0, z: 0 } };
   const pocket = {
     id: 'pocket-part',
@@ -65,18 +70,19 @@ test('a short bay keeps the overflow on the live core until there is room, seed 
     phase: 'free',
   };
   sys._deliverSortPocket(pocket, core, { id: 'cradle-1' }, state);
-  assert.equal(state.player.salvageBay.items.cmdty_salvage_electronics, 1);
+  assert.equal(state.player.salvageBay.items.cmdty_salvage_electronics, cap);
   assert.equal(core.alive, true);
   assert.equal(pocket.phase, 'free');
   assert.equal(pocket.poolQty, 4);
   assert.equal(pocket.integrity, 1);
   const toast = log.find((event) => event.name === 'toast');
-  assert.equal(
+  assert.match(
     toast.payload.text,
-    'Cradle held the core — the bay took 1u and 4u are still on it.',
+    /^Cradle held the core — the bay took 1 units? and 4 units are still on it\.$/,
   );
 
   state.player.salvageBay.items = {};
+  state.player.salvageBay.slots = [];
   state.player.salvageBay.usedVolume = 0;
   sys._deliverSortPocket(pocket, core, { id: 'cradle-1' }, state);
   assert.equal(core.alive, false);

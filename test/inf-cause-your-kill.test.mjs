@@ -55,7 +55,8 @@ test('a redeemed chain at this station names the kill behind the move', () => {
   const line = cargoKillLine(stateFor(), STATION, GOOD);
   assert.ok(line, 'the kill speaks');
   assert.match(line, /hauler you downed never landed/);
-  assert.match(line, /6u of its manifest was sold at/);
+  // df01ea648d ("plain units everywhere"): cargo counts read "units", never "u".
+  assert.match(line, /6 units of its manifest was sold at/);
 });
 
 test('the receipt is the clock: stale or missing sales render nothing', () => {
@@ -84,7 +85,7 @@ test('an open chain with unsold salvage still owes its sold units a why', () => 
   const state = stateFor({ chain: { closed: false, salvaged: { [GOOD]: 4 } } });
   const line = cargoKillLine(state, STATION, GOOD);
   assert.ok(line, 'each redeemed tranche moved the book — the why is already earned');
-  assert.match(line, /6u/);
+  assert.match(line, /6 units/);
 });
 
 test('the kill line outranks the generic hand-trade note for the same sale', () => {

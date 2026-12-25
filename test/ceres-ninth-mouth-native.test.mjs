@@ -12,11 +12,11 @@ test('production admission and real Line tow of the original rescue barge',async
   const barge=entity('barge');assert.ok(barge); assert.ok(s.ceresNinthMouthOffer);
   const start={...barge.pos}, events=[];rt.bus.on('ceresNinthMouth:rescueCommitted',e=>events.push(e));
   input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-  input.ingestLaneDomEvent({type:'cursorProjection',x:barge.pos.x,z:barge.pos.z});step(2);
+  input.ingestLaneDomEvent({type:'cursorProjection',x:barge.pos.x,z:barge.pos.z,tetherPointer:{x:barge.pos.x,z:barge.pos.z,active:true}});step(2);
   key('KeyF',true);step(1);key('KeyF',false);step(6);
   t.diagnostic('Initial '+JSON.stringify({player:localPoint(p.pos),barge:localPoint(barge.pos),lineActive:s.player.tether.active,mass:barge.mass}));
   assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,barge.id);
-  key('KeyW',true);for(let n=0;n<1000 && localPoint(p.pos).x > -235;n++)step(1);key('KeyW',false);
+  key('KeyW',true);for(let n=0;n<1000 && localPoint(p.pos).x > -260;n++)step(1);key('KeyW',false);
   key('Digit0',true);step(1200);
   t.diagnostic('Settled '+JSON.stringify({player:localPoint(p.pos),barge:localPoint(barge.pos),v:barge.vel,lineActive:s.player.tether.active}));
   if(s.player.tether.active){key('KeyF',true);step(1);key('KeyF',false);}step(180);key('Digit0',false);
@@ -27,7 +27,7 @@ test('production admission and real Line tow of the original rescue barge',async
   assert.equal(events.length,1);
   const receipt=clone(s.npcJobs.ceresNinthMouth.rescue);
   const snapshot=clone(rt.getSystem('save').serialize('ninth-mouth-arrival'));
-  for(const role of [...CUT.definitions.map(d=>d.role),'barge']) assert.equal(ninthMouthRoleForRecord(s.world.records.byId[CUT.id+':'+role]),role,'production world capture owns '+role);
+  for(const role of [...CUT.definitions.map(d=>d.role),'barge']) assert.equal(ninthMouthRoleForRecord(snapshot.data.world.records.byId[CUT.id+':'+role]),role,'production world capture owns '+role);
   const before={pos:{x:barge.pos.x,z:barge.pos.z},vel:{x:barge.vel.x,z:barge.vel.z},rot:barge.rot};
   assert.equal(rt.getSystem('save').loadEnvelope(snapshot,'ninth-mouth-arrival'),true);
   s.mode='flight';s.ui.docked=false;s.ui.screenStack=[];await r.physics.prepareBackend(s);
@@ -62,7 +62,7 @@ test('real lamp Line motion; staged native Seat survives ticks and Continue, the
   let lamp=entity('lamp:0');const life=lamp.occupantGeneration,id=lamp.id,initial={...lamp.pos};
   const aim=()=>{
    input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-   input.ingestLaneDomEvent({type:'cursorProjection',x:lamp.pos.x,z:lamp.pos.z});step(2);
+   input.ingestLaneDomEvent({type:'cursorProjection',x:lamp.pos.x,z:lamp.pos.z,tetherPointer:{x:lamp.pos.x,z:lamp.pos.z,active:true}});step(2);
   };
   const latch=()=>{aim();key('KeyF',true);step(1);key('KeyF',false);step(6);
    assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,lamp.id);};

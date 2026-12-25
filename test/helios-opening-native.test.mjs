@@ -50,7 +50,7 @@ const r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,see
   // G18-02: RMB is the tether Line on this grammar; the player's aimed mine beam rides
   // the context wheel's MINE BEAM latch — the same call contextWheel makes.
   assert.equal(input.applyWheelVerb({action:'aimedMine',phase:'toggle'}),true);
-  for(let i=0;i<1200&&!heliosSharedCutRead(s,worker);i++)r.step(DT);
+  for(let i=0;i<1200&&!heliosSharedCutRead(s,worker);i++){input.ingestLaneDomEvent({type:'pointermove',clientX:400,clientY:300});input.ingestLaneDomEvent({type:'cursorProjection',x:rock.pos.x,z:rock.pos.z});r.step(DT);}
   assert.ok(heliosSharedCutRead(s,worker),'ordinary aimed mining reaches shared-cut ownership');
   const shared={ore:rock.data.oreHP,progress:entry.job.progress,beam:worker.data.minerShiftBeamS};
   for(let i=0;i<12;i++)r.step(DT);

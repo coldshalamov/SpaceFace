@@ -67,7 +67,13 @@ test('a clean sheet and a missing player get no invented why', () => {
 });
 
 test('the card detail carries the why after the pinned copy, on both card states', () => {
-  const offered = fineWarrantDetail(OFFER, state(0.2, CONVICTION));
+  // Since f06b470b1e the clear clock is live evidence only (flight, outside the search
+  // zone, on the zone's own decay clock) — it no longer invents a static countdown.
+  const live = state(0.2, CONVICTION);
+  live.mode = 'flight';
+  live.playerPos = { x: 500, z: 0 };
+  live.player.heatZone = { active: true, radius: 100, center: { x: 0, z: 0 }, clearAfterS: 5, outsideS: 0 };
+  const offered = fineWarrantDetail(OFFER, live);
   assert.ok(offered.includes('Wire the 250 cr'), 'the assessed offer amount is retained');
   assert.ok(offered.includes('clears in 5s'), 'the pinned clear clock survives');
   assert.ok(offered.indexOf('clears in 5s') < offered.indexOf('The price is the read'),
@@ -76,7 +82,7 @@ test('the card detail carries the why after the pinned copy, on both card states
   assert.ok(!offered.includes('sThe'), 'the clock and explanation have a sentence boundary');
   assert.ok(!offered.endsWith('..'), 'the receipt gets one final period');
 
-  const working = fineWarrantDetail({ ...OFFER, status: 'working' }, state(0.2, CONVICTION));
+  const working = fineWarrantDetail({ ...OFFER, status: 'working' }, live);
   assert.ok(working.includes('The shift is running against the bill'), 'the pinned working copy survives');
   assert.ok(working.includes('The price is the read'), 'the working card carries the same why');
 });

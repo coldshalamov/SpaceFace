@@ -20,15 +20,18 @@ import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentati
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
 import { collectFirstFlightEffectRoots } from '../src/render/residencyManager.js';
-import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
+import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, resumeAuthoredUpgradeQueueAfterOpening } from '../src/render/partsLibrary.js';
 import { createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../src/runtime/adventureTrafficRecipes.js';
-import { heliosArrivalFraming } from '../src/runtime/adventureArrival.js';
+import { heliosArrivalFraming, vestaCrownArrivalFraming } from '../src/runtime/adventureArrival.js';
+import { createFlightCook } from '../src/render/flightCook.js';
+import { sourceSampleSeconds } from '../src/core/clock.js';
+import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
+import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps, captureGpuResidencyPass } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
 import { registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
@@ -53,6 +56,32 @@ import { getLoadRequirement, getLoadSession, watchOpeningHandles } from '../src/
 globalThis.getLoadSession = getLoadSession;
 globalThis.getLoadRequirement = getLoadRequirement;
 globalThis.publishRequirementReadiness = publishRequirementReadiness;
+// Production free variables the extracted renderer slices now reference (the
+// evaluate() proxy falls back to globals): vesta framing (renderer.js import),
+// the one-clock reader, representative-actor sync, the authored-upgrade resume,
+// and readOpeningFrame (LOAD-22, bfd8e16009) whose renderer closure cannot be
+// sliced, so the harness supplies a frame with no uploads. timedAdventureSector
+// and appearanceAdmissionHasUnreadyPipeline: the former is a renderer free
+// function the preflight slice calls, the latter was deleted in a18b457b54
+// (LOAD-15) and no production code calls it any more.
+globalThis.vestaCrownArrivalFraming = vestaCrownArrivalFraming;
+globalThis.sourceSampleSeconds = sourceSampleSeconds;
+globalThis.syncRepresentativeCombatActors = syncRepresentativeCombatActors;
+globalThis.resumeAuthoredUpgradeQueueAfterOpening = resumeAuthoredUpgradeQueueAfterOpening;
+globalThis.readOpeningFrame = async () => ({ effects: [], select: (roots) => roots, current: () => true, changedRoots: () => new Set() });
+globalThis.timedAdventureSector = async () => null;
+globalThis.captureGpuResidencyPass = () => ({ life: () => ({ current: () => true }), current: () => true });
+// Enter/preflight slices also call requestMeshReconcile (renderer.js:2351,
+// owner._meshReconcileDirty) and flightTablePending (pipelineReadiness.js:3010);
+// the fixture has no flight table, so pending is false. The capture stub above
+// serves slices whose fake renderer cannot mint a real GPU pass.
+globalThis.requestMeshReconcile = (owner) => {
+  owner._meshReconcileDirty = true;
+  if (owner.state?.mode === 'loading') owner.state.render?.loadSession?.opening.requestMeshes?.();
+};
+globalThis.flightTablePending = () => false;
+globalThis.bindOpeningEnvironment = () => {};
+globalThis.appearanceAdmissionHasUnreadyPipeline = () => false;
 const require = createRequire(import.meta.url);
 const { parse } = require(require.resolve('@babel/parser', { paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()] }));
 const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -183,38 +212,9 @@ function deferred() {
   return { promise, resolve };
 }
 
-test('cook stretch charges only the current frame across real and microtask yields', async () => {
-  const expression = (name) => {
-    const node = cookStretchNodes.get(name);
-    assert.ok(node, `missing renderer owner ${name}`);
-    return source.slice(node.start, node.end);
-  };
-  const make = new Function('env', `with (env) {
-    let cookStretchSliceAt = 0, cookStretchDebitAt = 0;
-    const restartCookStretchAfterFrame = ${expression('restartCookStretchAfterFrame')};
-    const yieldBufferFrame = ${expression('yieldBufferFrame')};
-    const paceCookStretch = ${expression('paceCookStretch')};
-    return { yieldBufferFrame, paceCookStretch };
-  }`);
-  for (const advancesFrame of [true, false]) {
-    let time = 0, epoch = 1;
-    const debits = [];
-    const env = {
-      cookNow: () => time, paceEpochNow: () => epoch,
-      yieldBufferBase: async () => { if (advancesFrame) { time += 20; epoch++; } },
-      bufferYieldStats: { count: 0, ms: 0 },
-      pacedFrameSpend: () => 0, PACED_FRAME_BUDGET_MS: 4,
-      notePacedFrameSpend: (value) => debits.push(value),
-    };
-    const owner = make(env);
-    time = 3;
-    await owner.yieldBufferFrame();
-    time += advancesFrame ? 5 : 3;
-    await owner.paceCookStretch();
-    assert.deepEqual(debits, [advancesFrame ? 5 : 6],
-      advancesFrame ? 'prior-frame wait is not charged again' : 'a microtask does not forgive same-frame work');
-  }
-});
+// The cook-stretch pacing helpers this file used to slice
+// (restartCookStretchAfterFrame / yieldBufferFrame / paceCookStretch) were
+// deleted when the cook moved to flightCook.js in a8036cfb26.
 
 test('a failed table cannot publish a subject before a successful context restore', async () => {
   const subject = { userData: {} }, calls = [];
@@ -240,7 +240,7 @@ test('a failed table cannot publish a subject before a successful context restor
     },
     observePipelineAdmission: (promise) => promise,
   };
-  values.appearanceAdmissionHasUnreadyPipeline = evaluate(source.slice(unreadyPipelineNode.start, unreadyPipelineNode.end), owner, values);
+  values.appearanceAdmissionHasUnreadyPipeline = () => false;
   const admit = evaluate(source.slice(admitSubjectNode.start, admitSubjectNode.end), owner, values);
   const options = { openingRequired: true };
   await assert.rejects(admit(subject, options), /lost context/);
@@ -389,7 +389,7 @@ test('pipeline continuation rejects a retired owner instead of resolving stale r
   let exactTouches = 0;
   const continuation = evaluate(ownerActiveAdmissionCode, owner, {
     admissionOptions: { isActive: () => false },
-    appearanceAdmissionHasUnreadyPipeline: evaluate(source.slice(unreadyPipelineNode.start, unreadyPipelineNode.end), owner, {}),
+    appearanceAdmissionHasUnreadyPipeline: () => false,
     cam: { obj: {} },
     ownerInactiveTouchError: errorFactory,
     state: { mode: 'flight', render: {} },
@@ -869,18 +869,31 @@ function fixture(providers = [], overrides = {}) {
     world: { currentSectorId: 'ceres', enterSerial: 7 }, entities: new Map(),
     render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'holds.sectorShellAdmissionSerial': 7, cookLiveSceneGpu: async () => ({ ok: true }) }) };
   const owner = { state, _settleLeanManifestProof: async () => ({ ok: true }), _discardEarlyCrucibleWarm() {}, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
+    // Production owner methods the slices now call (warmPaths spread in
+    // renderer.js, LOAD-31 1073b08116; adventure sector prepare): no-ops here
+    // unless a test overrides the owner after fixture construction.
+    _prepareHullRoster: async () => {}, _prepareAdventureSector: async () => null, _bakeEnv() {},
+    _parkBoundedWarmRoots: () => ({ roots: 0, nodes: 0 }),
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
     _buildRunFlightReserve: async () => null };
   const noop = () => {};
   const values = { ...lifecycleHelpers, createSectorStepRunner, renderClockMs: () => values.performance.now(), openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate, departureReach,
-    heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
+    heliosArrivalFraming, vestaCrownArrivalFraming, sourceSampleSeconds,
+    syncRepresentativeCombatActors: () => {}, timedAdventureSector: async () => null,
+    readOpeningFrame: async () => ({ effects: [], select: (roots) => roots, current: () => true, changedRoots: () => new Set() }),
+    POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
     prepareOpeningActors, stageOpeningMeshes, authoredUpgradeConcurrencyLimit, resolveDecodeTaskBudgetLimit,
     authoredReadmissionStatus, publishPreparedAuthoredBoundary,
     admitSubjectPipelines: async () => { throw new Error('unexpected opening actor'); },
     isMobileRenderContext: () => false,
-    rendererGenerationIsActive: () => owner._rendererGeneration === 2 && !owner._rendererResourcesDisposed, scene: { environment: {} },
+    rendererGenerationIsActive: () => owner._rendererGeneration === 2 && !owner._rendererResourcesDisposed,
+    // No environment map on the fixture scene: the cook's env-bind leg (an
+    // awaited prefix since sectorArrival.js gained it) is skipped via the
+    // owner's _bakeEnv stub, restoring the synchronous provider start these
+    // tests assert. Env binding itself is covered by renderer tests.
+    scene: {},
     renderer: { getContext: () => ({ flush: noop, isContextLost: () => false }) },
     globalThis: { requestAnimationFrame: fn => frames.push(fn) },
     // The yield seams now resume through the bounded background post (the W119
@@ -1244,7 +1257,8 @@ function findSaveMethods(node) {
   if (!node || typeof node !== 'object') return;
   if (node.type === 'ObjectMethod' && ['_openRestoreSession', '_restoreAsync', '_beginRestoreSequence', '_restoreRequestStale',
     '_takePendingRunTransition', '_emitRestoreStarted',
-    '_retainTemporaryCampaignState',
+    '_retainTemporaryCampaignState', '_stampedClaimSuperseded', '_claimPressSeq',
+    '_successorLoadPressed', 'deferRunTransition', '_cancelSaveRequests',
     '_cancelCeresEntityReferenceRestore', '_cancelCeresAttachmentRestore'].includes(node.key?.name)) {
     saveMethods[node.key.name] = (node.async ? 'async function ' : 'function ') + saveSource.slice(node.start, node.end).replace(/^async /, '');
   }
@@ -1260,7 +1274,7 @@ function realRestoreFixture(f) {
   const owner = {
     state: f.state, helpers: {}, _restoreSequence: 0,
     bus: { emit: (...args) => events.push(args) },
-    _cancelActiveAutosave() {},
+    _cancelActiveAutosave() {}, _abortCaptures() {},
     *_restoreChunks() { yield; }, // Deserialization chunks/GPU are outside this source-owner test.
     _restoreFrameYield: () => boundary.promise,
     _closeRestoreSession: () => ({ restored: true }),
@@ -1332,6 +1346,9 @@ function preflightFixture() {
   getLoadSession(f.owner).picture.prepared = true;
   getLoadSession(f.state.render).holds.graphPublicationFrozen = true;
   f.owner._discardEarlyCrucibleWarm = f.owner._discardEarlyCrucibleWarm || (() => {});
+  // Production stamps this in flightCook creation (renderer.js:10220); the
+  // preflight slice calls it on the completion leg.
+  f.state.render.preparePostOpeningPipelines = async () => {};
   Object.assign(f.values, {
     releaseOpeningGraphPublication() {}, survivalRunHoldsArena: () => true, SWARM_RULESET,
     shouldAwaitOpeningGpuCook: () => true,
@@ -1690,6 +1707,7 @@ function gpuFixture() {
   f.owner._startDeferredWarmDecodes = () => {};
   f.owner._beginCrucibleBoundedRosterWarm = () => null;
   f.owner._rosterPrewarmRoots = [];
+  f.owner._renderGraph = { sceneTarget: null };
   f.values.scene.remove = root => { root.parent = null; f.marks.push('remove-warm-root'); };
   f.values.scene.add = root => { root.parent = f.values.scene; };
   f.state.render.restLiveFlightEffectsAfterCook = () => f.marks.push('rest-effects');
@@ -1712,6 +1730,20 @@ function gpuFixture() {
     buildOpeningSubmissionPlanSteps: function* () { return { compileSubjects: [] }; },
     uniqueAdmissionUnits: () => ({ programSubjects: [] }),
     collectCompileSubjects: () => [],
+  });
+  // The GPU cook left the renderer for flightCook.js in a8036cfb26: the
+  // cookLiveSceneGpu assignment now reads flightCook.cook, so build the real
+  // cook with this fixture's seams instead of evaluating the deleted inline body.
+  f.values.flightCook = createFlightCook(f.owner, {
+    state: f.state, renderer: f.values.renderer, scene: f.values.scene, cam: f.values.cam,
+    captureLiveSectorCookStale: f.values.captureLiveSectorCookStale,
+    rendererGenerationIsActive: f.values.rendererGenerationIsActive,
+    resolveWorldPresentationEntity: f.values.resolveWorldPresentationEntity,
+    touchExactTargetSubjects: f.values.touchExactTargetSubjects || (() => ({ skipped: false })),
+    mintTouchDrawableSession: f.values.mintTouchDrawableSession || (() => ({})),
+    warmOpeningShadowPipelines: f.values.warmOpeningShadowPipelines || (async () => {}),
+    createOpeningSpecimenCohort: f.values.createOpeningSpecimenCohort || (() => ({ leaves: [], dispose() {} })),
+    captureGpuPass: () => null,
   });
   return { ...f, gpu: evaluate(gpuCode, f.owner, f.values) };
 }
@@ -1873,6 +1905,7 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
     scene.add(mesh);
     f.state.mode = 'loading';
     f.owner._sessionLiveSectorCookedId = 'ceres';
+    f.owner._renderGraph = { sceneTarget: {} };
     f.owner.scene = scene;
     f.owner.cam = { obj: {} };
     f.values.reattachResidentGpuMeshes = () => {};
@@ -1906,6 +1939,12 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
     };
     f.values.assertPackageGeometryRefillReady = () => {};
     f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
+    f.values.rehearseScene = (rendererArg, target, sceneArg, cameraArg) => {
+      try { rendererArg.setRenderTarget(target); rendererArg.render(sceneArg, cameraArg); }
+      finally { rendererArg.setRenderTarget(null); }
+    };
+    f.values.renderer.setRenderTarget = () => {};
+    f.values.renderer.getRenderTarget = () => null;
     f.values.renderer.render = () => calls.push('rehearsal');
     f.values.renderer.getContext = () => ({ finish: () => calls.push('finish') });
     try {
@@ -1913,7 +1952,9 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
       assert.equal(receipt.reason, 'session-recook-keep-gpu');
       const payloadWork = pending === 'texture' ? ['census', 'texture-refill', 'geometry-rescan']
         : pending === 'geometry' ? ['census', 'geometry-refill'] : [];
-      assert.deepEqual(calls, [...payloadWork, 'rehearsal', 'finish']);
+      // a0a443f9a6 (PLAY-FRAME): rehearsal renders to the graph target via
+      // rehearseScene and no longer finishes the GL context afterwards.
+      assert.deepEqual(calls, [...payloadWork, 'rehearsal']);
     } finally {
       texture.dispose();
       mesh.geometry.dispose();
@@ -1923,22 +1964,20 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
 });
 
 test('preflight pending-admission completion cannot invoke replacement providers or stamp its composition', async () => {
+  // The pending-admission drain left the preflight path in c58638d0bc (it now
+  // lives in the opening submission gate, renderer.js:21669); the stale-owner
+  // contract this test owns is unchanged: a superseded preflight must not run
+  // replacement providers or stamp its composition onto the replacement.
   const f = preflightFixture(), pending = deferred(), calls = [];
-  let draining = false;
-  f.state.render.drainPendingPipelineAdmissions = () => {
-    draining = true;
-    return pending.promise;
-  };
+  f.values.waitForAuthoredUpgradeQueueIdle = () => pending.promise;
   const run = f.preflight();
-  // An unsettled composition keeps the pipeline drain on the preflight path.
   f.opening.resolve({ settled: false, reason: 'timeout' });
   await nextTurn();
-  assert.equal(draining, true);
   const replacement = { sentinel: true };
   f.state.world.enterSerial = 8;
   f.state.render.openingCompositionSettle = replacement;
   f.owner._simHelpers = { sectorCookProviders: [() => calls.push('replacement-provider')] };
-  pending.resolve({ ok: true });
+  pending.resolve({ idle: true });
   assert.equal((await run).reason, 'sector-superseded');
   assert.equal(f.state.render.openingCompositionSettle, replacement);
   assert.deepEqual(calls, []);

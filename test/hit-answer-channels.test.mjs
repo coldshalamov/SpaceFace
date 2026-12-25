@@ -85,6 +85,8 @@ function boot() {
   };
   state.entities.set(playerId, player);
   state.entities.set(target.id, target);
+  // FX-37 (9c29b716a2): the presenter seats impacts on the target's mesh anchor.
+  state.render.meshes = new Map([[playerId, new THREE.Object3D()], [target.id, new THREE.Object3D()]]);
 
   const impulses = [];
   const router = createDamageRouter({
@@ -182,6 +184,9 @@ for (const { id } of DEFAULT_KIT) {
 
     const live = wireLiveChannels(state, bus);
     try {
+      // FX-37 (9c29b716a2): contacts seat on the material actually hit — a shield-only
+      // tick answers on the shield flare, not the presenter light pool. Use a hull contact.
+      target.shield = 0; target.armorHp = 0;
       const hitPos = { x: target.pos.x - target.radius, z: target.pos.z };
 
       // Contact, exactly as physics publishes it: the hit receipt first …
@@ -192,6 +197,9 @@ for (const { id } of DEFAULT_KIT) {
         pos: hitPos,
         normal: { x: -1, z: 0 },
         approach: { x: 1, z: 0 },
+        projectileVelocity: { x: 300, z: 0 },
+        targetVelocity: { x: 0, z: 0 },
+        damage: def.dmg,
       });
 
       // … and the real hit packet routes combat:damage inside the same tick.
@@ -281,7 +289,7 @@ for (const { id } of DEFAULT_KIT) {
   });
 }
 
-test('armor and hull contacts request their own layer-matched cues', () => {
+test('armor and hull contacts request their own layer-matched cues', async () => {
   const { state, bus, router, player, target } = boot();
   const damage = [];
   bus.on('combat:damage', (p) => damage.push(p));
@@ -305,6 +313,8 @@ test('armor and hull contacts request their own layer-matched cues', () => {
       'the armor contact must request sfx.armorHit through the real subscription');
 
     const before = live.played.length;
+    // 817e56ffc1: one voice per hit contact — a same-weapon repeat inside 50 ms is deduped.
+    await new Promise((resolve) => setTimeout(resolve, 60));
     target.armorHp = 0;
     const hullHit = fire();
     assert.ok(hullHit && hullHit.hullHit, 'hull layer must be the one struck');

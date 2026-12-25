@@ -19,7 +19,9 @@ function boot({ credits = 100000, seenAtAgo = 60 } = {}) {
     simTime: now,
     player: {
       credits,
-      cargo: { items: {}, capVolume: 100, usedVolume: 0 },
+      // 7592bb895f ("the hull hold is a slot bag — stacks of 20"): capacity is slots
+      // now; five empty slots of 20 is the old 100-unit hold this fixture means.
+      cargo: { items: {}, capVolume: 100, usedVolume: 0, slots: [], slotCount: 5 },
       marketMemory: {
         [THERE]: { [IRON]: { buy: 140, sell: 150, seenAt: now - seenAtAgo } },
       },

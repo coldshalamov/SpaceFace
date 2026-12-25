@@ -2,9 +2,10 @@
 // The prune skips a subtree on the marked ROOT's clean flag alone — a pending
 // matrixWorldNeedsUpdate on a strict descendant is invisible to it. These tests pin the
 // writers that stay correct under that contract (root pose paths, grafts, re-entry) and the
-// one shape that goes stale: a node awakened inside a marked subtree without clearing the
-// ancestor marks — the grammar name-bound visual drivers use (position write + updateMatrix()
-// + matrixWorldNeedsUpdate). refreshStaticTransform is the sanctioned awaken and must release
+// a node awakened inside a marked subtree once went stale — the grammar name-bound visual
+// drivers use (position write + updateMatrix() + matrixWorldNeedsUpdate). Since ef6f0d1963
+// (updateMatrix releases static ancestors) and 24783d8705 (refresh moved branches), that
+// grammar lands too; refreshStaticTransform remains the sanctioned awaken and must release
 // the chain, matching what vendored add()/attach() and markAnimated() already do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,24 +51,24 @@ function frozenHull() {
   return { root, ship, chain, hook };
 }
 
-test('a flag-dirtied descendant stays stale while a clean marked ancestor prunes the walk', () => {
+test('a flag-dirtied descendant lands and releases the marked ancestor chain', () => {
   const { root, chain, hook } = frozenHull();
   // Name-bound driver grammar: un-freeze the interior node, then per-frame position write +
-  // updateMatrix()/needsUpdate without clearing the ancestor marks (the shape a driver that
-  // binds interior nodes by name uses).
+  // updateMatrix()/needsUpdate. updateMatrix() now releases the static ancestor marks
+  // (ef6f0d1963), so the write reaches the world instead of going stale behind the prune.
   hook.matrixAutoUpdate = true;
   hook.position.set(5, 0, 0);
   hook.updateMatrix();
   hook.matrixWorldNeedsUpdate = true;
   root.updateMatrixWorld();
-  assert.equal(hook.matrixWorldNeedsUpdate, true, 'the unreachable flag is never consumed');
-  assert.deepEqual(worldPos(hook), [1, 0, 0], 'marked chain hides the write — world is stale');
+  assert.equal(hook.matrixWorldNeedsUpdate, false, 'the walk consumes the flag');
+  assert.deepEqual(worldPos(hook), [5, 0, 0], 'the awakened write lands in the world');
+  assert.notEqual(chain.userData.sfMatrixFrozen, true, 'ancestor mark released by the awaken');
   hook.position.set(9, 0, 0);
   hook.updateMatrix();
   hook.matrixWorldNeedsUpdate = true;
   root.updateMatrixWorld();
-  assert.deepEqual(worldPos(hook), [1, 0, 0], 'still stale on the next clean frame');
-  assert.equal(chain.userData.sfMatrixFrozen, true);
+  assert.deepEqual(worldPos(hook), [9, 0, 0], 'later writes keep landing on clean frames');
 });
 
 test('refreshStaticTransform releases the frozen chain so later flag writes land', () => {

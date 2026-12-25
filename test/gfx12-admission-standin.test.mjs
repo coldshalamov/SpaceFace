@@ -97,6 +97,8 @@ test('Continue waits for a re-armed player hull and draws its resident Kestrel w
   const joined = Promise.withResolvers();
   let attempts = 0;
   Object.assign(state.render, {
+    isAuthoredPartLibraryUsable,
+    authoredVisualReadiness: () => authoredCriticalVisualReadiness(state),
     beginOpeningLoadingAdmission() {
       session.opening.loadingAdmission ??= createOpeningLoadingAdmission({
         entities: state.entityList, isRequired: e => isInitialAuthoredCompositionEntity(e, state),
@@ -115,8 +117,18 @@ test('Continue waits for a re-armed player hull and draws its resident Kestrel w
       },
     }),
     prepareOpeningFirstPicture: options => owner.prepareOpeningFirstPicture(options),
-    captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true } }),
-    drainOpeningSubmissionPlan: async () => ({ ok: true }),
+    captureOpeningSubmissionPlan: () => ({ complete: true, drawLeaves: [], firstPlayablePipelineSet: { complete: true } }),
+    drainOpeningSubmissionPlan: async (plan, opts) => {
+      // GATE-3 publication honesty (7db21137d5): the real strict drain feeds leaf and
+      // shadow completions into the originating requirement; the fake must too, with
+      // explicitly stamped receipts (this fixture's context epoch normalizes to null).
+      const requirement = opts && opts.originatingRequirement;
+      if (requirement) {
+        for (const leaf of plan.drawLeaves || []) requirement.completeUnit(`leaf:${leaf.id}`, { contextEpoch: null });
+        requirement.completeUnit('shadow', { contextEpoch: null });
+      }
+      return { ok: true };
+    },
     prepareOpeningGpuResources: async () => ({ skipped: false }),
   });
   // Use the actual pre-GPU wait shared by New Game and Continue, including

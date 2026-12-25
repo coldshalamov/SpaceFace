@@ -193,7 +193,7 @@ for (const release of [false, true]) test(`native Hitch latches with F, ${releas
     const { worker, rock, entry, load } = prepare(s, jobs, spec => h.runtime.spawn(spec), p);
     await h.runtime.getSystem('physics').prepareBackend(s);
     s.input.tetherMode = 'cursor'; s.input.aimIntentActive = true; s.input.aimWorld = { ...load.pos };
-    s.input.actions.tetherFire = true; h.step(2); s.input.actions.tetherFire = false; h.step(2);
+    s.input.actions.tetherFire = true; h.step(1); s.input.actions.tetherFire = false; h.step(1);
     assert.equal(s.player.tether.active, true); assert.equal(s.player.tether.targetId, load.id);
     const lineId = s.player.tether.attachmentId, start = { ...p.pos }, original = load, before = rock.data.oreHP;
     const impacts = [], grants = [];

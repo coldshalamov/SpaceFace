@@ -31,6 +31,7 @@ import { economy } from '../src/systems/economy.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
+import { installPlayerProfile } from '../src/save/store/playerProfile.js';
 import {
   resetCrucibleMetaForTests, useCrucibleMetaClock, useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
@@ -520,15 +521,15 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   assert.deepEqual([spare.price, spare.note, spare.buy && spare.buy.text], [null, null, 'Fit Bank Shot from your hold'],
     'a held rig is something to fit, never a price to find');
 
-  // A long build. The cards that list ahead of the gun cards are flown and bought nowhere, and
-  // there are enough of them to push a gun card past the four the panel lists.
+  // A long build. The card that lists ahead of the gun cards is flown and bought nowhere
+  // (b3be7709b5 folded Overclock into Rapid Fire 2, leaving Chain Reactor alone ahead).
   const order = swarmRankCardIds();
   const ahead = order.slice(0, order.indexOf(SWARM_RANK_SHOT_ID));
-  assert.ok(ahead.length >= 2, 'the premise: two cards list ahead of the gun cards');
+  assert.ok(ahead.length >= 1, 'the premise: a card lists ahead of the gun cards');
   const wideNodes = [...ahead, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID];
   const wide = pilot({ nodes: wideNodes, ticket: true, researched: ['tech_attack_topology'], credits: 20000 });
   assert.deepEqual(fittedRanksModel(wide.state, wide.hull).best.rows.map((entry) => entry.id),
-    [ahead[0], ahead[1], SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID], 'five cards to buy, in card order');
+    [...ahead, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID], 'the flown cards, in card order');
   for (const [id, defId] of [[SWARM_RANK_SHOT_ID, RIG], [SWARM_RANK_BOUNCE_ID, BANK_SHOT], [SWARM_RANK_PIERCE_ID, PIERCING_CORE]]) {
     assert.equal(wide.row(id).buy?.defId, defId, 'the counter sells that card here');
   }
@@ -639,19 +640,18 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     // With the rank-two rig researched, the same card carries its key.
     assert.match(words(blockFor(researchedStack, () => {})), /\+1 Shot rank 2 flown · 1 held Buy Twin Mount · 12,000 cr/);
 
-    // The long build: every card the counter sells keeps its key — the third gun card would be
-    // the fifth row in card order — and the three of them lead the list. The rest is counted.
+    // The long build: every card the counter sells keeps its key, and the three of them lead
+    // the list. (b3be7709b5 folded Overclock away, so the four flown cards all list.)
     const wideBlock = blockFor(wide, () => {});
     assert.deepEqual(ofTag(wideBlock, 'button').map((n) => n.textContent),
       ['Buy Twin Mount I · 1,200 cr', 'Buy Bank Shot · 1,500 cr', 'Buy Piercing Core · 14,000 cr'],
       'every card the counter sells has its key');
     const listed = ofTag(wideBlock, 'li');
     const status = (li) => ofTag(li, 'span').at(-1).textContent;
-    assert.equal(listed.length, 5, 'four rows, then the count of the rest');
+    assert.equal(listed.length, 4, 'every flown card lists');
     assert.ok(listed.slice(0, 3).every((li) => /^rank \d+ flown · (none held|\d+ held)$/.test(status(li))),
       'the three cards with keys lead, each carrying no reason');
     assert.match(status(listed[3]), / · Swarm only$/, 'a card bought nowhere follows');
-    assert.equal(status(listed[4]), 'and 1 more card');
 
     // However many cards carry a key, the cap trims only what follows them. (Four gun cards
     // exist today; the block's rule does not lean on that count.)
@@ -737,7 +737,8 @@ test('a profile saved before the ranks rode the record loads with no ranks and k
 // merge, and priced by the rig screen off that. Stand-in, named as above: the settled run's shape
 // handed to the live settle writer.
 test('the record keeps its ranks on disk and a relaunch prices the same build', () => {
-  const storage = memoryStorage();
+  // cdcb81d3ba: profile storage is the installed player-profile port view, not localStorage.
+  const storage = installPlayerProfile({ rows: {}, port: { postMessage() {}, addEventListener() {} } });
   const previous = globalThis.localStorage;
   globalThis.localStorage = storage;
   let sim = null;

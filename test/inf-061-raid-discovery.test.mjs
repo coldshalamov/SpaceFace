@@ -12,7 +12,9 @@ import { tableWorldToScreen } from '../src/render/tabletopPolicy.js';
 // whip impact completes the lesson on real ratings — no kill required, no fake physics,
 // no hidden damage bonus — while ordinary guns stay a viable, slower path.
 
-const RAID_INDEX = BEATS.findIndex((beat) => beat.key === 'raid');
+// The beat key is 'raider' since 10cedfea94 ("The Adventure opening is five named
+// beats"); 'raid' survives only as the legacy save alias and the _enterRaidBeat name.
+const RAID_INDEX = BEATS.findIndex((beat) => beat.key === 'raider');
 
 function drive() {
   assert.ok(RAID_INDEX >= 0, 'the raid beat must exist on the route');
@@ -38,6 +40,9 @@ function drive() {
     player: { targetId: null },
     onboarding: {
       active: true,
+      // 5c5db013b7 ([FND:PLAY-ONE-OPENER]): only a staged-cast (new-game) route stages
+      // the raid cast; scenario/lab boots resolve the beat silently instead.
+      castStaged: true,
       finished: false,
       currentBeat: RAID_INDEX,
       beatDoneAt: {},
@@ -118,11 +123,11 @@ test('INF-061: a genuine thrown-raider impact completes the lesson with no kill'
 
   // A glancing contact is not the lesson.
   system._onRaidWhipImpact({ targetId: raider.id, victimId: rock.id, rating: 'graze' });
-  assert.equal(state.onboarding.beatDoneAt.raid, undefined, 'a graze teaches nothing');
+  assert.equal(state.onboarding.beatDoneAt.raider, undefined, 'a graze teaches nothing');
 
   // The thrown raider striking the rock as a projectile IS the lesson — hull intact or not.
   system._onRaidWhipImpact({ targetId: raider.id, victimId: rock.id, rating: 'solid' });
-  assert.ok(state.onboarding.beatDoneAt.raid != null, 'a solid player-caused collision completes the beat');
+  assert.ok(state.onboarding.beatDoneAt.raider != null, 'a solid player-caused collision completes the beat');
   assert.equal(raider.alive, true, 'no kill was required or granted');
   const milestone = events.find((e) => e.event === 'firsthour:milestone' && e.payload.milestone === 'momentumKill');
   assert.ok(milestone, 'the thesis moment is recorded');
@@ -144,7 +149,7 @@ test('a missing throw rock is replaced ahead of the held Raider without taking a
   state.entities.set(oldRock.id, recycled);
 
   system._onRaidWhipImpact({ targetId: raider.id, victimId: recycled.id, rating: 'solid' });
-  assert.equal(state.onboarding.beatDoneAt.raid, undefined);
+  assert.equal(state.onboarding.beatDoneAt.raider, undefined);
   system._resolveRaidDone();
   system._setObjectiveWaypoint(true);
   const replacement = state.entities.get(raid.ids.throwRock);
@@ -161,12 +166,12 @@ test('a missing throw rock is replaced ahead of the held Raider without taking a
   assert.equal(state.entities.get(raid.ids.wing), wing);
   assert.equal(state.nav.waypoint.presentationEntityId, replacement.id);
   assert.equal(state.nav.waypoint.presentationEntityGeneration, replacement.occupantGeneration);
-  assert.equal(state.onboarding.beatDoneAt.raid, undefined);
+  assert.equal(state.onboarding.beatDoneAt.raider, undefined);
   system._resolveRaidDone();
   assert.equal(state.entities.get(raid.ids.throwRock), replacement, 'following updates keep the same target');
 
   system._onRaidWhipImpact({ targetId: raider.id, victimId: replacement.id, rating: 'solid' });
-  assert.equal(state.onboarding.beatDoneAt.raid, state.simTime);
+  assert.equal(state.onboarding.beatDoneAt.raider, state.simTime);
   system._removeRaidActors();
   assert.equal(state.entities.get(recycled.id), recycled);
 });
@@ -221,17 +226,17 @@ test('the held Raider and its marked rock stay in the Overhead work view as the 
   assert.equal(camera.composition().mode, CameraDirectorMode.FOLLOW);
 });
 
-test('INF-061: ordinary guns stay viable — refusal only delays, never blocks', () => {
+test('INF-061: ordinary guns stay viable — a gun kill counts, with no momentum stunt', () => {
+  // 4b0696b52a ([fh2:passage-raider]): "Do not resurrect a paid-for kill or award a
+  // momentum stunt for gunfire" — the first credited gun kill clears the lesson;
+  // the old restage-once/second-refusal law is gone.
   const { system, state, events } = drive();
   system._enterRaidBeat();
   const firstRaider = state.onboarding.raid.ids.raider;
-  // First gun kill: the lesson retries with a fresh raider instead of resolving.
   system._onRaidKilled({ id: firstRaider, killerId: 1 });
-  assert.equal(state.onboarding.beatDoneAt.raid, undefined, 'the first refusal re-teaches');
-  assert.ok(state.onboarding.raid.ids.raider !== firstRaider, 'a fresh raider is staged');
-  // Second gun kill: the world moves on — combat was always a real path.
-  system._onRaidKilled({ id: state.onboarding.raid.ids.raider, killerId: 1 });
-  assert.ok(state.onboarding.beatDoneAt.raid != null, 'the second refusal resolves the beat');
+  assert.ok(state.onboarding.beatDoneAt.raider != null, 'the first gun kill resolves the beat');
+  assert.equal(state.onboarding.raid.gunKills, 1, 'the kill is counted, not restaged');
+  assert.equal(state.onboarding.beatAction, 'Raider down. Dock at Helios.');
   const milestone = events.find((e) => e.event === 'firsthour:milestone' && e.payload.milestone === 'momentumKill');
-  assert.equal(milestone && milestone.payload.cause, 'guns');
+  assert.equal(milestone, undefined, 'gunfire earns no momentumKill milestone');
 });

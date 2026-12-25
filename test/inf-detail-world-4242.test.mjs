@@ -54,12 +54,13 @@ test('seed 4242 a yard boom says the yard is flush once, and a second flood whil
   const flood = { sectorId: 'sector_ceres_belt', pricePressure: -0.2, yieldU: 40, commodityId: 'cmdty_ore_iron' };
   bus.emit('economy:oreFlood', flood);
   bus.flush();
-  const flush = toasts.filter((t) => /yard is flush/.test(t.text));
+  // Boom line reworded in 485b7cb47d (copy R18): "Yard's flush today".
+  const flush = toasts.filter((t) => /flush/.test(t.text));
   assert.equal(flush.length, 1);
   assert.match(flush[0].text, /Ceres/);
   bus.emit('economy:oreFlood', flood);
   bus.flush();
-  assert.equal(toasts.filter((t) => /yard is flush/.test(t.text)).length, 1);
+  assert.equal(toasts.filter((t) => /flush/.test(t.text)).length, 1);
   assert.ok(Number(state.economy.stationConditions[CERES].boomUntil) > state.simTime);
 });
 
@@ -258,9 +259,14 @@ test('seed 4242 a grey rock and an ice rock cut in their own colour, and the sca
   host._spawnSprite = () => {};
   host._eventLight = () => {};
   host._ent = () => null;
+  // Since af720e7f16 the tick colours its flash/puff sprites directly, not _c0/_c1.
+  const tickColors = [];
+  host._spawnSprite = (...args) => { tickColors.push(args[9]); };
   host._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'ast_common_rock' });
-  assert.equal(host._c0.hex, '#c8c0a8');
-  assert.equal(host._c1.hex, '#c8c0a8');
+  assert.ok(tickColors.length > 0 && tickColors.every((c) => c === '#c8c0a8'));
+  tickColors.length = 0;
+  host._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'ast_icy' });
+  assert.ok(tickColors.length > 0 && tickColors.every((c) => c === '#9fd8e8'));
 
   const beamColor = { hex: null };
   host._miningBeam = {

@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { calculateHoldWorth, resolveCargoSellPrice } from '../src/ui/market/tradeLogic.js';
 import { DRAWER_TABS } from '../src/ui/asteroid/asteroidScreen.js';
 import { MISSION_STANDING_LADDER, STORY_BEATS } from '../src/data/missionsData.js';
+import { STORY_PARTS } from '../src/data/storyParts.js';
 import { EMBODIED_MISSIONS } from '../src/story/campaign47a/embodiedMissions.js';
 import { TECH_NODES } from '../src/data/tech.js';
 
@@ -22,20 +23,13 @@ test('Plain labels are applied across codebase', () => {
   const hudPath = resolve('src/ui/hud.js');
   const hudContent = readFileSync(hudPath, 'utf8');
 
-  // MANIFEST ACQUIRED -> Cargo loaded
-  assert.ok(hudContent.includes('Cargo loaded'), 'hud.js displays Cargo loaded');
+  // The retired full-screen cargo hold that carried Cargo loaded / In the hold: / You paid:
+  // and the u vol space label was deleted in bdea0a951a (the compact cargo bag replaced it),
+  // so none of the old shouty labels may return to hud.js.
   assert.doesNotMatch(hudContent, /MANIFEST ACQUIRED/, 'hud.js does not display MANIFEST ACQUIRED');
-
-  // HOLD READS -> In the hold
-  assert.ok(hudContent.includes('In the hold:'), 'hud.js displays In the hold:');
   assert.doesNotMatch(hudContent, /HOLD READS:/, 'hud.js does not display HOLD READS:');
-
-  // Avg Basis -> You paid
-  assert.ok(hudContent.includes('You paid:'), 'hud.js displays You paid:');
   assert.doesNotMatch(hudContent, /Avg Basis:/, 'hud.js does not display Avg Basis:');
-
-  // u vol -> space
-  assert.ok(hudContent.includes('space</span>'), 'hud.js displays space instead of u vol');
+  assert.doesNotMatch(hudContent, /u vol/, 'hud.js does not display u vol');
 
   // R0-R1 local hauling -> Short hauls
   const recoveryRung = MISSION_STANDING_LADDER.find((r) => r.name === 'Recovery Work');
@@ -348,11 +342,17 @@ test('Book handover copy names what arrives, in plain words', () => {
   const infested = EMBODIED_MISSIONS[1].bookContracts.find((c) => c.stepId === 'infested');
   assert.match(infested.brief, /Six frag charges ride in your hold/, 'the brief tells the truth about the hold');
   assert.doesNotMatch(infested.brief, /Buy frag/, 'no buy-your-own-ordnance detour');
+  // b6ed99a7c3 moved giver/line off the beat reward into the named story part set:
+  // reward.part selects the set, whose giver and per-hull row lines carry the copy.
   for (const beat of [STORY_BEATS[0], STORY_BEATS[2]]) {
-    const { giver, line } = beat.reward;
-    assert.ok(giver && line, `beat ${beat.beat} names its giver`);
-    assert.ok(line.split(/\s+/).length <= 12, 'one line, twelve words or fewer');
-    assert.doesNotMatch(line, /mod_|wpn_|bomb_/, 'no def id in the giver line');
+    const set = STORY_PARTS[beat.reward.part];
+    assert.ok(set && set.giver, `beat ${beat.beat} names its giver`);
+    const lines = [...Object.values(set.byHull).flat(), ...set.any].map((r) => r.line);
+    assert.ok(lines.length > 0, `beat ${beat.beat} part set has giver lines`);
+    for (const line of lines) {
+      assert.ok(line.split(/\s+/).length <= 12, 'one line, twelve words or fewer');
+      assert.doesNotMatch(line, /mod_|wpn_|bomb_/, 'no def id in the giver line');
+    }
   }
 });
 

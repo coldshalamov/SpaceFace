@@ -92,13 +92,16 @@ test('the wake run telegraphs, drops exactly one verb, then recovers', () => {
   assert.equal(cue.phase, 'wake_cue', 'the flank closes into the authored warning');
   assert.equal(cue.telegraph.kind, 'wake_mines');
   assert.equal(cue.allowedActionId, null, 'the warning never carries a verb');
-  const drop = run(31);
+  // The telegraph floor is 36 ticks (5ce67ccf04 unified the doctrine telegraph to
+  // 36 ticks with the Swarm tell floor), so the drop line releases at tick 36 and
+  // the 70-tick drop window egresses at tick 106.
+  const drop = run(36);
   assert.equal(drop.phase, 'mine_drop', 'the telegraph releases the drop line on schedule');
   assert.equal(drop.allowedActionId, 'action_drop_bomb', 'mine_drop allows the mine verb, not guns');
-  const egress = run(101);
+  const egress = run(106);
   assert.equal(egress.phase, 'disengage', 'the line exits after its drop window');
   assert.equal(egress.allowedActionId, null, 'egress carries no verb: the recovery interval');
-  let tick = 101;
+  let tick = 106;
   let cycled = null;
   while (tick < 3000) {
     tick += 25;

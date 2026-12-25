@@ -85,9 +85,14 @@ function boot({ withBoard = false } = {}) {
   return { sim, state, bus, econ, market, siteSys, site, passive, events };
 }
 
+// Since 6fddfd284f the live shelf is eq + decayed dents (entry.stock is only its stamped
+// mirror — see test/nxi-108-shortage-relief.test.mjs). Starve the shelf itself.
 function starveLeg(market, cmdtyId, fill = 0.1, baseEq = 120) {
-  market[cmdtyId].baseEq = baseEq;
-  market[cmdtyId].stock = baseEq * fill;
+  const entry = market[cmdtyId];
+  entry.baseEq = baseEq;
+  entry.stock = baseEq * fill;
+  entry.eq = entry.stock;
+  entry.dents = [];
 }
 
 /** A committed mixed pod of `cargo` inbound to YARD, sealed now. */
@@ -128,6 +133,8 @@ test('a sealed pod lands its goods in the market it sold to; the next quote pric
   const { econ, market, siteSys, site, passive } = h;
   starveLeg(market, ORE, 0.1);
   market[SIL].stock = 30;
+  market[SIL].eq = 30;
+  market[SIL].dents = [];
 
   // Quote the market AT its starved state (the same refresh a tick or trade runs) — the
   // pre-intake quotes the pod's sale is priced against.

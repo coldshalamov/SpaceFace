@@ -94,7 +94,7 @@ test('a player-inflicted spill publishes the cue on the pod cloud with the full 
   // Player-addressed lanes surface for the player who caused it: the incident receipt names it.
   assert.equal(rec.alert.at(-1).text, 'CARGO ADRIFT');
   assert.equal(rec.alert.at(-1).audioOwnedByPresentation, true, 'the cue owns the voice; the alert adds no generic chime');
-  assert.equal(rec.caption.at(-1).text, 'Cargo adrift — check ownership before recovery.');
+  assert.equal(rec.caption.at(-1).text, "Cargo's loose. Check whose it is."); // 485b7cb47d plain-words sweep
   assert.equal(rec.caption.at(-1).assertive, false, 'a consequence receipt is not an interrupt');
 
   presentationOrchestrator.dispose();

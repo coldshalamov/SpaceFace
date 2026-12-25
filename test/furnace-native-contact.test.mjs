@@ -85,10 +85,11 @@ test('the production flight route cannot pass through the Foundry furnace body',
     assert.ok(pilotRecord?.body?.isDynamic(), 'the pilot is a live dynamic Rapier body');
     assert.equal(furnaceRecord?.body?.isDynamic(), false, 'the furnace is the live fixed Rapier body');
     assert.equal(furnaceRecord?.colliders?.[0]?.isSensor(), false, 'the furnace collider is solid');
-    assert.equal(furnaceRecord?.proxyId, null, 'the furnace uses its authored ball body');
-    assert.equal(furnaceRecord?.colliders?.length, 1, 'the authored furnace is one ball collider');
-    assert.equal(furnaceRecord?.colliders?.[0]?.shapeType(), 0, 'the native furnace collider is a Rapier ball');
-    assert.equal(furnaceRecord?.colliders?.[0]?.radius(), 34, 'the native furnace ball keeps its authored radius');
+    // 1347d11ee2 aligned Foundry contact onto the furniture proxy: body + mouth cuboids,
+    // no longer the authored ball (f5d845116f).
+    assert.equal(furnaceRecord?.proxyId, 'foundry:furniture-furnace', 'the furnace uses its furniture proxy');
+    assert.equal(furnaceRecord?.colliders?.length, 2, 'the furnace proxy is body + mouth colliders');
+    assert.ok(furnaceRecord.colliders.every((c) => c.shapeType() === 1), 'the native furnace colliders are Rapier cuboids');
     assert.equal(furnaceRecord?.spec?.radius, 34);
     assert.equal(owner.records.get(plate.id)?.proxyId, plate.physicsBody.collisionProxyManifest.id,
       'an explicit arena body manifest remains authoritative');

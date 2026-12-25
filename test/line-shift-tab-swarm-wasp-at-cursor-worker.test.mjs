@@ -56,6 +56,11 @@ for(const scene of [{name:'cursor on the rock',vel:{x:0,z:0},settle:240,swarm:tr
   assert.equal(state.player.targetKind,'object','Shift-Tab selects an object');const picked=state.entities.get(state.player.targetId);assert.equal(picked.id,rock.id,'the 104 wu rock is the selection '+picked.type+JSON.stringify(picked.pos)+JSON.stringify(picked.data).slice(0,200));
   const underPointer=scene.cursor==='foe'?foe:rock;
   const intended=scene.leave?rock:underPointer;
+  // The Wasp's AI flies it off its authored mark during the settle ticks, which
+  // would put the cursor for it past the canvas edge (x>250wu maps beyond
+  // 1280px) and F would rightly fall back to the selection. Pin it back beside
+  // the rock, as spawned, so the pointer scene is the one named above.
+  foe.pos.x=92;foe.pos.z=22;if(foe.vel){foe.vel.x=0;foe.vel.z=0;}
   win.dispatch('mousemove',{type:'mousemove',clientX:(underPointer.pos.x/250+1)*640,
    clientY:(1+underPointer.pos.z/200)*400,target:canvas,movementX:0,movementY:0});
   if(scene.leave) canvas.dispatch('pointerleave',{target:canvas});

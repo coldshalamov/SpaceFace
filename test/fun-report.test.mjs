@@ -533,7 +533,7 @@ test('report CLI refuses single critic, mismatched harness, or missing provenanc
 test('a cycle where nothing moved still renders all six sections and passes the lint', () => {
   const same = summary(4.5, false, 5, false);
   const { model, markdown } = renderWith({ before: same, after: same });
-  assert.equal(model.verdict, 'REVERT');
+  assert.equal(model.verdict, undefined, '05e3d9ff58: fun numbers are hints, no keep/revert verdict');
   assert.match(model.changed, /nothing we measure moved yet/);
   assert.ok(SECTION_HEADINGS.every((h) => markdown.includes(`## ${h}`)));
   assert.equal(lintJargon(markdown).ok, true);

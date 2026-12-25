@@ -677,9 +677,10 @@ test('pooled B13 on a verbs receipt: measured from the feel.knock_budget run (2.
   const runBlocks = [buildRunBlock(knockRun, pooled.bars)];
   const md = renderBenchSeedMarkdown('verbs', 4242, runBlocks, pooled.bars, '2026-09-03T10:00:00.000Z');
 
-  // All 13 bars pooled once; the knock-feeding bars show their real numbers.
-  for (let i = 1; i <= 13; i++) {
-    assert.ok(md.includes(`| B${i} `), `pooled row for B${i} must appear`);
+  // Every bar in the registry pooled once (B8 was deleted with draw-to-fly in 50a3558e0d);
+  // the knock-feeding bars show their real numbers.
+  for (const bar of pooled.bars) {
+    assert.ok(md.includes(`| ${bar.id} `), `pooled row for ${bar.id} must appear`);
   }
   const b13 = md.split('\n').find((l) => l.startsWith('| B13 '));
   assert.ok(b13, 'the pooled table must carry a B13 row');

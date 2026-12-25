@@ -27,6 +27,7 @@ import {
   resolveAudioCueRecipeId,
   resolveImpactDamageVoice,
 } from '../src/audio/audioSystem.js';
+import { impactVoicePerformance } from '../src/audio/hitVoice.js';
 import {
   emitImpactAudioCue,
   impactAudioCueForCue,
@@ -216,7 +217,11 @@ test('one raw damage contact requests exactly one material recipe, never a gener
     });
     assert.equal(h.played.length, 2);
     assert.equal(h.played[1].recipeId, 'sfx_optic_reflect');
-    assert.equal(h.played[1].opts.gain, 0.5, 'the asteroid chip keeps its restrained gain law');
+    // Force-scaled since 1c2ee86c88: base 0.5 times the voice-performance gainScale for this
+    // bare projectile receipt (no amount/weapon, so the default-force row applies).
+    const expectedGain = 0.5 * impactVoicePerformance(
+      { targetId: 'ice-rock', projectileId: 'ice-bolt', pos: { x: 30, z: 0 } }, null).gainScale;
+    assert.equal(h.played[1].opts.gain, expectedGain, 'the asteroid chip keeps its force-scaled gain law');
   } finally {
     h.restore();
   }

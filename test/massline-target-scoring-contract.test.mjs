@@ -120,6 +120,27 @@ test('T03 §9: only the sanctioned consumers import this module', () => {
     // B7 feel-bench scenario: a measurement instrument, not a wiring consumer — it imports only
     // MASSIVE_ANCHOR_MIN_MASS to size the static anchor prop the ship swings around.
     'scripts/lib/bench/scenarios/feel.rope_swing_release.mjs',
+    // 82e3e70341 ("One selection"): targetSelect imports only
+    // MASSIVE_ANCHOR_MIN_MASS so Shift-Tab never selects a massive anchor
+    // asteroid. Constant-only, like the feel-bench importer; it does not call
+    // the scorer, so no gun-side steering of massline choice returns.
+    'src/combat/targetSelect.js',
+    // 3c8cceb4e5: the throw system imports only MASSIVE_ANCHOR_MIN_MASS for
+    // throwability-by-mass; constant-only like the entries above.
+    'src/systems/masslineThrow.js',
+    // 866e2422a8 split the tether latch's acquisition half out of
+    // tetherGameplay.js: pointer preview and fixed-tick latch share the
+    // scorer so ordering cannot diverge between preview and latch.
+    'src/systems/tetherAcquisition.js',
+    // 3eb21c9efb: hover prompts match the F latch, so the hover card shares
+    // the rank scratch the latch uses.
+    'src/ui/worldObjectInteraction.js',
+    // 1e809e0548: Foundry first-screen evidence imports only
+    // MASSIVE_ANCHOR_MIN_MASS to check live throwable mass.
+    'scripts/lib/foundryFirstScreenEvidence.mjs',
+    // a104902dc8: game-graph module manifest entry (a string list, not a
+    // call-graph import) recording the scorer in the shipped graph.
+    'src/ui/gameGraphModules.js',
   ]);
   // src/combat/autoTargetMode.js was sanctioned for rung 08's pickMasslineAutoTarget(). That picker
   // wrote the GUN variable (state.player.targetId) from a LATCH decision, was never called from

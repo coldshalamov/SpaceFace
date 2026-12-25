@@ -27,7 +27,8 @@ function accept(t) {
   const paid = [];
   bus.on('economy:grantCredits', p => { if (p.reason?.startsWith('mission:')) paid.push(p.amount); });
   const offer = owner.ensureBoard('station_helios').slots.find(row => row.params?.starterJobId === 'starter_wasp');
-  assert.match(offer.brief, /civilian/);
+  // Brief rewritten in plain words (ff4e6ed113): the hauler is named, "civilian" is gone.
+  assert.match(offer.brief, /hauler/);
   assert.equal(owner.acceptMission(offer.id), true);
   const mission = state.missions.active.find(m => m.params?.starterJobId === 'starter_wasp');
   const mark = state.entities.get(mission.targetEntityIds[0]);

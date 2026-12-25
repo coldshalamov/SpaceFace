@@ -145,7 +145,8 @@ test('the decision names known ore, a gas tell, a blocked head, and the cleared 
   }
 
   assert.match(text, /Known ore Iron Ore/);
-  assert.match(text, /Next bore can pay 4u/);
+  // df01ea648d plain-units sweep: cargo counts read "units", not "u".
+  assert.match(text, /Next bore can pay 4 units\./);
   assert.match(text, /Nearby known vein: Nickel Ore/);
   assert.match(text, /Blocked — needs Mining Beam M/);
   assert.match(text, /Suspected gas beside the tunnel \(1\)/);

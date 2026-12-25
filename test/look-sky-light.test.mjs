@@ -134,7 +134,9 @@ test('authored-light Adventure moods keep their rig and fill', () => {
 test('a Swarm arena sharing Helios keeps the arena rig when its backdrop has a sky angle', async (t) => {
   const owner = rendererForSectorLook();
   owner._applySectorLook(helios);
-  const run = arenaStageRunForEntry('swarm:arenaEntered', 'tethys_hub', null);
+  // tethys_hub was retired in 7f9e528e3b; lagrange_crucible is the stage
+  // arena sharing sector_helios_prime (adventureArenaSites.js).
+  const run = arenaStageRunForEntry('swarm:arenaEntered', 'lagrange_crucible', null);
   assert.equal(owner._syncArenaStageSet('swarm:arenaEntered', run), true);
   t.after(() => owner._syncArenaStageSet('sector:enter', null));
   await owner._arenaStageSet.ready;

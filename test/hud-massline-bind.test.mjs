@@ -277,7 +277,8 @@ test('rope readouts write nothing on steady frames through the live update (read
 
     // Phase 1: ready acquisition caption.
     settle();
-    assert.equal(preview().style.display, 'block', 'ready acquisition caption shows');
+    // Visor latch (80432f4fce): at desktop width the ready caption is inline-flex, not block.
+    assert.equal(preview().style.display, 'inline-flex', 'ready acquisition caption shows');
     assert.match(preview().textContent, /· ANCHOR$/, `caption carries the ruled weight word (5200 over 200: ANCHOR, FX-HUD-FIGHT-TIER): ${JSON.stringify(preview().textContent)}`);
     steady120('ready acquisition');
 

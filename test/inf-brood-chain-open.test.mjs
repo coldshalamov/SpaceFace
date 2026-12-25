@@ -77,10 +77,11 @@ test('a wipe that opens the run\'s first chain counts every body, and breaks not
     assert.equal(named(h, 'swarm:chainBroken').length, 0, 'opening a chain is not 39 broken chains');
     const last = named(h, 'swarm:chain').at(-1);
     assert.equal(last.chain, 40, 'the readout hears the whole climb');
-    // The milestone the climb crossed is queued for the next tick, once.
+    // 94ae2af7aa cut the chain-lesson words with their code ("shows one earned word
+    // at a time"): update() no longer speaks a CHAIN milestone toast.
     swarmChain.update(DT, h.state);
     const toasts = named(h, 'toast').map((p) => p.text);
-    assert.deepEqual(toasts, ['CHAIN 25'], 'the highest crossed mark says one line');
+    assert.deepEqual(toasts, [], 'no CHAIN word is spoken for the climb');
   } finally {
     swarmChain.destroy();
   }

@@ -220,7 +220,11 @@ test('the tracked set is bounded', () => {
 test('the live owner is wired: vfx updates the lamp layer with the presented sim time', () => {
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   assert.match(vfx, /import \{ BeaconLampLayer \} from '\.\/beaconLampLife\.js';/);
-  assert.match(vfx, /this\._updateBeaconLampLife\(\);/, 'the frame update walks the lamp layer');
+  // 1943335869 moved effect updaters onto the lean wake registry: the lamp layer is
+  // walked by the 'beaconLamps' wake entry, not a direct call in the frame update.
+  const wake = readFileSync(new URL('../src/render/vfx/vfxWakeRegistry.js', import.meta.url), 'utf8');
+  assert.match(wake, /id: 'beaconLamps',[\s\S]*?run: \(host\) => host\._updateBeaconLampLife\(\) \|\| 0,/,
+    'the wake registry walks the lamp layer');
   assert.match(vfx, /indexedTypeScan\(this\.state, 'radarContacts'\)/,
     'beacons have no typed lane; the scan uses the radar bucket with its own predicate');
 });

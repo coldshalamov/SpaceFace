@@ -75,6 +75,13 @@ function bootBeam() {
       state.entityList.push(entity);
       return entity;
     },
+    // 7e088f2812: rock depletion shatters through the batch spawn helper
+    // (construct privately, publish, settle, announce — coreSystem.js:589).
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec) => helpers.spawnEntity(spec));
+      if (typeof settle === 'function') settle(bodies);
+      return bodies;
+    },
   };
   const mining = { ...miningBase };
   mining.init({ state, bus, helpers, registry: { get: () => null } });

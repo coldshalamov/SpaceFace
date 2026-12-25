@@ -86,7 +86,8 @@ test('seed 4242: different loss histories give different readouts; a bound site 
     const readoutA = visit(a).data.scanDescription;
     const readoutB = visit(b).data.scanDescription;
     assert.notEqual(readoutA, readoutB);
-    assert.match(readoutB, /Last Lantern.*Wasp.*Pallas/i);
+    // ship_wasp's class reads "Shiv" since 618585de03 renamed the hull.
+    assert.match(readoutB, /Last Lantern.*Shiv.*Pallas/i);
     lose(a, 'Later Hull', 'ship_mule');
     assert.equal(a.state.world.records.hullLosses.length, 2);
     visit(a);
