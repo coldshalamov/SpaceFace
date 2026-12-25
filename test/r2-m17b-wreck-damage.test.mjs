@@ -15,6 +15,8 @@ async function strikeWreck({ speed = 100, hull = 1000, machineType = 'asteroid',
       type: machineType, name: 'Crusher head',
       pos: { x: 0, z: 0 }, vel: { x: speed, z: 0 },
       radius: 12, mass: 240, hull: 10000, hullMax: 10000, collides: true,
+      // Real kill machines carry this; a plain drifting rock leaves wrecks intact (53f28b8c58).
+      data: { killMachineId: 'r2_m17b_crusher' },
       physicsBody: {
         schemaVersion: 1, radius: 12, mass: 240, inertiaY: 200,
         dynamic: true, material: machineType === 'wreck' ? 'debris' : 'asteroid', revision: 0,
