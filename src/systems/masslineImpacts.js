@@ -49,6 +49,7 @@ const SWEEP_ENDPOINT_MARGIN = 0.08;  // line fraction — keep endpoint body hit
 // preserving the swept-contact contract without returning to an all-entity scan.
 const SWEEP_VICTIM_TRAVEL_PAD = 32;  // wu — 1,920 wu/s at the production 60 Hz fixed step
 const SWEEP_LOG_CAP = 12;
+const FILAMENT_STUN_S = 0.8;         // s — helm lost to any hostile crossing the live wire
 
 // Solid bodies a whipped mass can meaningfully hit — same set as masslineThreats' collidables.
 const COLLIDABLE_TYPES = new Set(['asteroid', 'ship', 'station', 'drone', 'wreck']);
@@ -326,15 +327,16 @@ export const masslineImpacts = {
       const contact = lineSweepContact(player, mass, e, dt, filament);
       if (!contact) continue;
       if (filament && contact.crossed) {
-        // The Filament owns no stun clock: publish the crossing as a delivered impulse and let
-        // tumbleStates run the one hitstun law (mass factor, chain decay, continuous cap,
-        // recovery immunity) every other stun obeys.
+        // The Filament owns no stun clock: publish the crossing with its stated length and let
+        // tumbleStates apply the limits every other stun obeys (a hull heavier than yours shakes
+        // it off sooner, repeats chain and decay, continuous helm loss is capped).
         publishHitstunImpulse(this.bus, {
           source: 'filament',
           victimId: e.id,
           attackerId: player.id,
-          attackerMass: twoBodyReducedMass(player, mass),
+          attackerMass: bodyMassT(player),
           victimMass: bodyMassT(e),
+          stunS: FILAMENT_STUN_S,
           deltaV: contact.transverseSpeed,
           dirX: contact.dirX,
           dirZ: contact.dirZ,

@@ -79,7 +79,8 @@ test('Filament publishes a taut standard Rope crossing to the hitstun law', () =
   assert.equal(hit.victimId, h.victim.id);
   assert.equal(hit.attackerId, h.player.id);
   assert.equal(hit.deltaV, 60);
-  assert.equal(hit.attackerMass, 60);
+  assert.equal(hit.stunS, 0.8);
+  assert.equal(hit.attackerMass, 80);
   assert.equal(hit.victimMass, 45);
   assert.equal(h.sweeps.length, 0);
 });
@@ -92,7 +93,9 @@ test('the Filament stun takes the helm on the next step, even after a quiet stre
   state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, mass: 80, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 60 }, data: {} });
   state.playerId = player.id;
-  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 60 } });
+  // A slow line: the wire stuns whatever crosses it, however gently.
+  player.vel.z = 5;
+  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 5 } });
   const victim = sim.spawn({ type: 'ship', team: 1, mass: 45, radius: 4, pos: { x: 50, z: 400 }, vel: { x: 0, z: 0 },
     data: { ai: { forcePlayerTarget: true } } });
   const kernel = createCombatKernel({ state, bus, helpers });
@@ -138,9 +141,8 @@ test('Filament stun obeys weight: a boss crossing loses far less helm than a lig
     return status ? status.data.until - status.data.startedAt : 0;
   };
   const [light, boss] = w.victims;
-  assert.ok(durationOf(light) > 0, 'the light hull is stunned');
-  assert.ok(durationOf(boss) < durationOf(light),
-    `the boss sheds most of the stun (${durationOf(boss)}s vs the light hull's ${durationOf(light)}s)`);
+  assert.ok(Math.abs(durationOf(light) - 0.8) < 1e-9, `a light hull loses the full 0.8 s (${durationOf(light)})`);
+  assert.ok(Math.abs(durationOf(boss) - 0.4) < 1e-9, `a boss shakes it off in half the time (${durationOf(boss)})`);
 });
 
 test('Filament stun chains under the hitstun law instead of refreshing in full', t => {

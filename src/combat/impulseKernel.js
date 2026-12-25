@@ -328,9 +328,12 @@ export function resolveHitstunLaw(input = {}) {
   const attackerMass = worldBody ? HITSTUN_LAW.worldRefMass : input.attackerMass;
   const mF = hitstunMassFactor(attackerMass, input.victimMass, worldBody ? { min: 0 } : {});
   const u = k * mF;
-  const rawDuration = u <= HITSTUN_LAW.uFloor
-    ? 0
-    : HITSTUN_LAW.slope * (u - HITSTUN_LAW.uFloor);
+  // A source may state its own stun length (the Filament wire). Speed then does not set it; a
+  // heavier hull still shakes it off sooner, and the chain, recovery and continuous limits apply.
+  const statedS = nonNegative(input.stunS);
+  const rawDuration = statedS > 0
+    ? statedS * Math.min(1, mF)
+    : (u <= HITSTUN_LAW.uFloor ? 0 : HITSTUN_LAW.slope * (u - HITSTUN_LAW.uFloor));
   const baseDurationS = rawDuration <= 0
     ? 0
     : Math.min(HITSTUN_LAW.durationMaxS, Math.ceil(rawDuration * 60 - 1e-12) / 60);
@@ -506,6 +509,7 @@ export function publishHitstunImpulse(bus, payload = {}) {
     attackerMass: positive(payload.attackerMass, 1),
     victimMass: positive(payload.victimMass, 1),
     deltaV: nonNegative(payload.deltaV),
+    stunS: nonNegative(payload.stunS),
     dirX: length > 1e-9 ? dirX / length : 0,
     dirZ: length > 1e-9 ? dirZ / length : 0,
     hitSide: payload.hitSide === -1 ? -1 : 1,

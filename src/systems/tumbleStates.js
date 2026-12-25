@@ -463,6 +463,7 @@ export const tumbleStates = {
       kind,
       cause: source || 'weapon',
       deltaV: finite(payload.deltaV),
+      stunS: finite(payload.stunS),
       attackerId: payload.attackerId,
       attackerMass: payload.attackerMass,
       hitSide: payload.hitSide === -1 ? -1 : 1,
@@ -569,6 +570,7 @@ export const tumbleStates = {
       : (input.hitSide === -1 ? -1 : 1);
     const law = resolveHitstunLaw({
       deltaV: input.deltaV,
+      stunS: input.stunS,
       victimCruise: cruise,
       attackerMass: input.attackerMass,
       victimMass: massOf(victim),
