@@ -100,11 +100,10 @@ export function createSectorEnterMaterializer({
       };
       state.render.liveSectorGpuAdmission = true;
       // A second sector:enter inside a yield gap makes this cook stale: it captured S1 while
-      // the world moved to S2 — the stale census's provider calls then run cleanup/mint under
-      // the wrong sector (traffic._cookProvider's dedupe fails on the sector OBJECT, so its
-      // _cleanup wipes S2's roster and re-mints S1 hulls into live space stamped with S2's
-      // epoch). Generations plus a currentSectorId re-check at every yield bail the stale
-      // cook; the newest invocation owns the shared queues, flags, and its own finally tail.
+      // the world moved to S2, so anything it still built or tore down would land in the
+      // wrong sector. Generations plus a currentSectorId re-check at every yield bail the
+      // stale cook; the newest invocation owns the shared queues, flags, and its own finally
+      // tail.
       this._liveSectorCookGeneration = (this._liveSectorCookGeneration || 0) + 1;
       const touchCensusGeneration = this._liveSectorCookGeneration;
       if (cookOwner) cookOwner.generation = this._liveSectorCookGeneration;
