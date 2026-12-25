@@ -285,6 +285,7 @@ test('only exact active custody freezes the joint work assembly during offsector
 });
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { systemCadenceTicks } from '../src/sim/schedule.js';
 import { observeProductionTender } from './fixtures/ceres-tender-clearance.mjs';
 async function prepareProductionNative(runtime){const ok=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true);assert.ok(runtime.getSystem('physics')._sg02._eventQueue);return ok;}
 
@@ -361,7 +362,9 @@ test('complete production factory commissions the public site worker and yields 
     assert.equal(service.get(oldTowId).state,'active');assert.equal(service.get(oldTowId).targetId,section.id);
     const currentPlayer=state.entities.get(state.playerId);
     const playerLine=service.create({defId:'tether_standard',ownerId:currentPlayer.id,targetId:section.id});assert.equal(playerLine.ok,true);
-    runtime.step(DT);assert.equal(job.phase,'player-retained');
+    // The job owner takes its turn every few physics steps; the crew yields on that turn.
+    for(let i=0;i<systemCadenceTicks('npcJobsRuntime');i++)runtime.step(DT);
+    assert.equal(job.phase,'player-retained');
     assert.equal(service.get(playerLine.attachment.id).state,'active','player attachment remains owned by the player');
     assert.equal(service.get(job.towId).state,'broken','worker yields its own line');
     assert.equal(state.entityList.filter(e=>e.alive&&e.data?.worldRecordId===C.identities.payload).length,1);

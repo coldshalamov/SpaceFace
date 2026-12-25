@@ -7,7 +7,7 @@ import {combat} from '../src/systems/combat.js';import {asteroidSites} from '../
 import {npcJobsRuntime} from '../src/systems/npcJobsRuntime.js';import {traffic} from '../src/systems/traffic.js';import {world} from '../src/systems/world.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {ceresWorkfleetHardwareSpec,reconcileCeresWorkfleetPresentation,ceresWorkfleetWorldPose as worldPose,
- ceresWorkfleetReceiverTransferReady} from '../src/systems/ceresWorkfleet.js';
+ ceresWorkfleetReceiverTransferReady,stepCeresWorkfleet,consumeCeresBreakerControl,consumeCeresHeadControl} from '../src/systems/ceresWorkfleet.js';
 import {captureEntityRecord,spawnSpecFromRecord} from '../src/world/worldRecords.js';import {save} from '../src/save/saveSystem.js';
 import {serializeCombatState} from '../src/combat/persistence.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
@@ -25,6 +25,21 @@ async function restore(wire){
  return {state,sim,sites,saver,physics,owner,b,job:()=>state.npcJobs.ceresWorkfleet,service:sim.registry.get('combat').kernel.attachments,close(){saver.destroy();sim.dispose();}};
 }
 function capture(h){const records={byId:{},order:[]};for(const e of [h.b.breaker,h.b.cutterHead,h.b.cradle]){const r=captureEntityRecord(e,{sectorId:C.sectorId,tick:h.state.tick});records.byId[r.recordId]=r;records.order.push(r.recordId);}return clone({records,sites:h.sites.serialize(),jobs:h.owner.serialize(),combat:serializeCombatState(h.state),tick:h.state.tick,simTime:h.state.simTime});}
+
+test('a crew turn that covers six physics steps thrusts head and carrier on all six',async()=>{
+ const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url),'utf8')));
+ try{
+  h.sim.step();
+  // Production runs the job owner at 10 Hz and passes the elapsed time; focused rigs run it every step.
+  for(const steps of [6,1]){
+   stepCeresWorkfleet(h.owner,steps/60);const granted={head:0,carrier:0};
+   for(let n=0;n<=steps;n++){h.state.tick++;
+    if(consumeCeresBreakerControl(h.b.breaker,h.state))granted.carrier++;
+    if(consumeCeresHeadControl(h.b.cutterHead,h.state,h.owner))granted.head++;}
+   assert.deepEqual(granted,{head:steps,carrier:steps});
+  }
+ }finally{h.close();}
+});
 
 for(const filename of ['seed47-head-return-entry.json','seed47-mid-head-return.json'])test(`${filename}: observed displaced carrier returns and docks its original head, including mid-return typed Continue`,async()=>{
 

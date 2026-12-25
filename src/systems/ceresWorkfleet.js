@@ -18,6 +18,7 @@ export const CERES_WORKFLEET_PACE=Object.freeze({extractSpeed:1,reelSpeed:1});
 export const CERES_WORKFLEET_MOUNT_SETTLE_TICKS=90;
 // How long a head resting on its seat may settle before its dock route is certified again.
 const CERES_WORKFLEET_SEAT_SETTLE_TICKS=600;
+const CERES_WORKFLEET_MAX_TURN_TICKS=12;
 const bounded = (v,max,fallback) => Number.isFinite(v)?clampNumber(v,0,max):fallback;
 export function ceresWorkfleetWorldPose(local) {
   return ceresWorkfleetPose({ ...C.sitePlacement.pos, rot:C.sitePlacement.rot },local);
@@ -65,7 +66,7 @@ export function driveCeresWorkfleetBody(entity,target,options,state=null) {
     }
     HEAD_CONTROL.set(entity,{state,render:state.render,scene:state.render?.scene,tick:state.tick,life:entity.occupantGeneration,
       body:entity.physicsBody,job,phase:job.phase,returnGuard:options?.returnGuard||null,breaker,breakerLife:breaker.occupantGeneration,section,sectionLife:section.occupantGeneration,target:{...target},
-      control:ceresWorkfleetThrust(entity,target,limits)});return true;
+      limits,hold:TURN_TICKS.get(state)||1});return true;
   }
   const control=ceresWorkfleetThrust(entity,target,options);writePhysicsControl(entity,control);
   if(state)publishCeresWorkfleetActuation(entity,control,state.tick,state);return true;
@@ -127,6 +128,14 @@ const APPROACH_PROGRESS = new WeakMap();
 const RECOVERY_LIVES = new WeakMap();
 const RECOVERY_NATIVE = new WeakMap();
 const REACQUIRE_LIVES=new WeakMap();
+// In production the owner takes a turn every few physics steps, but a thruster sample drives one
+// step: it must last until the next turn, or head and carrier get a fraction of their thrust.
+const TURN_TICKS=new WeakMap();
+function takeSample(samples,entity,state){
+  const r=samples.get(entity);
+  if(r&&!(r.hold>1&&state.tick<r.tick+r.hold))samples.delete(entity);
+  return r;
+}
 const RECOVERY_PHASES=['recover_turn','recover_approach','recover_seat','recover_return_turn','recover_return'];
 /** The player may do both real site operations while the crew is preparing its cutter. */
 export function ceresWorkfleetCompletedPlayerPreparation(record) {
@@ -526,7 +535,7 @@ export function ceresWorkfleetRetainsSection(state,entity) {
   });
 }
 
-/** One disposable flight sample. A serialized marker cannot grant flight authority. */
+/** One disposable flight sample, spent within one owner turn. A serialized marker cannot grant flight authority. */
 export function authorizeCeresBreakerControl(entity,state,job,target,options={}) {
   if(ceresWorkfleetRoleForEntity(entity)!=='breaker'||!Number.isSafeInteger(entity.occupantGeneration)||job!==jobOf(state)||!finitePose(target)
     ||controlled(state,entity)||!healthy(state,entity)||TERMINAL.has(job.phase)&&job.phase!=='secured')return false;
@@ -537,7 +546,7 @@ export function authorizeCeresBreakerControl(entity,state,job,target,options={})
   // the intent invalidates this sample. Never create or serialize a control slot here.
   const input=entity.data.intent;
   const rendezvous=options.rendezvous&&job.recovery?.schemaVersion===2&&['recover_turn','recover_approach','recover_seat'].includes(job.phase);
-  CONTROL.set(entity,{state,scene:state.render?.scene,render:state.render,tick:state.tick,life:entity.occupantGeneration,
+  CONTROL.set(entity,{state,scene:state.render?.scene,render:state.render,tick:state.tick,hold:TURN_TICKS.get(state)||1,life:entity.occupantGeneration,
     job,phase:job.phase,input,head,headLife:head.occupantGeneration,section,sectionLife:section.occupantGeneration,
     target:{...target},options:{speed:bounded(options.speed,3,3),accel:bounded(options.accel,.5,.5),
       angularSpeed:bounded(options.angularSpeed,.035,.035),angularAccel:bounded(options.angularAccel,.025,.025),
@@ -558,25 +567,25 @@ export function ceresWorkfleetCarrierResuming(entity,state) {
   return job?.restorePending===true&&(!TERMINAL.has(job.phase)||job.phase==='secured')&&ceresWorkfleetRoleForEntity(entity)==='breaker';
 }
 export function consumeCeresBreakerControl(entity,state) {
-  const r=CONTROL.get(entity);
-  if(r)CONTROL.delete(entity);
+  const r=takeSample(CONTROL,entity,state);
   if(!r||r.state!==state||r.render!==state.render||r.scene!==state.render?.scene||state.render?.contextRecovery?.pending
-    ||state.tick<r.tick||state.tick>r.tick+1||r.life!==entity.occupantGeneration
+    ||state.tick<r.tick||state.tick>r.tick+r.hold||r.life!==entity.occupantGeneration
     ||jobOf(state)!==r.job||r.job.phase!==r.phase||(entity.data&&entity.data.intent)!==r.input||!healthy(state,entity)
     ||state.entities.get(r.head.id)!==r.head||r.head.occupantGeneration!==r.headLife||!healthy(state,r.head)
     ||state.entities.get(r.section.id)!==r.section||r.section.occupantGeneration!==r.sectionLife||!exactSection(r.section)
     ||r.section.alive===false||r.section.hull<=0||controlled(state,r.section)||r.head.hull<r.head.hullMax
     ||!requiredControlCouplings(state,r.job,entity,r.head,r.section)||!recoveryCommandClear(state,r.job,r.target,r.options,r.headReturnPoint)
     ||foreignAssemblyAttachment(state,r.job,entity,r.head,r.section)) {
+    if(r)CONTROL.delete(entity);
     if(entity?._flightFrame?.driveId==='ceres_workfleet_service_thrusters'
       &&(r||entity.data.ceresWorkfleetActuation?.tick<state.tick))publishCeresWorkfleetActuation(entity,null,state.tick);
     return null;
   }
   const capabilities=state.combat?.entities?.[String(entity.id)]?.capabilities;
-  if(capabilities?.drive===false||capabilities?.power===false){publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
+  if(capabilities?.drive===false||capabilities?.power===false){CONTROL.delete(entity);publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
   if(r.options.rendezvous){
     const capture=ceresWorkfleetRendezvous(liveBodies(state),r.job.recovery,r.phase,state.tick);
-    if(capture.reason){publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
+    if(capture.reason){CONTROL.delete(entity);publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
     r.options={...r.options,...capture.options};
   }
   const control=ceresWorkfleetThrust(entity,r.target,r.options);publishCeresWorkfleetActuation(entity,control,state.tick);return control;
@@ -588,24 +597,26 @@ export function clearCeresWorkfleetControls(state) {
 
 /** The detached head consumes one jobs-owned request at the existing pre-physics seam. */
 export function consumeCeresHeadControl(entity,state,owner) {
-  const r=HEAD_CONTROL.get(entity);HEAD_CONTROL.delete(entity);
+  const r=takeSample(HEAD_CONTROL,entity,state);
   if(!r&&entity.data?.ceresWorkfleetActuation?.tick===state.tick)return null;
   const job=jobOf(state),b=liveBodies(state);
   if(!r||r.state!==state||r.render!==state.render||r.scene!==state.render?.scene||state.mode!=='flight'
-    ||state.tick<r.tick||state.tick>r.tick+1||r.life!==entity.occupantGeneration||r.body!==entity.physicsBody
+    ||state.tick<r.tick||state.tick>r.tick+r.hold||r.life!==entity.occupantGeneration||r.body!==entity.physicsBody
     ||r.job!==job||r.phase!==job.phase||TERMINAL.has(job.phase)&&job.phase!=='secured'
     ||b.cutterHead!==entity||b.breaker!==r.breaker||r.breakerLife!==r.breaker.occupantGeneration||!healthy(state,r.breaker)
     ||b.section!==r.section||r.sectionLife!==r.section.occupantGeneration
     ||!healthy(state,entity)||entity.hull<entity.hullMax||!exactSection(r.section)||r.section.alive===false
     ||controlled(state,r.section)||!requiredControlCouplings(state,job,r.breaker,entity,r.section)||!recoveryCommandClear(state,job,r.carrierControl?.target,r.carrierControl?.options,r.returnGuard?r.target:null)||foreignAssemblyAttachment(state,job,r.breaker,entity,r.section)||hasForeignAttachment(attachmentsOf(owner),r.section,job)||hasForeignAttachment(attachmentsOf(owner),entity,job)) {
-    publishCeresWorkfleetActuation(entity,null,state.tick);return null;
+    HEAD_CONTROL.delete(entity);publishCeresWorkfleetActuation(entity,null,state.tick);return null;
   }
   if(r.returnGuard==='advance'&&!ceresWorkfleetRecoveryClear(RECOVERY_NATIVE.get(job),state,b,{...entity.pos,rot:entity.rot},r.target,{headOnly:true}).ok){
-    publishCeresWorkfleetActuation(entity,null,state.tick);return null;
+    HEAD_CONTROL.delete(entity);publishCeresWorkfleetActuation(entity,null,state.tick);return null;
   }
   const capabilities=state.combat?.entities?.[String(entity.id)]?.capabilities;
-  if(capabilities?.drive===false||capabilities?.power===false){publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
-  return r.control;
+  if(capabilities?.drive===false||capabilities?.power===false){HEAD_CONTROL.delete(entity);publishCeresWorkfleetActuation(entity,null,state.tick);return null;}
+  const limits=r.limits.referenceVelocity?{...r.limits,referenceVelocity:ceresWorkfleetCarrierPointVelocity(r.breaker,r.target),
+    referenceAngularVelocity:r.breaker.angVel||0}:r.limits;
+  return ceresWorkfleetThrust(entity,r.target,limits);
 }
 
 /** Traffic's exact producer. Existing world records, including tombstones, always outrank spawn. */
@@ -870,6 +881,7 @@ export function ceresWorkfleetHeadReturnTarget(breaker,head,index) {
 /** Called by npcJobsRuntime only; one phase machine, one named job and three hardware records. */
 export function stepCeresWorkfleet(owner,dt) {
   const state=owner.state;if(state.mode!=='flight'||state.world?.currentSectorId!==C.sectorId||!(dt>0))return;
+  TURN_TICKS.set(state,clampNumber(Math.round(dt/SIM_DT),1,CERES_WORKFLEET_MAX_TURN_TICKS));
   const record=siteRecord(state);
   stepCeresWorkfleetStagecraft(owner,record);
   if(!record?.completedOperations?.brace_long_plate)return;
@@ -1031,7 +1043,9 @@ export function stepCeresWorkfleet(owner,dt) {
       }
     }
     driveCeresWorkfleetBody(head,point,headDriveOptions,state);
-    const distance=Math.hypot(head.pos.x-point.x,head.pos.z-point.z),key=`${job.phase}:${job.index}`;
+    // Hold point, bow realignment and authored waypoint are different legs under one index; a
+    // best distance carried across them reports a head that is flying normally as obstructed.
+    const distance=Math.hypot(head.pos.x-point.x,head.pos.z-point.z),key=`${job.phase}:${job.index}:${returning===returnTarget}:${returning?.advance}`;
     let progress=APPROACH_PROGRESS.get(job);
     if(!progress||progress.key!==key||state.tick<progress.tick){progress={key,distance,tick:state.tick};APPROACH_PROGRESS.set(job,progress);}
     if(distance<progress.distance-.05){progress.distance=distance;progress.tick=state.tick;if(!carrierReturning&&!headBlocked)job.blockedReason=null;}
