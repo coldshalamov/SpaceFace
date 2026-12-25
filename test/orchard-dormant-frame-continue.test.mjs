@@ -30,8 +30,14 @@ async function ordinaryProducer(ticks = 2) {
     }
     const frame = frameOf(state);
     assert.ok(frame);
-    assert.deepEqual(frame.physicsBody, orchardFrameBodySpec(), 'inspection must leave the valid raw authoring untouched');
-    assert.deepEqual(frame.physicsBody.attachmentPoints, {});
+    if (ticks <= 2) {
+      assert.deepEqual(frame.physicsBody, orchardFrameBodySpec(), 'inspection must leave the valid raw authoring untouched');
+      assert.deepEqual(frame.physicsBody.attachmentPoints, {});
+    } else {
+      // A longer run reaches fracture placement, which reads (and so normalizes) every solid body once.
+      assert.deepEqual(ensurePhysicsBodySpec({ type: 'wreck', radius: G.radius, data: {},
+        physicsBody: structuredClone(frame.physicsBody) }), canonical);
+    }
     const saves = runtime.getSystem('save');
     const envelope = JSON.parse(JSON.stringify(saves.serialize('dormant-frame')));
     return { runtime, state, physics, saves, envelope, frame, close: () => runtime.dispose() };
@@ -125,7 +131,6 @@ for (const change of ['geometry', 'collars', 'lifetime', 'census', 'raw-spec']) 
 test('late dormant source mutation rolls normalized mirrors back atomically', async () => {
   const h = await ordinaryProducer();
   const proto = Object.getPrototypeOf(h.physics._sg02), commit = proto._commitNativeOwner;
-  const define = Object.defineProperty;
   let mutations = 0;
   const failures = [];
   try {
@@ -135,34 +140,35 @@ test('late dormant source mutation rolls normalized mirrors back atomically', as
         const frame = frameOf(h.state), bodyCell = Object.getOwnPropertyDescriptor(frame, 'physicsBody');
         const dataCell = Object.getOwnPropertyDescriptor(frame, 'data');
         const world = this.world, records = this.records;
-        let fired = false;
-        Object.defineProperty = function (object, key, descriptor) {
-          const result = define(object, key, descriptor);
-          if (!fired && object === frame && key === 'physicsBody' && descriptor.value !== bodyCell.value) {
-            fired = true; mutations++;
-            frame.occupantGeneration++;
-          }
-          return result;
+        // The source changes after every mirror is written and before publication is validated.
+        const plugins = candidate._bodyPlugins;
+        candidate._bodyPlugins = { __proto__: plugins,
+          prepareTransfer(...args) {
+            const transfer = plugins.prepareTransfer(...args);
+            return { ...transfer, validatePublication(destinationCurrent) {
+              assert.notEqual(frame.physicsBody, bodyCell.value, 'the normalized mirror was written');
+              mutations++;
+              frame.occupantGeneration++;
+              return transfer.validatePublication(destinationCurrent);
+            } };
+          },
         };
-        try {
-          assert.throws(() => commit.call(this, candidate, mirrors, options), /orchard_source_changed_during_publication/);
-          assert.equal(fired, true);
-          assert.equal(this.world, world);
-          assert.equal(this.records, records);
-          assert.equal(frame.physicsBody, bodyCell.value);
-          assert.equal(frame.data, dataCell.value);
-          assert.deepEqual(Object.getOwnPropertyDescriptor(frame, 'physicsBody'), bodyCell);
-          assert.deepEqual(Object.getOwnPropertyDescriptor(frame, 'data'), dataCell);
-          assert.deepEqual(frame.physicsBody.attachmentPoints, {});
-          assert.equal(frame.data.orchardFiniteCustody, undefined);
-        } finally { Object.defineProperty = define; }
+        assert.throws(() => commit.call(this, candidate, mirrors, options), /orchard_source_changed_during_publication/);
+        assert.equal(this.world, world);
+        assert.equal(this.records, records);
+        assert.equal(frame.physicsBody, bodyCell.value);
+        assert.equal(frame.data, dataCell.value);
+        assert.deepEqual(Object.getOwnPropertyDescriptor(frame, 'physicsBody'), bodyCell);
+        assert.deepEqual(Object.getOwnPropertyDescriptor(frame, 'data'), dataCell);
+        assert.deepEqual(frame.physicsBody.attachmentPoints, {});
+        assert.equal(frame.data.orchardFiniteCustody, undefined);
         throw Error('test_dormant_publication_changed');
       } catch (error) { if (error.code === 'ERR_ASSERTION') failures.push(error); throw error; }
     };
     assert.equal(h.saves.loadEnvelope(h.envelope), false);
     assert.ok(mutations > 0);
     assert.deepEqual(failures, [], 'save failure must not swallow rollback assertions');
-  } finally { Object.defineProperty = define; proto._commitNativeOwner = commit; h.close(); }
+  } finally { proto._commitNativeOwner = commit; h.close(); }
 });
 
 for (const corrupt of ['geometry', 'collars']) {
