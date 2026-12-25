@@ -23,8 +23,9 @@ test('a switchyard crew ship is indexed under the yard sector it is homed to', (
   machinery._weatherHelpers = helpers;
   machinery._switchyardCrew = new Map();
 
+  const record = machinery._switchyardRecord(state);
   for (const spec of SWITCHYARD_CREW) {
-    const crew = machinery._ensureSwitchyardCrew(state, null, spec);
+    const crew = machinery._ensureSwitchyardCrew(state, record, spec);
     assert.ok(crew, `${spec.id}: the yard spawns its crew ship through the core spawner`);
     assert.equal(crew.homeSectorId, TETHYS_SWITCHYARD_SECTOR_ID, `${spec.id}: the stamp`);
     assert.equal(crew._indexSectorKey, TETHYS_SWITCHYARD_SECTOR_ID, `${spec.id}: the index agrees with the stamp`);
