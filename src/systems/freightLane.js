@@ -134,6 +134,7 @@ export function createFreightLaneDirector(ctx) {
   let armed = null;       // { lane, arenaId, installedAt, wave, seed, nextDepartAt, warnAt, dir }
   let strings = [];       // live strings: { id, departAt, members: [entity], dir }
   let stringSerial = 0;
+  let runStrings = 0;      // strings sent since this run started
   let warnEmit = null;    // payload of the last warning, for tests/diag
   const contactScratch = [];
   const railStart = { x: 0, z: 0 }, railEnd = { x: 0, z: 0 };
@@ -178,6 +179,7 @@ export function createFreightLaneDirector(ctx) {
     // edge of its travel direction and the exit poll flips with it.
     const dir = armed.dir === -1 ? -1 : 1;
     const id = `freight-w${armed.wave}-s${stringSerial++}`;
+    runStrings += 1;
     const members = [];
     for (let i = 0; i < FREIGHT_STRING_COUNT; i++) {
       const e = helpers.spawnEntity({
@@ -208,9 +210,9 @@ export function createFreightLaneDirector(ctx) {
           roomOwner: FREIGHT_OWNER,
           freightString: id,
           freightIndex: i,
-          // The middle car carries the string's count (1-based): pl65LooseContainer finds its
-          // latch half-sprung on every tenth string.
-          ...(i === 2 && { stringIndex: stringSerial }),
+          // The middle car carries the run's string count (1-based): pl65LooseContainer finds
+          // its latch half-sprung on every tenth string.
+          ...(i === 2 && { stringIndex: runStrings }),
           masslineTetherable: true,
           // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
           // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
@@ -693,6 +695,7 @@ export function createFreightLaneDirector(ctx) {
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('freight:reverseRequested', (p) => _onReverseRequested(p)));
         unsubs.push(bus.on('freight:rushRequested', (p) => _onRushRequested(p)));
+        unsubs.push(bus.on('run:started', () => { runStrings = 0; }));
       }
     },
     arm,

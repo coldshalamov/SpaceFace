@@ -107,7 +107,8 @@ export const pl65LooseContainer = {
     if (!s || !this.bus) return;
     if (this._popped.has(containerId) || !this._loose.has(containerId)) return;
     const container = s.entities && s.entities.get(containerId);
-    if (!container || !container.pos) return;
+    // Entity ids are recycled: a retired car's id may now name a ship.
+    if (!container || !container.pos || !container.data || !isLooseCandidate(container)) return;
     this._popped.add(containerId);
     this._loose.delete(containerId);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;

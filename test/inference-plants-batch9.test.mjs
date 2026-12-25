@@ -177,21 +177,40 @@ test('PL-65: a Massline yank on the container pops it too; non-tenth strings sta
   h.inst.destroy();
 });
 
-test('PL-65: the tenth string the freight lane really sends carries one sprung latch', () => {
+test('PL-65: the tenth string the freight lane really sends carries one sprung latch, every run', () => {
   const h = boot(pl65LooseContainer, { run: swarmRun(4) });
   const lane = createFreightLaneDirector({ state: h.state, bus: h.bus, helpers: h.helpers });
-  lane.arm({ arenaId: 'helios_core', installedAt: 0, wave: 4, seed: 1 });
-  const loose = () => h.state.entityList.filter((e) => e.data.looseContainer === true);
-  for (let k = 0; k < 10; k++) {
-    assert.equal(loose().length, 0, `no latch is sprung after ${k} strings`);
-    h.state.simTime = FREIGHT_FIRST_DEPART_S + k * FREIGHT_PERIOD_S;
-    lane.update(1 / 60, h.state);
-    h.inst.update(1 / 60, h.state);
+  lane.init();
+  const loose = () => h.state.entityList.filter((e) => e.alive !== false && e.data.looseContainer === true);
+  for (const runNumber of [1, 2]) {
+    h.bus.emit('run:started', {});
+    lane.arm({ arenaId: 'helios_core', installedAt: 0, wave: 4, seed: 1 });
+    for (let k = 0; k < 10; k++) {
+      assert.equal(loose().length, 0, `run ${runNumber}: no latch is sprung after ${k} strings`);
+      h.state.simTime = FREIGHT_FIRST_DEPART_S + k * FREIGHT_PERIOD_S;
+      lane.update(1 / 60, h.state);
+      h.inst.update(1 / 60, h.state);
+    }
+    assert.equal(loose().length, 1, `run ${runNumber}: one car of the tenth string`);
+    assert.equal(loose()[0].data.freightIndex, 2);
+    if (runNumber === 1) {
+      h.bus.emit('run:ended', {});
+      lane.teardown('run_ended');
+    }
   }
-  assert.equal(loose().length, 1, 'one car of the tenth string');
-  assert.equal(loose()[0].data.freightIndex, 2);
   h.bus.emit('tether:releaseRated', { targetId: loose()[0].id });
   assert.equal(h.state.entityList.filter((e) => e.data.volatileBarrel === true).length, 3, 'three live barrels');
+  h.inst.destroy();
+});
+
+test('PL-65: a ship that inherits a retired car\'s id spills nothing', () => {
+  const h = boot(pl65LooseContainer, { run: swarmRun() });
+  const car = h.helpers.spawnEntity({ type: 'container', pos: { x: 50, z: 0 }, data: { stringIndex: 10 } });
+  tick(h.inst, h.state, 0.1);
+  assert.equal(car.data.looseContainer, true);
+  h.state.entities.set(car.id, { id: car.id, type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: {} });
+  h.bus.emit('tether:releaseRated', { targetId: car.id });
+  assert.equal(h.bus.find(PL65_FREED_EVENT).length, 0);
   h.inst.destroy();
 });
 
