@@ -39,7 +39,8 @@ test('curved receiver marks share the one hull-mark batch and do not create ligh
   try {
     assert.equal(scene.children.length,1,'no new pass or scene hierarchy');
     assert.equal(pool.capacity,HULL_SCORCH_CAPACITY,'the one hull-mark batch, not a second pass');
-    assert.equal(pool.geometry.getAttribute('position').count,36,'5x5 curved patch');
+    // The patch is the first 150 corners; receiver triangles share the batch after it (226a38eb40).
+    assert.equal(pool.cardVertices,150,'5x5 curved patch');
     assert.ok(pool.geometry.getAttribute('aSurface'));
     assert.equal(pool.mesh.count,0);
     pool.spawn({ targetId:3, surfaceSplash:true, markKind:CONTACT_MARK_KINDS.mineralSplash,
