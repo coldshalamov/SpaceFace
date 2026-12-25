@@ -72,10 +72,17 @@ test('in the real Foundry run a body the burn kills leaves one slag splash, and 
         const hostiles = [...state.entities.values()]
           .filter((entity) => entity && entity.alive !== false && entity.type === 'ship' && entity.team !== 0 && entity.id !== state.playerId);
         if (hostiles.length < 2) { facts.error = `only ${hostiles.length} hostile ships at tick ${state.tick}`; return; }
-        const [burned, shot] = hostiles;
+        // Two ships as far apart as the pack stands, so the shot one's wreck does not reach the burning one.
+        const [burned] = hostiles;
+        const away = (e) => Math.hypot(e.pos.x - burned.pos.x, e.pos.z - burned.pos.z);
+        const shot = hostiles.slice(1).sort((a, b) => away(b) - away(a))[0];
         facts.victims = [{ id: burned.id, how: 'burn' }, { id: shot.id, how: 'kinetic' }];
         readFloor(false);
         const helpers = rt.getHelpers();
+        // The rest of the pack leaves: a wingmate flying into the burning ship would finish it first.
+        for (const other of hostiles) {
+          if (other !== burned && other !== shot) helpers.removeEntity(other.id, { immediate: true, reason: 'test_fixture' });
+        }
         // One hit from the torch as the weapon system routes it, on a hull the fire will finish.
         burned.hull = 4;
         const torchPacket = scalarHitToDamagePacket({
