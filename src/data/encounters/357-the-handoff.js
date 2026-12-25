@@ -207,8 +207,11 @@ export const runtime = Object.freeze({
       return d.resolve(live, 'deal_burned', { speak: true });
     }
 
-    // Pods physically arrive: close to the buyer, they are restamped paid and park.
+    // Pods physically arrive: close to the buyer, they are restamped paid and park. The last
+    // one is not receipted while the terms are open: a pilot holding alongside, or back after
+    // one honest exit as the runner invites, still has freight to put their name on.
     const podIds = new Set(live.data.pods || []);
+    const termsOpen = live.data.parleySince != null && !live.data.parleyOffered && now < live.deadlineAt;
     let stolen = false, destroyed = false;
     // Receipt is final even if the buyer's paid body later leaves through cargo-cap
     // cleanup. Only original, still-unreceived freight can interrupt this manifest.
@@ -223,6 +226,7 @@ export const runtime = Object.freeze({
       if (!e.pos) continue;
       const dx = e.pos.x - buyer.pos.x, dz = e.pos.z - buyer.pos.z;
       if (dx * dx + dz * dz <= DELIVER_REACH_WU * DELIVER_REACH_WU) {
+        if (termsOpen && live.data.delivered + 1 >= podIds.size) continue;
         if (!e.data || e.data.deliveredBy !== live.id) {
           e.data = e.data || {};
           e.data.deliveredBy = live.id;
