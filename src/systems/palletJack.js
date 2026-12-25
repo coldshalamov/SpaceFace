@@ -157,7 +157,10 @@ export const palletJack = {
       result: null, releasePending: null, receipts: [] };
     cargo.data.palletJackBodyId = targetCargoId; cargo.data.persistenceOwner = C.owner;
     cargo.data.palletJackCargoId = targetCargoId; cargo.data.homeSectorId = sectorId;
+    // Kept moving while the thief wants it: a load parked far from the pilot keeps reporting the
+    // speed it had, and the thief then steers for a load that is not where it says it is going.
     delete cargo.data.despawnAt; cargo.flags = { ...cargo.flags, persistent: true };
+    cargo.data.transitCritical = true;
     actor.data.palletJackBodyId = `${id}:actor`; actor.data.persistenceOwner = C.owner;
     actor.data.palletJackActorId = C.actorId; actor.data.homeSectorId = sectorId;
     syncEntitySectorMembership(this.state && this.state.entityIndex, cargo);
@@ -255,6 +258,7 @@ export const palletJack = {
     if (r.clampId && this.ctx.registry?.get('physics')?._sg02?.attachments.has(r.clampId))
       return { ok: false, reason: 'native_release_pending' };
     const c = this._find('cargo'); this._clearCargoLatch(c);
+    if (c?.data) delete c.data.transitCritical;
     r.clampId = null; r.releaseDone = true; r.cargoOutcome = terminal.has(r.cargoOutcome) ? r.cargoOutcome : 'live';
     r.result = r.releasePending === 'actor_lost' ? 'thief_lost' : 'cargo_recovered';
     const receipt = { id: `${r.id}:release`, kind: 'release', reason: r.releasePending,
