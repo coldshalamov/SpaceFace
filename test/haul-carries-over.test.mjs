@@ -203,7 +203,13 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
     const ships = state.haul.ships.map(ship => state.entities.get(ship.id)), speeds = new Map();
     const note = () => speeds.set(state.tick, new Map(ships.filter(e => e.alive !== false).map(e => [e, speed(e)])));
+    // One can still smash itself on the hall across the very tick of a stop: the pilot's kill, not the room's doing.
+    const smashed = new Set();
+    h.bus.on('entity:killed', p => { if (p.killerId === h.player.id) smashed.add(state.entities.get(p.id)); });
+    // Let go where the hall leaves them room until the stop: after the card, down its length; before it,
+    // outward from the pilot.
     const out = v => {
+      if (stop === 'run:waveStarted') return h.push(crate, v, 0);
       const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
       h.push(crate, v * x / d, v * z / d);
     };
@@ -214,7 +220,7 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     h.nextRound(() => {
       note();
       if (heard['haul:launched'].length > 0) { if (state.haulFlying) out(200); return; }
-      // Held still through the break, and let go outward from the pilot.
+      // Held still through the break, and then let go.
       if (!ready()) { h.push(crate, 0, 0); return; }
       out(200);
       h.step();
@@ -225,7 +231,7 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     note();
     const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
     assert.ok(heard['haul:burst'].length === 1 && heard['haul:burst'][0].tick < tick, `${name}: it bursts first`);
-    const moving = [...before.keys()].filter(e => before.get(e) > 6);
+    const moving = [...before.keys()].filter(e => before.get(e) > 6 && !(smashed.has(e) && !after.has(e)));
     t.diagnostic(`${name}: ${moving.map(e => `${before.get(e).toFixed(0)} to ${after.get(e)?.toFixed(0)}`).join(', ')}`);
     assert.ok(moving.length > 3, `${name}: ${moving.length} of them are flying, more than the few the room lets a pilot's rocks keep`);
     for (const e of moving) assert.ok(after.get(e) > 0.8 * before.get(e), `${name}: ${before.get(e)} to ${after.get(e)}`);
