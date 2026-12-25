@@ -267,9 +267,9 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
    `addOpticCellPipelineWarmup`, `addCommonRockPipelineWarmup`,
    `addCommonRockShadowDepthWarmups`, the rock leaf warm). These also upload geometry, so it
    needs a fight without them showing no new links (`linkWaitMs`, `offTable`) and no late
-   uploads or held draws. `addCommonRockShadowDepthWarmups` also warms instanced shadow
-   depth, which has no table row yet, and it only runs when `addCommonRockPipelineWarmup`
-   returns a mesh.
+   uploads or held draws. `addCommonRockShadowDepthWarmups` needs no new row: a headless
+   shadow pass draws an instanced caster with the declared depth program. It only runs when
+   `addCommonRockPipelineWarmup` returns a mesh.
 
    The other stand-ins in `precompile.js` all go too. Decided 2026-12-25 by compiling each one
    headless against the 57 declared programs. That shows program links only, so the fight above
@@ -278,17 +278,22 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
      and action meshes; ship aux (the shield bubble); late world's wormhole (with
      `retainedWormholePipeline` and its use in `flightCook.js`) and 47A spindle.
    - **Delete, no rows:** canopy. Twelve of its 22 layouts are in the table. The other ten are
-     sheen, iridescence, anisotropy, clearcoat or specular maps and object-space normals. Of
-     1,577 ship, place, works and VFX model files, none the game loads has any of them.
+     sheen, iridescence, anisotropy, clearcoat or specular maps and object-space normals. No
+     code sets any of these on a material, and of 1,577 ship, place, works and VFX model files
+     none the game loads carries them.
    - **Delete after rows:** the VFX salvo. The meshes of `createEmergentPrimitivePools` and
      `EmergentPayloadPresentation` are first made in flight and need five programs the table
      lacks. Its plain plow-rim specimen needs no row, since real rimmed rocks are in the table.
      The gas, density and plume-noise waits beside the salvo serve only it.
    - **Delete after rows:** the Adventure title probes (`precompileAdventureOpeningPipelines`).
-     Only `GatePortal` and `GateLens` are missing from the table.
+     Only `GatePortal` and `GateLens` are missing from the table. The probes also vouch for
+     hulls to the lean in-flight check (`feedManifestProofFromPrecompile`), so move that proof
+     to the table link first.
    - With `SF_OpticFacet_Dead_v1` from the optic cell above, that is eight programs for seven
-     free slots (`FLIGHT_PROGRAM_BUDGET` 64), so at least one must share an effect family.
-     Then `precompileGlobalPipelines` and `titlePipelineWarm.js` go. Keep the mesh builders
+     free slots (`FLIGHT_PROGRAM_BUDGET` 64), so at least one must share an effect family. The
+     canonical group's batched program needs no row: every live `BatchedMesh` draws a surface
+     lease's material.
+   - Then `precompileGlobalPipelines` and `titlePipelineWarm.js` go. Keep the mesh builders
      that `scripts/engine/flight-programs.mjs` bakes rows from.
 8. **One texture cache.** Keep `textureBank.js`; delete the second sharing table and
    `dispose` wrapper in `imageSourceDedupe.js`; loose loads go through `load`. Needs 2.
