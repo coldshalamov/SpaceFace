@@ -545,7 +545,7 @@ export function deadConnections(sources, declarations) {
       for (const [, type] of src.matchAll(new RegExp('\\b' + wrapper + '\\s*\\(\\s*[\\x22\\x27]([\\w:.-]+)[\\x22\\x27]', 'g'))) record(heard, type, file);
     }
     // Local subscription wrappers also take the event after a binding or bus.
-    for (const [, type] of src.matchAll(/(?:^|[^\w$])(?:onBus|subscribe|listen|on|once|_on)\s*\(\s*(?:[\w$.]+\s*,\s*)?['"\x60]([\w.-]+:[\w:.-]+)['"\x60]/g)) {
+    for (const [, type] of src.matchAll(/(?:^|[^\w$])(?:onBus|_?subscribe|listen|on|once|_on)\s*\(\s*(?:[\w$.]+\s*,\s*)?['"\x60]([\w.-]+:[\w:.-]+)['"\x60]/g)) {
       record(heard, type, file);
     }
     for (const [, type] of src.matchAll(/\b(?:safeEmit|emit|queue|laneBusEmit)\s*\(\s*(?:[\w$.]+\s*,\s*)?['"]([\w.-]+:[\w:.-]+)['"]/g)) {

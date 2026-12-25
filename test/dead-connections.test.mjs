@@ -31,6 +31,8 @@ test('table-bound handlers, sounds and built names are connections, not dead row
     ['src/systems/rumor.js', "const BY_CHANNEL = Object.freeze({ bar: 'rumor:heard' });\n"
       + 'for (const [channel, event] of Object.entries(BY_CHANNEL)) {\n  this._listen(event, () => channel);\n}'],
     ['src/systems/pay2.js', "bus.emit('chip:stolen'); bus.emit('rumor:heard');"],
+    // A system's own subscribe wrapper is a subscription.
+    ['src/systems/radio.js', "this._subscribe('radio:said', this._onSaid); bus.emit('radio:said');"],
     ['src/ui/cache.js', "bus.on('vestaCache:resolved', show);"],
   ]);
   assert.deepEqual(measure(sources).rows.deadConnections.counts,
