@@ -6,12 +6,13 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { CINDER_RUN_COURIER_CONTACT_ID, NAMED_LANE_CONTACTS, PASSENGER_LINER_ITINERARY_KIND, PASSENGER_LINER_SERVICE, PASSENGER_LINER_SERVICE_SCHEMA, PRIORITY_COURIER_ITINERARY_KIND, PRIORITY_COURIER_JOB_SCHEMA, PRIORITY_COURIER_SERVICE, PRIORITY_COURIER_SERVICE_SCHEMA, carryPassengerLinerLastOutcome, isPassengerLinerItinerary, isPriorityCourierItinerary, pickNamedLaneContact } from '../data/laneContacts.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { hash32 } from '../core/rng.js';
 import { NPC_JOB_PHASE } from './npcJobs.js';
 import { makeShipEntitySpec } from './ships.js';
 import { STATION_CREW_ROLES } from '../economy/stationConditions.js';
 import { releaseTallyPause, tallyPassageTarget, isTallyPassageJob } from './tethysTallyPassage.js';
 import { TETHYS_TALLY, tallyMarks, tallyRouteDuration } from '../data/tethysTallyPassage.js';
-import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isHeliosStationTraffic, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, stableTrafficKey, stationIdentity, stationName } from './traffic.js';
+import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isHeliosStationTraffic, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, stableTrafficKey, stationIdentity, stationName, terminalWorldRecord } from './traffic.js';
 
 export const trafficJobOps = {
   // PQ-014 — natural NPC job assignment. Civilian traffic IS the natural producer for the three
@@ -1125,6 +1126,41 @@ export const trafficJobOps = {
     return stations[0];
   },
 
+  // The starter shift's collector: the cutter leaves loose ore and only this barge hauls it in.
+  // The authored cast fills the whole Helios ambient count, so no filler draw can supply her.
+  _ensureHeliosOreCarrier(sectorId, sector, stations, list) {
+    if (sectorId !== 'sector_helios_prime' || !this.helpers?.spawnEntity) return;
+    const barge = (data) => data?.trafficRole === 'ore_carrier';
+    if (list.some((rec) => rec && (rec.role === 'ore_carrier' || barge(liveEntity(this.state, rec.id)?.data)))) return;
+    for (const row of this.state.world?.farActors?.byId?.values() || []) if (barge(row.data)) return;
+    const records = this.state.world?.records?.byId || {};
+    for (const id in records) {
+      const record = records[id];
+      if (barge(record) && (record.homeSectorId || record.sectorId) === sectorId
+        && !terminalWorldRecord(record)) return;
+    }
+    const station = this._pocketStation(stations, sectorId);
+    if (!station?.pos) return;
+    const def = TRAFFIC_ROLES.ore_carrier;
+    const seed = this.state.meta?.seed || 1;
+    const ang = ((hash32(seed, 'helios_ore_barge_spawn', sectorId) >>> 0) / 0xffffffff) * Math.PI * 2;
+    const spec = makeShipEntitySpec(def.ship, {
+      team: def.team,
+      factionId: sector?.factionId || 'faction_free',
+      pos: this._apronSeatAwayFromPlayer(station.pos, ang, 150),
+      ai: { archetype: def.archetype, passive: true, spawnContext: 'convoy_civilian' },
+    });
+    this._resolveSpawnClearance(spec);
+    const ent = this.helpers.spawnEntity(spec);
+    if (!ent) return;
+    this._stampTrafficDurableIdentity(ent, sectorId, 'ore_carrier', def, 721);
+    const manifest = this._assignManifest(ent, 'ore_carrier', station, sectorId);
+    this._watchSpawnedTraffic(ent);
+    this._active.push(ent.id);
+    list.push({ id: ent.id, role: 'ore_carrier', targetId: station.id, waitT: 0, nextTradeT: 2,
+      orbitPhase: ang, dockSeq: 0, manifest });
+  },
+
   /**
    * Stamp exactly one deterministic named lane contact onto ambient traffic in this sector
    * (or spawn a dedicated freighter if none match the contact's role). Reuses freight causality
@@ -1222,6 +1258,7 @@ export const trafficJobOps = {
     this._ensureHeliosStationTraffic(sectorId, sector, stations, list);
     this._ensureHeliosCustomsFixture(sectorId, sector, stations, list);
     this._ensureHeliosMemorialTourist(sectorId, sector, stations, list);
+    this._ensureHeliosOreCarrier(sectorId, sector, stations, list);
     // Already have a live named contact? (The courier's dedicated fixture slot does not count.)
     for (const rec of list) {
       const e = this.state.entities && this.state.entities.get(rec.id);
