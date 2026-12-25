@@ -1351,7 +1351,7 @@
     "flightPrograms": {
       "kind": "count",
       "counts": {
-        "src/render/flightPrograms.generated.js": 57
+        "src/render/flightPrograms.generated.js": 61
       }
     },
     "deadConnections": {
@@ -3146,5 +3146,5 @@
       }
     }
   },
-  "changeReason": "The kinetic league was the only listener for BRACKET match start and finish; BRACKET still announces its match and its test counts the finish, so the two messages stay. The entries for the deleted venues are dropped."
+  "changeReason": "The flight table holds four more programs on purpose: the arc and pressure ring, the gel deposit, the crystal splinters and the stuck payloads used to link in the middle of a fight. Gate discs and the spent crystal chip joined existing families."
 }

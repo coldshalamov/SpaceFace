@@ -22,6 +22,8 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (/\buniform\s+\w+\s*\{/.test(v) || /\buniform\s+\w+\s*\{/.test(f)) return null;
   const has = key => u.includes(key);
   if (v.includes('aStructuralPhase')) return 'radiance';
+  // The arc and the pressure ring are one source under two FAMILY values.
+  if (v.includes('vec3 articulate(')) return 'emergent';
   // Bolt strips and cables both use position/UV plus independent custom
   // attributes. Their union needs 14 locations (WebGL2 guarantees 16).
   if (v.includes('aBoltTopology')) return 'cable';
@@ -43,8 +45,8 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uCellSize')) return 'dust';
   if (has('uHaze') || has('uLightDir') || has('uAtmColor')) return 'sky';
   if (has('uClock') || has('uQuiet') || has('uCol') || (v.includes('vAlong') && v.includes('vAng') && has('uOpacity'))) return 'radiance';
-  // Unlit engine glow uses one additional tube attribute.
-  if (has('uCoreColor') || has('uColorA')) return 'radiance';
+  // Unlit engine glow uses one additional tube attribute. Jump gate lens and portal discs use none.
+  if (has('uCoreColor') || has('uColorA') || has('uColorArm')) return 'radiance';
   // Projected light footprints share the radiance pass layout. Its combined
   // streams and the instance matrix fit within the WebGL2 attribute limit.
   if (has('uFootprints') || has('uFloorY')) return 'radiance';
@@ -1292,7 +1294,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
   const { installLampBus } = await import('../../src/render/lampBus.js');
   const { preloadRockSurfaceLibrary } = await import('../../src/render/rockSurfaceLibrary.js');
   const { createVisualFactory } = await import('../../src/render/visualFactory.js');
-  const { opticCellBodyMaterial, opticCellGeometry } = await import('../../src/render/opticCellPresentation.js');
+  const { opticCellBodyMaterial, opticCellGeometry, opticCellPoolResources } = await import('../../src/render/opticCellPresentation.js');
   const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../../src/systems/ships.js');
   const { NEW_GAME } = await import('../../src/data/newGameDefaults.js');
   const { makeEnemySpawnSpec } = await import('../../src/systems/enemySpawnSpec.js');
@@ -1387,6 +1389,11 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     })), 'fitted:wasp-refit');
     addRoot(vf.build(makeEnemySpawnSpec('dreadnought_boss', 5, { x: 0, z: 0 })), 'fitted:boss-dreadnought');
     addRoot(vf.build({ id: 'salvage-wreck', type: 'wreck', alive: true, radius: 12, team: 0, data: {} }), 'fitted:salvage-wreck');
+    // Jump gate discs. The rest of a gate already shares hull programs, so only the discs are taken.
+    vf.build({ id: 'gate', type: 'station', radius: 42, data: { isGate: true } }).traverse(node => {
+      if (!/^Gate(Lens|Portal)/.test(node.material?.name)) return;
+      scenarios.push({ material: node.material, geometry: node.geometry, label: `fitted:gate:${node.material.name}`, sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    });
     const rock = vf.build({ id: 7, type: 'asteroid', radius: 12, data: { typeId: 'ast_common_rock' } });
     addRoot(rock, 'fitted:common-rock');
     if (rock?.userData?.asteroidInstanceBody?.material) {
@@ -1511,6 +1518,11 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     }
   } catch { /* optional */ }
 
+  // The spent crystal's inclusion chips. The rock pool draws them directly, so they join after the
+  // crowd carriers, and before the hall light that re-wraps them in the Foundry.
+  const chip = opticCellPoolResources().find(r => r.key === 'o:facet:dead');
+  scenarios.push({ material: chip.material, geometry: chip.geometry, label: 'fitted:optic:spent-chip', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+
   // Foundry body-light variants: wrap each distinct pre-foundry surface hook (including instance-surface
   // carriers, optic prisms, lamp-bus parts, wrecks and triplanar stones) in the exact runtime order.
   if (foundryLighting) {
@@ -1588,20 +1600,9 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   // Production VFX precompile salvo: pooled GPU particle birth (shard, streak, puff, spark, ember +
   // physical FragmentBursts), instanced gas volume (stripped normal/uv), ExplosionRupture, flipbook
   // sprite buckets, tether cables & persistent beams, weapon discharge/ribbon/distortion/HullScorchPool
-  // contact marks, ContinuousPlumeSystem & VolumetricPlumeSystem, seam markers, target reticle.
-  // Late power-specific custom-attribute pools (emergent-primitive-pools, emergent-payload) stay on
-  // the existing late-variant fallback so the shared collection stays within the LOAD-20 budget.
-  await use('vfxSalvo', async () => {
-    const group = (await R('vfx.js')).createVfxPrecompileSalvo();
-    const keep = [];
-    group.traverse?.(node => {
-      if (!(node.isMesh || node.isPoints || node.isLine || node.isLineSegments || node.isSprite)) return;
-      if (node.parent?.name === 'emergent-primitive-pools') return;
-      if (node.geometry?.getAttribute?.('iAlpha') || node.geometry?.getAttribute?.('aSurface')) return;
-      keep.push(node);
-    });
-    return keep;
-  });
+  // contact marks, ContinuousPlumeSystem & VolumetricPlumeSystem, seam markers, target reticle,
+  // emergent combat structures and their retained payloads.
+  await use('vfxSalvo', async () => (await R('vfx.js')).createVfxPrecompileSalvo());
 
   await use('spaceArenaPrecompile', async () => (await R('arenaSets/spaceArenaKit.js')).createSpaceArenaPrecompileGroup());
   await use('arenaStagePrecompile', async () => (await R('arenaSets/arenaStageSet.js')).createArenaStagePrecompileGroup());

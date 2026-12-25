@@ -109,6 +109,7 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "effect|cable",
   "effect|composite",
   "effect|dust",
+  "effect|emergent",
   "effect|plume",
   "effect|radiance",
   "effect|refraction",

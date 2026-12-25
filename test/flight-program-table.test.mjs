@@ -1645,3 +1645,69 @@ test('every Swarm hull, its wreck, starter and Foundry rock carrier is already i
   assert.equal(missing.length, 0, 'links left for mid-round: ' + missing.slice(0, 12).join('; '));
   assert.ok(flightProgramFactory.declaredPrograms().length <= FLIGHT_PROGRAM_BUDGET);
 });
+
+test('emergent combat effects, gate discs and spent crystal chips are already in the declared table', async t => {
+  const { createBakeFoundryLighting, createHeadlessContext, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const { makeFoundryBodyLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { createEmergentPrimitivePools } = await import('../src/render/forceLanguage/emergentPrimitivePools.js');
+  const { EmergentPayloadPresentation } = await import('../src/render/forceLanguage/emergentPayloadPresentation.js');
+  const { makeProbeEntity } = await import('../src/render/precompile.js');
+  const { opticCellPoolResources } = await import('../src/render/opticCellPresentation.js');
+  const draws = [];
+  const take = (label, root, wanted = () => true) => root.traverse(node => {
+    if ((node.isMesh || node.isPoints) && wanted(node)) draws.push([label + ' ' + (node.name || node.material.name), node]);
+  });
+  const pools = createEmergentPrimitivePools();
+  t.after(() => pools.dispose());
+  take('emergent', pools.group);
+  const payloads = new EmergentPayloadPresentation(new THREE.Scene(), { toLocal: (x, z, out) => out });
+  t.after(() => payloads.dispose());
+  take('payload', payloads.group);
+  withCanvasDocument(() => {
+    const factory = createVisualFactory(), gate = makeProbeEntity({ kind: 'gate' }, 0);
+    for (const isWormhole of [false, true]) {
+      take('gate', factory.build({ ...gate, data: { ...gate.data, isWormhole } }),
+        node => /^Gate(Lens|Portal)/.test(node.material.name));
+    }
+  });
+  assert.equal(draws.filter(([label]) => label.startsWith('gate ')).length, 4, 'each gate kind draws a lens and a portal');
+  const chip = opticCellPoolResources().find(r => r.key === 'o:facet:dead');
+  const disposers = [];
+  t.after(() => disposers.forEach(dispose => dispose()));
+  const hallLight = await createBakeFoundryLighting(disposers);
+  draws.push(['spent chip', new THREE.Mesh(chip.geometry, chip.material)],
+    ['spent chip pooled', new THREE.InstancedMesh(chip.geometry, chip.material, 1)],
+    ['spent chip in the hall', new THREE.Mesh(chip.geometry, makeFoundryBodyLightMaterial(chip.material, hallLight))]);
+
+  const profile = resolveFlightCapabilityProfile('desktop');
+  const { canvas, gl } = createHeadlessContext(profile);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Count driver links, not the cached program list: a released program would hide a new one.
+  let links = 0, unresolved = 0;
+  const link = gl.linkProgram;
+  gl.linkProgram = program => { links++; return link(program); };
+  renderer.spacefaceProgramFactory = { ...flightProgramFactory, bind(p, existing, sourceKey) {
+    if (!existing) {
+      const hit = flightProgramLookup(p, sourceKey);
+      if (!hit || hit.missing) unresolved++;
+    }
+    return flightProgramFactory.bind(p, existing, sourceKey);
+  } };
+  renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+  const { scene, camera } = lightingScene(THREE, profile);
+  renderer.setRenderTarget(new THREE.WebGLRenderTarget(4, 4));
+  const missing = [];
+  for (const [label, draw] of draws) {
+    draw.visible = true;
+    scene.add(draw);
+    const linked = links, before = unresolved;
+    renderer.compile(scene, camera);
+    if (links !== linked || unresolved !== before) missing.push(label);
+    scene.remove(draw);
+  }
+  assert.deepEqual(missing, [], 'links left for mid-fight: run node scripts/engine/world-stills.mjs programs --bake');
+});
