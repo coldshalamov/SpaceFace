@@ -80,9 +80,10 @@ ${WIDE} {
   ${F} .sf-play-pick__step:hover { background:#f7b83d !important; border-color:#f7b83d !important; color:#110f0a !important; }
 
   /* the one thing to press */
-  ${F} .sf-play__go { height:clamp(72px, 9cqh, 96px) !important; margin:clamp(16px, 2.8cqh, 32px) 0 0 !important; justify-content:flex-start !important; gap:16px !important; padding:0 20px 0 40px !important;
+  ${F} .sf-play__go { height:clamp(72px, 9cqh, 96px) !important; margin:clamp(16px, 2.8cqh, 32px) 0 0 !important; justify-content:flex-start !important; gap:16px !important; padding:0 20px 0 clamp(20px, 2.1cqw, 40px) !important;
     border-radius:0 !important; clip-path:polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)) !important; }
-  ${F} .sf-play__go-word { flex:1 1 auto !important; text-align:left !important; font:400 clamp(22px, 2.02cqw, 42px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; white-space:nowrap !important; }
+  /* The words size to the column as well as the window: the key cap beside them must never be cut off. */
+  ${F} .sf-play__go-word { flex:1 1 auto !important; text-align:left !important; font:400 min(clamp(22px, 2.02cqw, 42px), calc((var(--bay-col) - 130px) / 11))/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; white-space:nowrap !important; }
   ${F} .sf-play__go .sf-play__key { flex:none !important; height:30px !important; font-size:clamp(14px, 0.92cqw, 19px) !important; }
   ${F} .sf-play__go:focus-visible { outline:3px solid #110f0a !important; outline-offset:-7px !important; }
   ${F} .sf-door-goal { margin:12px 0 0 !important; }
