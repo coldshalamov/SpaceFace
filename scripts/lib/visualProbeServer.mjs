@@ -1,7 +1,11 @@
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { createGameServer } = require('./gameServer.cjs');
+const { createSaveFileHost } = require('./saveFileHost.cjs');
 
 export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceOverlay = null } = {}) {
   if (explicitUrl) {
@@ -14,21 +18,29 @@ export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceO
   }
   if (!root) throw new TypeError('visual probe server root is required');
 
+  // A throwaway save drawer, as the launchers mount one. Without it the title cannot list saves, and the
+  // Adventure door asks which campaign instead of opening New Game.
+  const drawer = await mkdtemp(join(tmpdir(), 'spaceface-probe-saves-'));
+  // A save may still be landing as the drawer is removed; that is not the probe's failure.
+  const dropDrawer = () => rm(drawer, { recursive: true, force: true }).catch(() => {});
   const server = createGameServer({
     root,
     async: true,
+    extraRoutes: [createSaveFileHost(join(drawer, 'saves'), { temporary: true }).route],
     ...(sourceOverlay ? { sourceOverlay } : {}),
   });
   try {
     await listenOnEphemeralLoopback(server);
   } catch (error) {
     if (server.listening) await closeServer(server).catch(() => {});
+    await dropDrawer();
     throw error;
   }
 
   const address = server.address();
   if (!address || typeof address === 'string' || !Number.isInteger(address.port)) {
     await closeServer(server).catch(() => {});
+    await dropDrawer();
     throw new Error('visual probe server did not report an assigned TCP port');
   }
 
@@ -38,7 +50,7 @@ export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceO
     ownsServer: true,
     server,
     close() {
-      if (!closePromise) closePromise = closeServer(server);
+      if (!closePromise) closePromise = closeServer(server).finally(dropDrawer);
       return closePromise;
     },
   };
