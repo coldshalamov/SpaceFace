@@ -19,10 +19,21 @@ import {
   imageDiffPixels, judgeTabOrder, ringBandContrast,
 } from '../tools/ui-bench-controls.js';
 
-// Yield only while a game boot holds the machine lock (replays and tests take headless slots, not the lock).
-// Lead 2026-12-07: at idle priority on the busy shared machine, one station shot ran past 280 s and timed
-// out with no output; at normal priority the same shot and focus walk finished in 232 s.
-if (gameBootRunning()) { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ } }
+// A game boot holds the machine lock (replays and tests take headless slots, not the lock). Wait for
+// it at full speed rather than crawl the whole shoot at idle priority: the lead measured a station
+// shot timing out past 280 s at idle priority where normal priority finished the same shot and focus
+// walk in 232 s. The wait is bounded so a long capture batch cannot starve the bench — past it, the
+// shoot yields exactly as before (STRUCT-PICTURES-IN-SECONDS).
+const GAME_BOOT_WAIT_MS = 120_000;
+if (gameBootRunning()) {
+  const deadline = Date.now() + GAME_BOOT_WAIT_MS;
+  let noted = false;
+  while (gameBootRunning() && Date.now() < deadline) {
+    if (!noted) { noted = true; console.error('ui-bench: a game boot holds the machine lock; waiting up to 2 min so the still runs at full speed...'); }
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  if (gameBootRunning()) { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ } }
+}
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 function gameBootRunning() { const owner = readLock(); return !!owner && !stale(owner); }
 // --audit and --time are this file's flags, not parseBenchArgs': parseOptions throws on an unknown flag.
