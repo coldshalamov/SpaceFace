@@ -38,7 +38,10 @@ const named = (events, name, reason) => events.filter(e => e.name === name
   && (!reason || e.payload?.reason === reason));
 
 async function until(predicate, label) {
-  for (let i = 0; i < 5000; i++) {
+  // These waits cover real campaign-file reads, so bound them by time: a count of event-loop
+  // turns runs out in milliseconds while a loaded machine is still on the disk.
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
     if (predicate()) return;
     await new Promise(r => setImmediate(r));
   }
