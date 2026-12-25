@@ -113,6 +113,8 @@ export const runtime = Object.freeze({
     sellerSpec.pos.z = anchor.z - axis.z * DEAL_GAP_WU * 0.5;
     buyerSpec.pos.x = anchor.x + axis.x * DEAL_GAP_WU * 0.5;
     buyerSpec.pos.z = anchor.z + axis.z * DEAL_GAP_WU * 0.5;
+    // The pair is authored 80 WU apart; the shared 2r + 40 spawn seat would push the buyer out of the deal.
+    sellerSpec.clearance = buyerSpec.clearance = DEAL_GAP_WU / 2;
 
     const ids = d.spawnShips(live, ships);
     if (!ids.length || d.aliveCount(live, 'hauler') < 1 || d.aliveCount(live, 'raider') < 1) {
@@ -139,6 +141,9 @@ export const runtime = Object.freeze({
 
     // The manifest mid-transfer: contraband pods crawling the gap toward the buyer.
     // Alternating commodities so the line reads as two manifests, not one spill.
+    // The lane follows the pair as actually seated, so the pods always crawl at the buyer.
+    const gx = buyer.pos.x - seller.pos.x, gz = buyer.pos.z - seller.pos.z;
+    const lane = { x: gx / (Math.hypot(gx, gz) || 1), z: gz / (Math.hypot(gx, gz) || 1) };
     live.data.pods = [];
     for (let i = 0; i < POD_COUNT; i++) {
       // Four original pods occupy a clear, finite lane: 22/30/38/46 WU from seller.
@@ -150,10 +155,10 @@ export const runtime = Object.freeze({
         commodityId: i % 2 === 0 ? SELLER_COMMODITY : BUYER_COMMODITY,
         amount: 2,
         pos: {
-          x: seller.pos.x + axis.x * along - axis.z * lateral,
-          z: seller.pos.z + axis.z * along + axis.x * lateral,
+          x: seller.pos.x + lane.x * along - lane.z * lateral,
+          z: seller.pos.z + lane.z * along + lane.x * lateral,
         },
-        vel: { x: axis.x * POD_SPEED, z: axis.z * POD_SPEED },
+        vel: { x: lane.x * POD_SPEED, z: lane.z * POD_SPEED },
         ownerId: seller.id,
         ownerName: 'QUIET MANIFEST',
         factionId: 'faction_quiet',
@@ -170,7 +175,7 @@ export const runtime = Object.freeze({
 
     live.data.sellerId = seller.id;
     live.data.buyerId = buyer.id;
-    live.data.axis = axis;
+    live.data.axis = lane;
     live.data.parleySince = null;
     live.data.parleyLastAt = null;
     live.data.parleyOffered = false;

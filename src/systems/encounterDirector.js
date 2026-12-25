@@ -2283,7 +2283,7 @@ export const encounterDirector = {
         const clearSeat = findClearSpawnPoint(this.state, {
           x: spec.pos.x, z: spec.pos.z,
           radius: Number.isFinite(spec.radius) ? spec.radius : 10,
-          vel: spec.vel || null,
+          vel: spec.vel || null, clearance: sh.clearance,
           rng: this.stream(live, 'spawn-clearance'),
           attempts: 24,
         });

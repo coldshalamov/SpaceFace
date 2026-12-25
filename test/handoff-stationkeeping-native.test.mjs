@@ -1,4 +1,5 @@
 import { save } from '../src/save/saveSystem.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { mining } from '../src/systems/mining.js';
@@ -271,6 +272,7 @@ test('actual Save Continue preserves bonded original custody and ordinary pickup
  try{
   h=await bootActual({persistence:true});
   const {state,sim,live}=h,sv=sim.registry.get('save'),beforeCredits=state.player.credits;
+  sv.helpers.saveFileStore=(await campaignStore(t)).store;
   const collected=[];sim.bus.on('pickup:collected',p=>collected.push({t:state.simTime,...p}));
   for(let i=0;i<600&&!live.data.custodyCommit;i++)sim.step(1/60);
   const podId=live.data.custodyCommit?.podId,original=state.entities.get(podId);
@@ -284,7 +286,7 @@ test('actual Save Continue preserves bonded original custody and ordinary pickup
   const accepted=snapshot();
   const envelope=sv.serialize('quick');
   assert.ok(envelope.data.entities.persistent.some(e=>e.id===podId&&e.data.amount===2));
-  slots.set('sf.save.quick',JSON.stringify(envelope));
+  assert.equal(await sv.saveAsync('quick'),true);
   assert.equal(await sv.load('quick'),true);
   const restored=state.entities.get(podId),continued=snapshot();
   assert.notEqual(restored,original,'actual deserialization reconstructs the saved body');
@@ -305,7 +307,7 @@ test('actual Save Continue preserves bonded original custody and ordinary pickup
   assert.equal(h.events.filter(e=>e.name==='economy:grantCredits'&&e.reason==='handoff:quiet_lay').length,1);
   const afterPickup=snapshot(),afterEnvelope=sv.serialize('quick');
   assert.ok(!afterEnvelope.data.entities.persistent.some(e=>e.id===podId));
-  slots.set('sf.save.quick',JSON.stringify(afterEnvelope));
+  assert.equal(await sv.saveAsync('quick'),true);
   assert.equal(await sv.load('quick'),true);
   assert.equal(state.entities.has(podId),false);
   assert.deepEqual(state.player.cargo,afterPickup.cargo);
