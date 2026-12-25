@@ -100,7 +100,6 @@ test('PL-21: lazy spawn only near the crescent; lamps light on rhythm; the dark 
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL21_DARK_LIT_EVENT).length, 1);
   assert.equal(dark.data.lit, true);
-  assert.equal(dark.data.lampsFlashing, true, 'dark lamp flashes on live lamp seam');
   assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl21.lampLit' && e.payload.lights > 0), 'dark lamp flare routes through presentation:vfxCue');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Last crescent lamp lit.'));
   h.inst.destroy();

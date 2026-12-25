@@ -120,8 +120,6 @@ export const pl21Lamplighter = {
     if (this._stalled && darkLamp && darkLamp.alive !== false && darkLamp.pos && darkLamp.data && !darkLamp.data.lit) {
       if (Math.hypot(player.pos.x - darkLamp.pos.x, player.pos.z - darkLamp.pos.z) <= T.darkLampRangeWu) {
         darkLamp.data.lit = true;
-        darkLamp.data.lampsFlashing = true;
-        darkLamp.data.lampFlashUntil = now + 2;
         if (this.bus) {
           this.bus.emit(PL21_DARK_LIT_EVENT, { t: now });
           this.bus.emit('presentation:vfxCue', {
