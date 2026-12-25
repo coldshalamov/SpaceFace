@@ -169,6 +169,7 @@ test('PL-23: wait your turn for the patch; jump it and get honked out', () => {
   h2.player.pos.x = shutter.x - 100;
   tick(h2.inst, h2.state, 0.2);
   assert.equal(h2.bus.find(PL23_HONKED_EVENT).length, 1, 'honked out');
+  assert.ok(h2.bus.find('audio:cue').some((e) => e.payload.id === 'world.foghorn'), 'honk chorus routes through live audio:cue');
   // Honked out of the lane: shoved back and to the side on the live impulse seam.
   const honk = lastImpulse(h2.player);
   assert.ok(honk && Math.abs(honk.x + 60) < 1e-6 && Math.abs(honk.z - 40) < 1e-6, 'shoved back 60 and aside 40');

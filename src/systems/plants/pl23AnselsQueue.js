@@ -93,7 +93,11 @@ export const pl23AnselsQueue = {
       queuePhysicsImpulse(player, { x: -60, z: player.pos.z >= SHUTTER.z ? 40 : -40 }, { source: 'plants:pl23:honkedOut' });
       if (this.bus) {
         this.bus.emit(PL23_HONKED_EVENT, { t: now });
-        this.bus.emit('audio:sfx', { id: 'horn_chorus' });
+        this.bus.emit('audio:cue', {
+          id: 'world.foghorn',
+          position: { x: player.pos.x, z: player.pos.z },
+          gain: 0.65,
+        });
         this.bus.emit('toast', { text: 'Back of the line!', kind: 'warn', ttl: 2.8 });
       }
       return;
