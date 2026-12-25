@@ -2084,7 +2084,9 @@ export class AICoreBrain {
       if (gl > 1e-3) { goalX = gx / gl; goalZ = gz / gl; }
       // Arrival: settle onto the slot rather than overshooting it, matching the player's drift.
       if (gl < 90) speed = Math.max(cruise * 0.35, cruise * (gl / 90));
-      if (rec.phase === PACK_PHASE.STRIKE) aim = true; // gun_hold fires from its seat
+      // gun_hold fires from its seat. A swarm wasp keeps its nose on the pilot through its first approach:
+      // flying it tail-first it could not come round before the strike, and every opening shot went wide.
+      if (rec.phase === PACK_PHASE.STRIKE || (arch.doctrineId === 'swarm_pack' && rec.cycle === 0)) aim = true;
     }
     if (huntingApproach && pairs && !arch.useDoctrine && dist > SPRINT_FROM_WU) {
       // Well outside the picture it flies to where he will be; in a hall the walls turn him first, so to where he is.
