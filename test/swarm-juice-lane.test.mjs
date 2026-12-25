@@ -28,7 +28,7 @@ function install() {
   return body;
 }
 
-const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
+const { swarmJuiceHud, SWARM_TITLE_S } = await import('../src/ui/swarmJuiceHud.js');
 const { swarmChainBridge } = await import('../src/ui/survivalHud.js');
 const { IRON_MAW } = await import('../src/data/encounters/capital-boss/iron-maw.js');
 
@@ -146,7 +146,9 @@ test('a clear tally held behind BOSS DOWN still shows after the next round is pl
   assert.deepEqual(h.shown(), ['bossDown']);
   h.emit('swarm:roundSlam', { wave: 6 });
   h.tick(2.3);
-  assert.deepEqual(h.shown(), ['tally'], 'the tally appears after BOSS DOWN, whole');
+  assert.deepEqual(h.shown(), ['title'], 'the next round’s card takes its short turn first');
+  h.tick(SWARM_TITLE_S + 0.1);
+  assert.deepEqual(h.shown(), ['tally'], 'then the waiting tally appears, whole');
   // Swarm arcade HUD, owner 2026-11-23: sentence case, no ALL-CAPS label soup.
   assert.equal(h.dom.tallyTitle.textContent, 'Round 5 clear');
   h.tick(1);
@@ -693,7 +695,6 @@ test('reduced motion keeps the charge and its time without the stamp; effects of
 test('round one leaves the count alone and saves the first latch for the records', () => {
   const h = boot();
   h.emit('swarm:roundSlam', { wave: 1, zone: { index: 0, name: 'The Pack', startWave: 1 } });
-  h.emit('run:waveStarted', { wave: 1 });
   h.emit('swarm:masteryStamp', { id: 'first_rope', text: 'HOOKED ONE' });
   h.tick();
   assert.ok(!h.dom.title.hidden && h.dom.stamp.hidden, 'the episode title opens round one; the stamp waits');

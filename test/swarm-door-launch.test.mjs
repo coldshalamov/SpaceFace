@@ -51,12 +51,15 @@ function liveBus() {
   };
 }
 
-async function waitFor(fn, tries = 60) {
-  for (let i = 0; i < tries; i += 1) {
+// Wait by time, not by loop turns: a zero-delay turn is ~1 ms on Linux and ~15 ms on Windows,
+// so a fixed count gave the Launch path sixteen times less time on GitHub than here.
+async function waitFor(fn, budgetMs = 10000) {
+  const deadline = Date.now() + budgetMs;
+  do {
     const value = fn();
     if (value) return value;
     await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+  } while (Date.now() < deadline);
   return null;
 }
 

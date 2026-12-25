@@ -82,22 +82,25 @@ function productionFunctionSource(name) {
 const LOAD_AUTHORED_ROVER = productionFunctionSource('loadAuthoredRover');
 const ADMIT_TERRAIN = productionFunctionSource('admitTerrain');
 const QUEUE_WORKS_PIPELINES = productionFunctionSource('queueWorksPipelines');
+const ISSUE_BOARD_PASS = productionFunctionSource('issueBoardPass');
 
 test('rover admission waits for the exact presented draw and rejects incomplete shader links', async () => {
   const exact = deferred();
   const subject = { name: 'worksRover', traverse(visit) { visit({ isMesh: true, material: {} }); } };
   const context = {
     pipelineAdmissions: new WeakMap(), pipelineTail: Promise.resolve(), disposed: false,
-    worksTearingDown: false, glTeardownDone: false, renderer: { properties: {} }, camera: {}, scene: {},
+    worksTearingDown: false, glTeardownDone: false, camera: {}, scene: {}, graph: { sceneTarget: {} },
+    renderer: { properties: {}, shadowMap: { enabled: false } },
     collectStartupTextures: () => [], collectStartupGeometries: () => [],
     collectStartupGeometryDrawables: () => [], armGeometryGpuResidentLedger() {},
     detachedTextureUploadPending: () => false, detachedGeometryUploadPending: () => false,
     rehydrateDetachedGeometries: async () => {}, rehydrateDetachedTextures: async () => {},
     beginScenePipelineReadinessBatch: () => ({ drain: async () => {}, paceQueue: async () => {}, close() {} }),
-    bloom: { compileScenePipelines: async () => ({ skipped: false }), touchScenePipelines: () => exact.promise },
+    compileScenePipelinesForRenderTarget: async () => ({ skipped: false }),
+    touchSubjectOnExactTarget: () => exact.promise,
     retryPendingExactTouch: async (touch) => touch(),
   };
-  const queue = runInNewContext(`(${QUEUE_WORKS_PIPELINES})`, context);
+  const queue = runInNewContext(`${ISSUE_BOARD_PASS}; (${QUEUE_WORKS_PIPELINES})`, context);
   let settled = false;
   const pending = queue(subject).then((value) => { settled = true; return value; });
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -105,10 +108,11 @@ test('rover admission waits for the exact presented draw and rejects incomplete 
   exact.resolve({ skipped: false });
   assert.equal(await pending, true);
 
-  context.bloom.touchScenePipelines = async () => ({ skipped: true, incomplete: true, reason: 'pending-exact-program' });
+  context.touchSubjectOnExactTarget = async () => ({ skipped: true, incomplete: true, reason: 'pending-exact-program' });
   await assert.rejects(queue({ ...subject }), /pending-exact-program/);
-  context.bloom.compileScenePipelines = async () => ({ skipped: false, incomplete: true });
+  context.compileScenePipelinesForRenderTarget = async () => ({ skipped: false, incomplete: true });
   await assert.rejects(queue({ ...subject }), /Mining pipeline unavailable/);
+  assert.equal(context.renderer.shadowMap.enabled, false, 'the flight shadow setting is put back after each pass');
 });
 
 function roverLoadFixture({ assetPromise, pipelinePromise = Promise.resolve(true) }) {

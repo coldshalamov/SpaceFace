@@ -294,6 +294,7 @@ test('Adventure flight: the acquisition bracket says a plain verdict, not mass t
 test('Adventure flight: a discovery plate receipt is admitted, not refused', () => {
   const t = installDom();
   const state = adventure({
+    simTime: 90, // past the opening minute, when the glass carries only the objective and the verb
     input: {},
     player: { tether: { active: false } },
     entities: new Map([[1, { vel: { x: 0, z: 0 } }]]),
