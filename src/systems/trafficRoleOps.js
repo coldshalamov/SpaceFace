@@ -278,8 +278,10 @@ export const trafficRoleOps = {
     }
     // A working hull that scrapes a rock, a crate or its neighbour has had an accident, not an attack. Read
     // as violence, one scrape at Helios made the whole harbour bolt at full burn into the next hull.
-    const accident = p.origin?.kind === 'collision'
-      && (!attacker || attacker.type !== 'ship' || isWorkingHull(attacker));
+    // Nobody runs from a hull that hurt itself: a ship with no traffic job that clipped a rock was
+    // recorded as its own attacker, and the workers round it bolted from a friend.
+    const accident = (attacker != null && attacker === victim) || (p.origin?.kind === 'collision'
+      && (!attacker || attacker.type !== 'ship' || isWorkingHull(attacker)));
     if (!accident) this._recordViolence(x, z, attackerId, victimId, Number.isFinite(state && state.simTime) ? state.simTime : 0, attacker, victim);
     // The spill names what landed: a whip-flung mass reads as the mass, not as gunfire.
     const cause = p.origin && typeof p.origin.kind === 'string' ? p.origin.kind : 'combat_damage';
