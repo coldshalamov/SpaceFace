@@ -10,8 +10,12 @@ import { sha256File, sha256String, walkFiles, atomicWriteJson, nowIso, toPosix }
 
 // Paths never copied into a workspace and never treated as candidate output.
 // .campaign is the control plane: workers must not receive a copy of it.
+// The rest of the local piles are here because copying them swallows the machine:
+// .dev alone held 25 GB in a million files.
 export const DEFAULT_EXCLUDES = [
   '.git', 'node_modules', '.campaign', '.devshots', '.tmp',
+  '.dev', '.worktrees', '.vercel', '.tmp-faces', '.tmp_r', '.tmp_review', '.devin-tmp',
+  'scratch', 'agent-tools', 'agent-feedback',
   'build', 'dist', 'terminals', 'nul',
 ];
 

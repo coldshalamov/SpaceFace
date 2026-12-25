@@ -1,0 +1,20 @@
+# A source deploy (`vercel deploy` without --prebuilt) does not read .gitignore: it reads every file
+# under this folder into memory before uploading. These are local-only piles git never ships, tens of
+# gigabytes of them, so leaving one out of this list can take the machine down.
+.dev/
+.devshots/
+.worktrees/
+.campaign/
+.zcode/
+.serena/
+/.tmp*
+/.*-backup*/
+/scratch/
+/agent-tools/
+/agent-feedback/
+/terminals/
+/advisor-artifacts/
+dist/
+build/web/
+build/rc-*
+build/.rc-*
