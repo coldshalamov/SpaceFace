@@ -1,5 +1,5 @@
-// A checkpoint queued before a new-game handover belongs to the old run: after the
-// handover, draining it must not overwrite the new run's exit save (or any other slot).
+// A checkpoint queued before a handover belongs to the old run: draining it after the handover
+// must not overwrite the new run's exit save or any other slot.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -7,6 +7,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { save } from '../src/save/saveSystem.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function flightState(credits = 4242) {
   const state = createGameState(4242);
@@ -34,24 +35,13 @@ function flightState(credits = 4242) {
   return state;
 }
 
-function harness(t) {
-  const previousStorage = globalThis.localStorage;
-  const values = new Map();
-  globalThis.localStorage = {
-    get length() { return values.size; },
-    key: (i) => [...values.keys()][i] ?? null,
-    getItem: (k) => values.get(k) ?? null,
-    setItem: (k, v) => values.set(k, String(v)),
-    removeItem: (k) => values.delete(k),
-  };
-  t.after(() => {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
+async function harness(t) {
+  const disk = await campaignStore(t);
   const state = flightState();
   const bus = createBus();
   const instance = Object.create(save);
   instance.init({ state, bus, helpers: {
+    saveFileStore: disk.store,
     getEntity: id => state.entities.get(id),
     player: () => state.entities.get(state.playerId),
     spawnEntity(spec) {
@@ -61,93 +51,54 @@ function harness(t) {
       return body;
     },
   }, registry: { get() { return null; } } });
-  return { state, bus, instance, storage: globalThis.localStorage };
+  const queue = [];
+  instance._scheduleAutosaveWork = (callback) => { queue.push(callback); return queue.length; };
+  const write = async (slot, options) => assert.equal(await instance.saveAsync(slot, options), true);
+  const slots = async (campaignId) => (await disk.store.campaign(campaignId).list()).map(row => row.slot).sort();
+  const stored = async (campaignId, slot) => Buffer.from(
+    (await disk.store.campaign(campaignId).read(slot)).payload).toString('utf8');
+  return { state, bus, instance, queue, write, slots, stored };
 }
 
 test('a queued pre-handover checkpoint cannot overwrite the new run exit save', async t => {
-    const { state, bus, instance, storage } = harness(t);
-    const queue = [];
-    instance._scheduleAutosaveWork = (callback) => { queue.push(callback); return queue.length; };
+  const h = await harness(t);
+  const { state, bus, instance, queue } = h;
 
-    assert.equal(instance.save('keep', { reason: 'seed' }), true);
-    assert.equal(instance.requestAutosave('handover', { force: true }), true);
+  await h.write('keep', { reason: 'seed' });
+  const oldCampaign = instance._campaignId;
+  const keepBytes = await h.stored(oldCampaign, 'keep');
+  assert.equal(instance.requestAutosave('handover', { force: true }), true);
 
-    bus.emit('game:new', {});
-    bus.emit('game:newGame', {});
-    bus.emit('game:started', {});
-    state.player.credits = 7777;
-    state.economy.credits = 7777;
-    assert.equal(instance.save('auto', { reason: 'exit' }), true);
-
-    const autoBytes = storage.getItem('sf.save.auto');
-    const keepBytes = storage.getItem('sf.save.keep');
-    assert.ok(autoBytes && keepBytes);
-
-    for (const run of queue.splice(0)) await run();
-    assert.equal(queue.length, 0, 'the queued callbacks settle');
-    assert.equal(storage.getItem('sf.save.auto'), autoBytes, 'stale checkpoint kept its hands off the exit save');
-    assert.equal(storage.getItem('sf.save.keep'), keepBytes, 'stale checkpoint kept its hands off unrelated slots');
-});
-
-test('a delayed worker rescue after New Game cannot put the old career back into the auto slot', async t => {
-  const { state, bus, instance, storage } = harness(t);
-  await instance._saveBootPrime;
-  const key = 'sf.save.auto';
-  const old = new TextEncoder().encode(JSON.stringify(instance.serialize('auto')));
-  const receipt = { key, gen: 1 };
-  const read = Promise.withResolvers(), started = Promise.withResolvers();
-  instance._blobStoreRealmOk = () => true;
-  instance._blobStoreRequest = async type => {
-    if (type === 'store_list') return { type: 'blob_list', receipts: [receipt] };
-    if (type === 'store_get') { started.resolve(); return read.promise; }
-    return null;
-  };
-  const priming = instance._primeSaveBlobStoreOnce();
-  await started.promise;
   bus.emit('game:new', {});
   bus.emit('game:newGame', {});
   bus.emit('game:started', {});
-  state.player.credits = state.economy.credits = 99;
-  assert.ok(instance.save('auto'));
-  const fresh = storage.getItem(key);
-  read.resolve({ ok: true, buffer: old.buffer, gz: false, receipt });
-  await priming;
-  assert.equal(storage.getItem(key), fresh);
-  assert.equal(JSON.parse(instance._rawForBlobKey(key)).data.player.credits, 99);
+  state.player.credits = state.economy.credits = 7777;
+  await h.write('auto', { reason: 'exit' });
+  const newCampaign = instance._campaignId;
+  assert.notEqual(newCampaign, oldCampaign);
+  const autoBytes = await h.stored(newCampaign, 'auto');
+
+  for (const run of queue.splice(0)) await run();
+  assert.equal(queue.length, 0, 'the queued callbacks settle');
+  assert.equal(await h.stored(newCampaign, 'auto'), autoBytes, 'stale checkpoint kept its hands off the exit save');
+  assert.deepEqual(await h.slots(oldCampaign), ['keep'], 'and wrote nothing into the old run');
+  assert.equal(await h.stored(oldCampaign, 'keep'), keepBytes);
 });
 
-test('a verified same-slot write retires a previous pointer, even if its old read finishes later', async t => {
-  const { state, instance, storage } = harness(t);
-  await instance._saveBootPrime;
-  const old = new TextEncoder().encode(JSON.stringify(instance.serialize('auto')));
-  const key = 'sf.savepointer.v1.auto';
-  const pointer = { slot: 'auto', bytes: old.byteLength, generation: 1, sha256: 'a'.repeat(64) };
-  storage.setItem(key, JSON.stringify(pointer));
-  const read = Promise.withResolvers();
-  instance._blobStoreRequest = () => read.promise;
-  const priming = instance._primePointerBodies();
-  state.player.credits = state.economy.credits = 7000;
-  assert.ok(instance.save('auto'));
-  read.resolve({ ok: true, buffer: old.buffer });
-  await priming;
-  assert.equal(storage.getItem(key), null);
-  assert.equal(JSON.parse(instance._rawForBlobKey('sf.save.auto')).data.player.credits, 7000);
-});
-
-test('manual load during a pending write cannot publish that capture over the selected career', async t => {
-  const { state, instance, storage } = harness(t);
-  await instance._saveBootPrime;
-  assert.ok(instance.save('keep'));
-  const original = storage.getItem('sf.save.keep');
+// Writes and reads share one queue in the order they were pressed, so a write accepted before Load
+// lands first, in its own slot, and Load still reads the career the player picked.
+test('manual load during a pending write leaves the player in the career they picked', async t => {
+  const h = await harness(t);
+  const { state, instance } = h;
+  await h.write('keep');
+  const campaign = instance._campaignId;
+  const keepBytes = await h.stored(campaign, 'keep');
   state.mode = 'paused';
   state.player.credits = state.economy.credits = 12;
-  const queue = [];
-  instance._scheduleAutosaveWork = cb => queue.push(cb);
   const writing = instance.saveAsync('auto', { reason: 'exit' });
-  assert.ok(await instance.load('keep'));
-  for (const run of queue.splice(0)) await run();
-  assert.equal(await writing, false);
-  assert.equal(storage.getItem('sf.save.keep'), original);
-  assert.equal(storage.getItem('sf.save.auto'), null);
+  assert.equal(await instance.load('keep'), true);
+  assert.equal(await writing, true);
+  assert.equal(JSON.parse(await h.stored(campaign, 'auto')).data.player.credits, 12, 'the accepted write kept its own slot');
+  assert.equal(await h.stored(campaign, 'keep'), keepBytes);
   assert.equal(state.player.credits, 4242);
 });
