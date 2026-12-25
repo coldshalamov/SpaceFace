@@ -3,7 +3,7 @@
 // The grammar (src/combat/opticField.js): an energy bolt that hits a pale diamond throws an
 // eight-way splinter ring, one prism per surface per shot family. A hostile holding an energy
 // weapon at point-blank range to a diamond, on a bearing the ring returns through, must refuse
-// the shot instead of lighting the field in its own face — and must still fire when the shot is
+// the shot instead of lighting the field in its own face — and the ring gate must pass a shot that is
 // safe. The gate lives in the production firing adapter `applyAIFiringIntent`, the same seam the
 // tactical stack routes every doctrine firing decision through (see seam-fire-discipline and
 // sg06-squad-fire-discipline for the contract this fixture follows).
@@ -123,6 +123,14 @@ function flightState() {
   return state;
 }
 
+/** The ring gate lets the shot through. A rock on the line then holds it: a volley never flies into one (CW-AI item 10). */
+function assertRingAllows(state, shooter, target, why) {
+  const aimAngle = Math.atan2(target.pos.z - shooter.pos.z, target.pos.x - shooter.pos.x);
+  assert.equal(assessOpticSplinterReturn({ shooter, target, aimAngle, entities: state.entityList,
+    weapons: shooter.data.weapons }).clear, true, why);
+  assert.equal(shooter.data.intent.fireBlockReason, 'line_of_sight_blocked', why);
+}
+
 test('a hostile at the fuse mouth refuses to prism the diamond whose ring lands on its own hull', () => {
   const state = flightState();
   const { entities, mouth } = gallery();
@@ -156,7 +164,7 @@ test('a hostile at the fuse mouth refuses to prism the diamond whose ring lands 
   assert.equal(lane.blockerId, mouth.id);
 });
 
-test('the same hostile fires when the prism is safe — off the splinter headings', () => {
+test('the ring gate passes a safe prism — off the splinter headings', () => {
   const state = flightState();
   const { entities, mouth } = gallery();
   // Same energy loadout, same diamond on the lane — but the shooter sits on bearing 202.5 deg,
@@ -172,13 +180,11 @@ test('the same hostile fires when the prism is safe — off the splinter heading
 
   applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
 
-  assert.equal(shooter.data.intent.fire, true,
-    'the ring cannot reach the shooter: the energy volley is safe to send');
-  assert.equal(shooter.data.intent.fireBlockReason, null);
+  assertRingAllows(state, shooter, target, 'the ring cannot reach the shooter');
   assert.equal(shooter.data.combat.targetId, target.id);
 });
 
-test('the same geometry is a clean shot for a kinetic hull — no blanket pacifism', () => {
+test('the ring gate passes a kinetic hull — no blanket pacifism', () => {
   const state = flightState();
   const { entities, mouth } = gallery();
   const kinetic = [{ defId: 'wpn_autocannon_m', projSpeed: 340 }];
@@ -189,8 +195,7 @@ test('the same geometry is a clean shot for a kinetic hull — no blanket pacifi
 
   applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
 
-  assert.equal(shooter.data.intent.fire, true,
-    'kinetic slugs never prism — the same point-blank diamond does not hold fire');
+  assertRingAllows(state, shooter, target, 'kinetic slugs never prism');
 });
 
 test('a splinter corridor through a wingman holds the shot just like one through the shooter', () => {
@@ -212,7 +217,7 @@ test('a splinter corridor through a wingman holds the shot just like one through
   assert.equal(shooter.data.intent.fireBlockReason, OPTIC_SPLINTER_RETURN_REASON);
 });
 
-test('a stone shadow is a safe shot — the bolt dies in the wall before it can prism', () => {
+test('the ring gate passes a stone shadow — the bolt dies in the wall before it can prism', () => {
   const state = flightState();
   const { entities, wick1 } = gallery();
   // Due north of the second fuse diamond, firing south through it: the north wall stone at the
@@ -224,8 +229,7 @@ test('a stone shadow is a safe shot — the bolt dies in the wall before it can 
 
   applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
 
-  assert.equal(shooter.data.intent.fire, true,
-    'the wall stone is the first thing on the lane — no diamond is ever lit');
+  assertRingAllows(state, shooter, target, 'the wall stone is the first thing on the lane');
 });
 
 test('the gate replays the real cascade — the fuse chain can still reach a hull off the first ring', () => {
