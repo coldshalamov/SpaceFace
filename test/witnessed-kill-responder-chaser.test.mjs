@@ -147,6 +147,8 @@ async function runWitnessedKillSplit(seed) {
     const liveWreck = wreckId != null ? state.entities.get(wreckId) : null;
     // The stay-behind patrol stands over the survivor pod while one is out, else the wreck: a hull
     // that a passing ship knocks flying is not worth a patrol.
+    // Seed 8008 arrives at about 11 s, past the 10 s bar: a parked hauler sits on the patrol's line
+    // and ship avoidance crawls round it for some 5 s. The bar stays; the steering is what is short.
     const pod = state.entities.get(incident.victimAnchor?.podEntityId);
     const wreckPos = pod && pod.alive !== false ? pod.pos
       : liveWreck ? liveWreck.pos : incident.victimAnchor || victimKillPos;
