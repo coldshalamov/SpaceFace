@@ -151,6 +151,10 @@ test('PL-38: cut the rope free; or third rope hauled 200 WU pays custody', () =>
   assert.ok(crate, 'the contested crate');
   assert.equal(h.state.entityList.filter((e) => e.data.pl38Pirate).length, 2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl38Pirate)[0].team, 2);
+  // Unrelated tether cuts/breaks elsewhere in the sector must not snap the pirates' rope.
+  h.bus.emit('tether:cut', { targetId: 9999, ownerId: 1 });
+  h.bus.emit('tether:broken', { targetId: 9999, ownerId: 8888, actorId: 8888 });
+  assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 0, 'unrelated tether cuts ignored');
   h.bus.emit('tether:cut', { targetId: crate.id, ownerId: 1 });
   assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 1);
   h.inst.destroy();

@@ -119,15 +119,23 @@ export const pl38TugOfWar = {
     }
   },
 
-  _onCut(p) {
+  _cutRope(now) {
     const s = this.state;
     if (!s || this._ropeCut || this._crateId == null) return;
     const crate = s.entities && s.entities.get(this._crateId);
     if (!crate) return;
-    const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._ropeCut = true;
     crate.data.ropeCut = true;
     if (this.bus) this.bus.emit(PL38_ROPE_CUT_EVENT, { crateId: this._crateId, t: now });
+  },
+
+  _onCut(p) {
+    const s = this.state;
+    if (!s || !p || this._ropeCut || this._crateId == null) return;
+    const matches = (id) => id != null && (id === this._crateId || this._pirateIds.includes(id));
+    if (!matches(p.targetId) && !matches(p.ownerId) && !matches(p.actorId)) return;
+    const now = Number.isFinite(s.simTime) ? s.simTime : 0;
+    this._cutRope(now);
   },
 
   _onImpact(p) {
@@ -142,7 +150,8 @@ export const pl38TugOfWar = {
     if (String(aId) !== String(s.playerId) && String(bId) !== String(s.playerId)) return;
     const pirateHit = this._pirateIds.includes(aId) || this._pirateIds.includes(bId) || aId === this._crateId || bId === this._crateId;
     if (!pirateHit) return;
-    this._onCut(p);
+    const now = Number.isFinite(s.simTime) ? s.simTime : 0;
+    this._cutRope(now);
   },
 
   destroy() {
