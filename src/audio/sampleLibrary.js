@@ -274,8 +274,9 @@ export const SAMPLE_LOUDNESS_GAIN = Object.freeze({
   station_hum_loop: 0.589,
   rock_groan: 0.513,
   arrival_charon_expanse: 1.928,
-  arrival_phoebe_echo: 0.617,
-  arrival_the_bolus: 0.589,
+  arrival_orcus_shadow: 0.55,
+  arrival_phoebe_echo: 0.7,
+  arrival_the_bolus: 0.653,
   // music — target -18 LUFS
   bed_helios: 0.339,
   bed_ceres: 0.417,
