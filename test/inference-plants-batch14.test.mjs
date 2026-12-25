@@ -334,7 +334,7 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
 });
 
 test('PL-92: the next game gets its own clean hour and its own wave', () => {
-  for (const door of ['game:newGame', 'save:loaded']) {
+  for (const door of ['game:new', 'game:newGame', 'save:loaded']) {
     const h = boot(pl92Clean, 'sector_ceres_belt');
     parkAtARealGate(h);
     h.state.world.pl92CleanSeconds = 3599;
