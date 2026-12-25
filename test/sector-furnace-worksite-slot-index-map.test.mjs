@@ -146,7 +146,7 @@ test('all three fed lots settle in one entity pass, twins retired before their l
   assert.deepEqual(f.state.missions.active, []);
   const toast = f.events.find((e) => e.type === 'toast');
   assert.equal(toast.payload.kind, 'success');
-  assert.match(toast.payload.text, /received 3\/3 pods; 0 destroyed\. Disposal payment: 480 cr\./);
+  assert.match(toast.payload.text, /CR-FEED received 3\/3 pods\. 0 destroyed\. 480 cr\./);
 });
 
 test('pending live pod keeps its twins retired while lost and received lots lose their bodies', () => {
