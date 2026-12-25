@@ -53,7 +53,11 @@ test('a B0 save with sampleRecovered but no sidecar mine step backfills before t
   b0.params.sampleRecovered = true;
   b0.params.sampleRecoveredAt = h.state.simTime;
   b0.objectiveProgress = 1;
-  // Simulate the stale save: the physical sample is aboard, but the ordered sidecar step is absent.
+  // Simulate the stale save: the physical sample is aboard (older builds carried it in the hold),
+  // but the ordered sidecar step is absent. A dock with no sample aboard must not skim.
+  assert.equal(h.missions._resolveContract47aSkimForDock('station_helios'), false,
+    'a pilot without the sample cannot dock it');
+  h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID] = 1;
   const steps = h.state.story.campaign47a?.stepProgress?.['0']?.completed || [];
   assert.equal(steps.includes('mine'), false, 'the stale save has no recorded mine step');
   const status = getBeatStepStatus(h.state, 0);
