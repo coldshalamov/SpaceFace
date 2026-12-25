@@ -56,7 +56,8 @@ export function liftPositions(t = LINGERING_LIFT_TUNING) {
     x: t.poiX + Math.cos(ang) * t.stationOffsetWu,
     z: t.poiZ + Math.sin(ang) * t.stationOffsetWu,
   };
-  const dock = { x: station.x + 30, z: station.z + 8 };
+  // Clear of the dead station's own hull (radius 30), so a ship of any size can sit inside the car.
+  const dock = { x: station.x + 64, z: station.z + 8 };
   const top = {
     x: dock.x + Math.cos(t.spineAngleRad) * t.spineLenWu,
     z: dock.z + Math.sin(t.spineAngleRad) * t.spineLenWu,
@@ -174,6 +175,7 @@ export function createPl367LingeringLift() {
       this._stationId = null;
       this._carId = null;
       this._giftPodId = null;
+      this._progress = 0;         // a car rebuilt on the next visit starts at the dock
       this._riding = false;
     },
 
@@ -349,8 +351,10 @@ export function createPl367LingeringLift() {
             car.pos.z = dp.z;
           }
         }
-      } else if (this._progress === 0 && distToDock > (LINGERING_LIFT_TUNING.rideRadiusWu * 3) ** 2) {
-        // Idle at the dock, parked where it belongs.
+      } else if (distToDock > (LINGERING_LIFT_TUNING.rideRadiusWu * 3) ** 2
+        && distSq > (LINGERING_LIFT_TUNING.rideRadiusWu * 3) ** 2) {
+        // Idle and left alone: an empty car, even one dropped part way up, goes back to the dock.
+        this._progress = 0;
         const dp = carPosAt(0);
         car.pos.x = dp.x;
         car.pos.z = dp.z;

@@ -99,7 +99,7 @@ export const pl17OldRacer = {
       world.pl17Beaten = true;
       // Lamps flash once. Nothing on the radio. Nothing ever.
       racer.data.lampsFlashing = true;
-      racer.data.lampFlashUntil = now + 1.2;
+      racer.data.lampFlashUntil = now + 2; // the lamp pulses sit in the first 0.6 s of a 2 s window
       racer.vel.x = -PL17_TUNING.cruiseSpeedWuS * 0.6; // peels off the way it came
       if (this.bus) {
         this.bus.emit(PL17_BEATEN_EVENT, { racerId: racer.id, t: now });

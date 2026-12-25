@@ -56,8 +56,9 @@ export const pl32MailbagChutes = {
   },
 
   _reset() {
+    // _bagIds is kept: a bag still loose after a sector hop counts against the cap, and the spawn
+    // step already drops any id that no longer names a bag.
     this._spawned = false;
-    this._bagIds = [];
     this._nextBagAt = 0;
     if (this._scoredIds) this._scoredIds.clear();
     if (this._releasePosByBagId) this._releasePosByBagId.clear();

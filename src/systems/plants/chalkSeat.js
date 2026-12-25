@@ -198,7 +198,9 @@ export function createChalkSeat() {
 
       const reserved = seats[index].reserved;
       if (reserved) {
-        // Sat in the chalked seat: full price for a month, and the chalk does not fade.
+        // Sat in the chalked seat: full price for a month, and the chalk does not fade. Said once
+        // per sit; only getting up (move off, or speed up) lets it be said again.
+        this._sitS = -Infinity;
         const key = `${s.playerId}@${t.stationId}`;        // social memory: hull + station
         if (this._offenseMemory.size >= t.memoryCap) this._offenseMemory.clear();
         this._offenseMemory.set(key, day);
