@@ -2087,9 +2087,9 @@ export class AICoreBrain {
       if (rec.phase === PACK_PHASE.STRIKE) aim = true; // gun_hold fires from its seat
     }
     if (huntingApproach && pairs && !arch.useDoctrine && dist > SPRINT_FROM_WU) {
-      // From well outside the picture it flies to where he will be: nothing catches a ship at boost from behind.
+      // Well outside the picture it flies to where he will be; in a hall the walls turn him first, so to where he is.
       // Unless a wall stands between: pressing on it would only hold the pack back until he has flown past.
-      const ip = intercept(ex, ez, px, pz, pvx, pvz, huntSpeed);
+      const lead = ctx.roomClosed?.() ? 0 : 1, ip = intercept(ex, ez, px, pz, pvx * lead, pvz * lead, huntSpeed);
       if (!ctx.levelRoute?.(ex, ez, ip.x, ip.z, this.routePoint, e, searching)) {
         const gx = ip.x - ex, gz = ip.z - ez, gl = Math.sqrt(gx * gx + gz * gz) || 1;
         goalX = gx / gl; goalZ = gz / gl;
