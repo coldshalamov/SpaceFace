@@ -458,7 +458,7 @@ export function stepCeresNinthMouth(owner, dt) {
     && !barge.playerOwned && !barge.data.playerOwned && !barge.data.controlLease
     && distXZOrInfinity(pose.pos, BERTH_AT) <= CUT.berth.radius
     && speed(pose) <= CUT.berth.maxSpeed && pose.spin <= CUT.berth.maxSpin && !attached(s, barge);
-  rt.receivedDwell = ready ? rt.receivedDwell + Math.min(dt, 1 / 30) : 0;
+  rt.receivedDwell = ready ? rt.receivedDwell + dt : 0;
   if (ready && rt.receivedDwell >= CUT.berth.dwellS) {
     // Commit before callbacks: duplicates, nested updates and save observers see
     // exactly one arrival of this original. Cargo and profit are not inferred.
