@@ -3,24 +3,16 @@
 // PACKET TITLE-SWEEP. Proves:
 //   • the ban regex matches real attribute writes and REJECTS the hyphenated false positive that
 //     inflated the packet's 66-count to a real 65 (data-career-title in missionLog.js);
-//   • every converted live file carries zero native title= writes, including shipworks;
-//   • the converted wiring is present (data-why writers + keyboard seats), via the check module's
-//     own audit so the two can never drift;
 //   • KEYBOARD FOCUS reveals the converted whys through the REAL shared reveal
 //     (src/ui/whyReveal.js) for three converted carrier shapes — a galaxyMap action reason
 //     (button), a targetPanel VULN segment (tabindex span), and a stationApp vital act (button) —
 //     and that no second tooltip mechanism appeared.
 //
-// Run directly: node test/native-title-sweep.test.mjs   (also run by scripts/check-ui-native-titles.mjs)
+// Run directly: node test/native-title-sweep.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
-import {
-  NATIVE_TITLE_RE, nativeTitlePropWrites, BANNED_FILES, ALLOWLIST, auditNativeTitles,
-} from '../scripts/check-ui-native-titles.mjs';
-
-const src = (rel) => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+import { NATIVE_TITLE_RE, nativeTitlePropWrites } from '../scripts/check-ui-native-titles.mjs';
 
 // ── 1. the ban regex: real writes in, false positives out ────────────────────────────────────
 test('ban regex matches native title writes and rejects hyphenated data attributes', () => {
@@ -45,23 +37,7 @@ test('property-form inspector catches el.title writes and exempts teardown clear
   assert.deepEqual(writes('el.title = undefined;'), [], 'clearing to undefined is teardown');
 });
 
-// ── 2. the live files are clean; the shim file is exactly as dirty as its debt ────────────────
-test('banned live files carry zero native titles in both forms', () => {
-  for (const rel of BANNED_FILES) {
-    const body = src(rel);
-    const attrHits = [...body.matchAll(new RegExp(NATIVE_TITLE_RE.source, 'g'))];
-    assert.equal(attrHits.length, 0, `${rel} still writes ${attrHits.length} title= attribute(s)`);
-    const propHits = nativeTitlePropWrites(body);
-    assert.equal(propHits.length, 0, `${rel} still writes .title at line(s) ${propHits.map((p) => p.line).join(', ')}`);
-  }
-});
-
-test('the check module audit passes against the real tree (shared truth with the CLI check)', () => {
-  const { failures } = auditNativeTitles();
-  assert.deepEqual(failures, []);
-});
-
-// ── 3. keyboard focus reveals the converted whys through the REAL reveal ─────────────────────
+// ── 2. keyboard focus reveals the converted whys through the REAL reveal ─────────────────────
 // Hand-rolled DOM (check-ui-effects house pattern, same subset whyReveal touches).
 class FakeStyle {}
 class FakeElement {
