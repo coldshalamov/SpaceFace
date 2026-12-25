@@ -36,11 +36,21 @@ test('a "before" that cannot repeat itself is too noisy, never a regression', ()
   assert.match(result.unjudged[0], /too noisy to judge/);
 });
 
-test('a counter that did not repeat is not judged, and the change is not called proven', () => {
-  const result = run({ control: [checked({ draw: draw({ textures: 51 }) })], after: [checked({ draw: draw({ textures: 60 }) })] });
-  assert.equal(result.failed, false);
+test('a counter that wobbles on "before" allows that much and no more', () => {
+  const wobbly = [checked({ draw: draw({ textures: 51 }) })];
+  const after = (textures) => run({ control: wobbly, after: [checked({ draw: draw({ textures }) })] });
+  for (const textures of [50, 51]) assert.match(after(textures).headline, /^PROVEN/, String(textures));
+  assert.match(after(50).stills[0].notes[0], /wobbled/);
+  assert.match(after(52).headline, /^NOT PROVEN/);
+  assert.match(after(52).unjudged[0], /did not repeat/);
+  assert.equal(after(53).headline, 'COSTS MORE');
+});
+
+test('a blank "before" picture proves nothing', () => {
+  const result = run({ record: [recorded({ colours: 3 })] });
   assert.match(result.headline, /^NOT PROVEN/);
-  assert.match(result.unjudged[0], /did not repeat/);
+  assert.match(result.unjudged[0], /blank/);
+  assert.match(run({ record: [recorded({ colours: 900 })] }).headline, /^PROVEN/);
 });
 
 test('a moved simulation only excuses a difference that was seen', () => {

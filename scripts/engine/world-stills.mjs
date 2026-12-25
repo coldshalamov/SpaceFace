@@ -400,6 +400,13 @@ const INDEX = join(STILL_DIR, 'stills.json');
 const PIXEL_DELTA = Number(argv.delta ?? 4);          // a pixel "changed" when any channel moves more than this (of 255)
 const FAIL_PCT = Number(argv.threshold ?? 0.05);       // FAIL when more than this % of pixels changed
 
+// Distinct colours in a sampled frame: a blank or nearly blank picture would "match" itself for ever.
+function colourCount(buf) {
+  const { data } = PNG.sync.read(buf), seen = new Set();
+  for (let i = 0; i < data.length; i += 16) seen.add(((data[i] >> 2) << 12) | ((data[i + 1] >> 2) << 6) | (data[i + 2] >> 2));
+  return seen.size;
+}
+
 function diffPngs(expectedBuf, actualBuf) {
   const a = PNG.sync.read(expectedBuf), b = PNG.sync.read(actualBuf);
   if (a.width !== b.width || a.height !== b.height) return { pct: 100, max: 255, diff: null };
@@ -757,6 +764,7 @@ async function main() {
     const id = r.still.id, file = join(STILL_DIR, `${id}.png`);
     if (command === 'record') {
       writeFileSync(file, r.png);
+      row.colours = colourCount(r.png);
       index.stills[id] = { replay: r.still.replay || (r.still.arenaStart ? `arena-start:${r.still.arenaStart}` : r.still.place ? `place:${r.still.place}` : null), tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
         scene: { meshes: r.settle.scene.meshes, triangles: r.settle.scene.tris, authored: r.settle.scene.authored } };
       console.log(`RECORDED ${id}  ${drawText(r.draw)}  fallbacks ${r.fallbacks}  pop ${r.pop.digest} (${r.pop.n} bodies)`);

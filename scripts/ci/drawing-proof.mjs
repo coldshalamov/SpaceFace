@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 export const DEFAULT_STILLS = ['belt-rock-near', 'ships-read-hornet', 'yard-station', 'foundry-r1-t100'];
 const COUNTERS = [['calls', 'draw calls'], ['programs', 'shader programs'], ['textures', 'textures']];
 const DOORS = ['adventure', 'swarm'];
+const BLANK_COLOURS = 64; // fewer in a sampled frame and there is nothing to compare
 const BUDGET_MINUTES = 45; // under the workflow step's 50
 const CHILD_MINUTES = 8; // one still or one door; both finish in a fraction of this when healthy
 
@@ -42,6 +43,7 @@ export function judgeStill(id, r, c, a) {
   if (c.simMoved) return stop('noisy', 'the simulation did not repeat on "before"');
   if (c.changed) return stop('noisy', `"before" differs from itself in ${c.pct.toFixed(3)}% of pixels`);
   if (!drawn(a) || a.pct === undefined) return { ...stop('worse', `"after" could not be drawn and compared: ${a?.error || 'no result'}`), worse: ['broken'] };
+  if (r.colours < BLANK_COLOURS) return stop('unjudged', `the "before" picture is blank or nearly so (${r.colours} colours)`);
   const moved = a.simMoved || (c.sim === r.sim && a.sim !== r.sim);
   const worse = [], unrepeated = [];
   if (a.changed) {
@@ -49,12 +51,15 @@ export function judgeStill(id, r, c, a) {
     out.why.push(`the picture changed (${a.pct.toFixed(3)}% of pixels)`);
   }
   for (const [key, name] of COUNTERS) {
-    const was = r.draw[key], now = a.draw[key];
-    if (c.draw[key] !== was) unrepeated.push(`${name} did not repeat on "before" (${was}, ${c.draw[key]})`);
-    else if (now > was) {
+    // Two "before" runs can differ by a little. A rise past that wobble is a rise; inside it, nothing is known.
+    const was = r.draw[key], again = c.draw[key], now = a.draw[key];
+    const high = Math.max(was, again), wobble = Math.abs(again - was);
+    if (wobble) out.notes.push(`${name} wobbled on "before" (${was}, ${again})`);
+    if (now > high + wobble) {
       if (!worse.includes('cost')) worse.push('cost');
-      out.why.push(`${name} rose ${was} -> ${now}`);
-    } else if (now < was) out.notes.push(`${name} fell ${was} -> ${now}`);
+      out.why.push(`${name} rose ${high} -> ${now}`);
+    } else if (now > high) unrepeated.push(`${name} did not repeat on "before" (${was}, ${again}) and "after" is just above it (${now})`);
+    else if (now < Math.min(was, again)) out.notes.push(`${name} fell ${was} -> ${now}`);
   }
   out.notes.push(...unrepeated);
   if (worse.length) {
