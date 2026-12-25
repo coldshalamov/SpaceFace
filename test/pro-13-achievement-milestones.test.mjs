@@ -130,12 +130,6 @@ test('PRO-13: the catalog is a ladder — no counter has two rungs at one target
 });
 
 // ---------------------------------------------------------------------------------------
-// seed 4242: a scripted session earns these through the live ledger
-// ---------------------------------------------------------------------------------------
-
-function mapStorage() {
-  const map = new Map();
-// ---------------------------------------------------------------------------------------
 // The personal-best comparison (the go-beyond fix). These are the semantics the live route
 // depends on; each one was silently wrong before.
 // ---------------------------------------------------------------------------------------
@@ -219,6 +213,13 @@ test('PRO-13 go-beyond: the pre-run map is bounded and max-merged across shells'
   assert.equal(Object.keys(parsed.crucibleBestByRunKey).length, 0,
     'a key past the defensive bound is still refused');
 });
+
+// ---------------------------------------------------------------------------------------
+// seed 4242: a scripted session earns these through the live ledger
+// ---------------------------------------------------------------------------------------
+
+function mapStorage() {
+  const map = new Map();
   return {
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => map.set(String(k), String(v)),
