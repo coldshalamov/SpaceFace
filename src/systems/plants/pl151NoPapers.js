@@ -157,17 +157,14 @@ export function createPl151NoPapers() {
       // No works part lying about: hang the buyer on the live claimed yard (claims.js).
       const claimBodies = this.state?.claims?.bodies;
       if (Array.isArray(claimBodies) && claimBodies.length > 0) {
+        // Only a yard in this sector: another sector's claim would hang the buyer out of reach.
         const sectorId = this.state?.world?.currentSectorId;
-        let pick = null;
         for (const body of claimBodies) {
-          if (!body) continue;
+          if (!body || body.sectorId !== sectorId) continue;
           const x = Number(body.x ?? body.pos?.x);
           const z = Number(body.z ?? body.pos?.z);
-          if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-          if (!pick) pick = { x, z };
-          if (sectorId && body.sectorId === sectorId) { pick = { x, z }; break; }
+          if (Number.isFinite(x) && Number.isFinite(z)) return { x, z };
         }
-        if (pick) return pick;
       }
       for (const e of this._entities(this.state)) {
         if (e?.alive !== false && e?.data?.claim === true) {

@@ -35,7 +35,8 @@ export const pl63CrowdPleaser = {
     const on = lifecycle.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
     on('swarm:broodKills', (p) => this._onBroodKills(p));
-    on('run:ended', () => { this._kills.length = 0; });
+    // The next run starts its clock again, so the last flash's cooldown ends with this one.
+    on('run:ended', () => { this._kills.length = 0; this._lastFlashAt = -Infinity; });
   },
 
   update: eventOnly,

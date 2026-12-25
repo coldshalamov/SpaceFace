@@ -57,7 +57,8 @@ export const pl08Applause = {
     const station = this._stationNear(pos, s);
     if (!station) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    if (now - this._lastAt < PL08_TUNING.cooldownS) return;
+    // A new or loaded game winds the clock back; an old clap must not hold the room silent.
+    if (now >= this._lastAt && now - this._lastAt < PL08_TUNING.cooldownS) return;
     this._lastAt = now;
     this.bus.emit(PL08_APPLAUSE_EVENT, { stationId: station.data?.stationId || null, flashes: 2, t: now });
     this.bus.emit('station:sideEvent', { kind: 'applause_flash', stationId: station.data?.stationId || null, flashes: 2, t: now });

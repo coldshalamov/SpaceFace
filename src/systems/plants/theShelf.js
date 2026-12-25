@@ -172,7 +172,8 @@ export const theShelfPlant = {
     if (e && e.data && e.data.swarmFloorPad && e.data.swarmFloorPad.label === 'THE SHELF — KEPT') {
       delete e.data.swarmFloorPad;
     }
-    if (onExhale) {
+    // Another hull scooping a shelved item ends its stay, but it is not the pilot taking it back.
+    if (onExhale && (p.collectorId == null || p.collectorId === s.playerId)) {
       this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.6, rate: 1.0 });
       this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'takenBack', entityId: id, t: now });
     }
