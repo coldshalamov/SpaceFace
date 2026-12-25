@@ -226,8 +226,9 @@ test('a terminating graze follows relative slip and its scratch rotates with the
   w.system._onProjectileHit(shown);
   assert.equal(fans.length, 1);
   // Sparks leave on the reflected direction (bc15703227), turned with the hull that was struck.
-  assert.ok(Math.cos(fans[0][2]) < 0, 'they keep running the way the hull slid past');
-  assert.ok(Math.sin(fans[0][2]) < 0, 'and come off the struck plate, which now faces -Z');
+  // A 160 WU/s slip against an 800 WU/s round: mostly along the slide, a little off the plate.
+  assert.ok(Math.cos(fans[0][2]) < -.95, 'they keep running the way the hull slid past');
+  assert.ok(Math.sin(fans[0][2]) < -.1, 'and lift off the struck plate, which now faces -Z');
   assert.equal(leaders.length, 0, 'no reflected leader or unreported exit');
   const presenter = w.system._weaponPresenter;
   const marks = presenter.scorches.slots.filter(s => s.alive);

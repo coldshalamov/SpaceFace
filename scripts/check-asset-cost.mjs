@@ -7,7 +7,7 @@ import { WHOLE_SHIP_LOD_FAMILY_BY_FILE } from '../src/data/wholeShipVisualIdenti
 // Existing violations, keyed by source and tier. Values are the maximum existing distance
 // from the permitted band; null records a missing tier. Remove entries as assets are fixed.
 // Re-measured 2026-12-25: 4552a476f2 stripped collapsed faces from the LOD0 bodies, which raised
-// these ratios with no lower tier gaining a triangle since 243462c227.
+// these ratios. Against 243462c227 only the Kestrel's LOD1 grew (+322, under a LOD0 that grew +1156).
 const RATCHET = Object.freeze({
   "wholeships/apron_shuttle.glb:lod1": 0.15151369,
   "wholeships/apron_shuttle.glb:lod2": 0.03041214,

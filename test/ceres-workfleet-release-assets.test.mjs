@@ -108,6 +108,11 @@ for (const [part, key] of parts) {
     assert.deepEqual(certificate.collision.boxes.map(box => [box.name, ...box.centerWU, ...box.sizeWU]),
       (asset.states?.open ?? asset).boxes.map(box => [box.id, ...vector(box.center), ...vector(box.size)]),
       'certificate boxes are the contract colliders');
+    assert.deepEqual(certificate.states, asset.states ?? {}, 'every collider state the hull was built to, stowed load included');
+    assert.deepEqual(certificate.strictClearVolumes, asset.clearVolumes ?? {}, 'and every lane it was built to leave clear');
+    assert.deepEqual(certificate.dimensionsWU, vector(asset.dimensions), 'at the contract size');
+    assert.deepEqual(certificate.socketsWU,
+      Object.fromEntries(Object.entries(asset.sockets).map(([name, at]) => [name, vector(at)])), 'with its sockets where the game reads them');
     assert.equal(certificate.sourceScale, 2);
     const sourceParents = parents(source);
     const sourceNodes = new Map(source.nodes.map(node => [node.name, node]));
