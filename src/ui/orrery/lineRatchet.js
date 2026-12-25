@@ -83,9 +83,7 @@ const buildStyles = () => `
 .orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); }
 .orr-ratchet__esc { fill:rgb(188 211 210 / .18); }
 .orr-ratchet__esc.is-lit { fill:var(--visor-ice,#a9edf4); }
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion) .orr-ratchet__esc { transition:fill 110ms ease-out; }
-}
+html:not(.sf-reduce-motion) .orr-ratchet__esc { transition:fill 110ms ease-out; }
 .orr-ratchet.is-burning .orr-ratchet__esc.is-lit { fill:var(--dp-lamp-hot,#ffd98c); }
 .orr-ratchet__pawl { fill:rgb(240 236 224 / .94); stroke:rgb(3 9 14 / .75); stroke-width:1; }
 .orr-ratchet__pulse { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:3; opacity:0; transform-origin:${C}px ${C}px; }

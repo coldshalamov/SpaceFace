@@ -24,12 +24,8 @@ body.sf-boot-open :is(#hud, #toasts, #alerts, #screens) { content-visibility:hid
 body.sf-boot-open :is(#hud, #screens) * { animation-play-state:paused !important; }
 #boot-overlay[data-loading-scene] .sf-place__fit { opacity:1; transition:none; transform-origin:74% 44%; }
 #boot-overlay[data-launch-room="pit-bay"] .sf-place__fit { transform-origin:80% 32%; --approach:1.24; }
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion) #boot-overlay[data-loading-scene] .sf-place__fit { animation:launch-approach 22s ease-out both; }
-}
-@media (prefers-reduced-motion:reduce) {
-  #boot-overlay[data-loading-scene] .sf-place * { animation:none !important; }
-}
+html:not(.sf-reduce-motion) #boot-overlay[data-loading-scene] .sf-place__fit { animation:launch-approach 22s ease-out both; }
+html.sf-reduce-motion #boot-overlay[data-loading-scene] .sf-place * { animation:none !important; }
 /* Continue: your ship on the plinth, in the painting's own coordinates. */
 .boot-berth { position:absolute; left:54.5%; top:28%; width:40%; height:40%; object-fit:contain;
   filter:brightness(.82) sepia(.18) drop-shadow(0 .5vw .5vw rgb(0 0 0 / .8)); animation:boot-berth-in .3s ease-out; }
@@ -56,14 +52,12 @@ html.sf-reduce-motion .boot-berth { animation:none; }
 
 /* Before the first receipt and during long waits, a glint travels along the track.
    Only measured work moves the fill. */
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay:not([data-loading-stage]) .boot-progress::before,
-  html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay
-    :is(.boot-progress:not([aria-valuenow]), .boot-progress-row[data-stalled] .boot-progress)::before {
-    content:""; position:absolute; inset:0; width:40%;
-    background:linear-gradient(90deg,transparent,#ffdb87,transparent);
-    animation:boot-progress-sweep 1.6s ease-in-out infinite;
-  }
+html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay:not([data-loading-stage]) .boot-progress::before,
+html:not(.sf-reduce-motion):not(.sf-reduce-flash) #boot-overlay
+  :is(.boot-progress:not([aria-valuenow]), .boot-progress-row[data-stalled] .boot-progress)::before {
+  content:""; position:absolute; inset:0; width:40%;
+  background:linear-gradient(90deg,transparent,#ffdb87,transparent);
+  animation:boot-progress-sweep 1.6s ease-in-out infinite;
 }
 @media (forced-colors:active) {
   #boot-overlay .boot-progress { outline:1px solid CanvasText; }

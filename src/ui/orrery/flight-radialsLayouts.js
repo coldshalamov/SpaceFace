@@ -95,9 +95,6 @@ ${W}:has(.sf-wradial__wedge:is(:hover, :focus-visible)) .sf-wradial__hub:hover .
 /* ── reduced motion: every added state arrives instantly ────────────────────────────────────── */
 html.sf-reduce-motion body .sf-wradial__hub,
 html.sf-reduce-motion body .sf-wradial__face { transition:none; }
-@media (prefers-reduced-motion: reduce) {
-  ${W} .sf-wradial__hub, ${W} .sf-wradial__face { transition:none; }
-}
 `;
 
 const RADIAL_OWNS_FRAME_SEL = '#sf-commsfan.is-open, .sf-drawer--haildeck.is-open, .sf-wradial:not([hidden]), #sf-context-wheel:not([hidden])';

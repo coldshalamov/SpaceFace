@@ -210,7 +210,7 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
   80% { transform: scaleX(.84); }
   100% { transform: scaleX(1); }
 }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+@media (forced-colors: none) {
   html:not(.sf-reduce-motion):not(.sf-reduce-flash)
     .screen:is(.k-screen,.dp-frame):is(.sf-screen--visible,.sf-screen--exiting):not(.of-title)::after {
     content: ""; position: absolute; pointer-events: none; z-index: 3;

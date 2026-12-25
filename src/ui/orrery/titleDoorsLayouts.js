@@ -36,6 +36,8 @@ const SWIPE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" 
 export const TITLE_SWIPE_MASK = `url("data:image/svg+xml,${encodeURIComponent(SWIPE_SVG)}")`;
 const STYLE_ID = 'sf-orrery-title-doors-layouts';
 const T = 'html body #screens .of-title.orr-title--doors';
+// T and everything built from it starts at html, so the Motion class goes on that html, not above it.
+const still = (selector) => selector.replace(/^html /, 'html.sf-reduce-motion ');
 const BONE = '236 230 216';
 const GOLD = 'var(--dp-hand, #f2b950)';
 /* The frame's own outer gutter (--dp-margin, 64px by the frame's size step: 48px on a 1440 window).
@@ -465,12 +467,6 @@ ${T}:not([data-title-lit="motion"]) button.of-door .of-door__air {
   transform:none !important; transition:none !important; }
 ${T}:not([data-title-lit="motion"]) .of-door__air::before,
 ${T}:not([data-title-lit="motion"]) .of-door__air::after { animation:none !important; }
-@media (prefers-reduced-motion:reduce) {
-  ${T} .k-world--plate, ${T} .of-hangar-light::before, ${T} .of-hangar-light::after,
-  ${DOOR} .of-door__air::before, ${DOOR} .of-door__air::after, ${DOOR} .of-door__air > i,
-  ${DOOR} .of-door__air, ${DOOR} > :is(.of-door__art,.of-door__name)::before {
-    animation:none !important; transition:none !important; transform:none !important; }
-}
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
 ${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
@@ -480,12 +476,13 @@ ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-do
 }
 ${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
 /* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
-html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN}, html.sf-reduce-motion ${T} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
-html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
+${still(T)} .k-world--plate { animation:none !important; transition:none !important; transform:none !important; }
+${still(DOOR)}, ${still(DOOR)} > *, ${still(ROW_BTN)}, ${still(T)} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
+${still(DOOR)} > :is(.of-door__art, .of-door__name)::before, ${still(DOOR)} > .of-door__art::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__air,
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-hangar-light { display:none; }
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__art::before { transform:none !important; }
-html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
+${still(DOOR)}:active, ${still(ROW_BTN)}:active { transform:none !important; }
 /* forced colours: restore system contrast and clear focus borders when spray masks and shadows are stripped */
 @media (forced-colors:active) {
   ${DOOR} { border:1px solid ButtonBorder !important; forced-color-adjust:auto; }

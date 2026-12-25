@@ -320,7 +320,6 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor .orr-cluster__key.is-current .orr-cluster__icon { color:var(--flight-gold); }
 .orr-cluster--visor .orr-cluster__key:is(.is-current,.is-firing,.is-held) .arsenal-core { color:#fff9de; }
 .orr-cluster--visor .orr-cluster__key:is(.is-cooldown,.is-empty,.is-locked) .arsenal-core { color:inherit; }
-@media (prefers-reduced-motion:reduce) { .orr-visor__more svg { transition:none; } }
 html.sf-reduce-motion .orr-visor__more svg { transition:none; }
 .orr-visor__more:is(:hover,:focus-visible), .orr-cluster__key:is(:hover,:focus-visible) { color:white; }
 .orr-visor__more:focus-visible, .orr-cluster__key:focus-visible { outline:2px solid #acfbff; outline-offset:-1px; }
@@ -350,9 +349,6 @@ html.sf-reduce-motion .orr-visor__more svg { transition:none; }
 @media (prefers-contrast: more) {
   .orr-cluster--visor { --backing:#03080c; --visor-copy:white; }
   .orr-visor__readouts, .orr-cluster__keys { background:#03080c; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orr-cluster--visor *, .orr-cluster--visor *::before { animation:none !important; transition:none !important; }
 }
 html.sf-reduce-motion .orr-cluster--visor *, html.sf-reduce-motion .orr-cluster--visor *::before,
 html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
