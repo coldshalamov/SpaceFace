@@ -398,7 +398,7 @@ async function waitForRenderWarmup(page) {
       ? Math.max(0, renderSys._meshBuildQueue.length - (renderSys._meshBuildQueueHead || 0))
       : 0;
     let authoredUpgradeQueue = { pending: 0, running: false };
-    let precompileKeepAlive = { retainedCanopyVariants: 0, variants: [] };
+    let precompileKeepAlive = { retainedPipelines: [], programs: [] };
     try {
       const queueStats = window.__SF_GET_AUTHORED_UPGRADE_QUEUE_STATS__;
       if (typeof queueStats === 'function') authoredUpgradeQueue = queueStats(render && render.scene);

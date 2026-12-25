@@ -316,13 +316,8 @@ adding or removing a module, rebuild the startup graph (`node scripts/gen-game-g
    headless against the declared programs. That shows program links only, so the fight above
    still judges uploads and held draws. The programs they lacked landed in 5d1b29b8fb (table 61
    of 64), and `test/flight-program-table.test.mjs` fails if one of those would link late.
-   - **Delete, already in the table:** weapon projectiles; beams; authored opaque; the bomb
-     and action meshes; ship aux (the shield bubble); late world's wormhole (with
-     `retainedWormholePipeline` and its use in `flightCook.js`) and 47A spindle.
-   - **Delete, no rows:** canopy. Twelve of its 22 layouts are in the table. The other ten are
-     sheen, iridescence, anisotropy, clearcoat or specular maps and object-space normals. No
-     code sets any of these on a material, and of 1,577 ship, place, works and VFX model files
-     none the game loads carries them.
+   Those the table already held (weapon projectiles, beams, authored opaque, bomb and action
+   meshes, shield bubble, wormhole, 47A spindle, canopy) are deleted.
    - **Delete, rows landed:** the VFX salvo and the gas and density waits beside it. Keep
      `createVfxPrecompileSalvo`, which the bake draws rows from. Its plain plow-rim specimen
      needs no row, since real rimmed rocks are in the table.

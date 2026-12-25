@@ -768,9 +768,6 @@ test('the current picture is touched before pool leaves and never reads the prev
   const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').some(part => part.startsWith('sf-body-surface-')));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
-  const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
-  assert.ok(wormhole?.material.uniforms.uL1, 'the exact Adventure target warms the late background lens');
-  assert.equal(scene.getObjectByName(wormhole.name), undefined);
   assert.deepEqual(seen.map(mesh => mesh.id), [picture.id],
     'future crowd finishes compile on the live target without synthetic uploads or touches');
   assert.equal(receipt.result.touched, 1);

@@ -3,10 +3,7 @@ import {
   bindOpeningEnvironment, captureGpuResidencyPass, collectAdmissionUnitsPaced,
   createSpeculativeQueue, prepareStartupGpuResidency, retryPendingExactTouch, yieldToBrowser,
 } from './residencyManager.js';
-import {
-  retainedWormholePipeline,
-  syncVisiblePointLightBudget,
-} from './precompile.js';
+import { syncVisiblePointLightBudget } from './precompile.js';
 import {
   assertMobileOpeningGraphicsHealthy,
   captureDeferredArrival,
@@ -153,7 +150,6 @@ export function createFlightCook(owner, {
       });
       syncVisiblePointLightBudget(scene, state.settings?.video);
       const layouts = roots.concat(crowd?.draws || []);
-      if (state.run?.kind === 'adventure') layouts.push(retainedWormholePipeline(renderer));
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
         { isActive, upload, leavesOnly, yieldToMain, gpuPass });
     } finally {
