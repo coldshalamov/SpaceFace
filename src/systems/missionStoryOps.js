@@ -1492,13 +1492,6 @@ export const missionStoryOps = {
         category: 'personal',
         ttl: 8,
       });
-      this.bus.emit('mission:setPieceTravelLine', {
-        missionId: mission.id,
-        witnessId: cause.witnessId || null,
-        witnessName: cause.witnessName || null,
-        text: cause.travelText,
-        ...setPieceEventFields(mission),
-      });
     }
   },
 

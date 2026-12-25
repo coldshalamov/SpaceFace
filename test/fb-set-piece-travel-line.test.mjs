@@ -73,10 +73,10 @@ test('FB-137 seed 4242: the spoken travel line draws one secondary ribbon that c
   const h = flightSim();
   const { state, bus } = h;
   const spoken = [];
-  bus.on('mission:setPieceTravelLine', (p) => spoken.push(p));
   try {
     const mission = acceptBeat1(h);
     assert.ok(mission, 'the beat-1 leg is active');
+    bus.on('comms:popup', p => { if (p.text === mission.cause.travelText) spoken.push(p); });
 
     // Never for an unspoken line — the flag is the gate, not the archetype.
     h.player.pos.x = 100; h.player.pos.z = 50;
@@ -87,7 +87,7 @@ test('FB-137 seed 4242: the spoken travel line draws one secondary ribbon that c
     // Enter the destination sector: the witness speaks once and the ribbon appears.
     bus.emit('sector:enter', { sectorId: DEST_SECTOR });
     assert.equal(spoken.length, 1, 'one travel-line event for one spoken transition');
-    assert.equal(spoken[0].missionId, mission.id);
+    assert.equal(spoken[0].sender, mission.cause.witnessName || 'Witness');
     assert.equal(mission.cause.travelLineSpoken, true);
     assert.equal(mission.cause.travelLineTo, DEST_STATION,
       'the durable berth fact rides the same save path as the spoken flag');
