@@ -11,6 +11,8 @@ import { understoryGardens, spawnGarden } from '../src/systems/faction_understor
 import { vergeCourt, VERGE_PERMIT_TIERS } from '../src/systems/faction_verge.js';
 import { ARCHIVE_INDEX_HEAD } from '../src/data/factions/archive.js';
 import { VAEL_OVERRIDE_HEAD } from '../src/data/factions/vael.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { FRONTIER_WELD_HEAD } from '../src/data/factions/free.js';
 
 const owners = [archiveRedaction, vaelLiens, frontierHomesteads, understoryGardens, vergeCourt];
@@ -133,7 +135,6 @@ test('Adventure homestead admission resumes after Survival without resetting cam
 
 for (const [owner, head, event] of [
   [archiveRedaction, ARCHIVE_INDEX_HEAD, 'archive:indexRead'],
-  [vaelLiens, VAEL_OVERRIDE_HEAD, 'vael:overrideThrust'],
   [frontierHomesteads, FRONTIER_WELD_HEAD, 'frontier:welded'],
 ]) test(`equipped ${head.id} works and revokes a dead target`, () => {
   const f = boot([owner]);
@@ -151,10 +152,25 @@ for (const [owner, head, event] of [
     }
     f.sim.step();
     assert.equal(events.length, 1);
-    if (owner === vaelLiens) assert.ok(target.vel.x > 0);
     target.alive = false;
     f.sim.step();
     assert.equal(events.length, 1, 'dead target cannot receive another head action');
+  } finally { f.sim.dispose(); }
+});
+
+// Swarm sells the Override Head, so its thrust must not depend on the Adventure-only Vael desk.
+for (const kind of ['survival', 'adventure']) test(`equipped head_override fires the held body's thrusters in ${kind}`, () => {
+  const f = boot([tetherGameplay], { kind });
+  try {
+    const target = body(f.sim);
+    f.player.data.lineHeadId = VAEL_OVERRIDE_HEAD.id;
+    f.state.player.tether = { active: true, targetId: target.id };
+    f.state.input.aimAngle = 0;
+    f.sim.step();
+    const [push] = consumePhysicsCommand(target)?.impulses || [];
+    assert.ok(push && Math.abs(push.x - target.mass * VAEL_OVERRIDE_HEAD.thrustAccel / 60) < 1e-6,
+      `one step of thrust along the helm (${push?.x})`);
+    assert.equal(push.z, 0);
   } finally { f.sim.dispose(); }
 });
 

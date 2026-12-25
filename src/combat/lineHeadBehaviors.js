@@ -5,6 +5,7 @@
 // welds live on state.combat.lineHeadTies. Coupler and Clamp use native tether webs.
 
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { VAEL_OVERRIDE_HEAD } from '../data/factions/vael.js';
 import { queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { entityListPosition } from '../core/entityQuery.js';
 
@@ -238,6 +239,15 @@ export function tickLineHeadBehaviors(state, attachments, dt, bus) {
       if (p >= 0 && p < winnerPos) { winnerPos = p; winner = other; }
     }
     if (winner) tryWeldTie(state, player, held, winner, bus);
+  }
+
+  // Override: while the Line holds a body, your helm fires its thrusters. Both modes sell this
+  // head, so it lives here and not in the Vael desk, which never runs in a Swarm arena.
+  if (headId === VAEL_OVERRIDE_HEAD.id && held && held.alive !== false) {
+    const aim = Number(state.input?.aimAngle) || 0;
+    const push = massOf(held) * VAEL_OVERRIDE_HEAD.thrustAccel * dt;
+    queuePhysicsImpulse(held, { x: Math.cos(aim) * push, y: 0, z: Math.sin(aim) * push },
+      { source: 'lineHead:override' });
   }
 
   // Magnet: pull up to MAGNET_MAX_PULLS loose junk gently toward the held body, throttled to 4 Hz.

@@ -334,12 +334,13 @@ test('head_sympathy shares 35% of the impulse delta both ways', () => {
 
 test('every LINE_HEADS row has a consumer path in lineHeadBehaviors or an existing owner', () => {
   // Catalog census: train/staple/hook/weld/hide/split/ring/rot/accrete/lawful/share are this
-  // module; scan_provenance/fire_held_thrusters/two_lines/standard have their own owners.
+  // module (and so is fire_held_thrusters); scan_provenance/two_lines/standard have their own owners.
   const consumed = new Set([
     'train', 'staple_pair', 'hook_ship', 'weld_on_touch', 'hide_mass', 'split_on_slam',
     'ring_on_slam', 'sticky_rot', 'accrete_junk', 'lawful_mark', 'share_momentum',
+    'fire_held_thrusters',
   ]);
-  const preOwned = new Set(['standard', 'scan_provenance', 'fire_held_thrusters', 'two_lines']);
+  const preOwned = new Set(['standard', 'scan_provenance', 'two_lines']);
   for (const head of LINE_HEADS) {
     assert.ok(consumed.has(head.behavior) || preOwned.has(head.behavior),
       `${head.id} (${head.behavior}) has no physics/gameplay consumer`);

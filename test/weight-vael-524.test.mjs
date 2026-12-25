@@ -5,8 +5,8 @@
 //                           Page Nine, the Override Head, hull-script dressing
 //   systems/faction_vael.js the tender telegraphs and clamps +mass; a thrown anchor
 //                           transfers the debt — LIEN TRANSFERRED; payoff and cut-loose
-//                           both end the clamp; the Override Head flies a held ship's
-//                           own thrusters
+//                           both end the clamp
+//   combat/lineHeadBehaviors.js  the Override Head flies a held ship's own thrusters
 //
 // Run: node --test test/weight-vael-524.test.mjs
 
@@ -15,7 +15,6 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
-import { syncEntityTags } from '../src/core/entityQuery.js';
 import {
   vaelLiens,
   ensureVaelState,
@@ -28,6 +27,8 @@ import faction, {
   VAEL_OVERRIDE_HEAD,
   VAEL_HULL_SCRIPT,
 } from '../src/data/factions/vael.js';
+import { tickLineHeadBehaviors } from '../src/combat/lineHeadBehaviors.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 const SEED = 4242;
 
@@ -186,20 +187,20 @@ test('paying off or cutting loose both end the clamp — on different terms', ()
 });
 
 test('Override Head: a held ship answers your helm with its own thrusters', () => {
-  const { sim, state, player } = boot();
+  const { sim, state, bus, player } = boot();
   try {
     player.data = { ...(player.data || {}), lineHeadId: VAEL_OVERRIDE_HEAD.id };
-    syncEntityTags(state, player); // a post-spawn head stamp re-tags the holder (ships.js does the same)
     const held = sim.spawn({
       type: 'ship', team: 2, pos: { x: 60, z: 0 }, radius: 14, mass: 30,
       hull: 100, hullMax: 100, collides: true, data: {},
     });
     state.player.tether = { active: true, targetId: held.id };
     state.input.aimAngle = Math.PI / 2; // helm hard to port
-    sim.step();
-    assert.ok(Math.abs(held.vel.z - VAEL_OVERRIDE_HEAD.thrustAccel / 60) < 1e-9,
+    tickLineHeadBehaviors(state, null, 1 / 60, bus);
+    const [push] = consumePhysicsCommand(held)?.impulses || [];
+    assert.ok(push && Math.abs(push.z - held.mass * VAEL_OVERRIDE_HEAD.thrustAccel / 60) < 1e-9,
       'the held ship burns its own drive where you point');
-    assert.ok(Math.abs(held.vel.x) < 1e-9);
+    assert.ok(Math.abs(push.x) < 1e-9);
   } finally {
     sim.dispose();
   }
