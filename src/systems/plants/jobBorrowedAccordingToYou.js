@@ -53,9 +53,17 @@ export const jobBorrowedAccordingToYou = {
     on('tether:broken', (p) => { if (theirs(p)) this._onLineCut(); });
   },
 
+  // The cradle itself, or nothing: a lost body's number can be handed to another.
+  _cradle() {
+    const body = this._cradleId != null && this.state?.entities?.get(this._cradleId);
+    return body && body.alive !== false && body.pos && body.data?.jobCradle ? body : null;
+  },
+
   _payDebt() {
     const state = this.state;
     if (!state || this._done || !this._spawned || this._lineCut) return;
+    const cradle = this._cradle();
+    if (!cradle) return;
     if (shortOfCredits(this, state, J13_BORROWED_TUNING.debtCr)) return;
     state.world.cradleReturned = true;
     state.world.tolliverRemembers = 'paid';
@@ -66,12 +74,9 @@ export const jobBorrowedAccordingToYou = {
       this.bus.emit(J13_BORROWED_SETTLED, { method: 'paid', t: Number(state.simTime) || 0 });
       this.bus.emit('toast', { text: 'Debt settled. Cradle back on the crescent.', kind: 'good', ttl: 4 });
     }
-    const cradle = this._cradleId != null && state.entities.get(this._cradleId);
-    if (cradle && cradle.pos) {
-      cradle.pos.x = J13_BORROWED_TUNING.crescent.x;
-      cradle.pos.z = J13_BORROWED_TUNING.crescent.z;
-      if (cradle.vel) { cradle.vel.x = 0; cradle.vel.z = 0; }
-    }
+    cradle.pos.x = J13_BORROWED_TUNING.crescent.x;
+    cradle.pos.z = J13_BORROWED_TUNING.crescent.z;
+    if (cradle.vel) { cradle.vel.x = 0; cradle.vel.z = 0; }
   },
 
   _onLineCut() {
@@ -117,8 +122,8 @@ export const jobBorrowedAccordingToYou = {
 
     if (this._done) return;
     const tug = this._tugId != null && state.entities.get(this._tugId);
-    const cradle = this._cradleId != null && state.entities.get(this._cradleId);
-    if (!cradle || cradle.alive === false || !cradle.pos) return;
+    const cradle = this._cradle();
+    if (!cradle) { holdPlantOffer(this, 'borrowed', false); return; }
     if (!cradle.vel) cradle.vel = { x: 0, z: 0 };
 
     // The exact hail, once, when the player first comes close enough to hear it.

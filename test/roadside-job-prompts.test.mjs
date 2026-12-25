@@ -12,6 +12,7 @@ import { jobFreeLunch, J13_LUNCH_TUNING as LUNCH } from '../src/systems/plants/j
 import { jobFiveMinutesLate, J13_LATE_TUNING as LATE } from '../src/systems/plants/jobFiveMinutesLate.js';
 import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/plants/jobSecondOwnerHull.js';
 import { pl87Copycat } from '../src/systems/plants/pl87Copycat.js';
+import { jobBorrowedAccordingToYou, J13_BORROWED_TUNING as BORROW } from '../src/systems/plants/jobBorrowedAccordingToYou.js';
 
 function boot(plant, sectorId, at) {
   const bus = createBus();
@@ -115,6 +116,33 @@ test('the kid gets the lamps, and leaving takes the card down', () => {
   h2.tick(1);
   assert.equal(h2.find('plants:pl87:triedAndFailed').length, 1, 'live thrown collision receipt triggers Copycat');
   h2.close();
+});
+
+const atCradle = () => boot(jobBorrowedAccordingToYou, BORROW.sector, { x: BORROW.anchor.x + 100, z: BORROW.anchor.z });
+
+test('Tolliver takes the debt from the card, once', () => {
+  const h = atCradle();
+  h.tick(1); h.pick('payDebt');
+  h.bus.emit('jobs13:borrowed:payDebt', {});
+  h.tick(2);
+  assert.equal(h.cards.size, 0, 'paid, the card stays down');
+  assert.deepEqual(h.find('economy:chargeCredits').map(e => e.payload.amount), [600]);
+  assert.equal(h.find('jobs13:borrowed:settled')[0].payload.method, 'paid');
+  h.close();
+});
+
+test('a lost cradle takes the card down, and nothing is charged for the body that got its number', () => {
+  const h = atCradle();
+  h.tick(1);
+  assert.equal(h.cards.size, 1);
+  const stranger = { id: h.inst._cradleId, alive: true, data: {}, pos: { x: 5, z: 5 }, vel: { x: 0, z: 0 } };
+  h.state.entities.set(stranger.id, stranger);
+  h.bus.emit('jobs13:borrowed:payDebt', {});
+  assert.equal(h.find('economy:chargeCredits').length, 0);
+  assert.deepEqual(stranger.pos, { x: 5, z: 5 }, 'somebody else is not moved to the crescent');
+  h.tick(1);
+  assert.equal(h.cards.size, 0);
+  h.close();
 });
 
 test('every answer crosses to the simulation worker', () => {
