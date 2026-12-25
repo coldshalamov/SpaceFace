@@ -5463,6 +5463,10 @@ export const chartScreen = {
     // A long route mirrors up to ten ticks late, so a route message paints twice.
     const wakeRoute = () => { wake(); clearTimeout(chartScreen._routeRepaint); chartScreen._routeRepaint = setTimeout(wake, 250); };
     for (const event of ['nav:routeChanged', 'nav:routeExecutor', 'nav:routeInvalidated']) on(event, wakeRoute);
+    // A dropped route answers only here, and a mark on a drifting hull sends it every tick: one late paint.
+    on('nav:waypoint', () => {
+      chartScreen._courseRepaint ||= setTimeout(() => { chartScreen._courseRepaint = 0; wake(); }, 250);
+    });
     for (const event of ['sector:enter', 'encounter:spawned', 'claim:raidWarning', 'faction:aggro']) on(event, wake);
   },
 
@@ -5473,6 +5477,7 @@ export const chartScreen = {
     this._busUnsubs = [];
     this._killUnsub = null;
     clearTimeout(this._routeRepaint);
+    this._courseRepaint = clearTimeout(this._courseRepaint);
   },
 
   /**

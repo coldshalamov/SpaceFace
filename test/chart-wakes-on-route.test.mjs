@@ -39,3 +39,36 @@ test('a plotted, engaged, dropped or completed route repaints the open chart', (
     Object.assign(chartScreen, { refresh, _wake, _ctx });
   }
 });
+
+// A course set from the open chart drops the plotted route and arms a fix; the sector owner says so
+// only on nav:waypoint, and that answer lands after the click too.
+test('a course set on the open chart, which drops the route, repaints it', () => {
+  const bus = createBus();
+  let paints = 0;
+  const { refresh, _wake, _ctx } = chartScreen;
+  chartScreen.refresh = () => { paints += 1; };
+  chartScreen._wake = () => {};
+  chartScreen._ctx = { bus };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    chartScreen._subscribeKills();
+    const state = { nav: { waypoint: null, route: { legs: [{}] }, autoTravel: true },
+      world: { currentSectorId: 'sector_helios_span' }, entities: new Map() };
+    world._onSetCourse.call({ bus, state }, { pos: { x: 40, z: 60 }, label: 'Fix' });
+    assert.equal(state.nav.route, null);
+    mock.timers.tick(250);
+    assert.equal(paints, 1);
+    // A mark that follows a drifting hull speaks every tick; the chart must not paint per message.
+    for (let i = 0; i < 30; i++) bus.emit('nav:waypoint', state.nav.waypoint);
+    mock.timers.tick(250);
+    assert.equal(paints, 2);
+    bus.emit('nav:waypoint', null);
+    chartScreen._unsubscribeKills();
+    mock.timers.tick(250);
+    assert.equal(paints, 2, 'a closed chart drops its pending paint');
+  } finally {
+    mock.timers.reset();
+    chartScreen._unsubscribeKills();
+    Object.assign(chartScreen, { refresh, _wake, _ctx });
+  }
+});
