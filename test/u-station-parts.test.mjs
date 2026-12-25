@@ -13,6 +13,7 @@ import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { economy, serviceUnitCr } from '../src/systems/economy.js';
+import { heat } from '../src/systems/heat.js';
 import { createStationParts } from '../src/systems/stationParts.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '../src/data/collisionProxyManifests.js';
@@ -515,4 +516,57 @@ test('ramming the tank at speed hurts it and is a station crime; a slow bump and
     assert.ok(!assaults.some((p) => p.attackerId === rock.id && p.victimId === tank.id),
       'the ambient rock itself is never charged as the player’s crime');
   }
+});
+
+// A committed ram bursts the tank in fewer passes than the three a shove-about needs to become a
+// case, so the wreck itself has to be judged.
+test('ramming the tank to pieces is a crime the station answers', async (t) => {
+  const parts = createStationParts();
+  const sim = createSimulation({ seed: 4242, systems: [parts, physics, combat, collisionConsequences, lawSecurity, heat] });
+  t.after(() => {
+    sim.registry.get('collisionConsequences')?.destroy?.();
+    sim.registry.get('physics')?._sg02?.dispose?.();
+    sim.dispose();
+  });
+  const state = sim.state;
+  state.mode = 'flight';
+  if (state.run && typeof state.run === 'object') state.run.kind = 'adventure';
+  state.onboarding = { active: false, finished: true };
+  state.world.currentSectorId = SECTOR_ID;
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  sim.step();
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true);
+  const seen = { impacts: 0, adjudicated: [] };
+  sim.bus.on('law:killedAdjudicated', (p) => seen.adjudicated.push({ ...p }));
+
+  const sector = SECTORS.find((s) => s.id === SECTOR_ID);
+  const stRow = sector.stations.find((s) => s.id === STATION_ID);
+  const pos = sectorLocalToGlobalForSector({ x: 1280, z: -420 }, SECTOR_ID);
+  const station = sim.spawn(makeCatalogStationSpawnSpec(stRow, sector, pos, sectorGlobalOrigin(SECTOR_ID)));
+  for (let i = 0; i < 150; i++) sim.step();
+  const tank = findTank(state, false);
+  assert.ok(tank);
+  const out = norm(tank.pos.x - station.pos.x, tank.pos.z - station.pos.z);
+  const player = sim.spawn({
+    type: 'ship', radius: 6, mass: 18, hull: 600, hullMax: 600, cap: 1000, capMax: 1000, capRegen: 100,
+    collides: true, team: 0, rot: 0, physicsBody: bodySpec(18, 6, 'ship'), data: { name: 'Ram tester' },
+  });
+  state.playerId = player.id;
+  player.isPlayer = true;
+  sim.bus.on('physics:impact', (p) => { if (p.aId === player.id || p.bId === player.id) seen.impacts += 1; });
+  let rams = 0;
+  while (tank.alive !== false && rams < 8) {
+    rams += 1;
+    player.pos.x = tank.pos.x + out.x * 300; player.pos.z = tank.pos.z + out.z * 300;
+    player.vel.x = -out.x * 320; player.vel.z = -out.z * 320;
+    const before = seen.impacts;
+    for (let i = 0; i < 600 && seen.impacts === before && tank.alive !== false; i++) sim.step();
+    for (let i = 0; i < 20; i++) sim.step();
+  }
+  assert.equal(tank.alive, false, 'the ram bursts the tank');
+  assert.equal(seen.adjudicated.length, 1, 'the law judges the burst tank');
+  assert.equal(seen.adjudicated[0].outcome, 'charged');
+  assert.equal(seen.adjudicated[0].kind, 'reckless_kill', 'priced as the station dying to one hard hit');
+  assert.equal(seen.adjudicated[0].victimClass, 'station');
+  assert.ok(state.player.heat > 0, 'the charge lands on the pilot ledger');
 });

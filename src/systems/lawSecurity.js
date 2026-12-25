@@ -3243,7 +3243,10 @@ export const lawSecurity = {
     const harmEvents = collisionKill ? this._recentHarmCount(payload.id, SUSTAINED_HARM_WINDOW_S) : 0;
     const sustainedAssault = collisionKill && harmEvents >= SUSTAINED_HARM_MIN_EVENTS;
     const victim = entityById(state, payload.id);
-    const victimType = payload.type || (victim && victim.type);
+    // A station part is station property; a hard ram breaks one inside the forgiven passes.
+    const brokenPart = (collisionKill && victim?.data?.stationPartId) || null;
+    const victimType = brokenPart ? 'station' : payload.type || (victim && victim.type);
+    const victimClass = brokenPart ? 'station' : payload.victimClass || null;
     if (!LAW_KILL_ADJUDICATION_TYPES.has(victimType)) return;
     // Contracted and run-scoped victims are legal work — their reward owner already priced them.
     if (victim && (missionOwnsReward(victim) || runOwnsReward(victim))) return;
@@ -3282,7 +3285,8 @@ export const lawSecurity = {
     const civilians = civilianKillWitnessesNear(state, pos, state.playerId, witnesses, payload.id, payload.impactorId);
     const witnessStableIds = directWitnessIds(state, [witnesses, civilians]);
     const eyes = witnessStableIds.length > 0;
-    const victimStableId = victimStableIdOf(victim, payload);
+    // A rebuilt part breaks again, and the berth's id would read as the same old case.
+    const victimStableId = brokenPart ? `${victim.data.stationId}:${brokenPart}:${state.tick | 0}` : victimStableIdOf(victim, payload);
     const victimFactionId = (victim && victim.factionId) || payload.factionId || null;
     // Lawful-network victims still charge as lawful_kill when someone saw the act. Collision
     // deaths of ordinary victims charge as reckless_kill — the witnessed outcome is materially
@@ -3315,7 +3319,7 @@ export const lawSecurity = {
         ...(savedHull ? { savedHull, pirate: true, sectorId: currentSectorId(state) } : {}),
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         factionId: victimFactionId,
         witnessed,
         witnessCount: witnessed ? witnessStableIds.length : 0,
@@ -3348,7 +3352,7 @@ export const lawSecurity = {
           outcome: 'lawful',
           victimEntityId: payload.id,
           victimStableId,
-          victimClass: payload.victimClass || null,
+          victimClass,
           stationId: jurisdiction ? jurisdiction.stationId : null,
           witnessCount: witnessStableIds.length,
         });
@@ -3376,7 +3380,7 @@ export const lawSecurity = {
       this._recordUnreportedKill({
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         victimFactionId,
         kind: chargeKind,
         killCause: causality.cause,
@@ -3395,7 +3399,7 @@ export const lawSecurity = {
         outcome: 'no_charge',
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         killCause: causality.cause,
       });
       publishTruth('unwitnessed');
@@ -3422,7 +3426,7 @@ export const lawSecurity = {
         outcome: discovered ? 'discovered' : 'charged',
         victimEntityId: payload.id,
         victimStableId: existing.victimStableId || victimStableId,
-        victimClass: existing.victimClass || payload.victimClass || null,
+        victimClass: existing.victimClass || victimClass,
         factionId: existing.factionId || victimFactionId,
         witnessed: discovered ? false : storedIds.length > 0,
         witnessCount: discovered ? 0 : storedIds.length,
@@ -3467,7 +3471,7 @@ export const lawSecurity = {
         clearlyHostile,
         pos,
         causalTick: Number.isInteger(state.tick) && state.tick >= 0 ? state.tick : 0,
-        payloadVictimClass: payload.victimClass || null,
+        payloadVictimClass: victimClass,
         payloadVictimEntityId: payload.id,
       });
       if (queued === 'queued' || queued === 'duplicate') {
@@ -3481,7 +3485,7 @@ export const lawSecurity = {
         this._recordUnreportedKill({
           victimEntityId: payload.id,
           victimStableId,
-          victimClass: payload.victimClass || null,
+          victimClass,
           victimFactionId,
           kind: chargeKind,
           killCause: causality.cause,
@@ -3513,7 +3517,7 @@ export const lawSecurity = {
       payloadStableId: victimStableId,
       victimEntityId: payload.id,
       victimStableId,
-      victimClass: payload.victimClass || null,
+      victimClass,
       killCause: causality.cause,
       sustainedAssault: sustainedAssault === true,
       harmEvents: collisionKill ? harmEvents : null,
