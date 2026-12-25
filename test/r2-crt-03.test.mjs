@@ -67,22 +67,20 @@ function boot({ stationId = 'station_helios', credits = 0 } = {}) {
   const charges = [];
   const news = [];
   const fines = [];
-  const voices = [];
-  const papers = [];
+  const receipts = [];
   bus.on('economy:chargeCredits', (payload) => {
     charges.push(payload);
     state.player.credits -= payload.amount;
   });
   bus.on('news:publish', (payload) => news.push(payload));
   bus.on('law:fineAssessed', (payload) => fines.push(payload));
-  bus.on('law:voice', (payload) => voices.push(payload));
-  bus.on('law:hullPapers', (payload) => papers.push(payload));
+  bus.on('law:incidentReceipt', (payload) => receipts.push(payload));
 
   const ledger = Object.create(lossPrototype);
   ledger.init({ state, bus, helpers: {} });
   const ships = Object.assign({}, shipsPrototype, { _instSeq: 0 });
   ships.init({ state, bus, helpers: {} });
-  return { state, bus, ledger, ships, charges, news, fines, voices, papers };
+  return { state, bus, ledger, ships, charges, news, fines, receipts };
 }
 
 function markedHull(extraRenown) {
@@ -202,7 +200,8 @@ test('a killed hull is listed with its scars and papers, then bought as that sam
 
   h.state.tick += 1;
   h.bus.emit('customs:submit', { factionId: 'faction_scn', stationId: 'station_helios' });
-  assert.ok(h.voices.some((voice) => voice.text === owned.rapSheetLine));
+  assert.equal(h.receipts.at(-1).outcome, 'customs_complied');
+  assert.equal(h.receipts.at(-1).text, owned.rapSheetLine);
 
   assert.equal(h.ships.setActiveShip(1), true);
   const clean = getDerivedStats(owned.defId, owned.fittings, h.state.player);

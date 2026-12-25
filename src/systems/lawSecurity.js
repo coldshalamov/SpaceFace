@@ -3795,7 +3795,6 @@ export const lawSecurity = {
     const own = ensureState(this.state);
     if (own.hullPapers && own.hullPapers.id === papers.id) return;
     own.hullPapers = papers;
-    this._emit('law:hullPapers', { id: papers.id, line: papers.line });
   },
 
   // The owned hull is the durable copy. Law re-reads it on a sale and on Continue
@@ -4051,16 +4050,13 @@ export const lawSecurity = {
     this._say('bark', 'PATROL: submission acknowledged — manifest read proceeds.',
       `law:customsSubmit:${factionId}:${state.tick | 0}`, factionId);
     const papers = ensureState(state).hullPapers;
-    if (papers && papers.line) {
-      this._say('bark', papers.line, `law:hullPapers:${state.tick | 0}`, factionId);
-    }
     // No incidentId: the direct-receipt lane paints this row on the law card for RECEIPT_TTL_S.
     this._recordReceipt({
       cause: 'customs_scan', outcome: 'customs_complied',
       attackerId: null, targetId: state.playerId,
       patrolId: (payload && payload.patrolId) || null,
       stationId: (payload && payload.stationId) || null,
-      text: 'Compliance recorded — the scan proceeds on your submission.',
+      text: papers?.line || 'Compliance recorded — the scan proceeds on your submission.',
     });
     // AL-STORY-1 — an ordinary submission at the issuing station can also file a physically
     // earned weight slip (the bonus path; clean-hold docking files it earlier on dock:docked).
