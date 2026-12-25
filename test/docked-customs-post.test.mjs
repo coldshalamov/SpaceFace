@@ -76,8 +76,8 @@ test('a clean hold never rolls — zero rng draws on a warm berth', () => {
   const { sys, bus } = harness();
   let rolls = 0;
   sys._rng = () => { rolls += 1; return 0; };
-  bus.emit('dock:docked', { stationId: 'station_customs' }); // market/intel seeding owns its own draws
-  assert.ok(rolls > 0, 'first dock seeds the berth market');
+  bus.emit('dock:docked', { stationId: 'station_customs' }); // closed-form minting (6fddfd284f) draws no rng
+  assert.equal(rolls, 0, 'first dock seeds the berth market closed-form, without rolls');
   rolls = 0;
   bus.emit('dock:docked', { stationId: 'station_customs' });
   assert.equal(rolls, 0, 'clean-hold scan early-returns before any roll');

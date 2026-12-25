@@ -394,8 +394,11 @@ test('PQ-174.06: the mounted plate carries the story band from live telemetry', 
   const { lines } = mountResults(resultA);
   const text = lines.join(String.fromCharCode(10));
   assert.equal(lines[0], 'Run over');
-  assert.ok(/Best chain 11\./.test(text), 'the live best chain follows Kiln’s call');
-  assert.ok(!lines.includes('Best moment'));
+  // 1c846a6ff9 (FND:PLAY-BETWEEN-RUNS) moved the best moment to its own row and the best
+  // chain to its own span on Kiln's line, without the old trailing period.
+  assert.ok(lines.includes('Best chain 11'), 'the live best chain follows Kiln’s call');
+  assert.ok(lines.includes('Best moment'), 'the best moment gets its own row');
+  assert.ok(lines.some((line) => /11-kill chain/.test(line)), 'the moment row tells the chain');
   assert.ok(lines.includes('Killed by'));
   assert.doesNotMatch(text, /You converged on|Build code|ms before the fatal hit|Recorded tell|\?/);
 });
@@ -446,7 +449,9 @@ test('PQ-174.06: debrief reader preserves incoming damage instead of inventing a
     // Run Over (04_SWARM.md §8) names the killer and its gun; the tell timing stays on the record.
     const text = mountResults(result).lines.join('\n');
     assert.ok(text.includes('Wasp Swarmer'));
-    assert.match(text, /Pulse Laser S · from the right · through the hull/);
+    // 8443506161: "Run Over says less: the killing hit is weapon and side" — no layer segment.
+    assert.match(text, /Pulse Laser S · from the right/);
+    assert.doesNotMatch(text, /through the hull/);
     assert.doesNotMatch(text, /It warned you|ms of warning|Wasp Swarmer's tell|Weapon charge|ms before/);
     assert.deepEqual(result, before, 'readers preserve the original death and totals');
   } finally {

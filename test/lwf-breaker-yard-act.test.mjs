@@ -47,8 +47,12 @@ function stagedPackages(plan) {
   return plan.packages.filter((pkg) => pkg.staged === true);
 }
 
-function openingPackages(plan) {
-  return plan.packages.filter((pkg) => pkg.staged !== true);
+// Waves 32-34 sit past the course (wave 30), so endless twists append their bodies
+// after the authored act packages (341f9e9e1f, 0415689c5b). The round recipes below
+// pin the authored burst; twist bodies ride on top and are seed-rolled.
+function openingPackages(wave, plan) {
+  return plan.packages.slice(0, swarmActFor(wave).packages.length)
+    .filter((pkg) => pkg.staged !== true);
 }
 
 test('the three adjacent swarm slots carry the breaker_yard act; neighbours do not', () => {
@@ -84,7 +88,7 @@ test('swarmActIssues passes the shipped table for all three rounds', () => {
 
 test('round 1 (wave 32): the guard link — warden arrives with its ward as one event', () => {
   const plan = swarmPlan(32);
-  const opening = openingPackages(plan);
+  const opening = openingPackages(32, plan);
   const openingIds = opening.map((pkg) => pkg.enemyId);
   assert.deepEqual(openingIds, ['wasp_swarmer', 'reaver_pirate', 'choir_zealot']);
   assert.deepEqual(opening.map((pkg) => pkg.count), [6, 5, 4]);
@@ -106,7 +110,7 @@ test('round 1 (wave 32): the guard link — warden arrives with its ward as one 
 
 test('round 2 (wave 33): the mine lane — jackal sows it, brawler guards the bearing', () => {
   const plan = swarmPlan(33);
-  const opening = openingPackages(plan);
+  const opening = openingPackages(33, plan);
   assert.deepEqual(opening.map((pkg) => pkg.enemyId), ['wasp_swarmer', 'detonator_dart', 'reaver_pirate']);
   assert.deepEqual(opening.map((pkg) => pkg.count), [5, 5, 5]);
   const staged = stagedPackages(plan);
@@ -122,7 +126,7 @@ test('round 2 (wave 33): the mine lane — jackal sows it, brawler guards the be
 
 test('round 3 (wave 34): two linked pairs on two bearings', () => {
   const plan = swarmPlan(34);
-  const opening = openingPackages(plan);
+  const opening = openingPackages(34, plan);
   assert.deepEqual(opening.map((pkg) => pkg.enemyId), ['wasp_swarmer', 'choir_zealot']);
   assert.deepEqual(opening.map((pkg) => pkg.count), [5, 4]);
   const staged = stagedPackages(plan);
@@ -174,8 +178,10 @@ test('plans are deterministic — same seed, same package list, any seed', () =>
     assert.deepEqual(JSON.parse(JSON.stringify(a)), a, `wave ${wave} plan is pure JSON`);
     // The act authors the recipe outright: a different run seed plans the same act packages.
     const other = swarmPlan(wave, { seed: SEED + 1 });
-    assert.equal(JSON.stringify(other.packages), JSON.stringify(a.packages),
-      `wave ${wave} act packages are authored, not rolled`);
+    const authoredCount = swarmActFor(wave).packages.length;
+    assert.equal(JSON.stringify(other.packages.slice(0, authoredCount)),
+      JSON.stringify(a.packages.slice(0, authoredCount)),
+      `wave ${wave} authored act packages are not rolled (endless-twist bodies past round 30 ride the seed)`);
   }
 });
 
@@ -190,11 +196,11 @@ test('shooterCap rides the plan: wave 34 caps at 3, the other rounds carry none'
 });
 
 test('a dishonest act spec is rejected before it plans (validator negative control)', () => {
-  // An enemy the wave has not unlocked cannot be authored in: field_anchor_controller
-  // unlocks at wave 22, so a wave-16 act fielding it must produce an issue.
+  // An enemy the wave has not unlocked cannot be authored in: patrol_lawman debuts
+  // at wave 19 on the course clock, so a wave-16 act fielding it must produce an issue.
   const earlyDebut = {
     id: SWARM_ACT_BREAKER_YARD_ID, round: 1,
-    packages: [{ enemyId: 'field_anchor_controller', count: 1, gateIndex: 0, atTick: 0 }],
+    packages: [{ enemyId: 'patrol_lawman', count: 1, gateIndex: 0, atTick: 0 }],
   };
   const earlyIssues = swarmActIssues(16, earlyDebut);
   assert.ok(earlyIssues.some((issue) => /before its wave/.test(issue.message)),

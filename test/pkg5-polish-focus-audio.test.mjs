@@ -139,7 +139,8 @@ test('core-loop hero recipes carry their tactile polish with tanh parity', () =>
   assert.deepEqual(release.pitchRange, [0.95, 1.06]);
 
   const creak = recipeById.get('sfx_tether_strain_creak');
-  assert.equal(creak.filterQ, 6.0, 'strain creak bites under tension');
+  // 977d8db6fd (PLAY-ROPE-TELLS) reworked the creak from filtered noise to a load-pitched reed at Q 3.2.
+  assert.equal(creak.filterQ, 3.2, 'strain creak bites under tension');
   assert.equal(creak.distortionAmount, 0.28);
   assert.equal(creak.distortionCurve, 'tanh');
 
@@ -150,5 +151,6 @@ test('core-loop hero recipes carry their tactile polish with tanh parity', () =>
   assert.equal(det.transientClick?.gain, 0.7);
 
   const chord = recipeById.get('sfx_promotion_chord');
-  assert.deepEqual(chord.subBass, { startFreq: 196, endFreq: 294, dur: 0.34, gain: 0.42 }, 'promotion warmth');
+  // d4fa7b219c (FX-SYNTH-GAIN-ONCE) re-levelled gains applied once; deepest thumps sit lower.
+  assert.deepEqual(chord.subBass, { startFreq: 196, endFreq: 294, dur: 0.34, gain: 0.27 }, 'promotion warmth');
 });

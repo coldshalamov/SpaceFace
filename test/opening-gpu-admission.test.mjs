@@ -1246,23 +1246,11 @@ test('a cohort rehydrates a cpu-detached texture its touch would force-upload, b
   resetPackageDetachManifestsForTests();
 });
 
-test('opening compile primes shadows, bakes env cardinality, and slices exact-target touches', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const compileStart = renderer.indexOf('const compileOpeningSubmissionPlan = async');
-  const compileEnd = renderer.indexOf('state.render.captureOpeningSubmissionPlan', compileStart);
-  const postStart = renderer.indexOf('state.render.preparePostOpeningPipelines');
-  const postEnd = renderer.indexOf('state.render.prepareOpeningGpuResources', postStart);
-  assert.ok(compileStart >= 0 && compileEnd > compileStart);
-  assert.ok(postStart >= 0 && postEnd > postStart);
-  const compile = renderer.slice(compileStart, compileEnd);
-  const post = renderer.slice(postStart, postEnd);
-  assert.match(renderer, /this\._bakeEnv\(\);\s*(?:assertOwnerCurrent\(\);\s*)?getLoadSession\(this\)\.picture\.envFrozen = true/);
-  assert.match(compile, /syncVisiblePointLightBudget/);
-  assert.match(compile, /warmOpeningShadowPipelines/);
-  assert.match(compile, /admitOpeningUnitsAcrossSlices/);
-  assert.match(compile, /touchExactTargetSubject/);
-  assert.doesNotMatch(post, /now - started >= 0/);
-});
+// Deleted (c): this test only matched source strings (the compile/post slices
+// in renderer.js) for syncVisiblePointLightBudget / warmOpeningShadowPipelines /
+// admitOpeningUnitsAcrossSlices / touchExactTargetSubject spellings. a8036cfb26
+// moved the compile into flightCook.js, and the behaviour itself is covered by
+// the behavioural tests in this file.
 
 test('batched compile rejections across yieldToMain never surface as unhandled rejections', async () => {
   const unhandled = [];

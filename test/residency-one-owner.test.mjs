@@ -18,7 +18,17 @@ test('residency and admission decisions have one render owner', async () => {
 
   const renderer = await readFile('src/render/renderer.js', 'utf8');
   assert.match(renderer, /runArrivalMaterialization\s*=\s*createSectorEnterMaterializer\.call\(this/);
-  assert.doesNotMatch(renderer, /runArrivalMaterialization\s*=\s*async\s*\(/);
+  assert.equal((renderer.match(/createSectorEnterMaterializer\.call\(this/g) || []).length, 1,
+    'exactly one materializer is created');
+  // LOAD-18 (3de964c655) wrapped that single materializer in an async receipt
+  // gate that releases deferred arrivals on the owning submission. The wrapper
+  // must delegate to the captured materializer, never re-decide residency.
+  assert.match(renderer, /const materializeArrival = state\.render\.runArrivalMaterialization;/);
+  const wrapperStart = renderer.indexOf('runArrivalMaterialization = async');
+  assert.ok(wrapperStart > 0, 'the LOAD-18 receipt wrapper exists');
+  const wrapper = renderer.slice(wrapperStart, wrapperStart + 3000);
+  assert.match(wrapper, /materializeArrival\(\.\.\.args\)/, 'the wrapper delegates to the sole materializer');
+  assert.doesNotMatch(wrapper, /createSectorEnterMaterializer/);
 
   const removed = ['assetResidency', 'startupGpuResidency', 'openingGpuAdmission',
     'shadowDepthAdmission', 'liveGeometryAdmission', 'latePipelineAdmission'];

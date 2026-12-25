@@ -108,10 +108,13 @@ test('ship micro-motion: combat damage induces impact flinch and shudder', () =>
   // Trigger damage from starboard hit normal
   tracker.onDamage({ targetId: 10, damage: 45, hitNormal: { x: 0.5, z: 0.8 } });
 
-  tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0.016);
+  // bc15703227: a damaging hit no longer writes flinchZ directly; the strike holds
+  // 50 ms, then snaps the drawn hull along the shot (applyStrike) while the roll/pitch
+  // springs answer at once. Displacement therefore lands a few frames in.
+  for (let i = 1; i <= 10; i++) tracker.updateCraftMicroMotion(entity, mesh, 1.0 + i * 0.016, 0.016);
   assert.ok(mesh.userData.hull.rotation.x !== 0, 'hull flinched in roll');
   assert.ok(mesh.userData.hull.rotation.z !== 0, 'hull flinched in pitch');
-  assert.ok(mesh.userData.hull.position.z !== 0, 'hull received lateral impact displacement');
+  assert.ok(mesh.userData.hull.position.z > 0, 'hull received lateral impact displacement along the shot');
 });
 
 // The renderer rewrites the hull's base bank and pitch from the snapshot before every update.
@@ -228,10 +231,12 @@ test('a hit pushes the hull along the shot in its own frame, whichever way it fa
     // Shot travelling toward the ship's own starboard.
     tracker.onDamage({ targetId: entity.id, damage: 45,
       approach: { x: -Math.sin(rot), z: Math.cos(rot) } });
-    present(tracker, entity, mesh, 1 + 1 / 60, 1 / 60);
+    // bc15703227: the push is the strike snap written into localPose (ship frame)
+    // after the 50 ms hold, not the old flinchZ spring offset.
+    for (let i = 1; i <= 8; i++) present(tracker, entity, mesh, 1 + i / 60, 1 / 60);
     const rec = tracker.peekRecord(entity.id);
-    assert.ok(rec.flinchZ > 0.05, `pushed to starboard at rot ${rot}: ${rec.flinchZ}`);
-    assert.ok(Math.abs(rec.flinchX) < 1e-9, 'no false fore-aft push');
+    assert.ok(rec.localPose.z > 0.05, `pushed to starboard at rot ${rot}: ${rec.localPose.z}`);
+    assert.ok(Math.abs(rec.localPose.x) < rec.localPose.z * 0.01, 'no false fore-aft push');
     assert.ok(rec.flinchRoll > 0, 'and it leans with the push');
   }
 });
@@ -257,10 +262,12 @@ test('a shot through the real damage router leans the drawn hull with the push',
       origin: { kind: 'weapon', id: 'wpn_pulse_laser_s', weaponId: 'wpn_pulse_laser_s' },
       packet: scalarHitToDamagePacket({ damage: 40, damageType: 'kinetic', pos: { x: 0, z: 0 },
         approach, normal: { x: -approach.x, z: -approach.z } }) });
-    const hull = present(tracker, target, mesh, 1 + 1 / 60, 1 / 60);
+    // bc15703227: the routed hit lands as the strike snap in localPose after the hold.
+    let hull;
+    for (let i = 1; i <= 8; i++) hull = present(tracker, target, mesh, 1 + i / 60, 1 / 60);
     const rec = tracker.peekRecord(target.id);
-    assert.ok(rec.flinchZ > 0.02, `the live payload pushes to starboard: ${rec.flinchZ}`);
-    assert.ok(Math.abs(rec.flinchX) < 1e-9, 'with no false fore-aft push');
+    assert.ok(rec.localPose.z > 0.02, `the live payload pushes to starboard: ${rec.localPose.z}`);
+    assert.ok(Math.abs(rec.localPose.x) < rec.localPose.z * 0.01, 'with no false fore-aft push');
     assert.ok(hull.rotation.x > 0, 'and the drawn hull leans that way');
     assert.deepEqual([target.pos.x, target.pos.z, target.rot], [0, 0, -2.1], 'the body itself is untouched');
   } finally { tracker.unbindEvents(); }
@@ -276,7 +283,9 @@ test('a stack of heavy hits and shots stays inside the hull envelope', () => {
     tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_torpedo_l', hardpointIdx: 0 });
     tracker.onDamage({ targetId: entity.id, damage: 500, approach: { x: 0.6, z: 0.8 } });
     const hull = present(tracker, entity, mesh, t += 1 / 60, 1 / 60);
-    assert.ok(Math.hypot(hull.position.x, hull.position.z) < 1.1);
+    // bc15703227 envelope: one heavy strike snap is 2*radius*0.30 hull-lengths; a stack
+    // coalesces into that single snap instead of summing old-spring offsets.
+    assert.ok(Math.hypot(hull.position.x, hull.position.z) < 2 * 12 * 0.30 + 0.1);
     assert.ok(Math.abs(hull.rotation.x) < 0.32 && Math.abs(hull.rotation.z) < 0.22);
   }
 });
@@ -328,7 +337,7 @@ test('the player gives one hit one response: an admitted shove owns the roll', (
     `only the shove roll is drawn: ${mesh.userData.hull.rotation.x}`);
 });
 
-test('reduced motion keeps a short push along the hit and nothing that swings back', () => {
+test('reduced motion drops the strike snap and nothing swings back', () => {
   const tracker = createShipMicroMotionTracker();
   const mesh = createMockMesh();
   const entity = craft();
@@ -336,13 +345,16 @@ test('reduced motion keeps a short push along the hit and nothing that swings ba
   present(tracker, entity, mesh, t, 1 / 60, { motionReduce: true });
   tracker.onDamage({ targetId: entity.id, damage: 60, weaponId: 'wpn_concussion_cannon_m',
     approach: { x: 0, z: 1 }, origin: { kind: 'weapon' } });
-  let first = null;
+  // bc15703227: reduced motion zeroes the strike snap translation outright
+  // (applyStrike `reduced ? 0`); the hit still reads as a one-way roll, no rebound.
+  let peakRoll = 0;
   for (let i = 0; i < 90; i++) {
     const hull = present(tracker, entity, mesh, t += 1 / 60, 1 / 60, { motionReduce: true });
-    if (first == null) first = hull.position.z;
-    assert.ok(hull.position.z >= 0 && hull.rotation.x >= -1e-9, `no rebound on frame ${i}`);
+    peakRoll = Math.max(peakRoll, hull.rotation.x);
+    assert.equal(hull.position.z, 0, `no translational snap under reduced motion on frame ${i}`);
+    assert.ok(hull.rotation.x >= -1e-9, `no rebound on frame ${i}`);
   }
-  assert.ok(first > 0.02 && first < 0.4, `short directional push: ${first}`);
+  assert.ok(peakRoll > 0.02, `hit still reads as a one-way roll: ${peakRoll}`);
 });
 
 test('ship micro-motion: mining drill bit rotates during active extraction', () => {

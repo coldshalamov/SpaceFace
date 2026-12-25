@@ -347,8 +347,9 @@ test('supported-window migrations remain composable and keep spatial fields stab
   assert.equal(data.world.coordinateSchema, COORDINATE_SCHEMA);
   assert.deepEqual(data.world.frameOrigin, { x: 0, z: 0 });
   assert.equal(data.world.frameOriginSeq, 0);
-  assert.deepEqual(data.entities.player.pos, v26.entities.player.pos);
-  assert.deepEqual(data.entities.persistent[0].pos, v26.entities.persistent[0].pos);
+  // v35→v36 ([FND:SIM-HEIGHT-STATE]) seeds planar saves with height 0; x/z never move.
+  assert.deepEqual(data.entities.player.pos, { ...v26.entities.player.pos, y: 0 });
+  assert.deepEqual(data.entities.persistent[0].pos, { ...v26.entities.persistent[0].pos, y: 0 });
   assert.deepEqual(data.world.scanPings[CERES][0].pos, v26.world.scanPings[CERES][0].pos);
   assert.equal(data.player.credits, 77);
 

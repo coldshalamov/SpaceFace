@@ -12,6 +12,10 @@ import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 function fixture(generation = 8) {
   const state = createGameState(47), bus = createBus();
+  // Drilling happens in flight. b5edcf0ad4 (DRILL-SAVE-1) refuses drill.end in menu mode
+  // while a paid charge is armed (the fuse survives to Continue), so the fixture's
+  // flight-context ends must run in flight mode or they would hit that guard.
+  state.mode = 'flight';
   const rock = { id: 545, type: 'asteroid', alive: true, pos: { x: 0, z: 0 },
     data: { fieldId: 'ordinary-rock', yieldU: 100 } };
   if (generation !== null) rock.occupantGeneration = generation;
@@ -30,7 +34,9 @@ function fixture(generation = 8) {
       assert.equal(command?.kind, 'domEvent');
       dispatcher.ingestLaneDomEvent(command.d);
     },
-    destroy() { uninstallSimCommandSink(); owner.destroy(); },
+    // drill has no destroy of its own — lifecycle owners call it only when present
+    // (registryLifecycle/createBoundRuntime guard on typeof), so teardown mirrors that.
+    destroy() { uninstallSimCommandSink(); owner.destroy?.(); },
   };
 }
 

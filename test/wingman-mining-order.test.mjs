@@ -71,6 +71,23 @@ function rig() {
         data: spec.data || {},
       });
     },
+    // 7e088f2812: fracture commits spawn their whole sibling group through
+    // spawnEntityBatch (construct all, settle the reservation, publish) — the rig
+    // mirrors that contract so a rock cut to zero fractures instead of throwing.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec) => place(state, {
+        type: spec.type,
+        pos: spec.pos,
+        radius: spec.radius,
+        mass: spec.mass,
+        hull: spec.hull,
+        hullMax: spec.hullMax,
+        data: spec.data || {},
+        extra: { vel: spec.vel, collides: spec.collides, physicsBody: spec.physicsBody },
+      }));
+      settle(bodies);
+      return bodies;
+    },
   };
   const miningSys = Object.create(mining);
   miningSys.init({ state, bus, helpers, registry: null });

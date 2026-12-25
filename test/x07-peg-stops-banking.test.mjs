@@ -55,6 +55,13 @@ function bootBeam() {
       const e = { id: nextId++, alive: true, ...spec, data: spec.data || {} };
       state.entities.set(e.id, e); state.entityList.push(e); return e;
     },
+    // 7e088f2812 ([FND:SIM-15]) moved fracture commits to helpers.spawnEntityBatch(specs, settle);
+    // mirror the real helper: construct the whole group, then settle it once.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec) => this.spawnEntity(spec));
+      settle?.(bodies);
+      return bodies;
+    },
   };
   const mining = { ...miningBase };
   mining.init({ state, bus, helpers, registry: { get: () => null } });

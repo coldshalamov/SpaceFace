@@ -114,7 +114,8 @@ test('rank pips read the cap from the card, and the composes line names the held
   assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', pair: 'RICOCHET', name: '+1 Shot', line: 'A shot that bounces comes off as two.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
   assert.equal(shot2.composes.line, 'A shot that bounces comes off as two.', 'the pair reads the same from the other card');
-  assert.equal(pilotCardFace(held, 'gunner_pierce').composes, null, 'two cards that only add up name no pair');
+  // Pierce composes with held Shot since 19d37e6979 ("buckle hulls with Lance Wall"): the pair is real.
+  assert.deepEqual(pilotCardFace(held, 'gunner_pierce').composes, { id: 'gunner_plus_shot', pair: 'LANCE WALL', name: '+1 Shot', line: 'Two bolts through one ship break its back.' }, 'Shot + Pierce name LANCE WALL');
 
   assert.ok(PILOT_CARDS_CSS.includes('[data-frame="legendary"]'));
   assert.match(PILOT_CARDS_CSS, /\.pc__composes \{/, 'the composes line is styled');

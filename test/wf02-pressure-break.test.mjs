@@ -76,6 +76,9 @@ const directive = {};
   const runtime = new CombatDoctrineRuntime({ seed: 47 });
   runtime.update({ tick: 0, entityId: 'b', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
   runtime.update({ tick: 30, entityId: 'b', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
+  // 5ce67ccf04 unified the telegraph floor to 36 ticks, so commit opens at the tick-60
+  // update (cue age 60), not tick 30 — the break check needs a live fire window first.
+  runtime.update({ tick: 60, entityId: 'b', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
   const hurt = runtime.update({
     tick: 120, entityId: 'b', doctrineId: CombatDoctrineId.BRAWLER_COMMIT,
     perception: perception({ hullFraction: 0.4 }), directive,
@@ -100,6 +103,7 @@ const directive = {};
   const runtime = new CombatDoctrineRuntime({ seed: 47 });
   runtime.update({ tick: 0, entityId: 'c', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
   runtime.update({ tick: 30, entityId: 'c', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
+  runtime.update({ tick: 60, entityId: 'c', doctrineId: CombatDoctrineId.BRAWLER_COMMIT, perception: perception(), directive });
   const cornered = runtime.update({
     tick: 120, entityId: 'c', doctrineId: CombatDoctrineId.BRAWLER_COMMIT,
     perception: perception({ hullFraction: 0.15 }), directive,
@@ -139,7 +143,8 @@ const directive = {};
   const doctrine = CombatDoctrineId.CAPITAL_BROADSIDE;
   const frame = (hullFraction) => perception({ hullFraction, combatDoctrineId: doctrine }, { x: 620 });
   runtime.update({ tick: 0, entityId: 'cap', doctrineId: doctrine, perception: frame(1), directive });
-  const fire = runtime.update({ tick: 30, entityId: 'cap', doctrineId: doctrine, perception: frame(1), directive });
+  runtime.update({ tick: 30, entityId: 'cap', doctrineId: doctrine, perception: frame(1), directive });
+  const fire = runtime.update({ tick: 60, entityId: 'cap', doctrineId: doctrine, perception: frame(1), directive });
   assert.equal(fire.phase, 'broadside_fire', 'setup: capital is in its live salvo window');
   const hurt = runtime.update({ tick: 120, entityId: 'cap', doctrineId: doctrine, perception: frame(0.4), directive });
   assert.equal(hurt.outcome, 'pressure_break', 'a hurt capital breaks off mid-salvo');
@@ -161,6 +166,7 @@ const directive = {};
   const first = runtime.update({ tick: 0, entityId: 'heavy', doctrineId: doctrine, perception: frame(1), directive });
   assert.equal(first.flightProfile, 'brawler_commit', 'setup: the heavy hull flies the brawler profile');
   runtime.update({ tick: 30, entityId: 'heavy', doctrineId: doctrine, perception: frame(1), directive });
+  runtime.update({ tick: 60, entityId: 'heavy', doctrineId: doctrine, perception: frame(1), directive });
   const hurt = runtime.update({ tick: 120, entityId: 'heavy', doctrineId: doctrine, perception: frame(0.4), directive });
   assert.equal(hurt.outcome, 'pressure_break', 'the hurt heavy interceptor breaks off mid-commit');
   assert.equal(hurt.phase, 'breakaway', 'the break names the profile egress phase its updater actually advances');

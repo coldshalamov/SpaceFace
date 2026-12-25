@@ -119,11 +119,19 @@ test('every compositional rotation row names a shipped trick; capital rows and t
   // the win's decade cadence).
   const choir = planWave({ seed: SEED, arenaId: ARENA, wave: 60, ruleset: SWARM_RULESET });
   assert.equal(choir.swarm.bossTrickId, 'sensor-ghost', 'wave 60');
-  for (const wave of [35, 45, 55]) {
-    const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
-    assert.equal(plan.swarm.boss, false, `wave ${wave} is an ordinary deep round`);
+  // Endless twists (341f9e9e1f "boss every fifth past round 30", 15ac70e8a2 one ordinal
+  // walk): 35/45/55 are boss waves now, walking the roster in order — all capital rows
+  // here, so no hunter trick rides them.
+  const deepBosses = { 35: 'iron_maw', 45: 'forge_regent', 55: 'the_anvil' };
+  for (const [wave, bossId] of Object.entries(deepBosses)) {
+    const plan = planWave({ seed: SEED, arenaId: ARENA, wave: Number(wave), ruleset: SWARM_RULESET });
+    assert.equal(plan.swarm.boss, true, `wave ${wave} fields its endless champion`);
+    assert.equal(plan.swarm.bossId, bossId, `wave ${wave} walks the roster in order`);
     assert.equal(plan.swarm.bossTrickId, null, `wave ${wave} fields no champion trick`);
   }
+  const ordinary = planWave({ seed: SEED, arenaId: ARENA, wave: 36, ruleset: SWARM_RULESET });
+  assert.equal(ordinary.swarm.boss, false, 'wave 36 is an ordinary deep round');
+  assert.equal(ordinary.swarm.bossTrickId, null, 'wave 36 fields no champion trick');
   // RC-02 — wave 5 is a capital row now: it fields the authored Iron Maw score, no trick.
   const w10 = planWave({ seed: SEED, arenaId: ARENA, wave: 5, ruleset: SWARM_RULESET });
   assert.equal(w10.swarm.bossTrickId, null, 'a capital row never carries a hunter trick');

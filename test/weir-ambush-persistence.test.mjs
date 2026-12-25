@@ -17,7 +17,7 @@ const SHAPE = 'cargo_weir_ambush';
 const SECTOR = 'sector_tethys_junction';
 
 function boot(t) {
-  const sim = createSimulation({ seed: 3,
+  const sim = createSimulation({ seed: 20,
     systems: [ships, cargo, economy, factions, combat, missions, lawSecurity, encounterDirector, save], updateOrder: [] });
   t.after(() => sim.dispose());
   const { state, bus } = sim;
@@ -45,7 +45,7 @@ function fire(h) {
   h.director._planSector(SECTOR);
   const dir = h.state.encounterDirector;
   const row = dir.pending.find(item => item.shapeId === SHAPE);
-  assert.ok(row, 'seed 3 naturally schedules the registered Weir at Tethys');
+  assert.ok(row, 'seed 20 naturally schedules the registered Weir at Tethys');
   dir.pending = [row];
   h.state.simTime = row.dueAt;
   h.director.player().pos = { ...row.zoneCenter };

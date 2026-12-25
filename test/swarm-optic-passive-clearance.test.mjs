@@ -30,7 +30,11 @@ test('public draft preparation places its complete optic lattice clear of prior-
     const machine = lane.host.registry.get('survivalRun');
     const native = lane.host.registry.get('physics')._sg02;
     const player = state.entities.get(state.playerId);
-    state.run.wave = 1;
+    // Launch opens round one already armed (no draft before it), so reach round two the way play does:
+    // clear round one through the phase owner to the hand after it.
+    lane.host.bus.emit('run:waveCleared', { wave: 1, runToken: state.run.retireToken });
+    for (let i = 0; i < 1200 && state.run.phase !== 'draft'; i++) machine.update(1 / 60, state);
+    assert.equal(state.run.phase, 'draft');
     // Surviving fragments lie just inside the next authored fuse cells, as in the live
     // round-two failure. Settling alone cannot fix the solver's subsequent overlap kick.
     const wrecks = [
@@ -40,11 +44,13 @@ test('public draft preparation places its complete optic lattice clear of prior-
         pos: { x: player.pos.x - 3, z: player.pos.z + 267 }, vel: { x: 16.55, z: 30.49 }, data: {} }),
     ];
     const poses = wrecks.map(entity => ({ ...entity.pos }));
-    await send(0, { kind: 'mode', mode: 'flight' }, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+    await send(0, { kind: 'mode', mode: 'flight' }, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } },
+      { kind: 'busEmit', emit: 'run:breathEndRequested', payload: { wave: 1, runToken: state.run.retireToken } });
     machine.update(1 / 60, state);
     lane.host.bus.emit('run:waveIntroComplete', { wave: 2 });
     machine.update(1 / 60, state);
     assert.equal(state.run.phase, 'active');
+    assert.equal(state.run.wave, 2);
     const layout = compileSwarmOptic(state.run.arenaId);
     const cells = arena._opticIds.map(id => state.entities.get(id));
     assert.equal(cells.length, layout.bodies.length, 'the full authored grammar is present');

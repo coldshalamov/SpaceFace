@@ -237,7 +237,12 @@ test('only the exact generic Ceres ambush row is suppressed and non-Ceres planni
   const expected = planEncounters(1403, TETHYS, 0, zonesForSector(TETHYS), sim.state)
     .map((item) => ({ ...item, sectorId: TETHYS, dueAt: item.delay, defers: 0 }));
   director._planSector(TETHYS);
-  assert.deepEqual(sim.state.encounterDirector.pending, expected, 'non-Ceres planner output and ordering are untouched');
+  // 679929613a appends the dust lane behind the legacy schedule (dustLane rows rank below
+  // legacy in the pump); the legacy prefix stays bit-identical to a lane-less plan.
+  const pending = sim.state.encounterDirector.pending;
+  assert.deepEqual(pending.slice(0, expected.length), expected, 'non-Ceres planner output and ordering are untouched');
+  assert.ok(pending.slice(expected.length).every((item) => item.dustLane === true),
+    'every row appended behind the legacy schedule is a marked dust-lane row');
 });
 
 test('a queued physical crossing survives the ordinary day replan and still fires through the normal pump', () => {

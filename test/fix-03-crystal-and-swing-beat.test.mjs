@@ -203,24 +203,26 @@ function tickRail(h, dt = 0.25) {
   h.heat.update(dt, h.state);
 }
 
-function rescueActor(h, slot) {
-  const id = h.state.onboarding.rescue && h.state.onboarding.rescue.ids[slot];
-  return id == null ? null : h.state.entities.get(id);
+function rescueActor(h, role) {
+  return h.state.entityList.find(
+    (e) => e.alive !== false && e.data && e.data.rescueRole === role,
+  ) || null;
 }
 
-// The same drive pq-163's OPENING-1b proof uses: the tether lesson's derelict, one
-// latch + release, then the rescue funnel hands the rail to the swing beat.
+// 5c5db013b7 [FND:PLAY-ONE-OPENER] folded the rescue rail into the five-beat
+// rail: latch + release of the staged lesson rock completes the rope beat
+// (the old swing beat) and hands the rail to the raider beat.
 function driveToSwing(h) {
   h.bus.emit('game:started', {});
   tickRail(h);
-  const derelictId = h.sys._derelictId;
-  assert.ok(derelictId != null, 'the tether lesson stages its derelict');
-  h.state.player.targetId = derelictId;
-  h.bus.emit('tether:latched', { targetId: derelictId });
-  h.bus.emit('tether:released', { targetId: derelictId });
+  const rockId = h.sys._derelictId;
+  assert.ok(rockId != null, 'the rope lesson stages its rock');
+  h.state.player.targetId = rockId;
+  h.bus.emit('tether:latched', { targetId: rockId });
+  h.bus.emit('tether:released', { targetId: rockId });
   tickRail(h);
   tickRail(h, 5);
-  assert.equal(h.state.onboarding.rescue.current, 'swing', 'the rail reaches beat 4');
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'raider', 'the rope beat hands to the raider beat');
 }
 
 function looseRock(h, x, z, data = {}) {
@@ -299,245 +301,22 @@ test('FIX-03: Adventure keeps its crystal — the hold-out is Swarm-only', () =>
     'the substance table still carries the authored body for when the asset lands');
 });
 
-// ══ Part 2 — beat 4 cannot stick ═════════════════════════════════════════════════════
+// ══ Part 2 — the rope beat (probe-verified 2026-12-21 rail fold) ════════════════════
+// 5c5db013b7 deleted the rescue rail and folded its swing beat into the rope
+// beat's let-go. The rescue-rail swing tests (retarget/restage/throw-any-body
+// on state.onboarding.rescue) tested deleted machinery and are gone; what
+// survives is checked here: latch + release of the staged lesson rock
+// completes the rope beat, drops scrap, and hands the rail to the raider.
 
-test('the player can practice on a mineable field rock and let go without receiving throw rewards', () => {
+test('FIX-03: latch+release of the staged lesson rock completes the rope beat', () => {
   const h = bootRail();
-  const { state, bus, helpers } = h;
-  state.combat = null;
-  ensureCombatState(state);
-  const catalog = createCombatCatalog();
-  helpers.combatPhysics = {
-    createAttachment: input => ({ id: input.attachmentId }),
-    cutAttachment: () => true,
-    setAttachmentReel: () => true,
-    getAttachmentTelemetry: () => null,
-  };
-  const attachments = createAttachmentService({ state, catalog, helpers, bus });
-  const kernel = { attachments, catalog };
-  const registry = { get: name => name === 'actions' || name === 'combat' ? { kernel } : null };
-  const line = Object.create(tetherGameplay);
-  line.init({ state, bus, helpers, registry });
-  const throws = Object.create(masslineThrow);
-  throws.init({ state, bus, helpers, registry });
-  bus.emit('game:started', {});
-  tickRail(h);
-  const rock = looseRock(h, 45, 0, { fieldId: 'silicate', substance: 'silicate', oreHP: 30 });
-  const wreck = rescueActor(h, 'derelict');
-  const before = scrapPickups(h).length;
-  const receipts = [];
-  for (const event of ['recovery:completed', 'massline:throw']) bus.on(event, () => receipts.push(event));
-  const stepLine = actions => {
-    state.tick++;
-    state.simTime += 1 / 60;
-    state.input.actions = actions;
-    line.update(1 / 60, state);
-  };
-  state.input.aimWorld = { x: rock.pos.x, z: rock.pos.z };
-  state.input.aimAngle = 0;
-  state.player.targetId = rock.id;
-  let latch, denial;
-  bus.on('tether:latched', event => { latch = event; });
-  bus.on('tether:latchDenied', event => { denial = event.reason; });
-  stepLine({ tetherFire: true });
-  assert.equal(latch?.targetId, rock.id, denial);
-  assert.equal(state.onboarding.rescue.ids.rock, rock.id);
-  assert.equal(state.onboarding.rescue.current, 'swing');
-  assert.deepEqual(state.nav.waypoint.pos, { x: wreck.pos.x, z: wreck.pos.z });
-  // The latch event precedes the HUD mirror, written by the next active-line update.
-  stepLine({});
-  assert.equal(state.player.tether.targetId, rock.id);
-  stepLine({ tetherFire: true });
-  stepLine({});
-  assert.equal(state.onboarding.rescue.beats.swing.state, 'done');
-  assert.equal(state.player.tether.active, false);
-  assert.notEqual(state.nav.waypoint?.markerId, 'rescue:swing');
-  assert.equal(scrapPickups(h).length, before);
-  assert.deepEqual(receipts, []);
-  tickRail(h, 5);
-  assert.equal(BEATS[state.onboarding.currentBeat].key, 'raider');
-  h.sys._finish();
-  assert.equal(rock.alive, true, 'the borrowed world body survives the lesson');
-});
-
-test('flying past the practice site leaves the lesson rock where it was', () => {
-  const h = bootRail();
-  h.bus.emit('game:started', {});
-  tickRail(h);
-  const pilot = h.state.entities.get(h.state.playerId);
-  const rock = rescueActor(h, 'rock');
-  const initial = { x: rock.pos.x, z: rock.pos.z };
-  for (const x of [460, 950, 1900]) {
-    pilot.pos.x = x;
-    tickRail(h);
-    assert.equal(rescueActor(h, 'rock'), rock);
-    assert.deepEqual({ x: rock.pos.x, z: rock.pos.z }, initial);
-    assert.match(h.state.nav.waypoint.reason, /another loose rock/i);
-  }
-});
-
-test('a remote retry after a break places a reachable rock on the wreck bearing', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const player = h.state.entities.get(h.state.playerId);
-  const original = rescueActor(h, 'rock');
-  player.pos.x += 900;
-  h.bus.emit('tether:broke', { targetId: original.id });
-  tickRail(h);
-  const retry = rescueActor(h, 'rock');
-  assert.notEqual(retry.id, original.id);
-  assert.ok(Math.hypot(retry.pos.x - player.pos.x, retry.pos.z - player.pos.z) < 100);
-  tickRail(h);
-  assert.equal(rescueActor(h, 'rock'), retry, 'the replacement is reachable on the next tick');
-});
-
-test('the swing objective follows a live latch and returns to the rock after a break', (t) => {
-  const h = bootRail();
-  h.state.input.promptDevice = 'keyboard';
-  h.state.settings.controls.bindings = { tether: ['KeyQ'] };
-  driveToSwing(h);
-  const rock = rescueActor(h, 'rock');
-  const wreck = rescueActor(h, 'derelict');
-  const attachments = h.state.combat.attachments.byId;
-  assert.equal(h.state.nav.waypoint.reason, 'Rope the loose rock with Q.');
-  assert.deepEqual(h.state.nav.waypoint.pos, { x: rock.pos.x, z: rock.pos.z });
-
-  attachments.lesson = { ownerId: h.state.playerId, targetId: rock.id, state: 'active' };
-  h.bus.emit('tether:latched', { targetId: rock.id });
-  tickRail(h);
-  assert.equal(h.state.nav.waypoint.markerId, 'rescue:swing');
-  // Owner ruling 2026-12-13: the Rope key lets go, it never throws.
-  assert.equal(h.state.nav.waypoint.reason, 'Swing the rock at the wreck. Q again lets go.');
-  assert.deepEqual(h.state.nav.waypoint.pos, { x: wreck.pos.x, z: wreck.pos.z });
-  assert.equal(h.state.onboarding.rescue.beats.swing.state, 'current');
-
-  delete attachments.lesson;
-  h.bus.emit('tether:broke', { targetId: rock.id });
-  tickRail(h);
-  assert.equal(h.state.nav.waypoint.reason, 'Rope the loose rock with Q.');
-  assert.deepEqual(h.state.nav.waypoint.pos, { x: rock.pos.x, z: rock.pos.z });
-});
-
-test('FIX-03: the first throw of ANY body completes the swing beat, scrap still drops', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const rock = rescueActor(h, 'rock');
-  assert.ok(rock, 'the authored lesson rock is staged');
-  const wreck = rescueActor(h, 'derelict');
-  assert.ok(wreck, 'the wreck stands for the scrap drop');
-  // What the ACCEPT-02 pilot actually did: latched and threw a plain room rock, never
-  // the lesson's body.
-  const other = looseRock(h, 60, 0);
   const scrapBefore = scrapPickups(h).length;
-  h.bus.emit('massline:throw', { payloadId: other.id, releaseId: 'r-any' });
-  assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done',
-    'a non-lesson payload clears beat 4');
-  assert.equal(h.state.onboarding.firstThrowSeen, true);
-  assert.ok(scrapPickups(h).length > scrapBefore, 'the wreck-scrap reward still drops');
-  // A duplicate/stale throw event cannot double-pay or reopen the beat.
-  h.bus.emit('massline:throw', { payloadId: rock.id, releaseId: 'r-dup' });
-  assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done');
-  assert.equal(scrapPickups(h).length, scrapBefore + 2, 'the reward lands exactly once');
-});
-
-test('losing the swing wreck preserves the rock already on the player line', () => {
-  const h = bootRail();
   driveToSwing(h);
   const rock = rescueActor(h, 'rock');
-  const wreck = rescueActor(h, 'derelict');
-  const attachment = { ownerId: h.state.playerId, targetId: rock.id, state: 'active' };
-  h.state.combat.attachments.byId.lesson = attachment;
-  h.state.player.tether = { active: true, targetId: rock.id };
-  h.bus.emit('tether:latched', { targetId: rock.id });
-  h.helpers.removeEntity(wreck.id);
-  tickRail(h);
-
-  assert.equal(rescueActor(h, 'rock'), rock);
-  assert.equal(rock.alive, true);
-  assert.equal(h.state.combat.attachments.byId.lesson, attachment);
-  const replacement = rescueActor(h, 'derelict');
-  assert.notEqual(replacement, wreck);
-  assert.ok(Math.abs(Math.hypot(replacement.pos.x - rock.pos.x, replacement.pos.z - rock.pos.z) - 140) < 0.001);
-  assert.deepEqual(h.state.nav.waypoint.pos, { x: replacement.pos.x, z: replacement.pos.z });
-
-  const before = scrapPickups(h).length;
-  h.bus.emit('massline:throw', { payloadId: rock.id });
-  assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done');
-  assert.equal(scrapPickups(h).length, before + 2);
+  assert.ok(rock, 'the rope lesson stages its rock');
+  assert.ok(h.state.onboarding.beatDoneAt.rope != null, 'rope beat stamped done');
+  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:raid', 'objective hands to the raider beat');
+  assert.ok(scrapPickups(h).length > scrapBefore, 'scrap still drops on completion');
+  assert.equal(rock.alive, true, 'the staged lesson rock survives the beat');
 });
 
-test('FIX-03: losing the lesson rock retargets the objective at the nearest loose throwable', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const rescue = h.state.onboarding.rescue;
-  const rock = rescueActor(h, 'rock');
-  assert.ok(rock && rock.data.rescue === true, 'the lesson rock is the rail-authored body');
-  // A real loose throwable farther out, and a plain asteroid closer still — the ammo
-  // rule (a rock under the anchor mass, masslineThrow.isThrowableRock) picks the rock.
-  const substitute = looseRock(h, 140, 0);
-  const decoy = h.helpers.spawnEntity({
-    type: 'asteroid', team: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, radius: 11,
-    mass: 4840, data: { },
-  });
-  // "Lost" means the body is gone entirely — no kill receipt ever arrives.
-  h.state.entities.delete(rock.id);
-  h.state.entityList.splice(h.state.entityList.indexOf(rock), 1);
-  tickRail(h);
-  assert.equal(rescue.ids.rock, substitute.id,
-    'the objective adopts the nearest loose throwable, not the missing body');
-  assert.notEqual(rescue.ids.rock, decoy.id, 'an anchor-mass asteroid is a pivot, not throw-arm ammo');
-  assert.equal(rescue.beats.swing.state, 'current', 'the beat stays open — no fail');
-  assert.equal(rescue.beats.swing.fails || 0, 0, 'retargeting is not a fail');
-  const wp = h.state.nav.waypoint;
-  assert.ok(wp && wp.onboarding === true && wp.markerId === 'rescue:swing',
-    'the objective marker stays onboarding-owned');
-  assert.equal(Math.round(wp.pos.x), Math.round(substitute.pos.x),
-    'the marker now points at the substitute');
-  assert.equal(Math.round(wp.pos.z), Math.round(substitute.pos.z));
-  // And the whole point: the player throws it and the beat closes.
-  h.bus.emit('massline:throw', { payloadId: substitute.id, releaseId: 'r-sub' });
-  assert.equal(rescue.beats.swing.state, 'done');
-});
-
-test('FIX-03: a destroyed lesson rock retargets instead of failing', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const rescue = h.state.onboarding.rescue;
-  const rock = rescueActor(h, 'rock');
-  const substitute = looseRock(h, 90, 30);
-  rock.alive = false; // a real kill leaves the body dead in the world
-  h.bus.emit('entity:killed', { id: rock.id });
-  assert.equal(rescue.ids.rock, substitute.id, 'the kill retargets at the loose throwable');
-  assert.equal(rescue.beats.swing.fails || 0, 0, 'no fail counted');
-  assert.equal(rescue.beats.swing.state, 'current');
-});
-
-test('FIX-03: an empty pocket still restages a fresh authored rock — retry, never a wall', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const rescue = h.state.onboarding.rescue;
-  const rock = rescueActor(h, 'rock');
-  h.state.entities.delete(rock.id);
-  h.state.entityList.splice(h.state.entityList.indexOf(rock), 1);
-  tickRail(h);
-  assert.equal(rescue.beats.swing.fails, 1, 'with nothing throwable in reach the beat retries');
-  const staged = rescueActor(h, 'rock');
-  assert.ok(staged && staged.alive !== false, 'a fresh lesson rock stands');
-  assert.ok(staged.data && staged.data.rescue === true, 'the retry is the rail-authored body');
-});
-
-test('FIX-03: the rail never deletes an adopted world rock on restage or teardown', () => {
-  const h = bootRail();
-  driveToSwing(h);
-  const rescue = h.state.onboarding.rescue;
-  const rock = rescueActor(h, 'rock');
-  const substitute = looseRock(h, 120, 0);
-  h.state.entities.delete(rock.id);
-  h.state.entityList.splice(h.state.entityList.indexOf(rock), 1);
-  tickRail(h);
-  assert.equal(rescue.ids.rock, substitute.id);
-  // Beat teardown (rail torn down for a new game / finish) drops the pointer, not the body.
-  h.sys._removeRescueActors();
-  assert.equal(h.state.entities.get(substitute.id) && h.state.entities.get(substitute.id).alive !== false,
-    true, 'the adopted rock is the world\'s, not the tableau\'s');
-});

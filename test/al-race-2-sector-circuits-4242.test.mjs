@@ -17,7 +17,7 @@ import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { DEFAULT_STARTER_ID } from '../src/data/newGameDefaults.js';
+import { DEFAULT_STARTER_ID, starterById } from '../src/data/newGameDefaults.js';
 import { createRacingDriver, racingDriverIntent } from '../src/ai/racingDriver.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import {
@@ -79,7 +79,9 @@ async function sectorFixture(sectorId, { seed = SEED, machinery = false } = {}) 
   Object.create(core).init(ctx);
   const world = Object.create(worldSystem); world.init(ctx);
   configureRacingCorridorSession(state, true);
-  const spec = makeShipEntitySpec(DEFAULT_STARTER_ID, {
+  // DEFAULT_STARTER_ID is a starter package id (f33efb1837); its hull is shipId.
+  // ca20e678d8 made unknown ship ids throw instead of falling back, so resolve it.
+  const spec = makeShipEntitySpec(starterById(DEFAULT_STARTER_ID).shipId, {
     isPlayer: true, player: state.player, pos: { x: 0, z: 0 }, rot: 0, team: 0,
   });
   const player = helpers.spawnEntity(spec);

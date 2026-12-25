@@ -51,10 +51,11 @@ class Elem {
   setAttribute(k, v) {
     this.attrs[k] = String(v);
     if (k === 'class') this.className = v;
+    if (k === 'hidden') this.hidden = true;
     if (k.startsWith('data-')) this.dataset[camel(k.slice(5))] = String(v);
   }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
-  removeAttribute(k) { delete this.attrs[k]; if (k.startsWith('data-')) delete this.dataset[camel(k.slice(5))]; }
+  removeAttribute(k) { delete this.attrs[k]; if (k === 'hidden') this.hidden = false; if (k.startsWith('data-')) delete this.dataset[camel(k.slice(5))]; }
   appendChild(c) { c.remove(); c.parent = this; this.children.push(c); return c; }
   append(...cs) { cs.forEach(c => this.appendChild(c)); }
   insertBefore(c, ref) { c.remove(); c.parent = this; const i = this.children.indexOf(ref); if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }
@@ -122,7 +123,9 @@ function makeEvent(type, init = {}) {
   return e;
 }
 
-function mount({ width = 390, height = 844, config = {} } = {}) {
+// e65d501721 fences flight touch controls behind the portrait rotate card, so flight
+// mounts are landscape frames (844x390), where touches, captions and rendering run.
+function mount({ width = 844, height = 390, config = {} } = {}) {
   const clock = { now: 1000 };
   const win = {
     innerWidth: width, innerHeight: height, listeners: [], visualViewport: null, navigator: {},
@@ -231,7 +234,8 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     // 3. POWERS handle: Swipe in: pick a power
     w.finger.down(5, 366, 470, w.q('.mf-edge'));
     assert.equal(caption.hidden, false, 'powers handle touch shows caption');
-    assert.equal(caption.textContent, 'Tap a power: Pull · Shove · Pin · Bomb · Plow');
+    // 0edd3a5f68: the arc gained its own TK key, and the caption names the arc, not the list.
+    assert.equal(caption.textContent, 'Tap a power on the arc');
     w.finger.up(5, 366, 470, w.q('.mf-edge'));
 
     // Powers handle touch again: does not show again

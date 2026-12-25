@@ -36,6 +36,10 @@ function boot() {
   state.world.sectors[HELIOS] = { id: HELIOS, factionId: 'faction_scn', security: 0.98, tier: 0 };
   state.simTime = 120;
   state.tick = 7200;
+  // f5a06207f0 (OUTLAW-HOUR): a first priced offence in this 0.98 sector only draws the
+  // hail/fine rung — no responders to anchor. Seed two priors so the assault prices the
+  // third (full response), the precondition this regression needs.
+  state.player.heatOffenceCount = 2;
 
   const station = sim.spawn({
     type: 'station',
@@ -82,7 +86,10 @@ test('D118: a station id recycled onto a projectile cannot drag the disengage ri
   assert.equal(incident.cause, 'player_assault');
 
   // Let the dispatch land so live responders hold the incident's authorization.
-  sim.runTicks(60 * 12);
+  // bc60494e27 (one law ladder): the dispatch countdown only runs while heat holds the
+  // intercept tier, and a parked attacker keeps firing — sustain the assault each second
+  // so heat does not cool through the delay window.
+  for (let s = 0; s < 12; s++) { fireOnStation(bus, player.id, station.id); sim.runTicks(60); }
   const responders = () => [...state.entities.values()].filter((e) => e && e.type === 'ship'
     && e.data && e.data.ai && e.data.ai.spawnContext === 'security_response');
   assert.ok(responders().length > 0, 'CONTROL must have dispatched responders before the recycle');

@@ -80,7 +80,11 @@ test('characterize: tether isAttachable is a physical denylist + massSeed phase 
   // set-piece may hand the player a grabbable "projectile").
   assert.equal(isAttachable(ent('projectile', { id: 2 }), PLAYER_ID), false, 'projectile denied');
   assert.equal(isAttachable(ent('fx', { id: 2 }), PLAYER_ID), false, 'fx denied');
-  assert.equal(isAttachable(ent('projectile', { id: 2, data: { masslineTetherable: true } }), PLAYER_ID), true,
+  // 5eb649c5e4: the Line also refuses bodies the pilot cannot see
+  // (entityIsPresented), ahead of the denylist. A grabbable shot is a
+  // mesh-backed torpedo, not a bare energy-card projectile, so the opt-in
+  // fixture carries that weapon profile.
+  assert.equal(isAttachable(ent('projectile', { id: 2, data: { masslineTetherable: true, weaponId: 'wpn_torpedo_l' } }), PLAYER_ID), true,
     'explicit data opt-in overrides the denylist');
   assert.equal(isAttachable(ent('fx', { id: 2, flags: { masslineTetherable: true } }), PLAYER_ID), true,
     'explicit flag opt-in overrides the denylist');

@@ -4,6 +4,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { save } from '../src/save/saveSystem.js';
 
+// FND:SAVE-S2 (f736857731): export reads only the stored campaign envelope — there is
+// no sync/live export seam anymore, so a temporary run can never fabricate one.
 function host(kind) {
   const owner = Object.create(save);
   owner.state = createGameState(301);
@@ -16,70 +18,43 @@ function host(kind) {
   owner.serialize = () => { owner.serialized++; return { data: { arena: true } }; };
   owner._serializeDataFrozenAsync = async () => { owner.serialized++; return { arena: true }; };
   owner._attachProfileToExport = json => json;
-  owner._cachedPreparedEnvelope = () => null;
-  owner._prepareEnvelopeString = () => ({ ok: false, reason: 'no_save' });
-  owner._prepareEnvelopeStringAsync = async () => ({ ok: false, reason: 'no_save' });
+  owner.listSlots = async () => ({});
+  owner._readCampaign = async () => ({ ok: false });
   return owner;
 }
 
 for (const kind of ['survival', 'lab', 'racing']) {
   test(`${kind} export cannot fabricate an Adventure save when the named slot is missing`, async () => {
     const owner = host(kind);
-    assert.equal(owner.exportSlot('quick'), null);
     assert.equal(await owner.exportSlotAsync('quick'), null);
-    assert.equal(owner.serialized, 0);
-    assert.ok(owner.errors.every(receipt => receipt.reason === 'temporary_session'));
+    assert.equal(owner.serialized, 0, 'export never serializes the live temporary run');
   });
 }
 
 test('an existing Adventure envelope can still be exported during a temporary run', async () => {
   const owner = host('survival');
   const raw = JSON.stringify({ data: { campaign: true } });
-  const prior = globalThis.localStorage;
-  globalThis.localStorage = { getItem: key => key === 'sf.save.quick' ? raw : null };
-  owner._prepareEnvelopeString = () => ({ ok: true });
-  owner._prepareEnvelopeStringAsync = async () => ({ ok: true });
-  try {
-    assert.equal(owner.exportSlot('quick'), raw);
-    assert.equal(await owner.exportSlotAsync('quick'), raw);
-    assert.equal(owner.serialized, 0);
-    assert.deepEqual(owner.errors, []);
-  } finally {
-    if (prior === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prior;
-  }
+  owner.listSlots = async () => ({ quick: { integrity: 'ok' } });
+  owner._readCampaign = async () => ({ ok: true, text: raw });
+  assert.equal(await owner.exportSlotAsync('quick'), raw);
+  assert.equal(owner.serialized, 0);
+  assert.deepEqual(owner.errors, []);
 });
 
-test('an async live export refuses a transition into temporary flight during capture', async () => {
+// The old live-capture supersede guards retired with the seam (SAVE-S2): export has no
+// capture to cross, so a run transition during export cannot leak arena bytes into a
+// campaign envelope — the stored-slot read simply misses and stays unserialized.
+test('export never captures live state across a run transition', async () => {
   const owner = host('adventure');
   owner._runEpoch = 1;
-  owner._serializeDataFrozenAsync = async () => {
-    owner._runEpoch++;
-    owner.state.run = { kind: 'survival', phase: 'active' };
-    return { arena: true };
-  };
-  assert.equal(await owner._finishExportJsonAsync(null, 'quick'), null);
-  assert.equal(owner.errors.at(-1)?.reason, 'temporary_session');
-});
-
-test('an async live export refuses a superseded Adventure capture', async () => {
-  const owner = host('adventure');
-  owner._runEpoch = 1;
-  owner._serializeDataFrozenAsync = async () => {
-    owner._runEpoch++;
-    return { mixedCampaign: true };
-  };
-  assert.equal(await owner._finishExportJsonAsync(null, 'quick'), null);
-  assert.equal(owner.errors.at(-1)?.reason, 'superseded');
-});
-
-test('an async live export refuses a capture crossed by Continue restore', async () => {
-  const owner = host('adventure');
   owner._restoreSequence = 1;
   owner._serializeDataFrozenAsync = async () => {
+    owner._runEpoch++;
     owner._restoreSequence++;
-    return { crossedRestore: true };
+    owner.state.run = { kind: 'survival', phase: 'active' };
+    owner.serialized++;
+    return { arena: true };
   };
-  assert.equal(await owner._finishExportJsonAsync(null, 'quick'), null);
-  assert.equal(owner.errors.at(-1)?.reason, 'superseded');
+  assert.equal(await owner.exportSlotAsync('quick'), null);
+  assert.equal(owner.serialized, 0);
 });

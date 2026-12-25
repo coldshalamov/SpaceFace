@@ -5,6 +5,12 @@ import {encounterDirector} from '../src/systems/encounterDirector.js';
 import {world} from '../src/systems/world.js';
 import {save} from '../src/save/saveSystem.js';
 import {campaignStore} from './helpers/campaignStore.mjs';
+import {mkdtempSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createSaveFileHost} from '../scripts/lib/saveFileHost.cjs';
+import {createSaveFileStore} from '../src/save/store/saveFileStore.js';
 import {zonesForSector} from '../src/data/sectorZones.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 const nativeSystems=new WeakMap();
@@ -30,6 +36,13 @@ function fixture(t, extraSystems=[]) {
  const live=state.encounterDirector.live[ID],body=state.entities.get(live.vars.crucibleId);
  const events=[];for(const name of ['encounter:voice','encounter:resolved','economy:grantCredits','faction:repDelta','news:publish','save:loaded','save:error'])bus.on(name,payload=>events.push({name,payload}));
  const saver=sim.registry.get('save');
+ // f736857731 [FND:SAVE-S2] moved slot bytes to helpers.saveFileStore (campaign
+ // file store); without it writes fail 'Campaign storage unavailable' and
+ // saver.save() acceptances never land. Installed synchronously (sync temp
+ // root) so every existing fixture call site keeps its shape.
+ const saveRoot=mkdtempSync(join(tmpdir(),'spaceface-kiln-'));
+ t.after(()=>rm(saveRoot,{recursive:true,force:true}));
+ saver.helpers.saveFileStore=createSaveFileStore(createSaveFileHost(saveRoot).request);
  return {sim,state,bus,d,live,body,events,saver,readKiln:()=>saver._serializeEncounterDirector().stats.openRunawayKiln};
 }
 test('actual Save/Continue retains the interrupted moving crucible and coordinator',async t=>{

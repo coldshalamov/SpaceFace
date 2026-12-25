@@ -119,9 +119,10 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   for (const branch of PILOT_BRANCHES.filter((b) => !b.adventureOnly)) {
     const own = PILOT_NODES.filter((node) => node.branch === branch.id);
     assert.ok(own.filter((n) => n.tier !== 'capstone').length >= 5, `${branch.id}: five nodes under the capstone`);
-    // Line's Hurricane capstone was cut with the Rope-release perks (2026-12-13, pilotTree.js), so
-    // Line holds no capstone; every other combat branch holds exactly one, never more.
-    const expectedCapstones = branch.id === 'rigger' ? 0 : 1;
+    // Line's Hurricane capstone was cut with the Rope-release perks (2026-12-13, pilotTree.js);
+    // Lasso then took the capstone slot (9f3b761323 "Deal Lasso..."), so every combat branch
+    // holds exactly one capstone, never more.
+    const expectedCapstones = 1;
     assert.equal(own.filter((n) => n.tier === 'capstone').length, expectedCapstones, `${branch.id}: capstone count`);
   }
 });

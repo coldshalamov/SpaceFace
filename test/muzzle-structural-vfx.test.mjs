@@ -240,12 +240,19 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
     system._flashLight = () => {};
     const phases = new Map();
     for (const event of EXPLOSION_SCHEDULES[classId].events) {
-      const cues = { sprites: 0, streaks: 0, embers: 0 };
+      const cues = { sprites: 0, streaks: 0, embers: 0, ruptures: 0 };
       system._spawnSprite = () => { cues.sprites++; };
       system._spawnProjectileTrailStreak = () => { cues.streaks++; };
       system._tableVfxCulled = () => false;
       system._toLocalXZ = (x, z) => ({ x, z });
-      system._leanEffects = { spawnEmber() { cues.embers++; } };
+      system._leanEffects = {
+        spawnEmber() { cues.embers++; },
+        fragments: { spawnHotEdges: (_x, _z, _entry, count) => { cues.embers += count; } },
+      };
+      // FX-41 (ae4a84d220) restaged phases: a burning body paints through
+      // explosionPresentationVfx, inert/rupture phases route to the rupture
+      // emitter, and hot edges ride the lean fragments pool. Count every owner.
+      system._explosionRupture = { emitPhase: () => { cues.ruptures++; return true; } };
       system._emitExplosionPhase(event.phase, {
         classId,
         serial: 73,
@@ -254,6 +261,11 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
         radius: classId === 'capital' ? 15 : 8,
         dirX: 0.92,
         dirZ: 0.38,
+        // A scheduled ship kill, not a bare direct author: FX-41 gates the
+        // painted body on combustible/sourceType (paintsBody).
+        combustible: true,
+        sourceType: 'ship',
+        cause: 'generic',
       });
       phases.set(event.phase, cues);
     }
@@ -269,8 +281,12 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
       const phase = event.phase;
       const normalCount = Object.values(normal.get(phase)).reduce((sum, count) => sum + count, 0);
       const reducedCount = Object.values(reduced.get(phase)).reduce((sum, count) => sum + count, 0);
-      assert.ok(normalCount > 0, `${classId}/${phase} must emit a presentation cue`);
-      assert.ok(reducedCount > 0, `${classId}/${phase} must retain a useful reduced-mode cue`);
+      // FX-41 deleted the inert legacy beats: pressure (thermal-atlas owned) and
+      // capital breakup emit no sprite/streak/ember/rupture cue here by design.
+      if (phase !== 'pressure' && phase !== 'breakup') {
+        assert.ok(normalCount > 0, `${classId}/${phase} must emit a presentation cue`);
+        assert.ok(reducedCount > 0, `${classId}/${phase} must retain a useful reduced-mode cue`);
+      }
       assert.ok(reducedCount <= normalCount, `${classId}/${phase} reduced mode cannot add density`);
       normalTotal += normalCount;
       reducedTotal += reducedCount;

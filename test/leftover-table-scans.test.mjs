@@ -18,6 +18,7 @@ import {
   qualityTierForPreset,
 } from '../src/core/videoSettingsDefaults.js';
 import { createBus } from '../src/core/eventBus.js';
+import { noteEntityListPush } from '../src/core/entityQuery.js';
 import { queryEntities, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { readFileSync } from 'node:fs';
@@ -34,17 +35,23 @@ test('uncovered aperture occupancy walks occupant buckets, not the fat list', ()
   };
   assert.equal(isApertureOccupant(wreck), true);
   assert.equal(isApertureOccupant(dressing), false);
+  // 90605e6964: the typed lanes are index.byType Sets describing the live list, and a
+  // fresh index must name that exact list — the old {wrecks:[...]} bucket shape is gone.
+  const entityList = [dressing, wreck];
+  for (const e of entityList) noteEntityListPush(entityList, e);
   const state = {
     playerId: 1,
-    entityList: [dressing],
+    entityList,
     entityIndex: {
       __spacefaceEntityIndexV1: true,
       ready: true,
-      ships: [],
-      wrecks: [wreck],
-      asteroids: [],
+      _sourceList: entityList,
+      _sourceLength: entityList.length,
+      byType: new Map([['ship', new Set()], ['wreck', new Set([wreck])], ['asteroid', new Set()]]),
+      byTag: new Map(),
+      _indexedIds: new Set([1, 9, 10]),
     },
-    entities: new Map([[1, { id: 1, type: 'ship', alive: true, pos: { x: 8000, z: 8000 } }]]),
+    entities: new Map([[1, { id: 1, type: 'ship', alive: true, pos: { x: 8000, z: 8000 } }], [9, wreck], [10, dressing]]),
   };
   const system = Object.create(environmentalMachinery);
   system._apertureLastOccupant = null;

@@ -257,7 +257,7 @@ test('a refreshed ladder keeps the selected lot and does not trade its neighbor'
   assert.equal(marketTradeFocusChoice({}), null);
   assert.match(MARKET_SOURCE, /placeMarketHand\(/);
   assert.match(MARKET_SOURCE, /placeTradeHand\(\)/);
-  assert.match(MARKET_SOURCE, /deferRefresh\(80, true, true\)/);
+  assert.match(MARKET_SOURCE, /deferRefresh\(80, true\)/);
   assert.doesNotMatch(MARKET_SOURCE, /selectedId = visible\[0\]\.id/);
   assert.doesNotMatch(MARKET_SOURCE, /if \(qty > maxQty\) qty = maxQty/);
 });

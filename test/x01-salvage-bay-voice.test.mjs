@@ -28,7 +28,7 @@ function rig() {
   onboarding.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
   const firstUse = () => emitted.filter((e) => e.event === 'hud:firstUse');
   const toasts = () => emitted.filter((e) => e.event === 'toast');
-  return { state, bus, emitted, firstUse, toasts };
+  return { state, bus, emitted, firstUse, toasts, onboarding };
 }
 
 function rail(state, active) {
@@ -57,6 +57,9 @@ test('X-01 a live rail defers the fill hint to the next post-rail fill', () => {
     'no stamp while deferred');
   rail(h.state, false);
   addSalvage(h.state, 'cmdty_scrap_metal', 4);
+  // a9ee767856 moved deferred tips behind _drainHintQueue (true-when-they-speak fencing):
+  // the queued fill lesson speaks on the next drain once the rail releases the voice.
+  h.onboarding._drainHintQueue();
   const hints = h.firstUse().filter((e) => e.payload.verbId === 'firstSalvageBay');
   assert.equal(hints.length, 1, 'the deferred lesson speaks once the rail is done');
 });
@@ -66,6 +69,10 @@ test('X-01 the first dock cash-in speaks once', () => {
   rail(h.state, false);
   addSalvage(h.state, 'cmdty_scrap_metal', 4);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  // The fill hint owns the HUD window (FIRST_USE_HINT_DISPLAY_S); the cash-in tip queues
+  // behind it (a9ee767856) and speaks on the next drain after the window lapses.
+  h.state.simTime += 8;
+  h.onboarding._drainHintQueue();
   const cashed = h.firstUse().filter((e) => e.payload.verbId === 'firstSalvageCashIn');
   assert.equal(cashed.length, 1, 'firstSalvageCashIn on the first payout');
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
@@ -101,8 +108,16 @@ test('X-01 a cash-in that leaves leftovers does not re-offer the dock hint at th
   h.bus.emit('salvage:changed', { used: 3 }); // munitions filled during the rail — deferred
   h.state.onboarding = { active: false, finished: true };
   // Dock at helios: the cash-in pays the lawful lots and leaves restricted leftovers in the bay.
+  // dock:docked bumps the dock epoch, so the pre-dock queued fill tip drops on drain
+  // (a9ee767856 berth fencing) instead of re-offering "Dock to cash it" at the berth.
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
   h.bus.emit('salvage:bayCashedIn', { units: 4, credits: 220 });
   h.bus.emit('salvage:changed', { used: 3, cashIn: true });
+  // One tip speaks per HUD window: the dock's firstHub drains first, the cash-in tip next.
+  h.state.simTime += 8;
+  h.onboarding._drainHintQueue();
+  h.state.simTime += 8;
+  h.onboarding._drainHintQueue();
   assert.equal(h.emitted.filter((e) => e.event === 'hud:firstUse' && e.payload.verbId === 'firstSalvageCashIn').length, 1);
   assert.equal(h.emitted.filter((e) => e.event === 'hud:firstUse' && e.payload.verbId === 'firstSalvageBay').length, 0,
     'the berth just paid — "Dock to cash it" must not follow the cash-in');

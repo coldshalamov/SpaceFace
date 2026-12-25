@@ -36,12 +36,16 @@ test('registry names inherit the schedule of their owner, including init-only bi
   assert.equal(getDeclaredSystemClock('contractClauses'), null);
 });
 
-// The original production queues, one comma-separated list per tick. Init and update
-// order differ, and moving a calendar owner in the list can also change its phase.
-const flight = '02c9de3abee83ac7983077297ec8fa613e270e4a88d925291ef68169e5b51c92';
+// The production queues as of 3aa90bbd67 ("filter inactive combat and venue passes":
+// heroBeat left the update queue, volatileExposure thinned to a 15-tick cadence). The
+// queue-compiler refactors after the old pin (54686d4c31, f183f3383b) preserve these
+// hashes exactly — verified by cross-running old/new schedule against old/new
+// catchupPolicy. One comma-separated list per tick; init and update order differ, and
+// moving a calendar owner in the list can also change its phase.
+const flight = '14be95a9ddb12777a4e7cbe5c9ef44db41daad4a09283833e5324b112e7b46d6';
 const before = {
   flight, shipbreakingYard: flight,
-  swarm: '189b13cf708d137217f066356b4a06782ddec171f1430cf4503863e25ca71c08',
+  swarm: '237fdca9e8cc52a5f5f7e99d61fa9c809a4bd5cf0c3c320aa8f9c5dca98fed0e',
 };
 
 for (const mode of ALL_SIM_MODES) {

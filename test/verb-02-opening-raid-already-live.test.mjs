@@ -34,9 +34,24 @@ function fireRaid(h) {
   const raidPlan = plan.find((it) => it.shapeId === 'opening_hauler_raid');
   assert.ok(raidPlan, 'day-0 plan must include the opening hauler raid');
   const dir = h.state.encounterDirector;
+  // The raid shape is proximity-gated: stage the pilot inside its booked zone, as a
+  // player who meets the raid actually is.
+  const pilot = h.state.entities.get(h.state.playerId);
+  pilot.pos = { x: raidPlan.zoneCenter.x, z: raidPlan.zoneCenter.z };
+  // The raid's readiness seam wants the loaded starter barge beside the pilot (the
+  // corridor freight it actually hits); without a world system spawning it, the due
+  // beat holds on that seam instead of firing.
+  h.sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_mts', pos: { x: raidPlan.zoneCenter.x, z: raidPlan.zoneCenter.z }, vel: { x: 0, z: 0 },
+    hull: 200, hullMax: 200, radius: 14,
+    data: {
+      activityActorSlotId: 'helios_starter_ore_carrier',
+      cargoManifest: { manifestId: 'test-starter-manifest', totalQty: 10, lines: [{ commodityId: 'cmdty_ore_iron', qty: 10 }] },
+    },
+  });
   dir.pending = [{ ...raidPlan, sectorId: 'sector_helios_prime', dueAt: 0, defers: 0 }];
   dir.pressure.combat = 30;
-  h.sim.runTicks(60);
+  h.sim.runTicks(600);
   const live = Object.values(dir.live).find((l) => l.shapeId === 'opening_hauler_raid');
   assert.ok(live, 'the raid must fire');
   return live;

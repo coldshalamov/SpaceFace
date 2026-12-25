@@ -21,6 +21,11 @@ import { boot, sustainedFireOn } from './helpers/lawAssaultScenario.mjs';
 
 test('lawful assault on Coalition HQ draws a lethal security response past the first-session cap', async () => {
   const { sim, state, bus, station, player, log } = boot();
+  // f5a06207f0 (OUTLAW-HOUR): in a >=0.9 sector the first priced offence only draws the
+  // hail/fine rung and the second a single patrol. This route proves the full lethal
+  // response, so seed the durable ledger with two prior priced offences (the assault
+  // below prices the third) — the same precondition law-one-ladder sets directly.
+  state.player.heatOffenceCount = 2;
 
   // Rapier dynamic authority initializes behind a promise; a purely synchronous runTicks loop
   // never yields for it, which leaves projectiles frozen at their muzzle with decrementing TTL.

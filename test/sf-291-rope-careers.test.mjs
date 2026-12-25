@@ -205,7 +205,17 @@ test('SF-291: the two careers are independent once-only beats on the same rope',
     h.latch(7);
     h.whip(HEAVY_HULK_MASS);
     assert.equal(h.hints('masslineTowClass').length, 1);
+    // f02310a2e9 queued same-window first-use hints FIFO (7 s display window, see
+    // onboarding-deferred-first-use.test.mjs): the throw beat is queued behind the
+    // tow beat (and the brace lesson the same latch queues), unseen, until the
+    // window drains one hint at a time. Advance past each 7 s window and drain.
+    h.system.state.simTime += 7;
+    h.system._drainHintQueue();
+    h.system.state.simTime += 7;
+    h.system._drainHintQueue();
     assert.equal(h.hints('masslineThrowClass').length, 1);
-    assert.equal(h.hints().length, 2, 'each career names its own tradeoff exactly once');
+    assert.equal(
+      h.hints().filter((e) => e.payload.verbId === 'masslineTowClass' || e.payload.verbId === 'masslineThrowClass').length,
+      2, 'each career names its own tradeoff exactly once');
   } finally { h.restore(); }
 });

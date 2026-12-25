@@ -11,10 +11,12 @@ import { mining as miningSystem } from '../src/systems/mining.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules, buildSlotList, stationShopOffer } from '../src/systems/ships.js';
 import { HELIOS_POCKET_ACTOR_SLOT_ORDER, activityPocketById } from '../src/data/sectorActivityPockets.js';
 import { promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const DT = 1 / 60;
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
+const TETHYS = 'sector_tethys_junction';
 const DRIVE_ID = 'mod_swing_drive_s';
 const FUEL_CELLS = 'cmdty_fuel_cells';
 
@@ -29,7 +31,7 @@ function memoryStorage() {
   };
 }
 
-async function boot(seed = 4242) {
+async function boot(t, seed = 4242) {
   const previousStorage = globalThis.localStorage;
   globalThis.localStorage = memoryStorage();
   const lookup = getNodeSystemFactoryTable();
@@ -39,6 +41,10 @@ async function boot(seed = 4242) {
     profileId: 'production', nodeSafeOnly: true, seed, systemLookup: lookup,
   });
   const { state, bus } = runtime;
+  // SAVE-S2: the save lane writes through helpers.saveFileStore; without a host
+  // store the write fails queued and Continue has nothing to load.
+  const disk = await campaignStore(t);
+  runtime.getSystem('save').helpers.saveFileStore = disk.store;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
@@ -94,7 +100,7 @@ function dockAt(h, stationId) {
 
 test('native starter circuit earns a fit, changes the Helios work seam, and recalls it after Continue',
   { timeout: 180_000 }, async (t) => {
-    const h = await boot();
+    const h = await boot(t);
     t.after(() => h.close());
     const { runtime, state, bus, player, ships, input } = h;
     const save = runtime.getSystem('save');
@@ -131,6 +137,10 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
     assert.equal(core.flags?.persistent, true, 'player-extracted core uses the canonical saveable-entity path');
 
     // Ordinary Helios board → legal sealed freight → real gate transit → Ceres dock receipt.
+    // 5c5db013b7 (PLAY-ONE-OPENER) holds every economy row at the first Helios
+    // dock until Kessler's opening ticket is turned in; this circuit starts past
+    // that turn-in, so stamp its delivered receipt (the flag missions stamps).
+    state.story.flags.contract_47a_b0_delivered = true;
     dockAt(h, 'station_helios');
     const firstTrade = state.missions.boards.station_helios.slots.find((row) => (
       row && row.source === 'firstTradeContract'
@@ -147,13 +157,16 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
     state.ui.docked = false;
     state.ui.dockedStationId = null;
     player.flags.docked = false;
-    await jumpTo(h, CERES);
-    dockAt(h, 'station_ceres');
+    // 7667dd9811 rerouted the first trade Helios -> Tethys (was Ceres).
+    const beforeOutbound = state.player.credits;
+    await jumpTo(h, TETHYS);
+    const outboundToll = beforeOutbound - state.player.credits;
+    dockAt(h, 'station_tethys');
     const receipt = (state.missions.receipts || []).find((row) => row?.missionId === active.id);
     assert.ok(receipt && receipt.outcome === 'completed', 'destination dock settles the accepted haul');
     assert.equal(state.player.cargo.items[FUEL_CELLS] || 0, 0, 'the delivery consumes its manifest');
-    assert.equal(state.player.credits, initialCredits + 760 - 194,
-      'the 760 CR legal delivery is paid by economy after the real 194 CR Ceres gate toll');
+    assert.equal(state.player.credits, beforeOutbound - outboundToll + 760,
+      'the 760 CR legal delivery is paid by economy after the real outbound gate toll');
 
     // Return through the actual world jump owner. The first-haul Helios price then fits the
     // earned route margin, and the ships owner replaces the drill amp rather than granting a fit.
@@ -161,7 +174,9 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
     state.ui.dockedStationId = null;
     player.flags.docked = false;
     for (let tick = 0; tick < 240 && state.jump.cooldownT > 0; tick++) await runtime.runTicks(1, DT);
+    const beforeReturn = state.player.credits;
     await jumpTo(h, HELIOS);
+    const returnToll = beforeReturn - state.player.credits;
     dockAt(h, 'station_helios');
     const drive = MODULES.find((row) => row.id === DRIVE_ID);
     const offer = stationShopOffer(drive, 'station_helios');
@@ -174,7 +189,7 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
       hullDefId: NEW_GAME.shipId,
     });
     assert.equal(state.player.ownedShips[0].fittings[utilitySlot], DRIVE_ID);
-    assert.equal(state.player.credits, initialCredits + 760 - 194 - 246 - offer.price);
+    assert.equal(state.player.credits, beforeReturn - returnToll - offer.price);
     assert.equal(player.data.derived.swingDrive, true, 'the ship capability is recalculated from the live fit');
 
     // Use the bought capability through the production interaction path. The world owner moves
@@ -194,11 +209,10 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
     let latchResult = null;
     bus.on('tether:latched', (payload) => { latchResult = payload; });
     bus.on('tether:latchDenied', (payload) => { latchDenied = payload?.reason || 'unknown'; });
-    input._keys.Space = true;
-    input._keys.ControlLeft = true;
+    // e18edc6d6f made Space the break-roll; the Line latch is F now.
+    input._keys.KeyF = true;
     await runtime.runTicks(1, DT);
-    input._keys.Space = false;
-    input._keys.ControlLeft = false;
+    input._keys.KeyF = false;
     // The canonical owner mirrors its accepted line on the following fixed tick.
     await runtime.runTicks(1, DT);
     assert.equal(state.player.tether?.active, true, `Massline accepts an existing physical target (denied: ${latchDenied}; result: ${JSON.stringify(latchResult)})`);
@@ -224,7 +238,7 @@ test('native starter circuit earns a fit, changes the Helios work seam, and reca
     const nextCredits = state.player.credits;
     for (let tick = 0; tick < 240 && state.jump.cooldownT > 0; tick++) await runtime.runTicks(1, DT);
     await jumpTo(h, CERES);
-    assert.equal(save.load('quick'), true, 'Continue restores through the real save loader');
+    assert.equal(await save.load('quick'), true, 'Continue restores through the real save loader');
     assert.equal(state.world.currentSectorId, HELIOS, 'Continue returns to the saved starter sector');
     assert.equal(state.player.credits, nextCredits);
     assert.equal(state.player.ownedShips[0].fittings[utilitySlot], DRIVE_ID);

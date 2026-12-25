@@ -97,10 +97,11 @@ test('SF_QUERY_VERIFY assertion fails loudly on contract drift', () => {
   }
 });
 
-test('the marker string lives only in coreSystem and this leaf', async () => {
+test('the marker string lives only in coreSystem, the entity index owner, and this leaf', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
-  const allowed = new Set(['core/coreSystem.js', 'core/entityIndexRead.js']);
+  // c448bbc32f split entityIndex.js (the index owner that stamps the marker) out of coreSystem.
+  const allowed = new Set(['core/coreSystem.js', 'core/entityIndex.js', 'core/entityIndexRead.js']);
   const offenders = [];
   const walk = (rel) => {
     for (const entry of readdirSync(join('src', rel), { withFileTypes: true })) {

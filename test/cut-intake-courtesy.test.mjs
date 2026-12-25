@@ -11,6 +11,7 @@ import { economyContracts } from "../src/systems/economyContracts.js";
 import { npcJobsRuntime } from "../src/systems/npcJobsRuntime.js";
 import { factions } from "../src/systems/factions.js";
 import { save } from "../src/save/saveSystem.js";
+import { campaignStore } from "./helpers/campaignStore.mjs";
 import { FENCES } from "../src/data/fences.js";
 import { releasableContractUnits } from "../src/systems/cargo.js";
 const CUT = "station_hyperion_cut", SECTOR = "sector_hyperion_cut", NYX = "station_nyx_march", DT = 1 / 60;
@@ -106,10 +107,13 @@ function storage() {
 test("holding is the existing job pause, not freight settlement or a second writer", () => {
   const t = boot();
   try {
-    const before = signature(t), progress = t.entry.job.progress, jobTime = t.entry.job.simTime, pos = { ...t.worker.pos };
+    // Warm one tick first: factions lazily seeds its Niner Bastion pool on its first
+    // tick (7ac369cf91), which is init, not a courtesy write. Baseline after it.
     const lines = [];
     t.bus.on("toast", (p) => lines.push(p.text));
-    for (let i = 0; i < 120; i++) t.sim.step(DT);
+    t.sim.step(DT);
+    const before = signature(t), progress = t.entry.job.progress, jobTime = t.entry.job.simTime, pos = { ...t.worker.pos };
+    for (let i = 0; i < 119; i++) t.sim.step(DT);
     assert.equal(t.entry.job.progress, progress);
     assert.equal(t.entry.job.simTime, jobTime);
     assert.equal(signature(t), before);
@@ -322,13 +326,17 @@ test("actual body-record capture and rematerialization retain only the same work
     t.close();
   }
 });
-test("actual body Save/Continue preserves courtesy; identical static station fixture permits only the remaining window", async () => {
+test("actual body Save/Continue preserves courtesy; identical static station fixture permits only the remaining window", async (ctx) => {
   const cleanup = storage(), t = boot();
+  // f736857731 moved saves to per-campaign file storage: provide the shared headless
+  // store (test/helpers/campaignStore.mjs) the production sim gets from its host.
+  const disk = await campaignStore(ctx);
+  t.sim.registry.get("save").helpers.saveFileStore = disk.store;
   try {
     assert.equal(hold(t), true);
     const token = structuredClone(t.worker.data.ai.cutIntakeCourtesy), wr = t.worker.data.worldRecordId, manifest = structuredClone(t.worker.data.cargoManifest);
     const staticStation = { type: "station", pos: { ...t.station.pos }, rot: t.station.rot, radius: t.station.radius, hull: t.station.hull, hullMax: t.station.hullMax, data: structuredClone(t.station.data) };
-    assert.equal(t.sim.registry.get("save").save("quick"), true);
+    assert.equal(await t.sim.registry.get("save").saveAsync("quick"), true);
     assert.equal(await t.sim.registry.get("save").load("latest"), true);
     const restored = t.state.entityList.filter((e) => e.alive && e.data?.worldRecordId === wr);
     assert.equal(restored.length, 1);

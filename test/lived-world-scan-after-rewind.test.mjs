@@ -5,6 +5,21 @@ import { createGameState } from '../src/core/gameState.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { ENCOUNTERS } from '../src/data/encounters.js';
+
+// Since 163250ceca [FND:SIM-STRANGER-LANE] a stranger still waiting in the
+// sector holds rolled scenes ("a rolled scene no longer takes their place").
+// These checks are about the scan deadline across a rewind, so stamp the
+// sector's strangers as already met and let the rolled scene fire.
+function directorWithStrangersMet(sectorId) {
+  const livedSeen = {};
+  for (const enc of Object.values(ENCOUNTERS)) {
+    if (enc && enc.livedVignette === true && enc.stranger && enc.stranger.sectorId === sectorId) {
+      livedSeen[enc.id] = 1;
+    }
+  }
+  return { live: {}, stats: { livedSeen } };
+}
 
 function scanAt500() {
   const state = createGameState(4151827082);
@@ -17,7 +32,7 @@ function scanAt500() {
   state.playerId = ship.id;
   state.entities.set(ship.id, ship);
   state.entityList.push(ship);
-  state.encounterDirector = { live: {}, stats: {} };
+  state.encounterDirector = directorWithStrangersMet(sectorId);
   const requests = [];
   const director = { requestAuthoredEncounter(p) { requests.push(p); return { ok: true }; } };
   const runtime = Object.create(npcJobsRuntime);
@@ -36,7 +51,7 @@ for (const reset of ['New Game', 'save:restoring']) {
     if (reset === 'New Game') runtime.newGame();
     assert.equal(runtime._livedScanAt, null, 'the runtime drops the old deadline at the boundary');
     // The incoming campaign has its own scene history and encounter cooldown.
-    state.encounterDirector = { live: {}, stats: {} };
+    state.encounterDirector = directorWithStrangersMet(state.world.currentSectorId);
     tickLivedVignettes(runtime);
     assert.equal(runtime._livedScanAt, 6);
     assert.equal(requests.length, 2);

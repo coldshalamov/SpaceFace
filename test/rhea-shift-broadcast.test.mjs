@@ -14,6 +14,11 @@ import {VoiceQueue} from '../src/ui/voiceArbiter.js';
 import {world} from '../src/systems/world.js';
 import {SECTORS} from '../src/data/sectors.js';
 import {activityPocketsForSector} from '../src/data/sectorActivityPockets.js';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createSaveFileHost} from '../scripts/lib/saveFileHost.cjs';
+import {createSaveFileStore} from '../src/save/store/saveFileStore.js';
 import {rescuedWorkerMemoryFor,createContactHailOffer,contactHailAvailability} from '../src/data/contactHail.js';
 const SECTOR='sector_rhea_cinder';
 function boot(){
@@ -34,9 +39,10 @@ function boot(){
  const rec=()=>Object.values(state.player.uniqueWrecks.rescuedWorkers.people)[0];
  const hulls=()=>[...state.entities.values()].filter(e=>e.alive!==false&&e.data?.worldRecordId===rec().worldRecordId);
  const rescue=(outcome='rescued')=>bus.emit('survivorPod:resolved',{id:'rescue:rhea:one',victimId:worker.id,outcome,t:state.simTime});
- const reload=async()=>{assert.equal(saver.save('quick'),true);assert.equal(await saver.load('latest'),true);};
+ let storeRoot=null;
+ const reload=async()=>{if(!saver.helpers?.saveFileStore){saver.helpers??={};storeRoot=mkdtempSync(join(tmpdir(),'spaceface-rhea-'));saver.helpers.saveFileStore=createSaveFileStore(createSaveFileHost(storeRoot).request);}assert.equal(await saver.saveAsync('quick'),true);assert.equal(await saver.load('latest'),true);}; // f736857731 (SAVE-S2): slot bytes go through helpers.saveFileStore; without it the write fails 'Campaign storage unavailable'
  const due=()=>{state.simTime=Math.max(state.simTime,100);host._rescuedWorkers.sync();};
- return {sim,state,bus,host,rec,hulls,rescue,reload,due,route,recordId,close(){sim.dispose();delete globalThis.localStorage;}};
+ return {sim,state,bus,host,rec,hulls,rescue,reload,due,route,recordId,close(){sim.dispose();delete globalThis.localStorage;if(storeRoot)rmSync(storeRoot,{recursive:true,force:true});}};
 }
 const STATION='station_rhea_cinder';
 const projection=t=>rheaShiftBroadcast(t.state,STATION);
@@ -52,7 +58,7 @@ test('real authored rescued miner is heard only after its original job returns',
  const t=boot();try{assert.equal(projection(t),null);t.rescue();assert.equal(projection(t),null);t.due();assert.match(projection(t).text,/back on the yard-to-slag run/);assert.deepEqual(t.sim.helpers.npcJobs.get(t.hulls()[0].data.jobId).job.route,t.route);}finally{t.close();}
 });
 test('real Save/Continue pending return, current shift and later final loss remain distinct',async()=>{
- const t=boot();try{t.rescue();await t.reload();assert.equal(projection(t),null);t.due();const fact=projection(t);assert.ok(fact);await t.reload();assert.equal(projection(t),null,'wait for restored live identity/job owner admission');t.due();assert.deepEqual(projection(t),fact);const h=t.hulls()[0];t.state.simTime+=20;t.bus.emit('entity:killed',{id:h.id});h.alive=false;t.state.entities.delete(h.id);const loss=projection(t);assert.match(loss.text,/has been lost/);await t.reload();t.due();assert.deepEqual(projection(t),loss);assert.equal(t.hulls().length,0);}finally{t.close();}
+ const t=boot();try{t.rescue();await t.reload();assert.equal(projection(t),null);t.due();const fact=projection(t);assert.ok(fact);await t.reload();assert.deepEqual(projection(t),fact,'body-record restore (12ec7b9b90) rebuilds the live hull/job during load, so the shift reads immediately');t.due();assert.deepEqual(projection(t),fact);const h=t.hulls()[0];t.state.simTime+=20;t.bus.emit('entity:killed',{id:h.id});h.alive=false;t.state.entities.delete(h.id);const loss=projection(t);assert.match(loss.text,/has been lost/);await t.reload();t.due();assert.deepEqual(projection(t),loss);assert.equal(t.hulls().length,0);}finally{t.close();}
 });
 for(const outcome of ['adrift','rescued','ransomed','abandoned'])test(`closed or pending ${outcome} never describes a working return`,()=>{const t=returned();try{t.rec().outcome=outcome;assert.equal(projection(t),null);}finally{t.close();}});
 for(const field of ['rescuedAtS','returnedAtS'])for(const value of [null,undefined,NaN,Infinity,-1,'100',10000])test(`${field} rejects ${String(value)}`,()=>{const t=returned();try{t.rec()[field]=value;assert.equal(projection(t),null);}finally{t.close();}});

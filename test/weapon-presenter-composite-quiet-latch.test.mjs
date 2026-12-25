@@ -121,8 +121,12 @@ test('dirty-wake: addShieldContact wakes composite', () => {
   assert.ok(disc >= 1, 'shield contact wakes');
   assert.equal(presenter._presenterQuietEmpty, false);
 
-  // Age out contacts.
-  for (let i = 0; i < 40; i++) presenter.update(1 / 60, { state, interpolationAlpha: 1 });
+  // Age out contacts. b65b2a52dc derives presenter dt from presented world time, so the
+  // fixture clock must advance with each update or contacts never age.
+  for (let i = 0; i < 40; i++) {
+    state.simTime += 1 / 60;
+    presenter.update(1 / 60, { state, interpolationAlpha: 1 });
+  }
   assert.equal(presenter._presenterQuietEmpty, true, 're-latches after shield drain');
   presenter.dispose();
   clearShieldContacts();
@@ -226,7 +230,11 @@ test('dispose clears composite latch', () => {
 
 
 test('world-boundary reset clears weapon transients while retaining hull history and live fields', () => {
-  const state = quietState({ render: { meshes: new Map([[1, new THREE.Group()]]) } });
+  // 2c303c5c8d clips scars to real plate fragments: a bare Group has no triangles to seat
+  // a mark on, so both receivers carry real plate meshes (target 1 for the durable scar,
+  // target 2 where the transient hits land).
+  const plate = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 8), new THREE.MeshBasicMaterial()); m.position.set(x, -0.45, 0); return m; };
+  const state = quietState({ render: { meshes: new Map([[1, plate(0)], [2, plate(24)]]) } });
   const field = { id: 'well', kind: FIELD_KINDS.WELL, center: { x: 10, z: -4 },
     distortionRadius: 190, distortionStrength: 240 };
   state.fields.active.push(field);

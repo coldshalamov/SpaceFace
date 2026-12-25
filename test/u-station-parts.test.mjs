@@ -429,6 +429,7 @@ test('ramming the tank at speed hurts it and is a station crime; a slow bump and
   const state = sim.state;
   state.mode = 'flight';
   if (state.run && typeof state.run === 'object') state.run.kind = 'adventure';
+  state.onboarding = { active: false, finished: true };
   state.world.currentSectorId = SECTOR_ID;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   sim.step();
@@ -464,8 +465,9 @@ test('ramming the tank at speed hurts it and is a station crime; a slow bump and
     entity.vel.x = -out.x * speed; entity.vel.z = -out.z * speed;
   };
 
-  // The player rams the tank flat-out, again and again: harm lands, and the sustained run is
-  // judged witnessed assault under the station (a single chip is an accident in this law).
+  // The player rams the tank at speed, again and again: harm lands, and the sustained run is
+  // judged witnessed assault under the station (a single chip is an accident in this law;
+  // the law's sustained threshold is 3 harm events, so the ram must not one-shot the tank).
   const player = sim.spawn({
     type: 'ship', radius: 6, mass: 18, hull: 600, hullMax: 600, cap: 1000, capMax: 1000, capRegen: 100,
     collides: true, team: 0, rot: 0, physicsBody: bodySpec(18, 6, 'ship'),
@@ -475,7 +477,7 @@ test('ramming the tank at speed hurts it and is a station crime; a slow bump and
   player.isPlayer = true;
   const fullHp = DEF.hp;
   for (let cycle = 0; cycle < 4 && tank.alive !== false; cycle++) {
-    launch(player, 240);
+    launch(player, 120);
     await stepUntilContact(player, 'player ram');
     for (let i = 0; i < 20; i++) sim.step(); // let the damage packet + law receipt settle
   }

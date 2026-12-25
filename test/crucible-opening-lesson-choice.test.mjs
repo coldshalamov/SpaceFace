@@ -89,6 +89,12 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
   useCrucibleMetaStorage(memoryStorage());
   const profile = loadCrucibleMeta();
   profile.ladder.arenas.helios_core = { zones: { 0: { stars: 1 } }, checkpoint: 1, bestWave: 10 };
+  // PLAY-DOOR-HULLS (a104d56b49): only opened hulls launch — the shared bare
+  // Hornet below must be owned or launchCurrent refuses it as unearned.
+  profile.hangar = {
+    ...(profile.hangar || {}),
+    ownedHulls: [...new Set([...(profile.hangar?.ownedHulls || []), 'ship_hornet'])],
+  };
   saveCrucibleMeta(profile);
   const { document, restore } = installDom();
   document.addEventListener = (...args) => document.body.addEventListener(...args);

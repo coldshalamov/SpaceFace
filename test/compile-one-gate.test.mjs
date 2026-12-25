@@ -35,8 +35,15 @@ test('explicit opening publishers keep the veil up until all are ready without a
   Object.assign(renderState, {
     renderer: owner.renderer,
     prepareOpeningFirstPicture: async () => true,
-    captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true } }),
-    drainOpeningSubmissionPlan: async () => ({ ok: true }),
+    // 7db21137d5: publication refuses incomplete pictures — the plan must carry its (here
+    // empty) draw-leaf census so membership freezes and the sector unit can complete.
+    captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] }),
+    drainOpeningSubmissionPlan: async (plan, options) => {
+      // The real drain completes the shadow unit on the originating requirement (its stamped
+      // receipt); publication now refuses pictures with any unit still pending (7db21137d5).
+      options?.originatingRequirement?.completeUnit('shadow', { contextEpoch: null });
+      return { ok: true };
+    },
     prepareOpeningGpuResources: async () => ({ skipped: false }),
     preparePostOpeningPipelines() {
       const gate = cook.finish(publishers.map(row => row.promise));

@@ -321,9 +321,15 @@ test('the applied impulse is the receipt truth: no floor-mass launch on light pi
 
 function wreckSplitHarness() {
   const t = bombScenario();
+  // 6deaab422c: wreck chips mint through the deferred spawn lane (drained by the
+  // lifetime sweep in a live sim). Collect those jobs here and drain them explicitly,
+  // the pattern cx-018-impact-gaps uses for the same lane.
+  const deferredJobs = [];
+  t.helpers.deferEntitySpawnJob = (job) => { deferredJobs.push(job); return true; };
+  const drainDeferred = () => { while (deferredJobs.length) deferredJobs.shift()(); };
   const wreckSystem = Object.create(aftermathWrecks);
   wreckSystem.init({ state: t.state, bus: t.bus, helpers: t.helpers, registry: { get: () => null } });
-  return { t, wreckSystem };
+  return { t, wreckSystem, drainDeferred };
 }
 
 function wreckChips(state) {
@@ -331,7 +337,7 @@ function wreckChips(state) {
 }
 
 test('a wreck hitting hard sheds chips; cooldown, lifetime cap and the mass floor hold', () => {
-  const { t, wreckSystem } = wreckSplitHarness();
+  const { t, wreckSystem, drainDeferred } = wreckSplitHarness();
   try {
     const rock = t.spawn({ type: 'asteroid', mass: 500, radius: 20, pos: { x: 60, z: 0 } });
     const wreck = t.spawn({ type: 'wreck', mass: 40, radius: 7, pos: { x: 0, z: 0 }, data: { kind: 'wreck' } });
@@ -340,19 +346,20 @@ test('a wreck hitting hard sheds chips; cooldown, lifetime cap and the mass floo
     });
     // One generation per body (99a5e6e4f5): the first tumble-class slam spends the
     // wreck's only tear-off. 1200 / 40 = 30 WU/s — light class, one chip.
-    emit(1200);
+    emit(1200); drainDeferred();
     assert.equal(wreckChips(t.state).length, 1);
     // Cooldown: an immediate second slam sheds nothing either way.
-    emit(1200);
+    emit(1200); drainDeferred();
     assert.equal(wreckChips(t.state).length, 1);
     // The generation is spent: even a heavy slam after the cooldown sheds nothing more.
     t.state.tick += 70;
     t.state.simTime += 70 * DT;
-    emit(1600);
+    emit(1600); drainDeferred();
     assert.equal(wreckChips(t.state).length, 1, 'one generation per body: no second tear-off');
     // A fresh wreck still pays the heavy class its two chips on the first slam.
     const heavy = t.spawn({ type: 'wreck', mass: 40, radius: 7, pos: { x: -80, z: 0 }, data: { kind: 'wreck' } });
     t.bus.emit('physics:impact', { aId: heavy.id, bId: rock.id, dp: 1600, impulse: 1600, normal: { x: -1, z: 0 }, pos: { x: -55, z: 0 } });
+    drainDeferred();
     assert.equal(wreckChips(t.state).length, 3, 'heavy first slam sheds two chips');
     // Sub-threshold force never sheds, and a feather-mass wreck never sheds at all.
     emit(120);

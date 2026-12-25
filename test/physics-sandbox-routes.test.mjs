@@ -32,6 +32,8 @@ import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { resolveAutopilotTarget } from '../src/systems/flightV3.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { environmentMaterialOf } from '../src/data/environmentMaterials.js';
+import { swarmArenaMassFor } from '../src/data/swarmArenaMass.js';
+import { ROCK_SUBSTANCES } from '../src/data/rockSubstances.js';
 import {
   schedulePhysicalBlast,
   deliverPhysicalImpulse,
@@ -251,8 +253,12 @@ test('crucible route: the generated arena debris field covers every family the a
     const mats = new Set(rocks.map(environmentMaterialOf));
     // LOOK-05D (0d4b500693) took crystal out of the Foundry's roll while its body is a
     // placeholder — assert the arena's authored set, which re-expands when the filter goes.
-    for (const family of environmentFamiliesFor(ARENA)) {
-      assert.ok(mats.has(family), `every material family occurs among generated arena scenery (missing ${family})`);
+    // FOUNDRY-HALL-1 (af1ddb3960): family slots are cast in authored substances, and a body
+    // reports its substance's material (helios 'rock' slots are slag → calcite).
+    const mass = swarmArenaMassFor(ARENA);
+    for (const family of new Set(environmentFamiliesFor(ARENA))) {
+      const expected = (mass && ROCK_SUBSTANCES[mass.substances[family]]?.envMaterial) || family;
+      assert.ok(mats.has(expected), `every material family occurs among generated arena scenery (missing ${expected} for slot ${family})`);
     }
   } finally { t.sim.dispose(); }
 });
@@ -460,7 +466,10 @@ test('crucible route: plasma splash delivers exactly once per generated body', a
   // FIX-03: NO Swarm arena rolls crystal while its body is a placeholder (the Foundry's
   // LOOK-05D hold-out now covers every room) — the generated field's fracturable body is
   // slag (calcite), heated through the same weapon seam into the same fracture owner's shards.
-  const t = await bootArena(4242, { arenaId: 'lagrange_crucible' });
+  // FOUNDRY-HALL-1 (af1ddb3960) gave each arena its own mass: helios_core casts its rock
+  // slots as slag (calcite), while lagrange_crucible's silicate/metallic/cooked roll has no
+  // fracturable body — so this route runs in helios_core, where the generated calcite is.
+  const t = await bootArena(4242, { arenaId: 'helios_core' });
   try {
     const { sim, state, bus, player } = t;
     sim.step(DT);

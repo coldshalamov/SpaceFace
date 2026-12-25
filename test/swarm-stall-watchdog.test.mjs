@@ -315,16 +315,20 @@ test('a clamp-refused batch is owed on a short retry — the quota is met withou
   // lands. Wait out that breath: the batch is still owed, never dropped, and the watchdog
   // window (9 s) is never reached — but pin the hold to ONE breath (4 s), so a regression
   // that stretches the hold toward the watchdog is caught here, not shipped.
+  // The count-5 batch is the owed batch this regression is about. A separate 1-body
+  // schedule entry (the round's later beats) may still be pending after it lands —
+  // judge delivery by the count-5 entry, not by an empty pending list.
+  const owedBatch = () => survivalWave._pending.find((x) => x.entry && x.entry.count === 5);
   let heldTicks = 0;
   for (; heldTicks < SWARM_SPAWN_RETRY_TICKS + SWARM_BREATH_TICKS + 60
-    && survivalWave._pending.length > 0; heldTicks++) tick(h, 1);
-  assert.equal(survivalWave._pending.length, 0, 'the owed batch delivered on its retry');
+    && owedBatch(); heldTicks++) tick(h, 1);
+  assert.equal(owedBatch(), undefined, 'the owed batch delivered on its retry');
   assert.ok(heldTicks <= SWARM_SPAWN_RETRY_TICKS + SWARM_BREATH_TICKS,
     `the breath held the retry only its own four seconds (${heldTicks} ticks waited)`
       + ' — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
-  assert.equal(survivalWave._admittedTotal, 11,
-    'both opening groups are in the room now, plus the one-body patch the smaller budget\'s '
-    + 'pressure target admits — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
+  assert.equal(survivalWave._admittedTotal, 10,
+    'both opening groups are in the room now (5 + the delivered 5) — approved round '
+    + 'budgets in swarmCourseCast.js (director 2026-11-20)');
 
   for (let i = 0; i < 12000 && !cleared; i++) {
     if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);

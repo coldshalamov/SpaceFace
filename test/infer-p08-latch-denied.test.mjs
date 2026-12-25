@@ -97,7 +97,7 @@ test('range and protected latch denials say different plain sentences (seed 4242
     const rangeLine = range.hintFor('out-of-range');
     const guardedLine = guarded.hintFor('protected');
     assert.notEqual(rangeLine, guardedLine, 'two causes must not share one sentence');
-    assert.match(rangeLine, /range/i);
+    assert.match(rangeLine, /closer/i, 'the range denial names its fix: fly closer');
     assert.match(guardedLine, /protected/i);
     assert.doesNotMatch(rangeLine, RAW_ID);
     assert.doesNotMatch(guardedLine, RAW_ID);

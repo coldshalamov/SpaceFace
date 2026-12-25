@@ -31,9 +31,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // ── RC-09 ─────────────────────────────────────────────────────────────────────
 
 test('RC-09: no Kestrel anywhere in the onboarding source', () => {
+  // Stale-test update (a): 10cedfea94 ("The Adventure opening is five named beats...")
+  // removed the firing-lesson hint from onboarding.js; b9de256b8b ("Name the starter
+  // Hitch in tutorial bark...") puts the weapon hint in the bark voice table instead.
   const src = readFileSync(path.join(__dirname, '..', 'src', 'systems', 'onboarding.js'), 'utf8');
   assert.doesNotMatch(src, /\bKestrel\b/, 'onboarding.js must not name the hull "Kestrel"');
-  assert.match(src, /'Hitch is armed: fire the Pulse Laser S/, 'the weapon hint names Hitch');
+  const bark = readFileSync(path.join(__dirname, '..', 'src', 'audio', 'barkVoice.js'), 'utf8');
+  assert.match(bark, /'The Hitch is armed: fire the Pulse Laser S/, 'the weapon hint names Hitch');
 });
 
 // ── RC-10 ─────────────────────────────────────────────────────────────────────
@@ -86,7 +90,9 @@ test('RC-10: a hull whose id already names it keeps the minimal receipt shape', 
   bus.on('ship:purchased', (p) => seen.push(p));
   assert.equal(sys.buyShip({ defId: 'ship_pelican', grant: true }), true);
   assert.equal(seen.length, 1);
-  assert.deepEqual(seen[0], { defId: 'ship_pelican', price: 0 });
+  // 97c7ee881a ("...the free Saucer saves with its claim") deliberately adds `free`
+  // to every purchase receipt; a grant with no free offer carries free:false.
+  assert.deepEqual(seen[0], { defId: 'ship_pelican', price: 0, free: false });
 });
 
 test('RC-10: buyImpound emits ship:purchased with the catalog name too', () => {
@@ -162,9 +168,12 @@ function beatIndex(key) {
   return i;
 }
 
-test('RC-11: the tether waypoint labels the wreck "Derelict", not "Training Derelict"', () => {
+// Stale-test update (a): 10cedfea94 ("The Adventure opening is five named beats...")
+// replaced the tether/marker beats with rope/raider and removed _spawnTrainer; the
+// rope beat still spawns the derelict and labels its waypoint "Derelict".
+test('RC-11: the rope waypoint labels the wreck "Derelict", not "Training Derelict"', () => {
   const { state, sys } = bootOnboarding();
-  state.onboarding.currentBeat = beatIndex('tether');
+  state.onboarding.currentBeat = beatIndex('rope');
   sys._spawnDerelict();
   sys._setObjectiveWaypoint(true);
   const wp = state.nav.waypoint;
@@ -173,28 +182,43 @@ test('RC-11: the tether waypoint labels the wreck "Derelict", not "Training Dere
   assert.doesNotMatch(wp.label, /training derelict|trainer/i);
 });
 
-test('RC-11: the legacy-route drill waypoint labels the raider "Fleeing Raider", not a trainer', () => {
+function stageRaider(state, over = {}) {
+  const raider = makeEntity({
+    type: 'ship',
+    team: 2,
+    name: 'Claim Jumper',
+    pos: { x: 120, z: 0 },
+    vel: { x: 0, z: 0 },
+    radius: 8,
+    data: { weapons: [], combat: {}, ai: {}, onboardingRaid: true },
+  });
+  raider.id = state.nextEntityId++;
+  state.entities.set(raider.id, raider);
+  state.entityList.push(raider);
+  state.onboarding.raid = { active: true, ids: { raider: raider.id }, ...over };
+  return raider;
+}
+
+test('RC-11: the raider waypoint labels the actor "Raider", not a trainer', () => {
   const { state, sys } = bootOnboarding();
-  // No rescue state — the legacy 47a route: the actor still bills itself "SCN Flight Trainer"
-  // (its entity name is pinned elsewhere), but the tracker label names the fiction.
-  state.onboarding.currentBeat = beatIndex('marker');
-  const trainer = sys._spawnTrainer('marker');
-  assert.equal(trainer.name, 'SCN Flight Trainer', 'the legacy-route entity name is unchanged');
+  state.onboarding.currentBeat = beatIndex('raider');
+  stageRaider(state);
   sys._setObjectiveWaypoint(true);
   const wp = state.nav.waypoint;
-  assert.ok(wp, 'the marker beat stamps an objective waypoint');
-  assert.equal(wp.label, 'Fleeing Raider');
+  assert.ok(wp, 'the raider beat stamps an objective waypoint');
+  assert.equal(wp.label, 'Raider');
   assert.doesNotMatch(wp.label, /trainer/i);
 });
 
-test('RC-11: the rescue-route drill waypoint keeps the actor\'s in-world name', () => {
+test('RC-11: the raider waypoint keeps the "Raider" label with a rescue state present', () => {
+  // The old rescue/legacy dual route is gone (10cedfea94); a leftover rescue record
+  // must not resurrect a trainer billing on the single raider beat.
   const { state, sys } = bootOnboarding({ rescue: {} });
-  state.onboarding.currentBeat = beatIndex('marker');
-  const trainer = sys._spawnTrainer('marker');
-  assert.equal(trainer.name, 'Claim Jumper Wingman', 'the rescue-route wingman name is unchanged');
+  state.onboarding.currentBeat = beatIndex('raider');
+  stageRaider(state);
   sys._setObjectiveWaypoint(true);
   const wp = state.nav.waypoint;
   assert.ok(wp);
-  assert.equal(wp.label, 'Claim Jumper Wingman');
+  assert.equal(wp.label, 'Raider');
   assert.doesNotMatch(wp.label, /trainer/i);
 });

@@ -89,7 +89,8 @@ test('the activity-pocket registry includes Vesta Forge, and the older sectors a
   // Older sectors keep their exact contracts.
   assert.equal(CERES_POCKET_ACTOR_SLOT_ORDER.length, 8);
   assert.equal(HELIOS_POCKET_ACTOR_SLOT_ORDER.length, 4);
-  assert.equal(PALLAS_POCKET_ACTOR_SLOT_ORDER.length, 8);
+  // de923ac96d deliberately grew Pallas from 8 to 10 slots (pallas_den_shoal pocket).
+  assert.equal(PALLAS_POCKET_ACTOR_SLOT_ORDER.length, 10);
   assert.equal(CERES_ROUTE_TOPOLOGY.length, 8);
 });
 

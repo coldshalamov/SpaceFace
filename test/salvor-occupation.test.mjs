@@ -401,6 +401,9 @@ test('player kill mid-extraction drops the taken value as a cargo body', () => {
       pos: { x: salvor.pos.x, z: salvor.pos.z },
       targetHostileToPlayer: false,
     });
+    // Kill mints queue on the deferred spawn lane and land at the end of the
+    // step (6deaab422c), so step once before looking for the dropped body.
+    sim.step(0.5);
 
     const bodies = sim.state.entityList.filter(
       (e) => e && e.alive !== false && e.type === 'payload'

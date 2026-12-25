@@ -57,7 +57,11 @@ test('reviewed cockpit trim is reduced in the release while its other textures r
   const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).read('assets/ships/parts/cockpits/cockpit_dome.glb');
   const textures = doc.getRoot().listTextures();
   const selected = textures.find(texture => texture.getName() === 'cockpit_dome_trim_sheet_1k');
-  const other = textures.find(texture => texture.getName() === 'spaceface_neutral_normal_1024');
+  assert.ok(selected, 'the reviewed trim sheet is present');
+  // d3da4017e9 ("...constant 1-px normal maps on 12 hulls replaced...") replaced the
+  // shared neutral normal; snapshot whichever other texture the GLB now carries.
+  const other = textures.find(texture => texture !== selected);
+  assert.ok(other, 'the cockpit carries another texture the profile must not touch');
   const otherBytes = Buffer.from(other.getImage());
   const profile = await applyReleaseColorTextureProfile(doc, 'cockpit_dome', decode);
   assert.match(profile.baseColorTexture, /256px/);

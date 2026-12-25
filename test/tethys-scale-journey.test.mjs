@@ -100,9 +100,13 @@ test('selected release cannot mint, touch another commodity, release sealed carg
 test('partial collection keeps actual remainder and an unmeasured second pod is not a reading', () => {
   const f = fixture(); try {
     assert.equal(release(f, 3), 3); const pod = f.pods()[0]; f.scale.update(0, f.s);
-    f.s.player.cargo.capVolume = 1;
+    // 7592bb895f (CARGO-BUILD-1): slots are the only admission cap; volume is a
+    // readout. Leave exactly one unit of space: a 19/20 silicate stack in a
+    // one-slot bag, so the 3-unit pod partially collects 1 and keeps 2.
+    addCargo(f.s, 'cmdty_silicate', 19);
+    f.s.player.cargo.slotCount = f.s.player.cargo.slots.length;
     f.sim.registry.get('mining')._collectPayload(pod, f.p);
-    assert.equal(f.s.player.cargo.items.cmdty_silicate, 1);
+    assert.equal(f.s.player.cargo.items.cmdty_silicate, 20);
     assert.equal(pod.data.amount, 2); assert.equal(pod.data.salvagePool.cmdty_silicate, 2);
     assert.equal(pod.data.kesslerRead, true, 'its own receipt rides the pod');
     assert.match(pod.data.scanLabel, /WEIGHED .* t/, 'the weighed tag shows the plate figure');

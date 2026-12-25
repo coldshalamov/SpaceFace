@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
   frontierHomesteads,
@@ -180,6 +181,9 @@ test('Weld Head: the held object welds where it touches — the bond outlives th
   const { sim, state, bus, player } = boot();
   try {
     player.data = { ...(player.data || {}), lineHeadId: FRONTIER_WELD_HEAD.id };
+    // 792c4f8ccb reads holders from the maintained frontierLive tag index; a marker
+    // written after spawn must re-sync its tags (ships.js does this after deriving).
+    syncEntityTags(state, player);
     player.pos.x = 0; player.pos.z = 0;
     const wall = sim.spawn({
       type: 'asteroid', team: 0, pos: { x: 200, z: 0 }, radius: 40, mass: 900,

@@ -84,8 +84,12 @@ test('Hitch stays the light ship_kestrel and every mass-150+ hull is authored he
 
   const heavy = SHIPS.filter((entry) => entry.mass >= 150);
   assert.ok(heavy.length > 0, 'the roster contains mass-150+ hulls');
-  assert.ok(heavy.every((entry) => entry.heavyMotion),
+  // f2904bfe67 added the Saucer as an inertialess exotic: mass-520 but deliberately
+  // no heavyMotion ('the field never wallows'), so it is the one named exemption.
+  assert.ok(heavy.filter((entry) => entry.id !== 'ship_saucer').every((entry) => entry.heavyMotion),
     'each heavy hull carries a turn-carry profile');
+  assert.equal(ship('ship_saucer').heavyMotion, undefined,
+    'the Saucer stays inertialess-exempt from turn-carry (f2904bfe67)');
 });
 
 test('a Pulse hit is small on every heavy compared with a Wasp', () => {
@@ -97,7 +101,8 @@ test('a Pulse hit is small on every heavy compared with a Wasp', () => {
 
   const waspDeltaV = pulse.impulsePerHit / wasp.mass;
   const heavyDeltaV = heavy.map((entry) => pulse.impulsePerHit / entry.mass);
-  assert.equal(waspDeltaV, 5.25);
+  // c2fd2b609b (SHIP-TRIAD-1) cut Wasp mass 16 -> 11, so 84/11 not the old 84/16=5.25.
+  assert.equal(waspDeltaV, pulse.impulsePerHit / 11);
   assert.ok(Math.max(...heavyDeltaV) <= 0.56 + EPSILON,
     `the heaviest gun-scale response stays near zero (${Math.max(...heavyDeltaV)} WU/s)`);
   assert.ok(waspDeltaV / Math.max(...heavyDeltaV) >= 9,

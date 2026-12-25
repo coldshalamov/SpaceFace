@@ -57,10 +57,11 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     assert.equal(denied.length, 0, 'no rejected latch attempts');
     assert.equal(s.player.tether.active,true,'ordinary F admits the native mission payload');assert.equal(s.player.tether.targetId,buoy.id);
     const start={x:buoy.pos.x,z:buoy.pos.z},beforeVelocity={x:buoy.vel.x,z:buoy.vel.z};
-    // The ordinary Line control reels while held. Measure its pull before
-    // testing the separate ten-second overload window.
-    key('KeyF',true);step(60);
-    assert.equal(s.input.actions.massline.lineLength, -1);
+    // a2c549b47e made F a plain attach/detach toggle ("no hold, reel or throw
+    // grammar on it"); reeling lives on the dedicated reel-in key (BracketLeft).
+    // Measure its pull before testing the separate ten-second overload window.
+    key('BracketLeft',true);step(60);
+    assert.equal(s.input.actions.reelDelta, -1);
     const towDelta=(buoy.vel.x-beforeVelocity.x)*outward.x+(buoy.vel.z-beforeVelocity.z)*outward.z;
     assert.ok(towDelta>0.05,`native winch must accelerate authored mass toward the player, measured ${towDelta}`);
     assert.equal(s.player.tether.targetId,buoy.id);assert.ok(Math.hypot(buoy.pos.x-start.x,buoy.pos.z-start.z)>0.05,'real native motion occurs while attached');
@@ -78,7 +79,7 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     // Fault injection through the real attachment/physics owner, not a fabricated event.
     // This verifies recovery after a physics break; it does not claim a natural overload.
     assert.equal(kernel.attachments.breakAttachment(attachmentId,'physics_break',s.playerId).ok,true);
-    key('KeyF',false); // Letting go before a break is a throw.
+    key('BracketLeft',false); // release the reel before the injected break lands
     step(3);assert.equal(s.player.tether.active,false);assert.equal(buoy.alive,true);assert.equal(mission.status,'active');
     step(60);assert.equal(s.rockCore.tier,0,'the broken line grants no global tier');
     pointAt(buoy);step(2);pointAt(buoy);

@@ -234,5 +234,6 @@ test('controller command is wired and restoration is failure-atomic', async () =
     'performance recovery accepts the computed accessible Undock name');
   assert.doesNotMatch(probeSource, /bus\?\.emit\(['"]dock:undocked['"]/,
     'performance attribution must use the visible station departure confirmation');
-  assert.match(bloomSource, /perf\.renderWorkEnabled/);
+  // (The bloom.js renderWorkEnabled assertion died with bloom.js in 0d4e26e3c4, which
+  // repointed bloomSource at pipelineReadiness.js; renderer.js above still owns the gate.)
 });

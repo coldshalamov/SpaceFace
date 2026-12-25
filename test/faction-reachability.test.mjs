@@ -30,13 +30,17 @@ import { frontierHomesteads } from '../src/systems/faction_frontier.js';
 function concordRig() {
   const events = [];
   const bus = { emit(name, payload) { events.push({ name, payload }); } };
-  const state = { entities: new Map(), simTime: 0, tick: 0 };
+  // 41a46190be [FND:SIM-30c]: clamp tenders/bodies read live type lanes
+  // (queryLane/queryTypes, list order), whose walk reads state.entityList —
+  // production state always carries one, so the rig keeps list and Map in step.
+  const state = { entities: new Map(), entityList: [], simTime: 0, tick: 0 };
   const sys = { ...factionConcord };
   sys.init({ state, bus, helpers: {} });
   const spawn = (id, x, data = {}, extra = {}) => {
     const e = { id, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, mass: 55, radius: 4,
       type: 'ship', factionId: 'faction_scn', data, ...extra };
     state.entities.set(id, e);
+    state.entityList.push(e);
     return e;
   };
   return { state, sys, events, spawn };
@@ -102,6 +106,7 @@ test('concord: a clamp on a numeric entity id releases when the tender leaves', 
   sys.update(1 / 60, state);
   assert.equal(pod.data.clampedBy, 40);
   state.entities.delete(tender.id);
+  state.entityList.splice(state.entityList.indexOf(tender), 1); // the real sweep takes it off both
   sys.update(1 / 60, state);
   assert.equal(pod.data.clampedBy, undefined, 'the body falls loose for the next tender');
   assert.deepEqual(state.concord.clamps, {});

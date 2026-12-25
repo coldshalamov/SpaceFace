@@ -59,7 +59,10 @@ test('weapon hits and deck contacts feed the bounded GPU spark family using the 
   assert.deepEqual(pool.families.spark.material.uniforms.uGpFloor.value.toArray(), [0, 0]);
 });
 
-test('the kill lifecycle publishes one GPU ember burst scaled by the victim mass retained across the kill delay', (t) => {
+test('the kill lifecycle publishes the staged phased body across the kill delay, with no debris-ember burst', (t) => {
+  // FX-41 (ae4a84d220) deleted the mass-scaled debris-ember burst (the old
+  // 10 + 8*massScale spawnEmber fan) with director acceptance: kills now run
+  // the staged ignition/rupture/debris/residue presentation instead.
   const scene = new THREE.Scene();
   const { system, pool } = combatVfxFixture(t, scene);
   system._explosions = new PhasedExplosionLifecycle();
@@ -68,7 +71,7 @@ test('the kill lifecycle publishes one GPU ember burst scaled by the victim mass
   t.after(() => system._explosionRupture.dispose());
   system._noteKillHandoff = () => {};
   system._ensurePowerFx = () => null;
-  for (const [id, mass, emberCount] of [[2, 16, 10], [3, 220, 18]]) {
+  for (const [id, mass] of [[2, 16], [3, 220]]) {
     const target = { id, type: 'ship', mass, radius: 12, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
     system.state.entities.set(id, target);
     system._onKilled({ id, type: target.type, killerId: 1, pos: target.pos,
@@ -76,10 +79,14 @@ test('the kill lifecycle publishes one GPU ember burst scaled by the victim mass
     system.state.entities.delete(id);
     system.state.simTime += 1;
     system._updatePendingDetonations();
-    system._explosions.update(1.1, (phase, entry) => system._emitExplosionPhase(phase, entry));
+    const phases = [];
+    system._explosions.update(1.1, (phase, entry) => { phases.push(phase); system._emitExplosionPhase(phase, entry); });
     pool.advance(1 / 60);
     pool.commit();
-    assert.equal(pool.families.ember.mesh.count, emberCount);
+    assert.ok(phases.includes('ignition') && phases.includes('rupture') && phases.includes('debris'),
+      `staged kill phases publish, got ${phases.join(',')}`);
+    assert.ok(system._explosionRupture.activeCount > 0, 'rupture phase seats live rupture sheets');
+    assert.equal(pool.families.ember.mesh.count, 0, 'FX-41 deleted the debris-ember burst at every mass');
     system._explosions.clear();
     pool.clear();
   }

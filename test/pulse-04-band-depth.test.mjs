@@ -110,8 +110,10 @@ test('the band still carries exactly eight channels and each holds a full schedu
 test('every band line id and text is globally unique', () => {
   const ids = bandData.BAND_CHANNELS.flatMap((channel) => channel.lines.map((line) => line.id));
   assert.equal(new Set(ids).size, ids.length, 'band line ids must be globally unique');
+  // Event-key lines are trigger copy (Lane Nine plants, 0d943da124): two related deeds may
+  // deliberately share one Says line. The rotation schedule itself stays globally unique.
   const texts = bandData.BAND_CHANNELS
-    .flatMap((channel) => channel.lines.map((line) => line.text.toLowerCase()));
+    .flatMap((channel) => channel.lines.filter((line) => !line.eventKey).map((line) => line.text.toLowerCase()));
   assert.equal(new Set(texts).size, texts.length, 'band line texts must be unique, case-insensitive');
 });
 

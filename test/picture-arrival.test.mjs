@@ -62,7 +62,8 @@ test('approach, reverse and redock retain the exterior lights and rebind a repla
   const root = new THREE.Group();
   const entity = { id: 42, type: 'station', data: { stationId: 'station_helios' }, view: { root } };
   const replace = x => {
-    const lamp = new THREE.Group();
+    // The census seats berth lights at mesh lens nodes (e2b0f1b844); a bare Group is skipped.
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
     lamp.name = 'LOD0_Light_Berth_1_floodlamp';
     lamp.position.x = x;
     root.clear().add(lamp);

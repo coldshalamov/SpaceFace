@@ -26,10 +26,16 @@ test('native release receipt follows its body but not a recycled target id', asy
   const h = await bootRealPath({ seed: 10,
     systems: ['actions', 'flightV3', 'aiPorts', 'physics', combat, tetherGameplay],
     hulls: [{ hullId: 'ship_wasp', isPlayer: true, pos: { x: 0, z: 0 } }] });
+  let savedDocument;
   try {
     const rock = h.spawnObstacle({ pos: { x: 110, z: 0 }, radius: 14, mass: 960,
       dynamic: false, data: { typeId: 'ast_common_rock' } });
     const hud = Object.assign({}, masslineHud);
+    // The HUD subscribes to bus receipts only with a document (026dfcd229,
+    // fh2-engine-sim-31: a DOM-less lane stays a pure no-op); this proof
+    // drives the real subscription, so stand in a document for the init.
+    savedDocument = globalThis.document;
+    globalThis.document = {};
     hud.init({ state: h.state, bus: h.bus, helpers: {} });
     h.state.input.aimWorld = { ...rock.pos }; h.state.input.tetherMode = 'nearest';
     h.step(1, { before() { h.state.input.actions.tetherFire = true; } });
@@ -42,11 +48,15 @@ test('native release receipt follows its body but not a recycled target id', asy
     const releaseLoad = h.state.player.tether.load;
     const toasts = [], ratings = [];
     h.bus.on('toast', p => { if (p.channel === 'massline') toasts.push(p.text); });
-    h.bus.on('tether:releaseRated', p => { if (p.deliberate) ratings.push(p); });
+    // The cadence winch (998551b913) rates the load at the cut tick's own
+    // physics, so read the mirrored load inside the synchronous rating event.
+    h.bus.on('tether:releaseRated', p => { if (p.deliberate) ratings.push({ ...p, stateLoad: h.state.player.tether.load }); });
     h.step(1, { before() { h.state.input.actions.massline = { cut: true }; } });
     h.step(2, { before() { h.state.input.actions.massline = {}; } });
     assert.deepEqual(toasts, [], 'the Line speaks one grammar, director 2026-11-23');
-    assert.equal(ratings[0].load, releaseLoad);
+    assert.equal(ratings[0].load, ratings[0].stateLoad);
+    assert.ok(Math.abs(ratings[0].load - releaseLoad) < 0.05,
+      `the receipt rates the held line's load (${ratings[0].load} vs ${releaseLoad})`);
     assert.equal(ratings[0].targetGeneration, rock.occupantGeneration);
     assert.equal(ratings[0].tonnageU, rock.mass);
     const verdict = h.state.masslineReleaseVerdict;
@@ -74,7 +84,11 @@ test('native release receipt follows its body but not a recycled target id', asy
     paint();
     assert.equal(dom.previewMark.style.transform, `translate3d(${Math.round(originalX)}px, ${Math.round(originalZ)}px, 0)`,
       'a new occupant cannot inherit the release receipt');
-  } finally { h.dispose(); }
+  } finally {
+    h.dispose();
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
+  }
 
   const b = await bootRealPath({ seed: 10,
     systems: ['actions', 'flightV3', 'aiPorts', 'physics', combat, tetherGameplay],
@@ -103,6 +117,9 @@ test('pause, mode changes and load/new lifecycle clear only the transient receip
   const state = { mode: 'flight', simTime: 1, playerId: 1,
     player: { tether: { active: true, targetId: 7, load: .55 } }, entities: new Map() };
   const bus = createBus(), hud = Object.assign({}, masslineHud);
+  // Document-gated subscription (026dfcd229): stand in a document for init.
+  const savedDocument = globalThis.document;
+  globalThis.document = {};
   hud.init({ state, bus, helpers: {} });
   const publish = () => bus.emit('tether:releaseRated', { targetId: 7, deliberate: true, classification: 'good' });
   publish(); laneSetMode(state, bus, 'paused'); hud._hideAll();
@@ -122,11 +139,15 @@ test('pause, mode changes and load/new lifecycle clear only the transient receip
   publish(); applyLaneMode(state, bus, 'menu'); assert.equal(state.masslineReleaseVerdict, null);
   assert.deepEqual(state.player.tether, { active: true, targetId: 7, load: .55 }, 'presentation never mutates the live line');
   hud.destroy();
+  if (savedDocument === undefined) delete globalThis.document;
+  else globalThis.document = savedDocument;
 });
 
 test('legacy missing values remain unknown while an actual zero is retained', () => {
   const state = { mode: 'flight', simTime: 1, playerId: 1, player: {}, entities: new Map() };
   const bus = createBus(), hud = Object.assign({}, masslineHud), toasts = [];
+  const savedDocument = globalThis.document;
+  globalThis.document = {};
   hud.init({ state, bus, helpers: {} });
   bus.on('toast', p => toasts.push(p.text));
   bus.emit('tether:releaseRated', { deliberate: true, targetId: 2, strain: .2 });
@@ -136,4 +157,6 @@ test('legacy missing values remain unknown while an actual zero is retained', ()
   bus.emit('tether:releaseRated', { deliberate: true, tonnageU: 0, load: 0, receiptStrain: 0 });
   assert.deepEqual(toasts, []);
   hud.destroy();
+  if (savedDocument === undefined) delete globalThis.document;
+  else globalThis.document = savedDocument;
 });

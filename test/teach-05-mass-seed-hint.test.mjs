@@ -93,8 +93,11 @@ test('TEACH-05: the first deploy speaks the warning-then-collapse rule once per 
     const shown = h.hints();
     assert.equal(shown.length, 1, 'the first deploy earns exactly one hint');
     assert.equal(shown[0].payload.verbId, 'massSeedDeploy');
-    assert.match(shown[0].payload.text, /warns.*folds|warns.*collapse/i,
-      'the line names the warning-then-collapse rule');
+    // 30d5932ba0: the planted-Pin line says swing-on-it / slips-before-breaks.
+    assert.match(shown[0].payload.text, /swing on it with the Line/i,
+      'the line names swinging on the planted Pin');
+    assert.match(shown[0].payload.text, /slips before it breaks/i,
+      'the line names the slip-before-break rule');
     h.deploy();
     h.deploy();
     assert.equal(h.hints().length, 1, 'later deploys stay silent');

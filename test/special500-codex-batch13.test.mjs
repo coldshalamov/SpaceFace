@@ -224,7 +224,7 @@ test('SP2-138: the void stasis crate keeps the answer withheld, and the sale is 
   state.story.flags['special500.SP2-138'] = 14 * DAY;
   let rows = voidCrateRows(state);
   assert.equal(rows.find((r) => r.label === 'SCANNER').value, 'MASS 0.0');
-  assert.equal(rows.find((r) => r.label === 'MASSLINE').value, 'PULLS HEAVY');
+  assert.equal(rows.find((r) => r.label === 'ROPE').value, 'PULLS HEAVY');
   const glyph = rows.find((r) => r.label === 'THE GLYPH');
   assert.equal(glyph.value, 'WHAT WAS STORED HERE? (ANSWER WITHHELD)');
   assert.equal(glyph.sealed, true, 'the answer stays withheld');
@@ -264,7 +264,7 @@ test('SP3-025: the sling band\'s page carries the lawlike note once the sector h
   assert.equal(slingChimeRows(state).length, 0, 'the band has not been crossed yet');
   state.story.flags['special500.SP3-025'] = 11 * DAY;
   const rows = slingChimeRows(state);
-  assert.ok(rows.find((r) => r.label === 'THE BAND').value.includes('ABOVE 140 WU/S'));
+  assert.ok(rows.find((r) => r.label === 'THE BAND').value.includes('ABOVE 140 M/S'));
   assert.ok(rows.find((r) => r.label === 'THE HARMONIC').value.includes('MASS MADE AUDIBLE'));
   assert.ok(rows.find((r) => r.label === 'THE LAW').value.includes('EVEN THE PIRATES CROSS IT POLITELY'));
 });

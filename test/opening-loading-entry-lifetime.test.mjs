@@ -50,10 +50,18 @@ function fixture() {
       api.admitRequiredOpeningShipMeshes, state.render.renderer);
   Object.assign(state.render, {
     prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
+    // f5847ee2f7 ([FND:LOAD-16]): publication recaptures membership from
+    // plan.drawLeaves and owes the shadow unit — the stub must carry both or
+    // the sector unit never completes and publication refuses the picture.
     captureOpeningSubmissionPlan: () => {
-      calls.push('capture'); return { complete: true, firstPlayablePipelineSet: { complete: true } };
+      calls.push('capture');
+      return { complete: true, drawLeaves: [], firstPlayablePipelineSet: { complete: true } };
     },
-    drainOpeningSubmissionPlan: async () => { calls.push('submission'); return { ok: true }; },
+    drainOpeningSubmissionPlan: async (_plan, options) => {
+      calls.push('submission');
+      options?.originatingRequirement?.completeUnit('shadow', { contextEpoch: state.contextRestoreSeq });
+      return { ok: true };
+    },
     prepareOpeningGpuResources: async () => { calls.push('resources'); return { skipped: false }; },
   });
   return { api, owner, state, calls,

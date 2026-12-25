@@ -60,7 +60,9 @@ function boot({ seed = SEED } = {}) {
       return null;
     },
   };
-  const player = { id: 1, alive: true, pos: { x: 0, z: 0 }, type: 'ship', data: {} };
+  // Real player entities carry their hull defId (makeShipEntitySpec); ca20e678d8 made
+  // shipDefinitionFor throw on an unknown def instead of defaulting, so the fixture names one.
+  const player = { id: 1, alive: true, pos: { x: 0, z: 0 }, type: 'ship', data: { defId: 'ship_hornet' } };
   state.entities.set(player.id, player);
   state.entityList.push(player);
   state.playerId = player.id;

@@ -91,7 +91,8 @@ test('VERB-04: first player well deployment emits one hint and does not repeat t
   try {
     h.deployed({ kind: 'well', sourceId: 1 });
     assert.equal(h.wellHints().length, 1, 'first well deployment emits one hint');
-    assert.match(h.wellHints()[0].payload.text, /Well/i, 'hint mentions Well');
+    assert.match(h.wellHints()[0].payload.text, /pull/i, 'hint says the pull is on');
+    assert.match(h.wellHints()[0].payload.text, /rock/i, 'hint warns about loose rock');
 
     // Second deployment in the same session stays silent
     h.deployed({ kind: 'well', sourceId: 1 });

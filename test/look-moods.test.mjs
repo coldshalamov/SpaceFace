@@ -115,7 +115,13 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     for (const pod of freight) {
       const gap = Math.hypot(pod.pos.x - player.pos.x, pod.pos.z - player.pos.z);
       assert.ok(gap > 40 && gap < 90, `${pod.data.name} is ${gap} away`);
-      assert.ok(pod.pos.z < player.pos.z + 20 && Math.abs(pod.pos.x - player.pos.x) > 25, `${pod.data.name} blocks the first burn`);
+      // Clear of the straight first burn: ahead of the nose it must sit off the track by
+      // more than hull + pod radii (provisions moved to 1346,-494 in e013d9dc4cd, 54 to port).
+      const fwdX = Math.cos(player.rot), fwdZ = Math.sin(player.rot);
+      const relX = pod.pos.x - player.pos.x, relZ = pod.pos.z - player.pos.z;
+      const ahead = relX * fwdX + relZ * fwdZ;
+      const lateral = Math.abs(relX * fwdZ - relZ * fwdX);
+      assert.ok(ahead < 0 || lateral > player.radius + (pod.radius || 0), `${pod.data.name} blocks the first burn`);
       assert.ok(pod.collides !== false && pod.mass > 0 && pod.data.packagedPropFile);
     }
     for (let i = 1; i <= 300; i++) {

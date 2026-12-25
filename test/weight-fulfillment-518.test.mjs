@@ -32,6 +32,7 @@ import faction, {
 } from '../src/data/factions/fulfillment.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 const SEED = 4242;
 const ROUTE = FULFILLMENT_ROUTES.routes.route_charon_spine;
@@ -135,8 +136,18 @@ test('hitchhike (E-25): latching a live train tows the player down the route', (
     state.player.tether = { active: true, targetId: hauler.id };
     sim.step();
     assert.equal(ensureFulfillmentState(state).hitchedTrainId, hauler.id);
-    assert.equal(player.vel.x, hauler.vel.x, 'the player rides at train speed');
-    assert.equal(player.vel.z, hauler.vel.z);
+    // 7d8e4ea1b1: the ride is a membrane pull toward train velocity, never a hard vel
+    // lock. The queued impulse carries the hitchhike provenance, points along the
+    // train's velocity, and the hull's own vel is untouched until physics solves it.
+    const cmd = consumePhysicsCommand(player);
+    assert.equal(cmd.impulses.length, 1, 'one continuous hitch pull is queued');
+    const pull = cmd.impulses[0];
+    assert.equal(pull.provenance, 'fulfillmentHitchhike');
+    const cross = pull.x * hauler.vel.z - pull.z * hauler.vel.x;
+    const dot = pull.x * hauler.vel.x + pull.z * hauler.vel.z;
+    assert.ok(Math.abs(cross) < 1e-9 && dot > 0, 'the pull points along the train velocity');
+    assert.equal(player.vel.x, 0, 'the hull vel is never hard-locked by the ride');
+    assert.equal(player.vel.z, 0);
     // Releasing the latch drops the ride.
     state.player.tether = { active: false, targetId: null };
     sim.step();

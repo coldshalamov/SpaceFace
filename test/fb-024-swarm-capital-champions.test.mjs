@@ -117,14 +117,24 @@ function named(h, event) {
 }
 
 test('the named Swarm course gives way to the authored deep champion rotation', () => {
+  // 341f9e9e1f replaced the deep two-clock rotation with one endless ordinal
+  // walk over SWARM_BOSS_ROTATION (35 = 1st, 40 = 2nd, ...), skipping a repeat.
   const order = ['iron_maw', 'corsair_wing', 'mirrorjaw_foreman', 'yardmaster', 'the_anvil', 'forge_regent',
-    'corsair_wing', 'the_anvil', 'quiet_choir', 'brood_queen', 'brood_tendril', 'nest_carrier',
-    'casket_worm', 'furnace_maw', 'yardmaster', 'adjudicator_44c', 'hive_hulk'];
+    'mirrorjaw_foreman', 'corsair_wing', 'quiet_choir', 'brood_tendril', 'casket_worm', 'yardmaster',
+    'hive_hulk', 'mirrorjaw_foreman', 'corsair_wing', 'quiet_choir', 'brood_tendril'];
   for (const [i, wave] of [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140].entries()) {
     const boss = swarmBossFor(wave);
     assert.equal(boss && boss.id, order[i], `wave ${wave}`);
   }
-  assert.equal(swarmBossFor(150).id, 'iron_maw', 'the rotation wraps after the fourteenth');
+  assert.equal(swarmBossFor(105).id, 'iron_maw', 'the ordinal walk wraps to the roster head at cycle 1');
+  assert.equal(swarmBossFor(105).cycle, 1, 'the wrap is the escalation tier, not a fresh course boss');
+  // The walk's own invariant: one clock, never the same champion twice in a row.
+  let previous = null;
+  for (let wave = 35; wave <= 155; wave += 5) {
+    const id = swarmBossFor(wave)?.id;
+    assert.notEqual(id, previous, `wave ${wave} does not repeat the previous endless boss`);
+    previous = id;
+  }
   const w15 = planFor(15).swarm;
   assert.equal(w15.bossScoreId, 'capital_boss_foreman');
   assert.equal(w15.bossEnemyId, 'mirrorjaw_foreman');
@@ -240,7 +250,9 @@ test('the Regent fields the same machinery on Swarm round 30', () => {
 });
 
 test('the scored Gauntlet finale runs the Regent score, each act and plate once', () => {
-  const h = boot(30, 'scored');
+  // 3c4822e71a (ruling 12-08): the Gauntlet ('scored') is retired and folds
+  // onto Swarm at the same round, so the finale now plays on SWARM_RULESET.
+  const h = boot(30, SWARM_RULESET);
   startWave(h, 30);
   const boss = cohort(h).find(e => e.data.lootTableId === 'forge_regent');
   assert.ok(boss, 'the Gauntlet materializes its authored finale hull');
@@ -264,7 +276,9 @@ test('the scored Gauntlet finale runs the Regent score, each act and plate once'
   const wings = named(h, 'survivalWave:cohortJoined');
   assert.equal(wings.length, 1, 'the authored screen joins through the wave owner once');
   assert.equal(wings[0].payload.ids.length, 2);
-  assert.equal(named(h, 'swarm:announce').length, 0, 'Gauntlet leaves Swarm-specific rites alone');
+  // 3c4822e71a folded the Gauntlet onto Swarm, so the finale now runs the
+  // ordinary Swarm announce rites instead of leaving them alone.
+  assert.ok(named(h, 'swarm:announce').length > 0, 'the folded finale runs Swarm announce rites');
 
   const wingIds = new Set(wings[0].payload.ids);
   const defeat = (entity) => {
@@ -275,10 +289,12 @@ test('the scored Gauntlet finale runs the Regent score, each act and plate once'
   for (const entity of cohort(h)) if (!wingIds.has(entity.id)) defeat(entity);
   tick(h, 2);
   assert.equal(fight.terminal, 'victory');
-  assert.equal(named(h, WAVE_CLEARED_SEAM).length, 0, 'the live screen still belongs to the round');
+  // 3c4822e71a fold: on Swarm the wave-clear seam publishes with the boss
+  // victory instead of waiting for the wing to die (the Gauntlet-only hold).
+  assert.equal(named(h, WAVE_CLEARED_SEAM).length, 1, 'the folded Swarm round clears with the champion');
   for (const id of wingIds) defeat(h.state.entities.get(id));
   tick(h, 2);
-  assert.equal(named(h, WAVE_CLEARED_SEAM).length, 1);
+  assert.equal(named(h, WAVE_CLEARED_SEAM).length, 1, 'the seam publishes once');
   h.bus.emit('run:ended', {});
   assert.equal(fightStore(h).fights[fight.fightId], undefined);
 });

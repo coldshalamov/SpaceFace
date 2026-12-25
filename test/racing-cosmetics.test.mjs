@@ -10,6 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { paletteWithShipAppearance } from '../src/core/shipAppearance.js';
+import { installRacingProfile } from '../src/save/store/racingStorage.js';
 
 const store = () => { const data = new Map(); return { getItem: key => data.get(key) || null,
   setItem: (key, value) => data.set(key, value) }; };
@@ -46,8 +47,8 @@ test('locked or malformed selections fail closed and denied writes retain the pr
 });
 test('the temporary loadout applies earned paint through ships before admission and never changes handling', () => {
   const s = store(); finishCup(s, [1, 1, 1]);
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: s });
+  // LIFE-21 (e3ee0f7162): racing career reads the installed profile storage, not global localStorage.
+  installRacingProfile(s);
   try {
     const state = createGameState(309), bus = createBus(), helpers = {}, registry = { get: () => null };
     const ctx = { state, bus, helpers, registry }; Object.create(core).init(ctx);
@@ -69,6 +70,6 @@ test('the temporary loadout applies earned paint through ships before admission 
     assert.equal(applyRacingLoadout(state, owner, { racingSession: false, racingLivery: 'copper-current' }), false);
     assert.equal(JSON.stringify(owned), before);
   } finally {
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous); else delete globalThis.localStorage;
+    installRacingProfile(null);
   }
 });

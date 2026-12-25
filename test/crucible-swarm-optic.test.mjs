@@ -227,11 +227,19 @@ test('a wave-1 stamp matches compileSwarmOptic, and a second wave does not doubl
     const optics = opticRocks(h);
     assert.equal(optics.length, layout.bodies.length, `${arenaId} wave-1 stamp count`);
 
-    // Every compiled cell is a live collider at anchor + origin + (separated) cell offset.
+    // Every compiled cell is a live collider at the admitted stamp origin +
+    // (separated) cell offset. The origin is searched clear of native debris
+    // (0d1cbdbb6d "Place arena optic lattices clear of native debris"), so it is
+    // derived from the stamp itself rather than assumed to be anchor+origin;
+    // the cell topology, materials and radii must still match exactly.
     const expectedBodies = separatedBodies(layout.bodies);
+    const anchorBody = expectedBodies.find((b) => b.ix === 0 && b.iz === 0) || expectedBodies[0];
+    const anchorRock = optics.find((e) => e.data.opticCell === `${anchorBody.ix},${anchorBody.iz}`);
+    assert.ok(anchorRock, `${arenaId} stamp has no anchor cell ${anchorBody.ix},${anchorBody.iz}`);
+    const stampOrigin = { x: anchorRock.pos.x - anchorBody.x, z: anchorRock.pos.z - anchorBody.z };
     for (const body of expectedBodies) {
-      const wx = h.player.pos.x + layout.origin.x + body.x;
-      const wz = h.player.pos.z + layout.origin.z + body.z;
+      const wx = stampOrigin.x + body.x;
+      const wz = stampOrigin.z + body.z;
       const rock = optics.find((e) => Math.abs(e.pos.x - wx) < 1e-6 && Math.abs(e.pos.z - wz) < 1e-6);
       assert.ok(rock, `${arenaId} missing cell ${body.ix},${body.iz} at ${wx.toFixed(0)},${wz.toFixed(0)}`);
       assert.equal(rock.data.opticMaterial, body.material);

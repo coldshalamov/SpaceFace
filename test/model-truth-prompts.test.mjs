@@ -25,10 +25,11 @@ test('default controls are the live tables and six pad verbs do not share a butt
   assert.deepEqual(PILOT_BINDINGS.forward, ['KeyW', 'ArrowUp']);
   assert.deepEqual(PILOT_BINDINGS.brake, ['KeyX']);
   assert.deepEqual(PILOT_BINDINGS.fire, []);
-  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the five powers in rank order
+  // CONTROLLER-1 as amended by e18edc6d6f ([FND:PLAY-BREAK-ROLL]): RT fire, LT the Line,
+  // RB break-roll, L3 boost, D-pad right is full stop, the five powers in rank order
   // (A Pull, B Shove, X Pin, Y Bomb, LB Plow), D-pad up interact — the shift layer holds the rest.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.fire, ['r2']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['l3']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['dRight']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.massline, ['l2']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.accept, ['accept']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['cancel']);

@@ -112,7 +112,9 @@ test('an arrival-held attacker paints no committed lane; its release still warns
   const sent=events.find(e=>e.name==='ai:telegraph'&&e.p.entityId===2);
   assert.ok(sent,'the released attacker still warns inside its own announce window');
   assert.equal(sent.p.sourceGeneration,7);assert.equal(sent.p.targetGeneration,3);assert.ok(sent.p.aimCommit.capRad>0);
-  tactical.update(1/60,state);
+  // 5e3d35f8bc: the shared brain throws unless its tick advances monotonically,
+  // so the "later decision" is the next tick, not a same-tick re-update.
+  state.tick=2;state.simTime=2/60;tactical.update(1/60,state);
   assert.equal(events.filter(e=>e.name==='ai:telegraph'&&e.p.entityId===2).length,1,
    'a released hold emits its owed cue once, not on every later decision');
   state.tick=2;state.simTime=2/60;out.update(state);

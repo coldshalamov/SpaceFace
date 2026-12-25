@@ -187,7 +187,7 @@ test('second-endpoint preview shows the actual span and strength before spending
   assert.equal(short.preview.span, DEF.minSpan);
   assert.equal(short.preview.capacity, DEF.capacity);
   assert.equal(short.preview.cost, DEF.endpointCostCredits);
-  assert.match(short.status, /36 u.*620 SHIELD.*90 CR/);
+  assert.match(short.status, /36 m.*620 SHIELD.*90 CR/);
   assert.equal(short.op, PYLON_NEXT_OP.second);
 
   t.state.input.aimWorld = { x: 100, z: 130 };
@@ -195,7 +195,7 @@ test('second-endpoint preview shows the actual span and strength before spending
   assert.equal(long.preview.span, DEF.maxSpan);
   assert.equal(long.preview.capacity, DEF.capacity * DEF.capacitySpanFloor);
   assert.ok(long.preview.capacity < short.preview.capacity, 'a longer line visibly trades strength for coverage');
-  assert.match(long.status, /190 u.*341 SHIELD.*90 CR/);
+  assert.match(long.status, /190 m.*341 SHIELD.*90 CR/);
   for (let i = 0; i < 5; i++) resolvePylonHud(t.state);
   assert.deepEqual(charges, [DEF.endpointCostCredits], 'aiming and reading never spends for the second endpoint');
   assert.equal(pair.state, S.UNPAIRED);
@@ -248,5 +248,5 @@ test('previewing a second wall preserves the existing weak wall warning and real
   assert.equal(view.key, 'J');
   assert.equal(view.preview.span, 120);
   assert.match(view.op, /^LINK SECOND ENDPOINT/);
-  assert.ok(view.op.endsWith('120u/468SP'));
+  assert.ok(view.op.endsWith('120 m · 468 SP'));
 });

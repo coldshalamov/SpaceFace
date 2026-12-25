@@ -64,6 +64,11 @@ function makeEconomyStub(priceTable = {}) {
       if (key in this.prices) return this.prices[key];
       return this.prices[goodId] != null ? this.prices[goodId] : 50;
     },
+    // Since 5c2960791f ("flat-quote convoys") the settle path prices the lot through
+    // quote() over the whole quantity, not the one-unit spot price.
+    quote(stationId, goodId, side, qty) {
+      return { ok: true, total: qty * this.priceOf(stationId, goodId, side) };
+    },
   };
 }
 

@@ -356,11 +356,18 @@ test('hard target cap and candidate priority still protect causal work in the de
     'the two weakest equal-priority candidates lose the retained capacity race');
 
   const admitted = makeHarness();
-  for (let index = 0; index < admitted.system._ts.length; index++) spawnResident(admitted.system, 0.1);
+  // 5138c2fe9d deleted the CPU streak pool (_ts) for the one GPU lean pool: saturate
+  // through the public live count instead of the removed private array.
+  let lastCount = -1;
+  for (let index = 0; index < 400 && admitted.system._liveTrailStreakCount !== lastCount; index++) {
+    lastCount = admitted.system._liveTrailStreakCount;
+    spawnResident(admitted.system, 0.1);
+  }
+  const residentsBefore = admitted.system._liveTrailStreakCount;
+  assert.ok(residentsBefore > 0, 'residents occupy the shared streak pool');
   admitted.system._updateMomentumSinkPresentation();
-  assert.equal(admitted.system._liveTrailStreakCount, 96,
+  assert.equal(admitted.system._liveTrailStreakCount, residentsBefore,
     'attached sink matter cannot evict residents of the shared streak pool');
-  assert.equal(admitted.system._ts.every((slot) => !slot.alive || slot.admissionPriority === 0.1), true);
   assert.ok(sinkSlotFor(admitted.system, admitted.targets[0]),
     'a saturated shared pool can never starve the dedicated sink pool');
 

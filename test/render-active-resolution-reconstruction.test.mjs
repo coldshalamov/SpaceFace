@@ -14,7 +14,10 @@ test('flight sizing feeds dynamic resolution to the graph at the ordinary video 
     setDrawingBufferSize(w, h, r) { width = w; height = h; ratio = r; },
     getDrawingBufferSize(out) { return out.set(width * ratio, height * ratio); },
   };
-  const graph = { setOptions(value) { this.options = value; }, setSize(w, h) { this.size = [w, h]; this.sceneTarget = { width: w * this.options.renderScale, height: h * this.options.renderScale }; } };
+  // a0a443f9a6 ("Zoom, resize, rotation and restore always show a complete frame
+  // [FND:PLAY-FRAME]") changed the sizing contract: renderer passes options as the
+  // third setSize argument (mirroring spaceRenderGraph.setSize), not setOptions first.
+  const graph = { setOptions(value) { this.options = value; }, setSize(w, h, options) { if (options) this.setOptions(options); this.size = [w, h]; this.sceneTarget = { width: w * this.options.renderScale, height: h * this.options.renderScale }; } };
   const owner = Object.assign(Object.create(renderSystem), {
     renderer, _renderGraph: graph, _drawBufferAspectClass: 'land',
     state: { settings: { video: { renderGraph: false, qualityMode: 'auto', renderScale: 1, pixelRatioCap: 2 } },

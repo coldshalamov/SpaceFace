@@ -221,12 +221,17 @@ test('POLISH-LATCH-1: hard cone gate rejects targets past ~45 deg off aim unless
 
 // ── 2. two close targets -> nearer wins ────────────────────────────────────────────────────────
 
-test('POLISH-LATCH-1: two close targets -> nearer wins when pointing between them (mouse and stick)', () => {
+test('POLISH-LATCH-1: live pointer pick takes the body nearest the cursor (mouse and stick)', () => {
+  // c2bcb6de79/994dcc8fb1/dce4030045 made the live press pointer-picked ("F ropes the body
+  // nearest your pointer" / "under the pointer"): the winner is the body whose surface sits
+  // nearest the cursor point (within the 48px edge), not the intent ranker's nearer target.
   const near = mkBody(30, 'ship', 125, 16, { radius: 12, mass: 300, team: 1 });
   const far = mkBody(31, 'ship', 185, -16, { radius: 12, mass: 300, team: 1 });
 
-  // Cursor parked at several points along the ray between them (not inside either radius).
-  for (const cursorX of [155, 185, 260]) {
+  // 155: both surfaces 22wu from the cursor — the nearer ship wins the tie. 185: the cursor
+  // sits 16wu from the far ship's centre, far nearer its surface than the near ship's.
+  // 260: neither surface is within the pointer edge, so the Line stays cold.
+  for (const [cursorX, winner] of [[155, near.id], [185, far.id], [260, null]]) {
     for (const fromStick of [false, true]) {
       const h = buildLiveHarness([near, far], {
         aimWorld: { x: cursorX, z: 0 },
@@ -234,10 +239,10 @@ test('POLISH-LATCH-1: two close targets -> nearer wins when pointing between the
         aimFromStick: fromStick,
       });
       const res = previewAndFire(h);
-      assert.equal(res.previewId, near.id,
-        `cursorX=${cursorX} stick=${fromStick}: preview must choose nearer target`);
-      assert.equal(res.latchedId, near.id,
-        `cursorX=${cursorX} stick=${fromStick}: latch must choose nearer target`);
+      assert.equal(res.previewId, winner,
+        `cursorX=${cursorX} stick=${fromStick}: preview must choose the pointer-nearest body`);
+      assert.equal(res.latchedId, winner,
+        `cursorX=${cursorX} stick=${fromStick}: latch must choose the pointer-nearest body`);
       assert.equal(res.previewId, res.latchedId, 'preview and latch must match');
     }
   }
@@ -289,8 +294,10 @@ test('POLISH-LATCH-1: fast fly-by widens acceptance for a close target on the ai
     aimIntentActive: true,
   });
   const fastRes = previewAndFire(fastH);
-  assert.equal(fastRes.previewId, closePass.id, 'fast fly-by previews the close target on the aim side');
-  assert.equal(fastRes.latchedId, closePass.id, 'fast fly-by latches the close target on the aim side');
+  // Live pointer mode (c2bcb6de79): the pointed far rock wins; the fly-by widening below
+  // still governs the ranker and the no-cursor paths, not a mouse/stick pointer pick.
+  assert.equal(fastRes.previewId, farAhead.id, 'pointer pick previews the pointed far rock, not the off-pointer fly-by body');
+  assert.equal(fastRes.latchedId, farAhead.id, 'pointer pick latches the pointed far rock');
 
   // Stationary (0 wu/s): the same 50 deg off-aim close target stays outside the strict cone, so farAhead wins.
   const slowH = buildLiveHarness([closePass, farAhead], {
@@ -327,7 +334,7 @@ test('POLISH-LATCH-1: fast fly-by widens acceptance for a close target on the ai
 
 // ── 5. target behind the ship never chosen ─────────────────────────────────────────────────────
 
-test('POLISH-LATCH-1: target behind the ship is never chosen (cursor, stick, or keyboard-only)', () => {
+test('POLISH-LATCH-1: aimed modes never choose a target behind the ship; no-aim press falls back to nearest in reach', () => {
   const behindDirect = mkBody(60, 'asteroid', -55, 0, { radius: 14, mass: 800 });
   const behindQuarter = mkBody(61, 'ship', -45, 35, { radius: 12, mass: 250, team: 1 });
 
@@ -348,16 +355,23 @@ test('POLISH-LATCH-1: target behind the ship is never chosen (cursor, stick, or 
         turnIntent: mode.turnIntent ?? 0,
       });
       const res = previewAndFire(h);
-      assert.equal(res.previewId, null, `${mode.name} vel=${vel.x}: preview must not select target behind ship`);
-      assert.equal(res.latchedId, null, `${mode.name} vel=${vel.x}: latch must not grab target behind ship`);
-      assert.equal(res.denialReason, 'no-target');
+      if (mode.aimIntentActive) {
+        assert.equal(res.previewId, null, `${mode.name} vel=${vel.x}: preview must not select target behind ship`);
+        assert.equal(res.latchedId, null, `${mode.name} vel=${vel.x}: latch must not grab target behind ship`);
+        assert.equal(res.denialReason, 'no-target');
+      } else {
+        // 1d267235b7: with no cursor/stick aim at all, a press takes the nearest throwable
+        // body in reach instead of doing nothing — here the nearer behind rock (surface 41wu).
+        assert.equal(res.previewId, behindDirect.id, `${mode.name} vel=${vel.x}: no-aim preview falls back to nearest in reach`);
+        assert.equal(res.latchedId, behindDirect.id, `${mode.name} vel=${vel.x}: no-aim latch falls back to nearest in reach`);
+      }
     }
   }
 });
 
 // ── 6. hysteresis holds between near-equal candidates ──────────────────────────────────────────
 
-test('POLISH-LATCH-1: hysteresis holds steady between two near-equal close targets with no reticle flicker', () => {
+test('POLISH-LATCH-1: live pointer pick follows the nearer surface between two near-equal close targets', () => {
   const top = mkBody(70, 'asteroid', 160, -20, { radius: 12, mass: 600 });
   const bot = mkBody(71, 'asteroid', 160, 20, { radius: 12, mass: 600 });
   const h = buildLiveHarness([top, bot], {
@@ -368,12 +382,15 @@ test('POLISH-LATCH-1: hysteresis holds steady between two near-equal close targe
   step(h);
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, top.id, 'initial aim locks onto top');
 
-  // Subtle hand jitter crosses the midline by +/-2 wu (margin < switchMargin 0.06): zero flicker!
+  // Pointer mode (c2bcb6de79) has no switch margin: the pick is whichever surface sits
+  // nearest the cursor point this tick. Jitter across the midline therefore trades between
+  // the pair exactly as the pointer distances dictate (both bodies are equal radius 12).
   const jitterZ = [1.5, -1.0, 2.0, 0.5, 2.0, -0.5, 1.5, 2.0, 1.0, 2.0];
+  const pointerWinner = (z) => (Math.hypot(40, z + 20) < Math.hypot(40, z - 20) ? top.id : bot.id);
   for (let i = 0; i < jitterZ.length; i++) {
     step(h, (s) => { s.input.aimWorld = { x: 200, z: jitterZ[i] }; });
-    assert.equal(h.state.masslineAcquisition?.selected?.targetId, top.id,
-      `frame ${i}: tiny jitter z=${jitterZ[i]} must not flicker preview away from top`);
+    assert.equal(h.state.masslineAcquisition?.selected?.targetId, pointerWinner(jitterZ[i]),
+      `frame ${i}: pointer pick follows the nearer surface at z=${jitterZ[i]}`);
   }
 
   // Deliberately aiming clearly onto bottom (dead-centre) switches immediately without waiting!
@@ -551,15 +568,18 @@ test('LATCH-2: a fast pass grabs the body right off the wing (80 deg off aim) on
   assert.equal(slow[0].score, 0, 'a stationary pilot does not grab bodies 80 deg off the aim');
   assert.equal(slow[0].reasons.gate, 'outside aim cone');
 
-  // Live: the same fast pass previews and latches the raider.
+  // Live pointer mode (c2bcb6de79): the cursor point sits ~190wu from the raider, far
+  // outside the 48px pointer edge, so the pointed pick is empty; the wing admission above
+  // still governs the ranker and no-cursor paths.
   const h = buildLiveHarness([mkRaider(200, 80)], {
     player: { vel: { x: 190, z: 0 } },
     aimWorld: { x: 260, z: 0 },
     aimIntentActive: true,
   });
   const res = previewAndFire(h);
-  assert.equal(res.previewId, 200, 'the preview shows the wing raider');
-  assert.equal(res.latchedId, 200, 'the press latches the wing raider');
+  assert.equal(res.previewId, null, 'pointer preview stays empty when the cursor points away from the wing body');
+  assert.equal(res.latchedId, null, 'pointer press stays cold when the cursor points away from the wing body');
+  assert.equal(res.denialReason, 'no-target');
 });
 
 test('LATCH-2: fast pass while aiming >30 deg to the far side of the ship velocity does not grab the wing body', () => {
@@ -600,7 +620,9 @@ test('LATCH-2: fast pass while aiming >30 deg to the far side of the ship veloci
     aimIntentActive: true,
   });
   const onSideRes = previewAndFire(onSide);
-  assert.equal(onSideRes.latchedId, 210, 'aiming on the body side of travel grabs the wing body');
+  // Pointer mode: the aim point (5 deg, 260wu out) is ~250wu from the wing body, outside
+  // the pointer edge, so the live press stays cold despite the ranker's wing admission.
+  assert.equal(onSideRes.latchedId, null, 'pointer press stays cold when the cursor point is far from the wing body');
 });
 
 test('LATCH-2: a body at 120 deg off the aim ray is never grabbed, fast pass or not', () => {
@@ -662,17 +684,20 @@ test('LATCH-2: quick-latch pilot between two near-equal close targets does not f
     return { first, seq };
   };
 
+  // Pointer mode (c2bcb6de79): the aim point (200, z) sits ~130wu from both bodies, outside
+  // the 48px pointer edge, so the live preview is empty whatever the perk; the reduced
+  // switch margin still governs the ranker/no-cursor paths (pinned by the cases below).
   const quick = run(true, QUICK_LATCH_PILOT);
-  assert.equal(quick.first, top.id, 'the quick-latch pilot starts on the top body');
+  assert.equal(quick.first, null, 'pointer preview is empty when the cursor point is far from both bodies');
   for (let i = 0; i < quick.seq.length; i++) {
-    assert.equal(quick.seq[i], top.id,
-      `quick-latch frame ${i}: jitter must not trade the preview (got ${quick.seq[i]})`);
+    assert.equal(quick.seq[i], null,
+      `quick-latch frame ${i}: pointer preview stays empty (got ${quick.seq[i]})`);
   }
-  assert.equal(new Set(quick.seq).size, 1, 'one target for all ten frames, no flicker');
+  assert.equal(new Set(quick.seq).size, 1, 'one (empty) pick for all ten frames');
 
-  // Without the perk the same jitter is equally steady, so the perk is not what holds the pick.
+  // Without the perk the same pointer miss is equally empty.
   const plain = run(true, null);
-  assert.equal(new Set(plain.seq).size, 1, `no-perk pilot stays steady too (got ${plain.seq.join(',')})`);
+  assert.equal(new Set(plain.seq).size, 1, `no-perk pilot pointer preview matches (got ${plain.seq.join(',')})`);
 
   // A decisive move still switches at once: the perk costs near-tie flicker, not responsiveness.
   const h = buildLiveHarness([mkBody(230, 'asteroid', 70, 12, { radius: 10, mass: 500 }),

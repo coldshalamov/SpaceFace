@@ -29,7 +29,8 @@ test('the Range throw drill finishes inside 60s at >= 1.2x cruise on seed 29000'
 
   const row = RANGE_RAIL_ROWS.find((entry) => entry.id === TRACTOR_THROW_DRILL_ID);
   assert.ok(row, 'a player opening the Range has no tractor throw rung');
-  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 7);
+  // 50a3558e0d deleted the draw_the_stroke rung ahead of this one, shifting it down one.
+  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 6);
   assert.ok(row.durationSeconds <= 60, `drill must teach inside 60 s, got ${row.durationSeconds}`);
   assert.equal(TRACTOR_THROW_DRILL_SECONDS, 60);
 

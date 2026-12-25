@@ -51,6 +51,11 @@ function starve(sim, stationId, fill = 0.06) {
   const market = econ.ensureMarket(stationId);
   market[INPUT].baseEq = YARD_BASE_EQ; // a small yard's equilibrium — legible hopper math
   market[INPUT].stock = market[INPUT].baseEq * fill;
+  // Stored-curve entries rest on eq/equilibrium, not stock (6fddfd284f): shelfUnitsAt
+  // reads eq ?? equilibrium, so the resting shelf must starve there too or the first
+  // delivery dent snaps stock back to the authored equilibrium.
+  market[INPUT].equilibrium = market[INPUT].stock;
+  market[INPUT].eq = market[INPUT].stock;
   return market;
 }
 

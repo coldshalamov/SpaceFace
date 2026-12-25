@@ -55,6 +55,12 @@ test('seed 4242: calcite heat 42 and impact 60 each fracture into four moving sh
   const struck = body(h, 400, { typeId: 'calcified_collar' });
   assert.equal(environmentMaterialOf(heated), 'calcite');
   assert.equal(environmentMaterialOf(struck), 'calcite');
+  // 6f6b15061d ("...conserve motion") made fracture shards inherit the parent's
+  // velocity (plus tangential spin) instead of scattering on their own, so a
+  // stationary parent legitimately leaves stationary shards. Give both parents
+  // motion worth conserving; the >40 WU/s check then proves inheritance.
+  heated.vel = { x: 60, z: 0 };
+  struck.vel = { x: 60, z: 0 };
   assert.equal(addEnvironmentHeat(h.state, heated, 42), true);
   assert.equal(queueEnvironmentImpact(h.state, struck, 60), true);
   h.owner.update(1 / 60);

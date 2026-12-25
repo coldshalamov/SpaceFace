@@ -188,8 +188,10 @@ test('the mark roll is a pure function of (seed, offer id, sector, tier) — a f
     // RC-MISSION-VOICE: the flag FITS the sector — the Charon Expanse's only presence is the
     // Drift Miners Collective, so its writ names a Drift defector, not a hardcoded Reach mark.
     factionId: 'faction_dmc',
-    zoneId: 'zone_charon_pylon_field',
-    placeName: 'Quarantine Pylon Field',
+    // Re-pinned after the alien-ecology cycle-3 zone wave (3833121161) added
+    // Charon zones to the eligible catalog, shifting the seeded pick.
+    zoneId: 'zone_charon_preserved_cockpit',
+    placeName: 'The Preserved Cockpit',
   });
 });
 

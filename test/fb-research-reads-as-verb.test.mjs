@@ -4,7 +4,6 @@ import test from 'node:test';
 import { TECH_NODES } from '../src/data/tech.js';
 import {
   TECH_VERB_LADDER,
-  STRICT_STAT_ONLY_IDS,
   VERB_UNLOCK_KEYS,
   classifyTechNode,
   countVerbVsStatOnly,
@@ -24,12 +23,14 @@ test('every research node reads as a verb', () => {
   }
 });
 
-test('strict classification is 35 verb / 0 stat-only', () => {
+test('strict classification is 34 verb / 1 stat-only', () => {
+  // 5124b7093c emptied Combat Basics' unlocks on purpose ("The Wasp and the two starter
+  // guns need no research; this node now only opens the combat branch"), so strict
+  // classification by live unlock keys counts it stat-only — the one honest leftover.
   const counts = countVerbVsStatOnly(TECH_NODES, 'strict');
-  assert.equal(counts.verb, 35);
-  assert.equal(counts.statOnly, 0);
-  assert.deepEqual(counts.statOnlyIds, []);
-  assert.deepEqual([...STRICT_STAT_ONLY_IDS], []);
+  assert.equal(counts.verb, 34);
+  assert.equal(counts.statOnly, 1);
+  assert.deepEqual(counts.statOnlyIds, ['tech_combat_basics']);
 });
 
 test('the three logistics nodes classify by their live verb unlock keys', () => {

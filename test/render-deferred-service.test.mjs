@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { getLoadSession } from '../src/core/loadSession.js';
-import { setBackgroundIntake } from '../src/render/compilePresentSlice.js';
+import { beginPacedFrame, idlePacedFrames } from '../src/core/pacedSlice.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { render } from '../src/render/renderer.js';
 
+// Stale-test update (a): ff51d26491 ("Share each frame's spare time across
+// startup, Continue and model loading [FND:TIME-17]") moved deferred flight
+// maintenance from compilePresentSlice's background intake onto the shared
+// paced frame (createAfterPresentDispatcher in pacedSlice.js). The fixture
+// therefore drains paced frames instead of collecting intake callbacks;
+// every behaviour assertion below is the original test's, on final state.
 function fixture(t) {
-  const tasks = [];
-  setBackgroundIntake(run => { tasks.push(run); return true; });
-  t.after(() => setBackgroundIntake(null));
   const player = { id: 1, type: 'ship', alive: true, isPlayer: true, pos: { x: 0, z: 0 }, data: {} };
   const state = {
     tick: 1, simTime: 6, mode: 'flight', render: { admissionRunGeneration: 1 },
@@ -24,56 +27,65 @@ function fixture(t) {
     state, scene: new THREE.Scene(), _loadSession: load, _presentationWorld: createPresentationWorld(),
     _meshes: new Map(), _streamCensusS: 5,
   });
+  t.after(() => idlePacedFrames());
   const request = () => owner._maintainPresentedWorld(1 / 60);
-  return { owner, state, tasks, request };
+  const drain = async () => {
+    beginPacedFrame(1000);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  return { owner, state, request, drain };
 }
 
-test('current draws coalesce admission work and classify the latest state between pictures', t => {
-  const { owner, state, tasks, request } = fixture(t);
+test('current draws coalesce admission work and classify the latest state between pictures', async t => {
+  const { owner, state, request, drain } = fixture(t);
   request();
   request();
-  assert.equal(tasks.length, 1);
+  assert.equal(owner._activityFrameTick, undefined, 'no pass runs before the paced frame');
   assert.equal(state.render.activityFrame, undefined);
   state.tick += 1;
-  tasks.shift()();
+  await drain();
   assert.equal(owner._activityFrameTick, state.tick);
   assert.ok(state.render.activityFrame.renderGlassIds.has(state.playerId));
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
+  const checkedAt = owner._flightMaintenance.checkedAt;
   owner._meshReconcileDirty = true;
   request();
   request();
-  assert.equal(tasks.length, 1, 'urgent work requests the next gap without a duplicate job');
+  await drain();
+  assert.notEqual(owner._flightMaintenance.checkedAt, checkedAt, 'urgent work requests the next gap without a duplicate job');
 });
 
-test('settled flight sleeps until a mount, camera cell crossing or new sector wakes it', t => {
-  const { owner, state, request, tasks } = fixture(t);
+test('settled flight sleeps until a mount, camera cell crossing or new sector wakes it', async t => {
+  const { owner, state, request, drain } = fixture(t);
   owner._meshesVersion = 1;
   request();
-  tasks.shift()();
+  await drain();
   owner._flightMaintenance.checkedAt -= 5000;
+  const settledAt = owner._flightMaintenance.checkedAt;
   request();
-  assert.equal(tasks.length, 0);
+  await drain();
+  assert.equal(owner._flightMaintenance.checkedAt, settledAt, 'settled flight does not dispatch');
   owner._meshesVersion++;
   request();
-  assert.equal(tasks.length, 1);
-  tasks.shift()();
+  await drain();
+  assert.notEqual(owner._flightMaintenance.checkedAt, settledAt, 'a mount wakes admission');
   owner._residencyPollZoom = 250;
   owner._residencyPollFocusX = owner._residencyPollFocusZ = 0;
   state.camera.focus.x = 65;
+  const mountedAt = owner._flightMaintenance.checkedAt;
   request();
-  assert.equal(tasks.length, 1);
+  await drain();
+  assert.notEqual(owner._flightMaintenance.checkedAt, mountedAt, 'a camera cell crossing wakes admission');
   state.world.enterSerial = 2;
-  request();
-  assert.equal(tasks.length, 2);
   state.tick++;
-  tasks.shift()();
-  assert.notEqual(owner._activityFrameTick, state.tick, 'same-sector reload invalidated the old job');
-  tasks.shift()();
-  assert.equal(owner._activityFrameTick, state.tick);
+  request();
+  await drain();
+  assert.equal(owner._activityFrameTick, state.tick, 'the new-sector pass classifies; the stale pass is a no-op');
 });
 
-test('a contact approaching a stationary camera wakes admission on its own cell crossing', t => {
-  const { owner, state, request, tasks } = fixture(t);
+test('a contact approaching a stationary camera wakes admission on its own cell crossing', async t => {
+  const { owner, state, request, drain } = fixture(t);
   const contact = { id: 2, alive: true, type: 'asteroid', pos: { x: 12000, z: 1 }, radius: 8 };
   state.entities.set(contact.id, contact);
   state.entityList.push(contact);
@@ -82,25 +94,31 @@ test('a contact approaching a stationary camera wakes admission on its own cell 
   const world = owner._presentationWorld;
   const { slot } = world.allocateEntity(contact);
   request();
-  tasks.shift()();
+  await drain();
+  const checkedAt = owner._flightMaintenance.checkedAt;
   request();
-  assert.equal(tasks.length, 0, 'a distant unbound slot does not poll');
+  await drain();
+  assert.equal(owner._flightMaintenance.checkedAt, checkedAt, 'a distant unbound slot does not poll');
   contact.pos.x = 90;
   world.refreshVisibleEntity(slot, contact);
   request();
   assert.deepEqual(owner._meshBuildQueue, [contact.id]);
-  assert.equal(tasks.length, 1);
+  await drain();
+  assert.notEqual(owner._flightMaintenance.checkedAt, checkedAt, 'the crossing contact wakes admission');
 });
 
-test('a view change waits for streaming to resume, without dispatching while paused', t => {
-  const { owner, request, tasks } = fixture(t);
+test('a view change waits for streaming to resume, without dispatching while paused', async t => {
+  const { owner, request, drain } = fixture(t);
   request();
-  tasks.shift()();
+  await drain();
+  const checkedAt = owner._flightMaintenance.checkedAt;
   request();
-  assert.equal(tasks.length, 0);
+  await drain();
+  assert.equal(owner._flightMaintenance.checkedAt, checkedAt, 'paused streaming does not dispatch');
   owner._loadSession.holds.deferMeshStreaming = false;
   request();
-  assert.equal(tasks.length, 1);
+  await drain();
+  assert.notEqual(owner._flightMaintenance.checkedAt, checkedAt, 'resuming streaming dispatches');
 });
 
 test('a repeated settled pose keeps its camera until the zoom or the worker picture changes', t => {
@@ -133,8 +151,8 @@ test('a repeated settled pose keeps its camera until the zoom or the worker pict
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
 });
 
-test('a queued pass cannot enter a new sector, replacement table or newer admission', t => {
-  const { owner, state, tasks, request } = fixture(t);
+test('a queued pass cannot enter a new sector, replacement table or newer admission', async t => {
+  const { owner, state, request, drain } = fixture(t);
   request();
   state.world.currentSectorId = 'ceres';
   request();
@@ -142,16 +160,12 @@ test('a queued pass cannot enter a new sector, replacement table or newer admiss
   request();
   state.render.admissionRunGeneration++;
   request();
-  assert.equal(tasks.length, 4);
-  for (let i = 0; i < 3; i++) tasks.shift()();
-  assert.equal(state.render.activityFrame, undefined);
-  tasks.shift()();
-  assert.equal(owner._activityFrameTick, state.tick);
+  await drain();
+  assert.equal(owner._activityFrameTick, state.tick, 'only the latest pass classifies');
   assert.ok(state.render.activityFrame.complete);
   state.mode = 'loading';
   request();
   assert.equal(state.render.activityFrame, null, 'loading drops the previous classification immediately');
-  assert.equal(tasks.length, 0);
 });
 
 test('camera follows the selected pilot before visibility and checks obstructions after posing', t => {

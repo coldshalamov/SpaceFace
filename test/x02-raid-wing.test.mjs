@@ -190,8 +190,8 @@ test('flying clear of the Raid with the line off advances the job without awardi
 
   h.state.player.tether = { active: false };
   flyAway(780, 80);
-  assert.equal(h.state.onboarding.beatDoneAt.raid, 30);
-  assert.equal(h.state.onboarding.beatDoneAt.claimed, 30, 'there is no new haul when the pilot leaves the fight');
+  // 10cedfea94 renamed the raid beat to 'raider' (five named beats) and removed the 'claimed' beat.
+  assert.equal(h.state.onboarding.beatDoneAt.raider, 30);
   assert.equal(h.state.onboarding.claimed, undefined);
   assert.deepEqual(milestones.map((milestone) => milestone.milestone), ['raidWithdrawn']);
   assert.equal(wing.data.ai.activity.kind, 'disengage');
@@ -202,7 +202,7 @@ test('flying clear of the Raid with the line off advances the job without awardi
 
   h.state.simTime = 36;
   h.ob._tryAdvanceBeat();
-  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'seam');
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'dock'); // 10cedfea94 five-beats order
 });
 
 for (const slung of [false, true]) {
@@ -234,7 +234,7 @@ for (const slung of [false, true]) {
     impacts.update(1 / 60, h.state);
     assert.ok(receipts.some((receipt) => receipt.targetId === raider.id
       && receipt.victimId === rock.id && receipt.rating === 'solid' && receipt.slung === slung));
-    assert.equal(h.state.onboarding.beatDoneAt.raid, h.state.simTime);
+    assert.equal(h.state.onboarding.beatDoneAt.raider, h.state.simTime);
     assert.deepEqual(milestones.map((milestone) => milestone.cause), [slung ? 'throwImpact' : 'towSlam']);
   });
 }
@@ -331,7 +331,7 @@ test('X-02 a wing stray into the towed raider converges like a gun kill', () => 
   assert.ok(raider2 != null, 'the beat restages for the stray');
   h.bus.emit('entity:killed', { id: raider2, killerId: wingId, pos: { x: 0, z: 0 } });
   assert.equal(h.state.onboarding.raid.strayKills, 2);
-  assert.ok(Number.isFinite(h.state.onboarding.beatDoneAt.raid), 'the second stray resolves the beat');
+  assert.ok(Number.isFinite(h.state.onboarding.beatDoneAt.raider), 'the second stray resolves the beat');
 });
 
 // X-02 review round 2: a morale scatter exits through pirateDisengage's markFleeing shape —

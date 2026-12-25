@@ -117,10 +117,13 @@ test('a fresh wreck normalizes to the named operational mass, not the density de
     const { marker, wreck } = killHaulerIntoWreck(ctx);
     assert.ok(marker && wreck, 'the kill must record a marker and materialize its wreck');
     // The three numbers that used to disagree: entity.mass (authored), physicsBody.mass
-    // (normalized body spec) and marker.victimMass (durable record) are now one quantity.
+    // (normalized body spec) and marker.victimMass (durable record) are one quantity —
+    // minus the companion shard's share. 4312de4860 ([fh2:break-scatter]) pays for the
+    // shard from the primary wreck's own mass (35%), so the fresh primary carries 65%
+    // of the victim mass and the shard the rest; together they conserve the victim.
     const body = resolvePhysicsBodySpec(wreck);
-    assert.equal(wreck.mass, VICTIM_MASS, 'entity carries the victim mass');
-    assert.equal(body.mass, VICTIM_MASS, 'normalized body mass IS the named operational mass');
+    assert.equal(wreck.mass, VICTIM_MASS * 0.65, 'primary wreck carries its post-shard mass');
+    assert.equal(body.mass, wreck.mass, 'normalized body mass IS the named operational mass');
     assert.equal(body.dynamic, true, 'the wreck enters physics as a dynamic body');
     assert.equal(isDynamicPhysicsBodyEntity(wreck), true);
     // A legacy marker with no recorded mass keeps the deliberate 1e6 dead-man mass.
@@ -141,13 +144,13 @@ test('a fresh wreck is latchable and takes a published impulse through the real 
 
     ctx.sim.step(); // sync the body into the SG-02 index
     const beforeVx = wreck.vel.x;
-    // One body impulse J = m·Δv along x: if the accepted solver mass is the named 45, a
-    // 900-unit shove must add ~20 wu/s of x-velocity — a density-normalized body would
-    // move a different amount. (Measured on the impulse axis: the wreck's own drift
-    // cancels out of |vel| and would under-report the delta.)
+    // One body impulse J = m·Δv along x: with the wreck's post-shard mass (65% of the
+    // victim, see above), a J = m·20 shove must add ~20 wu/s of x-velocity — a
+    // density-normalized body would move a different amount. (Measured on the impulse
+    // axis: the wreck's own drift cancels out of |vel| and would under-report the delta.)
     const accepted = ctx.helpers.combatPhysics.applyImpulse({
       entityId: wreck.id,
-      impulse: { x: VICTIM_MASS * 20, z: 0 },
+      impulse: { x: wreck.mass * 20, z: 0 },
       point: null,
       reason: 'row220_shove',
       tick: ctx.state.tick,

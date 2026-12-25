@@ -73,7 +73,8 @@ test('a real obstruction stops the swept pads and removal permits the same origi
 test('cutting the remaining receiver line removes its negative-Z retention and preserves the released body momentum',async()=>{
  const h=await fixture();try{
   const before={...h.section.vel};assert.equal(h.owner.cutAttachment({attachmentId:'receiver',reason:'owner_cut'}),true);assert.deepEqual(h.section.vel,before);
-  queuePhysicsImpulse(h.section,{x:0,y:0,z:-90});for(let i=0;i<12000;i++)h.owner.step(DT);
-  assert.ok(h.section.pos.z<h.cradle.pos.z-2,'loss remains a real failed retention, never a hidden constraint');assert.equal(h.section.mass,1800);assert.equal(h.owner.attachments.size,0);
+  // Above the settled-body sleep threshold (8bd89b3216): a 0.05 WU/s drift is legitimately skipped as settled debris.
+  queuePhysicsImpulse(h.section,{x:0,y:0,z:-9000});for(let i=0;i<12000;i++)h.owner.step(DT);
+  assert.ok(h.section.pos.z<h.cradle.pos.z-2,'loss remains a real failed retention, never a hidden constraint');assert.ok(h.section.vel.z<-4,'released momentum is not damped away');assert.equal(h.section.mass,1800);assert.equal(h.owner.attachments.size,0);
  }finally{h.owner.dispose();}
 });

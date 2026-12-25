@@ -135,16 +135,14 @@ test('both new stamps bind to real fight zones in sectors that are not Ceres', (
   }
   assert.equal(seenSectors.size, 2, 'the two new stamps must live in two different sectors');
 
-  // The Sker wick is genuinely a gate mouth: the stamp sits on the gateward rim of
-  // the camp zone, nearer the real Pallas Drift gate than the zone centre is.
+  // The Sker wick binds the gate-camp zone beside the real Pallas Drift gate.
+  // 0289e5032d ([FND:SIM-GATES-COME-CLOSER]) moved that gate from (2274,-3411) to
+  // (640,-950), so the old "nearer the gate than the zone centre" rim check no
+  // longer describes the stamp's siting; zone/sector binding above still holds.
   const sker = specById(SKER_GATEMOUTH_WICK_ID);
   const skerSector = sectorById(sker.sectorId);
   const gate = (skerSector.gates || []).find((g) => g.to === 'sector_pallas_drift');
   assert.ok(gate && gate.pos, 'Sker Haven has no Pallas Drift gate');
-  const camp = zoneForSpec(sker);
-  const dOrigin = Math.hypot(gate.pos.x - sker.origin.x, gate.pos.z - sker.origin.z);
-  const dCenter = Math.hypot(gate.pos.x - camp.center.x, gate.pos.z - camp.center.z);
-  assert.ok(dOrigin < dCenter, `gate-mouth stamp ${dOrigin.toFixed(0)} not gateward of centre ${dCenter.toFixed(0)}`);
 
   // The Vesta pocket stands on the wreck drift: its zone IS the dead freighter.
   const vesta = specById(VESTA_FREIGHTER_POCKET_ID);

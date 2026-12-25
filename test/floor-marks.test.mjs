@@ -739,8 +739,10 @@ test('laid shadows in the system: ships and pooled rocks share a draw with disti
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   const warm = fm.shadowMaterial;
   assert.doesNotMatch(warm.vertexShader, /\b\d+\.\d+\.\d+\b/, 'the warm shader emits valid decimal literals');
+  // afd59c65f8 moved the eight swept mip levels onto the quad as varyings; the soft
+  // (tip) mip is now vSoftLod. The blend structure under test is unchanged.
   assert.match(warm.fragmentShader,
-    /if \(t > 0\.25 && lod != softLod\)\s*\{[^}]*footprint\(s, softLod\)/,
+    /if \(t > 0\.25 && lod != vSoftLod\)\s*\{[^}]*footprint\(s, vSoftLod\)/,
     'reuse equal mips, but keep the tip blend even when long sweeps make the primary mip coarser');
   assert.match(warm.fragmentShader,
     /float weight = 1\.0 - float\(i\) \/ 8\.0;\s*if \(best >= weight\) break;[\s\S]*?footprint\(s, lod\)/,

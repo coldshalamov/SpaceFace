@@ -495,6 +495,21 @@ function fullContractEvidence({ worktree, artifact }) {
       available: true, lostEvent: true, restoredEvent: true, meshRebuilt: true,
       meshRetained: false, meshResourceReady: true,
       pixelProof: true, frameAdvanced: true, recovered: true, before: false, after: false,
+      // 0a046adf1e ("Preserve restored world state and verify actual soak recovery")
+      // strengthened the checker contract; the producer emits these fields, so the
+      // fixture must carry valid advancement evidence too.
+      worldSubmissionAdvanced: true,
+      pixelAdvancement: {
+        pass: true, firstNonblank: true, secondNonblank: true,
+        width: 4, height: 4, sampleWidth: 4, sampleHeight: 4, changedPixels: 2,
+        firstWorldSubmittedFrames: 10, secondWorldSubmittedFrames: 12, worldFrameDelta: 2,
+      },
+      tailAdvancement: {
+        pass: true,
+        start: { tick: 100, worldSubmittedFrames: 20 },
+        end: { tick: 110, worldSubmittedFrames: 25 },
+        tickDelta: 10, worldFrameDelta: 5,
+      },
     },
     cleanup: {
       pageClosed: true, reportPass: true, portsReleased: true, serverReleased: true,

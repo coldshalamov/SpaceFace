@@ -37,8 +37,9 @@ test('the Range drill teaches pick up, spin, throw in <= 60 s', () => {
   assert.ok(row.durationSeconds <= 60, `drill must teach inside 60 s, got ${row.durationSeconds}`);
   assert.equal(TRACTOR_THROW_DRILL_SECONDS, 60);
   assert.equal(rangeRungIndex('swing_do_not_pull'), 2, 'existing swing rung index stays put');
-  assert.equal(rangeRungIndex('well_pulls_light'), 6, 'well rung index stays put');
-  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 7);
+  // 50a3558e0d deleted the draw_the_stroke rung ahead of these, shifting both down one.
+  assert.equal(rangeRungIndex('well_pulls_light'), 5, 'well rung index stays put');
+  assert.equal(rangeRungIndex(TRACTOR_THROW_DRILL_ID), 6);
 
   const sim = createTractorThrowRung({ variant: 'light' });
   assert.equal(sim.payload.mass, 4, 'the teaching payload is light');

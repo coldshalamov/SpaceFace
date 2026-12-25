@@ -316,11 +316,18 @@ test('live mesh builds send on-glass pipelines to the urgent lane and discard st
         _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
       };
     };
+    // The after-present continuation resumes on a timer or promise turn when no frame pump
+    // is running, so wait out real turns (and run any frame callback it did register).
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) {
+        while (frames.length) frames.shift()(0);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    };
     const owner = makeOwner('glass');
     assert.equal(render._drainMeshBuildQueue.call(owner, 1), 1);
     assert.equal(calls.length, 0, 'pipeline work waits until after the displayed frame');
-    frames.shift()(0);
-    await new Promise((resolve) => setImmediate(resolve));
+    await settle();
     assert.equal(calls.length, 1);
     assert.equal(calls[0].options?.urgent, true,
       'a body already on camera must not wait behind ambient pipeline admissions');
@@ -328,8 +335,7 @@ test('live mesh builds send on-glass pipelines to the urgent lane and discard st
     const staleOwner = makeOwner('stale');
     assert.equal(render._drainMeshBuildQueue.call(staleOwner, 1), 1);
     state.render = { ...state.render, compileObjectPipelines: () => assert.fail('stale build reached a replacement renderer') };
-    frames.shift()(0);
-    await new Promise((resolve) => setImmediate(resolve));
+    await settle();
     assert.equal(calls.length, 1);
   } finally {
     if (priorRaf === undefined) delete globalThis.requestAnimationFrame;

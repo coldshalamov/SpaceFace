@@ -875,6 +875,10 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
       },
       missions: {}, scenario: {},
       automation: {}, crafting: {}, sectorSim: {}, claims: {}, flight: {}, nav: {},
+      // Envelope prepare validates every registered section (runIds added by
+      // d895f56d6a LIFE-15; barkDirector/pirate sections accept null).
+      runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+      barkDirector: null, pirateParley: null, pirateDisengage: null, pirateRumor: null,
       settings: { route },
     };
   }

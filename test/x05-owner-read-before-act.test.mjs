@@ -21,7 +21,19 @@ function bargeBoot(seed = 4242) {
     radius: 12, hull: 100, hullMax: 100 }).id;
   sim.registry.get('world').enterSector('sector_helios_prime');
   sim.step(1 / 60);
-  const rec = sim.state.traffic.freighters.find((r) => r.role === 'ore_carrier');
+  // 3d90ef2475 ("Materialize authored traffic...") moved the starter shift's ore barge out of
+  // the ambient role draw into the authored cast commissioned through npcJobs, which this
+  // systems-only boot does not run; spawn the starter barge hull when no cast/ambient
+  // ore_carrier freighter materialized, so the titling step below still runs the real code.
+  let rec = sim.state.traffic.freighters.find((r) => r.role === 'ore_carrier');
+  if (!rec) {
+    const hull = sim.spawn({ type: 'ship', team: 0, name: 'Helios ore barge', pos: { x: 300, z: 0 },
+      vel: { x: 0, z: 0 }, radius: 14, hull: 100, hullMax: 100,
+      data: { trafficRole: 'ore_carrier', activityActorSlotId: 'helios_starter_ore_carrier',
+        worldRecordId: 'wr_helios_starter_barge' } });
+    rec = { id: hull.id, role: 'ore_carrier' };
+    sim.state.traffic.freighters.push(rec);
+  }
   const barge = sim.state.entities.get(rec.id);
   const refinery = sim.state.entityList.find((e) => e.data?.stationId === 'station_helios');
   return { sim, rec, barge, refinery, owner: sim.registry.get('traffic') };
@@ -234,9 +246,12 @@ test('X-05 pin #5: the magnet leaves a titled chip; a witnessed contact scoop is
   chip.data.ownerId = h.barge.data.worldRecordId; // titled, as the barge pass stamps it
   chip.data.ownerName = 'Claim crew';
   const player = h.sim.state.entities.get(h.sim.state.playerId);
-  chip.pos = { x: player.pos.x + 120, z: player.pos.z };
+  // CX-093 set the small-pickup magnet drift to 80 WU (src/core/pickupKind.js
+  // SMALL_PICKUP_MAGNET_RANGE_WU); stage both pickups inside that range so the
+  // vacuum actually engages the control.
+  chip.pos = { x: player.pos.x + 60, z: player.pos.z };
   chip.vel = { x: 0, z: 0 };
-  const plain = h.sim.spawn({ type: 'pickup', pos: { x: player.pos.x + 120, z: player.pos.z + 40 },
+  const plain = h.sim.spawn({ type: 'pickup', pos: { x: player.pos.x + 60, z: player.pos.z + 40 },
     vel: { x: 0, z: 0 }, radius: 2.2,
     data: { kind: 'ore', commodityId: 'cmdty_silicate', amount: 1, despawnAt: 9999 } });
   h.sim.registry.get('mining')._updatePickups(1 / 60, h.sim.state);

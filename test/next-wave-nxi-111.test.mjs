@@ -97,7 +97,7 @@ test('an empty hold keeps the plain load-more line', () => {
   const m = deliveryMission();
   const guidance = trackedCargoGuidance(marketState({ cargo: {}, missions: [m] }), ORE, NAME);
   assert.equal(guidance.state, 'missing');
-  assert.ok(guidance.text.includes('Load 10u more'), 'the shortfall count is the contract quantity');
+  assert.ok(guidance.text.includes('Load 10 units more'), 'the shortfall count is the contract quantity');
 });
 
 test('units held entirely for a sibling seal do not count as deliverable', () => {
@@ -107,7 +107,7 @@ test('units held entirely for a sibling seal do not count as deliverable', () =>
     ORE, NAME,
   );
   assert.equal(guidance.state, 'missing', 'sealed units are not deliverable on this contract');
-  assert.ok(guidance.text.includes('Load 10u more'), 'the whole manifest is still owed');
+  assert.ok(guidance.text.includes('Load 10 units more'), 'the whole manifest is still owed');
   assert.ok(guidance.text.includes('sealed to other contracts'), 'says why the held units do not count');
 });
 
@@ -115,7 +115,7 @@ test('a non-delivery tracked contract keeps the held-based line', () => {
   const m = deliveryMission({ type: 'bulk_trade' });
   const guidance = trackedCargoGuidance(marketState({ cargo: { [ORE]: 4 }, missions: [m] }), ORE, NAME);
   assert.equal(guidance.state, 'missing');
-  assert.ok(guidance.text.includes('Load 6u more'), 'non-delivery rows keep the old held-based count');
+  assert.ok(guidance.text.includes('Load 6 units more'), 'non-delivery rows keep the old held-based count');
 });
 
 test('the partial line renders through the quote stage markup', () => {

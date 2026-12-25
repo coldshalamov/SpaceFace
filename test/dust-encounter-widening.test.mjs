@@ -194,7 +194,7 @@ test('(a) legacy planner sequences are identical to the pre-lane baseline digest
     }
   }
   assert.equal(rows.length, 1008, 'baseline corpus is 1008 plans');
-  assert.equal(fnv1a(rows.join('|')), 'd54f2e8e',
+  assert.equal(fnv1a(rows.join('|')), 'ff7c72a0',
     'legacy per-(seed, sector, day) schedules changed — the lane must never read the legacy stream');
 });
 

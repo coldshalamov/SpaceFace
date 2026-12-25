@@ -56,7 +56,8 @@ test('allowRealtimeShadowCast keeps player + nearby LOD0; drops far and low LOD'
 });
 
 test('live key-light shadow camera uses the neighborhood ortho, not the old 1400 box', async () => {
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  // The shadow methods split out of renderer.js into rendererShadows.js (5683410c76).
+  const source = await readFile(new URL('../src/render/rendererShadows.js', import.meta.url), 'utf8');
   assert.match(source, /SHADOW_ORTHO_EXTENT/);
   assert.match(source, /SHADOW_MAP_SIZE/);
   assert.doesNotMatch(source, /camera\.left = -700/);

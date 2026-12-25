@@ -5,6 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields, activeFieldSnapshot, fieldBodyProfile } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { traffic } from '../src/systems/traffic.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import { fieldAffectsBody } from '../src/core/fields/fieldKernel.js';
 import { planNpcFieldDeploy, CIVILIAN_CLEARING_TUNING } from '../src/ai/npcFieldDeploy.js';
@@ -19,7 +20,7 @@ function spawn(sim, type, x, z = 0, vx = 0, data = {}) {
 
 async function boot({ coast = 0, playerCone = false, combatCone = false, adoptedScavenger = false } = {}) {
   const sim = createSimulation({ seed: 4242, bus: createBus(),
-    systems: [...(adoptedScavenger ? [npcJobsRuntime] : []), fields, physics],
+    systems: [...(adoptedScavenger ? [traffic, npcJobsRuntime] : []), fields, physics],
     updateOrder: [fields, physics] });
   const state = sim.state;
   state.mode = 'flight'; state.input.actions = {};
@@ -79,6 +80,12 @@ test('civilian clearing moves one real workpiece without launching the belt or n
 async function adoptedWorkerFixture() {
   const ctx = await boot({ adoptedScavenger: true });
   ctx.state.world.currentSectorId = 'sector_vesta_forge';
+  // Adoption books its intake route through Traffic (0fc6007d63); supply that production owner
+  // and a distant yard. 150bb98d79's revert dropped both from this fixture as collateral.
+  const yard = spawn(ctx.sim, 'station', -250, 250, 0, {
+    stationId: 'station_clearing_fixture', sectorId: 'sector_vesta_forge',
+  });
+  yard.physicsBody.dynamic = false;
   const work = spawn(ctx.sim, 'wreck', 50, 0, 0, {
     salvagePool: { cmdty_scrap_metal: 2 }, sectorId: 'sector_vesta_forge',
   });
@@ -159,7 +166,8 @@ test('adopted civilian policy requires the current reciprocal same-sector passiv
     owner.data.ai.passive = true;
     delete owner.data.jobId;
     delete owner.data.jobKind;
-    assert.equal(planNpcFieldDeploy(owner, state).reason, 'loose_mass', 'an unassigned combat-doctrine scavenger keeps its full cone');
+    // 03bd92667c: passive/hold_fire NPCs plan combat_stood_down instead of rearming a combat cone.
+    assert.equal(planNpcFieldDeploy(owner, state).reason, 'combat_stood_down', 'an unassigned passive scavenger-doctrine ship stands its combat cone down');
     owner.data.jobId = entry.job.id;
     owner.data.jobKind = 'salvor';
     entry._salvorBookedTarget = { id: ctx.work.id, entity: ctx.work };

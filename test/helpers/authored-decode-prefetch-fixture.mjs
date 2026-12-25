@@ -57,6 +57,22 @@ const env = {
   // ownerActive, so a real staleness verdict must never trigger — null keeps the
   // production run on its live path exactly as pre-W116.
   staleAuthoredRunVerdict: () => null,
+  // Leaves the extracted production functions gained after this fixture was cut
+  // (authoredRuntimeState gate arg, pipeline-phase accounting, residency epoch).
+  // None of them decide decode lifetime; they only need to not throw.
+  authoredRuntimeState: () => ({}),
+  recordAdmissionWork: noop,
+  currentResidencyContextGeneration: () => 0,
+  settleAuthoredShipToProceduralFallback: noop,
+  releaseBoundaryResidency: noop,
+  setPresentationAdmission: noop,
+  PRESENTATION_ADMISSION: { unavailable: 'unavailable' },
+  preparedFoundryFlightRoot: () => null,
+  disposePreparedShipBoundaryResources: async () => {},
+  installPreparedBoundaryDisposer: () => null,
+  boundaryLiveEntity: (_boundary, entity) => entity,
+  authoredBoundaryPreparationSignature: () => 'fixture-signature',
+  flightRootTemplates: new Map(),
   // Commit-tail pacing yields resolve on a microtask here: the fixture only
   // asserts current-plan decode/cancellation order, so a real present-boundary wait
   // would only delay the same assertions.

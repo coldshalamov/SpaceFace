@@ -111,13 +111,17 @@ test('challenge mutators do not become fittings, and Collision Dividend is not a
 
 test('one game path: Adventure uses the shared AttackSpec compiler', () => {
   assert.equal(SHARED_ATTACK_COMPILER, compileAttackSpec);
-  const source = readFileSync(join(ROOT, 'src/systems/adventureMigration.js'), 'utf8');
-  assert.equal(source.includes('function compileAttackSpec'), false);
-  assert.equal(/from '\.\.\/combat\/attackSpec\.js'/.test(source), true);
+  // (Was: source-text pins that adventureMigration.js declared no local
+  // compileAttackSpec and imported ../combat/attackSpec.js directly. 34df65c277
+  // split the pure readers into combat/adventureAttackReaders.js, which is now
+  // the re-export seam; the identity check above plus the digest equality below
+  // cover the shared-compiler behaviour without pinning import spelling.)
   const twin = specFromFit(hitchFittings('mod_twin_mount'), 'wpn_pulse_laser_s');
+  // 973127bc62: the fitted Twin Mount rig carries rank 2 (it replaced the retired
+  // Triad Mount), so the direct compile must use rank 2 to match the fitted digest.
   const direct = compileAttackSpec({
     weaponId: 'wpn_pulse_laser_s',
-    modifiers: [['mod_twin_mount', 1]],
+    modifiers: [['mod_twin_mount', 2]],
   });
   assert.equal(direct.ok, true);
   assert.equal(twin.digest, direct.spec.digest);

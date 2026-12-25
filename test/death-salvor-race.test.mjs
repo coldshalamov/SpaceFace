@@ -11,6 +11,7 @@ import { missions } from '../src/systems/missions.js';
 import { save } from '../src/save/saveSystem.js';
 import { buildFirstTradeOffer, FIRST_TRADE_CONTRACT_DEST_STATION_ID, FIRST_TRADE_CONTRACT_DEST_SECTOR_ID } from '../src/data/economyContractTemplates.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function flight(t, { credits = 2000, pods = true } = {}) {
   const storage = new Map();
@@ -147,7 +148,9 @@ test('Continue restores one marked pod, the moving rival and the original deadli
   f.rival().pos.x += 140;
   const x = f.rival().pos.x;
   f.state.simTime += 32;
-  assert.equal(saver.save('quick'), true);
+  // f736857731 moved saves to per-campaign file storage: provide the shared headless store.
+  saver.helpers.saveFileStore = (await campaignStore(t)).store;
+  assert.equal(await saver.saveAsync('quick'), true);
   assert.equal(await saver.load('latest'), true);
   f.step();
   assert.equal(f.claim().deadline_s, job.deadline_s);

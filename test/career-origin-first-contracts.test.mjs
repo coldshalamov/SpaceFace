@@ -91,6 +91,11 @@ function harness(seed = 12001) {
   bus.on('economy:grantCredits', (payload) => credits.push({ ...payload }));
   bus.on('mission:completed', (payload) => completions.push({ ...payload }));
   bus.emit('game:started', {});
+  // [FND:PLAY-ONE-OPENER] 5c5db013b7 holds career-origin offers until Kessler's
+  // first ticket is turned in (and game:started resets story flags), so prime
+  // past that gate after start: beat 0 done, then the in-flight offer.
+  if (state.story && state.story.flags) state.story.flags.beat_0_done = true;
+  originSystem.offerInFlight({ source: 'test-harness' });
   return { state, bus, missionSystem, originSystem, registry, credits, completions };
 }
 
@@ -167,7 +172,8 @@ test('Hauler service class changes real mission stakes, is immutable in flight, 
   assert.equal(own.activeContract.deadlineS - own.acceptedAtS, 300);
   assert.equal(mission.reward_cr, 920);
   assert.equal(mission.collateral_cr, 0);
-  assert.match(mission.mapLabel, /no collateral/);
+  // Wording re-pinned: bf08235255 re-voiced freight copy (collateral -> bond).
+  assert.match(mission.mapLabel, /no bond/);
   const openObjective = objectiveText(mission);
   assert.match(openObjective, /OPEN.*longer window.*no collateral/i);
 

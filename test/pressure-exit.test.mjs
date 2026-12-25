@@ -8,7 +8,9 @@ for (const last of ['warden_escort', 'lancer_sniper']) {
   test('the last pair fights to resolution with ' + last + ' surviving', t => {
     const h = openRound({ wave: 11, prepare(plan) {
       // Exercise the last two seats with the real battery's arrival spec.
-      plan.schedule = plan.schedule.filter(e => e.gateGroup === 'front' && e.atTick === 0)
+      // 6dd106df89: round eleven also schedules a held-back closer Warden on the
+      // front gate at tick 0 (atOwedLeft) — it is not part of this last pair.
+      plan.schedule = plan.schedule.filter(e => e.gateGroup === 'front' && e.atTick === 0 && e.atOwedLeft == null)
         .map(e => ({ ...e, count: 1 }));
       plan.swarm.killTarget = 2;
     } });

@@ -227,18 +227,25 @@ function bootCausalHarness({ simTime = 10, npcJobs = null, withTenderCombat = fa
   bus.on(CERES_CAUSAL_CHAIN_EVENT, (payload) => { receipts.push(payload); });
 
   const controlClaims = new Map();
+  const claimRecords = new Map();
   const jobs = npcJobs || { assign() { return null; }, get() { return null; } };
   if (typeof jobs.claimControl !== 'function') {
-    jobs.claimControl = (jobId, { claimId } = {}) => {
+    jobs.claimControl = (jobId, { claimId, holder } = {}) => {
       const existing = controlClaims.get(jobId);
       if (existing && existing !== claimId) return { granted: false, reason: 'already_claimed' };
       controlClaims.set(jobId, claimId);
+      // f22886af47 (SIM-25) resolves route ownership through jobs.controlClaim:
+      // the holder is what admits a traffic lease on a job hull.
+      claimRecords.set(jobId, { claimId, holder });
       return { granted: true };
     };
   }
+  if (typeof jobs.controlClaim !== 'function') {
+    jobs.controlClaim = (jobId) => claimRecords.get(jobId) || null;
+  }
   if (typeof jobs.releaseControl !== 'function') {
     jobs.releaseControl = (jobId, claimId) => {
-      if (controlClaims.get(jobId) === claimId) controlClaims.delete(jobId);
+      if (controlClaims.get(jobId) === claimId) { controlClaims.delete(jobId); claimRecords.delete(jobId); }
       return { released: true };
     };
   }
@@ -792,7 +799,9 @@ test('real save envelope restores the in-transit lot into a fresh runtime and re
   const restoredHauler = continued.state.entityList.find((entity) => entity && entity.data
     && entity.data.worldRecordId === handoff.haulerWorldRecordId);
   assert.ok(restoredHauler);
-  assert.notEqual(restoredHauler.id, hauler.id, 'Continue rematerializes numeric ids');
+  // b144f226ed restores the entity-id allocator with the envelope, so respawns claim
+  // their saved ids and save-and-continue stays bit-identical to save-quit-reload.
+  assert.equal(restoredHauler.id, hauler.id, 'Continue respawns claim their saved numeric ids');
   assert.equal(restoredHauler.data.cargoManifest.custody.handoffId, handoff.handoffId);
   const station = continued.state.entityList.find((entity) => entity && entity.data
     && entity.data.stationId === 'station_ceres');
@@ -889,7 +898,8 @@ test('calving coda re-arms the rich-seam window as the fresh-face aftermath', ()
   // The re-armed window names itself on the target readout so the richer pay is legible on sight.
   // c90af4a92: the chip says OPEN, not HOT CUT.
   const readout = richSeamTargetReadout(asteroid, state);
-  assert.equal(readout.text, 'FRESH SEAM · +12u · OPEN');
+  // df01ea648d put cargo counts in plain units on every player-readable line.
+  assert.equal(readout.text, 'FRESH SEAM · +12 units · OPEN');
   void miner;
 });
 

@@ -66,7 +66,10 @@ for(const boundary of ['owner_generation','target_generation','retired','foreign
 });
 test('real intake reports partial feed, then canonical growth once; never credits the collider floor or pays a short run',()=>{
  const h=fixture();try{h.tick();const one=h.pod(1);h.attach(one);one.pos={...h.garden.pos};h.owner.update(1/60,h.state);assert.equal(one.alive,false);h.state.simTime+=9;h.tick();
- assert.equal(h.events.at(-1).id,'compost_arrival_partial');assert.match(h.events.at(-1).text,/records 0.8t.*12.6t more feed/);assert.equal(h.garden.data.gardenStage,1);
+ assert.equal(h.events.at(-1).id,'compost_arrival_partial');
+ // 1c862d6f57 raised initialBiomass 52->54 so one Cinder remnant blooms the garden:
+ // needed feed drops 12.6t -> 9.3t for the same 0.8t recorded.
+ assert.match(h.events.at(-1).text,/records 0.8t.*9.3t more feed/);assert.equal(h.garden.data.gardenStage,1);
  const rest=h.pod(16);h.attach(rest);rest.pos={...h.garden.pos};h.state.simTime+=9;h.owner.update(1/60,h.state);
  assert.equal(rest.alive,false);assert.equal(h.garden.data.gardenStage,2);assert.equal(h.events.at(-1).id,'compost_arrival_growth');assert.match(h.events.at(-1).text,/stage 1 to 2.*13.6\/240t/);
  assert.equal(h.events.filter(e=>e.credit).length,0);assert.equal(h.owner._compostArrivalMark,null);

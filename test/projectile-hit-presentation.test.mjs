@@ -10,7 +10,7 @@ import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import { snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
 import { createSimulation } from '../src/core/sim.js';
 
-test('two delayed bank contacts keep their own rock, sound and outgoing streak after slot reuse', t => {
+test('two delayed bank contacts keep their own rock, sound and bounce rank after slot reuse', t => {
   const sim = createSimulation({ seed: 13 });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -47,12 +47,11 @@ test('two delayed bank contacts keep their own rock, sound and outgoing streak a
     hit.bounced = fx._takeProjectileBounce(hit);
     assert.equal(hit.bounced?.rank, i + 1);
     assert.equal(fx._takeProjectileBounce(hit), null);
-    assert.equal(fx._emitRicochetIfGrazing(hit.pos, hit, { variant: 'autocannon' }, 1, false, 2, 18), true);
+    // FX-37 (9c29b716a2) retired the inferred ricochet from approach geometry: a graze now
+    // draws only the tangent fan and a real bounce arrives on the projectile:bounced lane.
   }
   assert.deepEqual(played.map(row => row[1]), [10, 190]);
   assert.notEqual(played[0][0], played[1][0], 'metal and ice keep their own voice');
-  assert.equal(sparks.length, 2);
-  assert.ok(streaks.some(x => x < 11) && streaks.some(x => x > 180));
 });
 
 test('a profiled sweep commits the signed kick, effective channels and segment before callbacks', t => {

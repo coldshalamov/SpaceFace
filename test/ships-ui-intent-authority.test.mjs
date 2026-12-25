@@ -90,7 +90,7 @@ test('a UI hull purchase uses the paid station path exactly once and ignores gra
   assert.equal(h.state.player.ownedShips.at(-1).defId, 'ship_pelican');
   assert.equal(h.state.player.credits, 8_000, 'Helios charges the paid Pelican offer');
   assert.deepEqual(h.charges, [{ amount: 12_000, reason: 'buyShip:ship_pelican' }]);
-  assert.deepEqual(h.purchases, [{ defId: 'ship_pelican', price: 12_000 }]);
+  assert.deepEqual(h.purchases, [{ defId: 'ship_pelican', price: 12_000, free: false }]);
   assert.equal(h.state.player.activeShipIndex, 0, 'UI buy cannot smuggle setActive');
 });
 

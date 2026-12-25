@@ -131,6 +131,9 @@ function makeHarness(state) {
   const helpers = {
     spawnEntity(spec) {
       const ent = { id: `ent_${idSeq++}`, alive: true, ...spec, pos: { ...(spec.pos || { x: 0, z: 0 }) }, vel: { ...(spec.vel || { x: 0, z: 0 }) } };
+      // b5224856bc: live entities keep pos in the transform table — a ColumnVec3 view with
+      // set(x, y, z). Mirror that shape here so systems that slew via pos.set work as in game.
+      ent.pos.set = (x, y, z) => { ent.pos.x = x; if (y !== undefined) ent.pos.y = y; ent.pos.z = z; };
       ent.data = spec.data ? { ...spec.data } : {};
       rec.spawns.push(ent);
       state.entities.set(ent.id, ent);
@@ -679,7 +682,7 @@ test('PL-298: dock in falling-debris weather and the gantry angles over your hul
   const sp = shadowPointFor({ x: 500, z: 0 }, DEBRIS_HAZARDS[0].center, 'kind');
   assert.ok(Math.abs(sp.x) < 500, 'the kind shadow falls toward the debris source');
   // Park and let them work: sit under the shadow at park speed.
-  gantry.pos = { x: player.pos.x + 20, z: player.pos.z };
+  gantry.pos.x = player.pos.x + 20; gantry.pos.z = player.pos.z;
   sweep(umbrellaCranePlant, state, 6, 1); // workTicksNeeded 5
   assert.ok(eventsOf(rec, UMBRELLA_CRANE_EVENT, 'shadow_worked').length === 1, 'the work is acknowledged');
   assert.equal(commsOf(rec, UMBRELLA_CRANE_WORK_LINE).length, 1, 'one operator line, exact');

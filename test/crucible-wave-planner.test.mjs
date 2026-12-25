@@ -67,10 +67,10 @@ const PURITY_INPUTS = [
   { seed: 1, arenaId: 'helios_core', wave: 1 },
   { seed: 47, arenaId: 'helios_core', wave: 5 },
   { seed: 47, arenaId: 'helios_core', wave: 10 },
-  { seed: 99, arenaId: 'ceres_belt', wave: 3 },
+  { seed: 99, arenaId: 'lagrange_crucible', wave: 3 },
   {
     seed: 12345,
-    arenaId: 'tethys_hub',
+    arenaId: 'cryo_drift',
     wave: 8,
     act: 1,
     difficulty: 2,
@@ -316,11 +316,11 @@ test('snapshot pins the full plan for seed 47 / helios_core waves 1, 5, and 10',
 
 test('semantic plan constraints: live ids, peak 24, blocking roles, schedule, batch sums', () => {
   const cases = [];
-  for (const arena of COMBAT_LAB_ARENAS) {
-    for (let wave = 1; wave <= 10; wave++) {
-      cases.push({ seed: 47, arenaId: arena.id, wave });
-      cases.push({ seed: 1, arenaId: arena.id, wave, act: 2, difficulty: 1.0, mutators: [] });
-    }
+  // Arc mode plans only authored recipes (3c4822e71a cut the other Swarm rooms
+  // and their recipes); every SURVIVAL_WAVES recipe must plan cleanly.
+  for (const recipe of SURVIVAL_WAVES) {
+    cases.push({ seed: 47, arenaId: recipe.arenaId, wave: recipe.wave });
+    cases.push({ seed: 1, arenaId: recipe.arenaId, wave: recipe.wave, act: 2, difficulty: 1.0, mutators: [] });
   }
   cases.push({ seed: 9, arenaId: 'helios_core', wave: 9, buildSummary: { dominant: 'orbit' } });
   cases.push({ seed: 9, arenaId: 'helios_core', wave: 9, buildSummary: { dominant: 'collision' } });
@@ -362,7 +362,7 @@ test('planWave does not consult Math.random', () => {
   };
   try {
     const a = planWave({ seed: 7, arenaId: 'helios_core', wave: 1 });
-    const b = planWave({ seed: 7, arenaId: 'ceres_belt', wave: 8, act: 1, mutators: ['shutter_alternating'] });
+    const b = planWave({ seed: 7, arenaId: 'lagrange_crucible', wave: 8, act: 1, mutators: ['shutter_alternating'] });
     assert.ok(isPlan(a));
     assert.ok(isPlan(b));
   } finally {

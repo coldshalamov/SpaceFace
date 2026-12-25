@@ -232,10 +232,12 @@ test('real cargo pods from the shipped spawn seams are never pulled; overlap sti
   for (const name of ['jettisoned cargo pod', 'civilian manifest pod']) {
     const { state, collected } = boot({ withCargo: true });
     const pod = name === 'jettisoned cargo pod'
+      // Ownerless ambient freight: a titled pod (ownerId set) is no longer overlap-
+      // collected at all — titled cargo requires intentional recovery (56fae53e1d).
       ? spawnJettisonedCargoPod(state, {
         pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 },
         commodityId: 'cmdty_scrap_metal', amount: 5,
-        unitMass: 0.8, factionId: 'faction_free', ownerId: 77,
+        unitMass: 0.8, factionId: 'faction_free', ownerId: null,
       }, null)
       : spawnPayloadEntity(state, {
         pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, radius: 6,

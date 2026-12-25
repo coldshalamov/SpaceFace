@@ -162,11 +162,19 @@ test('presenter seats heavy hits with harder light and culls off-table skirmish 
     const hitScene = new THREE.Scene();
     const asked = captureLightRequests(hitScene);
     const presenter = new WeaponVfxPresenter({ scene: hitScene });
+    // FX-37B (c0f8ab5711): scars seat on the attached hull plate, so the foe
+    // needs its presentation mesh at the struck surface like the live game.
+    const foeMesh = new THREE.Group();
+    foeMesh.position.set(pos.x + 8, 0, pos.z);
+    hitScene.add(foeMesh);
     presenter.state = {
       playerId: 'pilot',
-      entities: new Map([['pilot', { id: 'pilot', pos: { x: 0, z: 0 } }]]),
+      entities: new Map([
+        ['pilot', { id: 'pilot', pos: { x: 0, z: 0 } }],
+        [targetId, { id: targetId, type: 'ship', pos: { x: pos.x + 8, z: pos.z }, radius: 8 }],
+      ]),
       settings: {},
-      render: { meshes: new Map() },
+      render: { meshes: new Map([[targetId, foeMesh]]) },
     };
     presenter.handleHit({
       weaponId, targetId, pos, normal: { x: -1, z: 0 }, approach: { x: 1, z: 0 },

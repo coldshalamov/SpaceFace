@@ -6,7 +6,7 @@ import test from 'node:test';
 import { SHIPS } from '../src/data/ships.js';
 import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
-import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../src/data/survivalUnlocks.js';
+import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS, SWARM_HULL_UNLOCKS } from '../src/data/survivalUnlocks.js';
 import { doorGoalLines, crucibleScreen, crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import {
   emptyCrucibleProfile,
@@ -69,6 +69,10 @@ test('earned rows stop being the chase; threshold-less rows are worded by their 
   for (const entry of SURVIVAL_UNLOCK_CATALOG) {
     if (entry.earn && Number.isInteger(entry.earn.min)) veteran.unlocks[entry.id] = true;
   }
+  // edfff05efb ([FND:PLAY-DOOR-HULLS]) prepended seven finished-run hull rows to the
+  // catalog; a veteran who has not earned them is chased to Hornet first, ahead of
+  // every threshold-less row. Earning them too leaves Draftless as the first shut row.
+  for (const entry of SWARM_HULL_UNLOCKS) veteran.unlocks[entry.id] = true;
   assert.deepEqual(doorGoalLines(veteran, null), ['Draftless opens — win the authored run']);
 });
 

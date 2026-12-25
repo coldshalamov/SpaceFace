@@ -22,6 +22,24 @@ function boot(seed = 4242) {
       spawned.push(entity);
       return entity;
     },
+    // 7e088f2812 moved fracture shards onto the batch spawner ("keep fracture
+    // groups whole"): construct every body, publish the group, then settle.
+    // Mirrors the production spawnEntityBatch in coreSystem.js.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec) => {
+        const entity = makeEntity(spec);
+        entity.id = state.nextEntityId++;
+        entity.alive = true;
+        return entity;
+      });
+      for (const entity of bodies) {
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+        spawned.push(entity);
+      }
+      if (typeof settle === 'function') settle(bodies);
+      return bodies;
+    },
   };
   const player = helpers.spawnEntity({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },

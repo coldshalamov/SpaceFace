@@ -643,11 +643,16 @@ test('lean: cargo and bomb events reach the power rail; a tow reaches the hold l
     fx.bus.emit('bombs:stockChanged', {});
     assert.ok(fx.record.values[HUD_SLOT.powerVersion] >= (v === HUD_MISSING ? 0 : v) + 2,
       'bomb stock that comes from the hold re-reads the rail');
-    const C = HUD_FAMILY.CARGO_BAR;
     fx.steps(30);
     fx.state.player.tether = { active: true, targetId: 'pod-1' };
-    fx.steps(1);
-    assert.equal(fx.record.changed(C), true, 'latching loose cargo changes the hold line');
+    // abd129668c: cargo inputs are sampled at the readouts paint cadence (5 Hz), not
+    // every frame — step until the next readouts capture picks the latch up.
+    let sampled = false;
+    for (let i = 0; i < 60 && !sampled; i++) {
+      fx.step();
+      sampled = fx.record.values[HUD_SLOT.cargoTowed] !== 0;
+    }
+    assert.equal(sampled, true, 'latching loose cargo changes the hold line');
   } finally {
     fx.restore();
   }

@@ -12,6 +12,9 @@ import {
 } from '../src/render/residencyManager.js';
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+// The required opening owner moved out of renderer.js into openingGpuResources.js
+// when opening/sector GPU captures were shared (c3bf02118d); pin it there now.
+const OPENING_GPU_SOURCE = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
 
 test('startup GPU residency uploads shared textures once and yields between each upload', async () => {
   const shared = new THREE.Texture();
@@ -98,15 +101,17 @@ test('opening residency seal contains required leaves, declared empty pools, and
   assert.deepEqual(new Set(uploaded), new Set([requiredTexture, poolTexture, futureTexture]));
   assert.equal(uploaded.length, 5, 'the same renderer exercised both full-scene and scoped work');
 
-  const openingOwnerStart = RENDERER_SOURCE.indexOf(
+  const openingOwnerStart = OPENING_GPU_SOURCE.indexOf(
     'const openingResidencyLeaves = openingAdmissionSubjects(',
   );
-  const openingOwnerEnd = RENDERER_SOURCE.indexOf(
+  const openingOwnerEnd = OPENING_GPU_SOURCE.indexOf(
     'const residency = prepareStartupGpuResidency(renderer, openingResidencySubjects,', openingOwnerStart,
   );
   assert.ok(openingOwnerStart >= 0 && openingOwnerEnd > openingOwnerStart,
     'the required opening owner must create a residency set before uploading');
-  const openingOwner = RENDERER_SOURCE.slice(openingOwnerStart, openingOwnerEnd);
+  const openingOwner = OPENING_GPU_SOURCE.slice(
+    Math.max(0, OPENING_GPU_SOURCE.indexOf('plan.pooledResourceSubjects', openingOwnerStart - 400)),
+    openingOwnerEnd);
   assert.match(openingOwner, /plan\.pooledResourceSubjects/,
     'declared zero-count pools must reach the required opening residency set');
   assert.match(openingOwner, /mobileFirstPicture:\s*isMobileRenderContext\(\)\s*&&\s*!survivalRunHoldsArena\(state\)/,
@@ -149,8 +154,8 @@ test('live VFX roots join the loading-stage texture upload instead of waiting fo
   assert.deepEqual(new Set(uploaded), new Set(textures));
   // The two anchors sit in the same startup function; the window is a proximity pin, not a line count
   // (renderer.js growth had pushed them past the old 1800-character window).
-  assert.match(RENDERER_SOURCE,
-    /picture\.plan[\s\S]{0,12000}openingAdmissionSubjects\([\s\S]*?plan\.pooledResourceSubjects[\s\S]*?collectOpeningResidencySubjects\([\s\S]*?prepareStartupGpuResidency\(renderer, openingResidencySubjects/,
+  assert.match(OPENING_GPU_SOURCE,
+    /plan\.pooledResourceSubjects[\s\S]*?openingAdmissionSubjects\([\s\S]*?collectOpeningResidencySubjects\(\{[\s\S]*?residencySubjects:\s*openingResidencyLeaves[\s\S]*?prepareStartupGpuResidency\(renderer, openingResidencySubjects/,
     'the required opening owner must upload exact plan leaves and eligible declared pools');
   system.destroy();
   assert.equal(state.render.collectVfxGpuResidencyRoots, undefined);

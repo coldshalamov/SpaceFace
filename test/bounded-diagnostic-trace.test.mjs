@@ -137,7 +137,9 @@ test('the direct Electron timing probes require game-lock before Playwright load
       return next(url, context);
     } });`;
   const loader = `data:text/javascript,${encodeURIComponent(denyLaunch)}`;
-  for (const probe of ['smooth', 'no-freeze', 'focus-steal']) {
+  // 'no-freeze' was deleted with its injectors by e12979299b; the surviving
+  // direct Electron timing probes are smooth and focus-steal.
+  for (const probe of ['smooth', 'focus-steal']) {
     const entry = fileURLToPath(new URL(`../scripts/probe-${probe}-electron.mjs`, import.meta.url));
     const run = spawnSync(process.execPath, ['--import', loader, entry], {
       env: { ...process.env, SPACEFACE_GAME_LOCK_OWNER: '' },

@@ -32,7 +32,7 @@ function mesh(name) {
   return body;
 }
 
-test('unchanged opening reads re-walk the live graph, and a reveal in that turn is in the picture', () => {
+test('unchanged opening reads reuse one validated enumeration, and a reveal in that turn is in the picture', () => {
   resetOpeningSubmissionRepeatWork();
   const root = new THREE.Group();
   root.name = 'opening';
@@ -48,26 +48,26 @@ test('unchanged opening reads re-walk the live graph, and a reveal in that turn 
   const first = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   const second = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   const third = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
-  // Unchanged repeats return the same leaves from a fresh walk each time:
-  // leaf lists are not memoized, so every call re-reads the live graph.
+  // Unchanged repeats return the same leaves from one enumeration: the
+  // cached list is snapshot-validated on every call, so a reveal re-walks.
   assert.deepEqual(first.map((leaf) => leaf.name), ['shown', 'inner']);
   assert.deepEqual(second.map((leaf) => leaf.name), ['shown', 'inner']);
   assert.deepEqual(third.map((leaf) => leaf.name), ['shown', 'inner']);
   const afterRepeats = readOpeningSubmissionRepeatWork();
-  assert.equal(afterRepeats.leafWalks, 3);
+  assert.equal(afterRepeats.leafWalks, 1);
 
   const wide = {
     frustum: { intersectsObject: (object) => object.name !== 'inner' },
   };
   const culled = collectOpeningSubmissionLeaves(root, { camera: wide });
   assert.deepEqual(culled.map((leaf) => leaf.name), ['shown']);
-  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 4);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 1);
 
   // Revealing the hidden subtree in the same turn is seen by the next walk.
   hidden.visible = true;
   const revealed = collectOpeningSubmissionLeaves(root, { includeOffscreen: true });
   assert.deepEqual(revealed.map((leaf) => leaf.name), ['shown', 'buried', 'inner']);
-  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 5);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 2);
 });
 
 test('producer census and the opening plan hash each material once', () => {
@@ -89,7 +89,7 @@ test('producer census and the opening plan hash each material once', () => {
   });
   const elapsedMs = performance.now() - started;
   const work = readOpeningSubmissionRepeatWork();
-  assert.equal(work.leafWalks, 3, 'collect, census, and plan each walk the live graph; leaf lists are not memoized');
+  assert.equal(work.leafWalks, 1, 'collect, census, and plan share one validated enumeration of the unchanged root');
   assert.equal(work.subjectHashes, 1, '24 leaves share one material');
   assert.ok(work.subjectCacheHits >= 24, 'the plan must not rehash the census material');
   assert.equal(census.programKeys.length, 1);

@@ -103,7 +103,7 @@ test('station chrome is printed, not stretched bitmaps and not CSS pretending to
 
   // A BACKDROP is not a control: a photographic bay plate is a picture, stays raster, and is the
   // one kit image the retire does not touch.
-  assert.match(css, /plate\.backdrop\.berth-bay\.png/);
+  assert.match(css, /plate\.backdrop\.berth-bay\.(png|webp)/);
   assert.match(css, /#screens \.sx-berth \.sxb-berth__world \{ opacity: 1/);
   assert.doesNotMatch(css, /:not\(\.sx-observatory\)/);
 });

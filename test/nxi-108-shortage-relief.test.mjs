@@ -38,6 +38,21 @@ function boot() {
 
 const evs = (h, name) => h.events.filter((e) => e.name === name);
 
+// The live shelf is eq + decayed dents since the stored-curves market change (6fddfd284f:
+// "prices are stored curves... trades dent and heal"); entry.stock is only its stamped
+// mirror. Starve the shelf itself (eq, no dents) and keep the mirror in step.
+function starveAll(market) {
+  for (const cid of Object.keys(market)) {
+    const e = market[cid];
+    if (e && e.baseEq > 0) {
+      const starved = Math.max(1, Math.floor(e.baseEq * 0.05));
+      e.stock = starved;
+      e.eq = starved;
+      delete e.dents;
+    }
+  }
+}
+
 // station_ceres is an authored refinery; starvedIndustryNeedFor reads its live market entries.
 function stationType() { return 'refinery'; }
 function stationTier() { return 1; } // sector_ceres_belt is tier 1
@@ -47,10 +62,7 @@ test('an accepted delivery that crosses the starvation threshold yields one cite
   try {
     const market = h.state.economy.markets[STATION];
     // Starve the market's industry inputs, then identify the posted (worst) leg.
-    for (const cid of Object.keys(market)) {
-      const e = market[cid];
-      if (e && e.baseEq > 0) e.stock = Math.max(1, Math.floor(e.baseEq * 0.05));
-    }
+    starveAll(market);
     const need = starvedIndustryNeedFor(stationType(h), stationTier(h), market);
     assert.ok(need, 'a starving yard posts a need');
     const leg = market[need.inputId];
@@ -80,10 +92,7 @@ test('a rejected delivery and an under-threshold delivery both yield no relief c
   const h = boot();
   try {
     const market = h.state.economy.markets[STATION];
-    for (const cid of Object.keys(market)) {
-      const e = market[cid];
-      if (e && e.baseEq > 0) e.stock = Math.max(1, Math.floor(e.baseEq * 0.05));
-    }
+    starveAll(market);
     const need = starvedIndustryNeedFor(stationType(h), stationTier(h), market);
     assert.ok(need);
     const leg = market[need.inputId];
@@ -100,10 +109,7 @@ test('a rejected delivery and an under-threshold delivery both yield no relief c
     assert.equal(evs(h, 'economy:freightAccepted').length, 1, 'the partial delivery was still accepted');
 
     // Unrelated commodity: crossing a different listing is not this shortage's relief.
-    for (const cid of Object.keys(market)) {
-      const e = market[cid];
-      if (e && e.baseEq > 0) e.stock = Math.max(1, Math.floor(e.baseEq * 0.05));
-    }
+    starveAll(market);
     const need2 = starvedIndustryNeedFor(stationType(h), stationTier(h), market);
     const other = need2 && need2.inputId !== need.inputId ? need2.inputId : null;
     if (other) {
@@ -124,10 +130,7 @@ test('a non-industry listing crossing low stock emits no industry relief cue', (
   try {
     const market = h.state.economy.markets[STATION];
     // Starve everything, deliver a commodity that feeds NO refinery job — wait, any non-input.
-    for (const cid of Object.keys(market)) {
-      const e = market[cid];
-      if (e && e.baseEq > 0) e.stock = Math.max(1, Math.floor(e.baseEq * 0.05));
-    }
+    starveAll(market);
     const need = starvedIndustryNeedFor(stationType(h), stationTier(h), market);
     assert.ok(need, 'the yard is starving');
     // The posted leg is need.inputId; a delivery of a different good must not cite itself as

@@ -162,7 +162,7 @@ test('a killed hull is listed with its scars and papers, then bought as that sam
   assert.equal(h.news.length, 1);
   assert.equal(h.news[0].text, listing.historyLine);
   const line = h.news[0].text;
-  assert.match(line, /Wasp/);
+  assert.match(line, new RegExp(WASP.name));
   assert.match(line, /Helios Station/);
   assert.match(line, /Marrow/);
   assert.match(line, /bow/);
@@ -228,7 +228,7 @@ test('a killed hull is listed with its scars and papers, then bought as that sam
   assert.equal(pelican.impoundQuirk, undefined);
   assert.equal(pelican.rapSheet, undefined);
   assert.equal(scarPrint(pelican.livingHull).length, 0);
-  assert.deepEqual(purchases, [{ defId: 'ship_pelican', price: 12000 }]);
+  assert.deepEqual(purchases, [{ defId: 'ship_pelican', price: 12000, free: false }]);
 
   const afterWasp = h.state.player.ownedShips.length;
   h.bus.emit('ui:buyShip', { defId: 'ship_wasp', listingId: listing.listingId });
@@ -385,9 +385,11 @@ test('quiet losses, the wrong yard, and a thin wallet do not move the lot', () =
 });
 
 test('with no lot open, a locked catalog hull is not added', () => {
-  const h = boot({ credits: 50000 });
+  // ship_wasp was deliberately ungated for the first hour (5124b7093c); the Hornet still
+  // requires tech_strike_craft, so it carries the locked-hull intent with funds to spare.
+  const h = boot({ credits: 100000 });
   const before = h.state.player.ownedShips.length;
-  h.bus.emit('ui:buyShip', { defId: 'ship_wasp' });
+  h.bus.emit('ui:buyShip', { defId: 'ship_hornet' });
   assert.equal(h.state.player.ownedShips.length, before);
   assert.equal(h.state.lossLedger.impound, undefined);
   h.ledger.destroy();
@@ -591,6 +593,9 @@ function shipworksDom() {
     node.prepend = (...children) => children.forEach((child) => node.appendChild(child));
     node.insertBefore = (child) => node.appendChild(child);
     node.after = () => {};
+    node.before = (child) => node.insertBefore(child);
+    node.replaceChildren = (...children) => { node.innerHTML = ''; children.forEach((child) => node.appendChild(child)); };
+    node.querySelectorAll = () => [];
     node.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
     node.getContext = () => null;
     node.contains = (child) => child?.parentNode === node;
@@ -604,10 +609,21 @@ function shipworksDom() {
         if (!node.gaugeNodes.has(selector)) node.gaugeNodes.set(selector, doc.createElement('span'));
         return node.gaugeNodes.get(selector);
       }
-      const attr = selector.match(/^\[(data-(?:buyship|buy|mode))(?:="([^"]*)")?\]$/);
+      if (selector.startsWith('.')) {
+        node._classNodes ||= new Map();
+        if (!node._classNodes.has(selector)) {
+          const found = doc.createElement('div');
+          found.className = selector.slice(1);
+          node._classNodes.set(selector, found);
+        }
+        return node._classNodes.get(selector);
+      }
+      const attr = selector.match(/^\[(data-(?:buyship|buy|mode|lot-close))(?:="([^"]*)")?\]$/);
       if (!attr) return null;
       const button = [...node.innerHTML.matchAll(/<button\b[^>]*>/g)]
-        .find(([html]) => html.includes(`${attr[1]}="${attr[2] || ''}`));
+        .find(([html]) => attr[2] !== undefined
+          ? html.includes(`${attr[1]}="${attr[2]}`)
+          : new RegExp(`${attr[1]}(?=[=>\\s])`).test(html));
       if (!button) return null;
       const control = doc.createElement('button');
       for (const [, key, value] of button[0].matchAll(/([\w-]+)="([^"]*)"/g)) control.setAttribute(key, value);
@@ -622,6 +638,13 @@ function shipworksDom() {
     return node;
   };
   doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+  // Shipworks anchors its nameplate/side panels on comment placeholders (shipworks.js).
+  doc.createComment = (text) => {
+    const node = doc.createElement('#comment');
+    node.nodeType = 8;
+    node.textContent = String(text);
+    return node;
+  };
   doc.documentElement = doc.createElement('html');
   doc.body = doc.createElement('body');
   return { doc, regions };
@@ -651,7 +674,7 @@ test('worker impound updates let the real Shipworks stage buy, remove and replac
   const dom = shipworksDom();
   const previous = new Map(['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout'].map((key) => [key, globalThis[key]]));
   globalThis.document = dom.doc;
-  globalThis.window = { innerWidth: 1920, innerHeight: 1080, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: true }) };
+  globalThis.window = { innerWidth: 1920, innerHeight: 1080, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) };
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
   globalThis.setTimeout = () => 1;

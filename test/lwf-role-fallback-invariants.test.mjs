@@ -96,26 +96,41 @@ test('terminal fallback points forward and major geometry stays within its selec
     const widthAt=x=>Math.max(...points.filter(v=>Math.abs(v.x-x)<e.radius*0.001).map(v=>Math.abs(v.z)));
     assert.ok(maxX>minX && widthAt(maxX)<widthAt(minX),`${id} nose narrows toward +X`);
     if (id==='customs_cutter') {
-      const normals=mesh.geometry.getAttribute('normal'), half=normals.count/2;
-      assert.ok(normals.getY(0)<0 && normals.getY(half)>0,'cutter plate faces outward on top and bottom');
+      // a899c493b6 gave every specialist fallback one shared inline body; the cutter
+      // nose is now a cone, not a plate with a fixed vertex order. Check the behaviour:
+      // world-space normals must span both +Y and -Y, i.e. the cone faces outward.
+      const normals=mesh.geometry.getAttribute('normal');
+      const nm=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+      const v=new THREE.Vector3(), ys=[];
+      for(let i=0;i<normals.count;i++) ys.push(v.fromBufferAttribute(normals,i).applyMatrix3(nm).normalize().y);
+      assert.ok(Math.max(...ys)>0.5 && Math.min(...ys)<-0.5,'cutter nose faces outward on top and bottom');
     }
     assertInsideSkin(role,e);
     boundary.traverse(o=>disposeObjectNode(o));
   }
 });
-test('terminal fallback batching and teardown release per-entity materials without destroying cached geometry',()=>{
+test('terminal fallback teardown leaves shared materials and cached geometry intact for reuse',()=>{
   for(const [id] of targets) {
     const e=entity(id), first=fallback(e), mats=new Set(), geos=new Set();
     first.role.traverse(o=>{
-      if(o.material && !Object.hasOwn(o.material,'dispose') && !o.material.userData?.spacefaceSharedAsset) mats.add(o.material);
+      if(o.material) for(const mat of (Array.isArray(o.material)?o.material:[o.material])) mats.add(mat);
       if(o.isMesh) geos.add(o.geometry);
     });
     assert.ok(mats.size>0);
-    let released=0; for(const mat of mats) mat.addEventListener('dispose',()=>released++);
+    // The shared body uses factory hull materials tagged spacefaceSharedMaterialRole
+    // (a899c493b6 one-body fallback; DRAW shared-material batching). Teardown must
+    // release any per-entity material and leave every shared one alive for reuse.
+    const owned=[...mats].filter(m=>!m.userData?.spacefaceSharedMaterialRole && !m.userData?.spacefaceSharedAsset);
+    const shared=[...mats].filter(m=>m.userData?.spacefaceSharedMaterialRole || m.userData?.spacefaceSharedAsset);
+    let releasedOwned=0, releasedShared=0;
+    for(const mat of owned) mat.addEventListener('dispose',()=>releasedOwned++);
+    for(const mat of shared) mat.addEventListener('dispose',()=>releasedShared++);
     first.boundary.traverse(o=>disposeObjectNode(o));
-    assert.equal(released,mats.size,`${id} owned materials released`);
+    assert.equal(releasedOwned,owned.length,`${id} owned materials released`);
+    assert.equal(releasedShared,0,`${id} shared materials survive teardown`);
     const second=fallback(entity(id));
-    const repeat=[]; second.role.traverse(o=>{if(o.isMesh) repeat.push(o.geometry)});
+    const repeat=[], repeatMats=new Set(); second.role.traverse(o=>{if(o.isMesh) repeat.push(o.geometry); if(o.material) for(const mat of (Array.isArray(o.material)?o.material:[o.material])) repeatMats.add(mat)});
+    assert.ok([...repeatMats].some(m=>mats.has(m)),`${id} shares materials across lifetimes`);
     assert.ok(repeat.some(g=>geos.has(g)),`${id} shares cached geometry across lifetimes`);
     second.boundary.traverse(o=>disposeObjectNode(o));
   }

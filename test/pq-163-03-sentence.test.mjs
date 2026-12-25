@@ -171,7 +171,8 @@ function tutorialLines(h) {
 }
 
 function rescueActor(h, slot) {
-  const id = h.state.onboarding.rescue.ids[slot];
+  // 5c5db013b7 (PLAY-ONE-OPENER) replaced onboarding.rescue with the opening cast.
+  const id = h.state.onboarding.openingCast && h.state.onboarding.openingCast[slot];
   return id == null ? null : h.state.entities.get(id);
 }
 
@@ -221,10 +222,13 @@ test('store sentence is one exact line and does not import hudAttention', () => 
 test('default New Game glass-gates the sentence in flight and shows it once at the dock', () => {
   const h = boot();
   launchDefaultRoute(h);
-  assert.ok(h.state.onboarding.rescue, 'default route stages the leftover rescue');
+  // 5c5db013b7 (PLAY-ONE-OPENER): the default route stages the opening cast
+  // (rock/derelict/asteroid) instead of the old leftover rescue/‘rescue:started’.
+  assert.ok(h.state.onboarding.openingCast, 'default route stages the opening cast');
+  assert.equal(h.state.onboarding.castStaged, true);
+  assert.ok(h.state.onboarding.openingCast.rock != null, 'opening rock is staged');
+  assert.ok(h.state.onboarding.openingCast.derelict != null, 'opening derelict is staged');
   assert.equal(h.state.onboarding.storeSentence.line, STORE_SENTENCE);
-  const started = h.seen.rescue.filter((e) => e.event === 'rescue:started');
-  assert.equal(started.length, 1);
 
   // X3/W5: the store hook is prose, not a flight receipt — the Adventure glass refuses a
   // tutorial-channel sentence over rescue-start flight, so it defers instead of drawing.

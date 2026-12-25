@@ -247,6 +247,9 @@ test('FX-41 environment detonation transports one authored burn from breach thro
 test('FX-41 live reactor stages its structural tear alongside one ignition', t => {
   const {h, step, sprites} = fight(t);
   h._onKilled({...tank, id:6, type:'ship', materialId:'reactor', radius:5});
+  // bc15703227: a craft kill holds 90ms, then breaks up — flush the due beat
+  // without advancing the explosion clock, so ignition still lands at age 0.
+  h.state.simTime += 0.1; h._updatePendingDetonations();
   step(0);
   const tears = h._explosionRupture.records.filter(r => r.alive);
   assert.ok(tears.length > 0 && tears.every(r => r.kind === 2 && r.phase === 'rupture'));
@@ -256,19 +259,25 @@ test('FX-41 live reactor stages its structural tear alongside one ignition', t =
   assert.equal(h.activeEffectLights(), 0);
 });
 
-test('FX-41 actual asteroid and inert ship kills keep structure without flash, fire or light', t => {
+test('FX-41 actual asteroid and inert ship kills keep structure without fire or light (ship flash only)', t => {
   const {h,step,sprites,pool,structure} = fight(t);
   for(const type of ['asteroid','ship']) h._onKilled({id:type,type,pos:tank.pos,radius:5,presentation:{cause:'explosive'}});
   step(0.25); step(1);
   assert.deepEqual(structure,[false,true]);
   assert.ok(pool.families.stone.spawned>0 && pool.families.metal.spawned>0);
-  assert.deepEqual(sprites,[]);
+  // 0f49427d08 [FND:COMBAT-READ-2]: every killed ship flashes as it breaks
+  // (0.1s, hull-sized), so the inert ship contributes one flash sprite; the
+  // asteroid still contributes none, and neither spawns fire or light.
+  assert.equal(sprites.length,1,'only the inert ship kill flash');
+  assert.equal(sprites[0][0],0,'SPR_FLASH from _emitKillFlash');
   assert.equal(h.activeEffectLights(),0);
 });
 
 test('FX-41 small fuel kill, pause, overlapping events and discard preserve separate light ownership', t => {
   const {h,step,sprites,phases,lights} = fight(t);
   h._onKilled({...tank,id:5,type:'ship',materialId:'fuel',mass:1,radius:3});
+  // bc15703227 craft-kill hold (90ms): flush the due beat at age 0, as above.
+  h.state.simTime += 0.1; h._updatePendingDetonations();
   step(0);
   const first=h._explosions.entries[0], velocity=first.impulseZ;
   assert.equal(first.classId,'small');

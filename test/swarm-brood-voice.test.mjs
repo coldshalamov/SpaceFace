@@ -225,12 +225,20 @@ test('the base roster is unchanged: early newcomers and ship precedence hold', (
   assert.equal(swarmBroodNewcomerFor(20), null, 'no family debuts on the champion row');
   assert.equal(swarmBroodNewcomerFor(22), null, 'the ship lane owns wave 22');
 
+  // 4757ab2081 ("every round fields the cast its name promises") made round 17 debut the
+  // PD screen escort in the ship lane, which outranks the brood lane's bellows card there;
+  // bellows still resolves as wave 17's brood newcomer above.
   const h = bootJuice();
   h.bus.emit('run:wavePlanned', { wave: 17, plan: {} });
   const card = h.emitted.filter((e) => e.event === 'swarm:roundSlam')[0].payload.newcomer;
-  assert.equal(card.enemyId, 'bellows', 'a base-family debut still deals its card');
+  assert.equal(card.enemyId, 'pd_screen_escort', 'a ship debut outranks a brood debut');
+  assert.ok(!card.brood);
   h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
-  const shipCard = h.emitted.filter((e) => e.event === 'swarm:roundSlam')[1].payload.newcomer;
+  const broodCard = h.emitted.filter((e) => e.event === 'swarm:roundSlam')[1].payload.newcomer;
+  assert.equal(broodCard.enemyId, 'spore_drift', 'a brood-only debut still deals its card');
+  assert.equal(broodCard.brood, true);
+  h.bus.emit('run:wavePlanned', { wave: 3, plan: {} });
+  const shipCard = h.emitted.filter((e) => e.event === 'swarm:roundSlam')[2].payload.newcomer;
   assert.equal(shipCard.enemyId, 'detonator_dart', 'a ship debut still outranks a brood debut');
   assert.ok(!shipCard.brood);
   swarmJuice.destroy();

@@ -24,7 +24,7 @@ test('discovery gives a conditional earned filing lead, not guaranteed work or f
  const s=base(),before=JSON.stringify(s);assert.match(plate(s).body,/check Sedna Survey Post’s Jobs board/);assert.match(plate(s).body,/no fuel pump/);assert.equal(JSON.stringify(s),before);
 });
 test('canonical active contract gives the current close-reading action on revisit',()=>{
- const s=base();active(s);assert.match(plate(s).body,/Grid Reading accepted/);assert.match(plate(s).body,/300 WU/);
+ const s=base();active(s);assert.match(plate(s).body,/Grid Reading accepted/);assert.match(plate(s).body,/300 m/);
  s.world.currentSectorId='sector_helios_prime';assert.match(plate(s).body,/Return to the Ringworld Arc/);
 });
 test('wrong station, sector, source and range do not impersonate accepted work',()=>{

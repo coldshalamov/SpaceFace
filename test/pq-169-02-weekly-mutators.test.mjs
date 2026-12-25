@@ -215,7 +215,8 @@ test('Weapons cold skips the actual armory and stays on the result and same-seed
       assert.equal(state.run.wave, 1);
       const floorKinds = state.entityList.filter(e => e.alive !== false && e.data?.kind === SWARM_FLOOR_PAD_KIND)
         .map(e => e.data.swarmFloorPad.kind);
-      assert.deepEqual(floorKinds.sort(), ['tap', 'tap'], 'the floor opens both Taps without selling guns');
+      // Repair rack added deliberately in ca13228d4a (floor-lifeline); weapons_cold still opens both Taps, no gun pads.
+      assert.deepEqual(floorKinds.sort(), ['repair', 'tap', 'tap'], 'the floor opens both Taps without selling guns');
       registry.get('combat').kill(state.entities.get(state.playerId), null, { context: 'collision_terrain' });
       const owner = registry.get('survivalResults');
       assert.equal(owner.lastResult().stopReason, 'player_death');
@@ -225,8 +226,13 @@ test('Weapons cold skips the actual armory and stays on the result and same-seed
     const owner = await flyAndLose(original);
     now = '2026-09-14T00:00:01Z'; // W38 — the reef week after weapons_cold
     assert.equal(weeklyMutatorForNow(), 'reef');
+    // 0ece156284 made Run Over take one claimed exit: Again only fires when the plate is the
+    // top screen. Present it that way (the live flight state's empty stack would claim false).
+    if (state.ui) state.ui.screenStack = ['crucibleResults'];
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
-    click(result, b => b.textContent === 'Play again');
+    // 2c868b8e75 added the Again readback (arena · hull · rules) beside the word; the
+    // button's accessible name stays exactly 'Play again' (aria-label), its textContent no longer is.
+    click(result, b => b.attributes?.['aria-label'] === 'Play again' || b.textContent === 'Play again');
     await flyAndLose(launchRequest(result));
   } finally {
     lane.shutdown();

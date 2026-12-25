@@ -127,12 +127,36 @@ test('verb stills are in the table with their stage, replay and tick', () => {
   }
 });
 
-test('every stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
+test('every frozen-slice stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
+  // 588d344c09 / 5d52d672e4 / 8d567514bf deliberately added live-capture stages (launch-*, star-*,
+  // haul-swing, ship-halves*, ship-trick) that step live systems through the host ctx in
+  // world-stills/host.mjs (step/handsOff/system) instead of running on a frozen slice, and
+  // 8c746675a0 added rock-stream*/rock-stream-warning to fast-forward the capture tick to the
+  // photographed moment; those are listed in LIVE_CTX_STAGES and exist-checked below rather
+  // than run here. Every other stage still runs on the frozen fixture and is pinned here.
+  const LIVE_CTX_STAGES = ['launch-lit', 'launch-spin', 'launch-shot',
+    'star-quiet', 'star-half', 'star-brim', 'star-swell', 'star-burst',
+    'haul-swing', 'ship-halves', 'ship-halves-late', 'ship-trick',
+    'rock-stream-warning', 'rock-stream'];
   const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3,
     'bolts-rank0': 4, 'bolts-rank3': 4, 'bolts-rank12': 4,
     'godship-rank0': 3, 'godship-rank6': 3, 'godship-rank12': 3, 'wreck-pileup': 18,
-    'rock-focus': 12, 'maw-feed': 4, 'cryo-frost': 220, 'cryo-melt': 215, 'cryo-heatcore': 4 };
-  for (const name of Object.keys(STAGES)) {
+    'rock-focus': 12, 'maw-feed': 4, 'cryo-frost': 220, 'cryo-melt': 215, 'cryo-heatcore': 4,
+    'callin-bomb': 9, 'callin-lance-paint': 24, 'callin-lance': 6,
+    'ship-lineup': 3, 'enemy-tells': 24, 'wasp-guns': 3, 'nest-baffle': 12, gunhit: 2,
+    'rock-interior-bay': 12, 'rock-interior-baffle': 12,
+    'sector-landmark-driller': 12, 'sector-landmark-freighter': 12,
+    'sector-landmark-cut-runner': 12, 'sector-landmark-ice-hull': 12,
+    'tethys-switchyard': 12, 'tethys-switchyard-derailed': 12,
+    'station-fuel-tank': 12, 'station-fuel-tank-wreck': 12,
+    'kelp-focus': 60, 'strange-cargo': 40,
+    'totem-gravity': 4, 'totem-gravity-charged': 4, 'totem-heat': 4, 'totem-heat-charged': 4,
+    'totem-crucible': 20, 'totem-crucible-charged': 8,
+    'hull-accretion': 6,
+    'totem-radiation': 4, 'totem-radiation-charged': 4, 'totem-bell': 4, 'totem-bell-charged': 4 };
+  for (const name of LIVE_CTX_STAGES) assert.ok(STAGES[name], `${name} live-ctx stage exists`);
+  for (const name of Object.keys(STAGES).filter((n) => !LIVE_CTX_STAGES.includes(n))) {
+    assert.ok(name in holds, `${name} holdFrames pinned or classified live-ctx`);
     const state = stageWorld();
     const ctx = stageCtx(state);
     const out = applyStage(name, ctx);

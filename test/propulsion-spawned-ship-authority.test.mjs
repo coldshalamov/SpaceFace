@@ -565,6 +565,9 @@ test('an existing half-full player save gains the new capacity without refilling
     fmt: 'spaceface-save', version: CURRENT_VERSION,
     data: {
       player: { ownedShips: [{ defId: 'ship_kestrel' }], activeShipIndex: 0 },
+      // runIds section (v32ToV33, LIFE-15): a current-version envelope must carry it.
+      runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+      barkDirector: null,
       entities: { player: saved },
     },
   });

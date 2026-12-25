@@ -37,7 +37,9 @@ function writeProfile(state, strength) {
   const storage = local();
   globalThis.localStorage = storage;
   const events = createBus();
-  save.init({ state, bus: events, helpers: {}, registry: { get: () => null } });
+  // cdcb81d3ba (SAVE-S3): the profile lives behind helpers.playerProfile, not
+  // globalThis.localStorage; save.init falls back to the installed port view.
+  save.init({ state, bus: events, helpers: { playerProfile: storage }, registry: { get: () => null } });
   events.emit('settings:changed', { section: 'gameplay' });
   const raw = storage.getItem(PROFILE_SETTINGS_KEY);
   return { save, storage, profile: raw ? JSON.parse(raw) : null };
@@ -93,8 +95,10 @@ test('Continue infers legacy video mode before current defaults can mask the sav
       'a pre-Auto save with custom video settings remains under player control');
 
     save._restoreSettings({ video: { renderScale: 1, qualityPreset: 'medium', bloom: true } });
-    assert.equal(qualityModeForVideo(state.settings.video), 'auto',
-      'an untouched legacy Balanced save can adopt automatic resolution');
+    // cadd9d9d30 "Use fixed 720p world resolution by default": mergeProfileSettings pins
+    // restored video to manual; the legacy auto inference no longer applies on restore.
+    assert.equal(qualityModeForVideo(state.settings.video), 'manual',
+      'a restored legacy Balanced save stays manual under the fixed-resolution policy');
   } finally {
     if (previous === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previous;

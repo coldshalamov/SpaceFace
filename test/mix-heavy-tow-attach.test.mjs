@@ -27,7 +27,8 @@ test('pure latch voice: heavy lands lower and fuller than a fighter; bare is the
   assert.equal(bare.recipeId, 'sfx.tetherLatch');
   assert.equal(bare.rate, 1);
   assert.equal(bare.gain, 0.78);
-  assert.equal(bare.caption, "Line's on.");
+  // 4051a93264 (STRUCT-ONE-NAME): Rope is the one name everywhere the player reads.
+  assert.equal(bare.caption, "Rope's on.");
   assert.equal(bare.towMass, null);
   assert.equal(bare.attachHeaviness, 0);
 
@@ -36,7 +37,7 @@ test('pure latch voice: heavy lands lower and fuller than a fighter; bare is the
   assert.ok(heavy.gain > light.gain, 'heavy latch is fuller');
   assert.equal(heavy.recipeId, bare.recipeId, 'same latch recipe, bent — never a new voice');
   assert.equal(heavy.caption, MASSLINE_ATTACH_HEAVY_CAPTION);
-  assert.equal(light.caption, "Line's on.");
+  assert.equal(light.caption, "Rope's on.");
   assert.equal(heavy.attachHeaviness, 1);
   assert.equal(viaPayload.rate, heavy.rate, 'payload-carried mass reads the same');
   assert.equal(masslineAttachVoice(null).rate, 1);
@@ -54,7 +55,7 @@ test('mass bends attach only: strain and break keep their authored voices', () =
   const broken = resolveMasslineInstrument({ event: 'break', towMass: WRECK_MASS });
   assert.equal(broken.recipeId, 'sfx.tetherSnap', 'breaks still use the failure snap');
   assert.equal(broken.rate, 0.92);
-  assert.equal(broken.caption, "Line's gone.");
+  assert.equal(broken.caption, "Rope's gone.");
 });
 
 function liveHost({ motionReduce = false } = {}) {
@@ -99,7 +100,7 @@ test('live route: tether:attached payload target mass bends the latch before str
   assert.equal(plays[0].opts.rate, heavy.rate, 'mirror targetId mass is the same live read');
 
   const texts = captions.filter((c) => c.ev === 'presentation:caption').map((c) => c.p.text);
-  assert.deepEqual(texts.slice(0, 3), ["Line's on.", MASSLINE_ATTACH_HEAVY_CAPTION, "Line's on."]);
+  assert.deepEqual(texts.slice(0, 3), ["Rope's on.", MASSLINE_ATTACH_HEAVY_CAPTION, "Rope's on."]);
 });
 
 test('reduced motion keeps the heavy latch legible: full play flag and the named caption', () => {
@@ -133,7 +134,7 @@ test('minimal-action attachment row bends the same way and stays bare without ma
   assert.equal(bare.spec.recipeId, 'sfx.tetherLatch');
 });
 
-test('recipe captions: heavy latch is named, bare latch keeps "Line\'s on."', () => {
+test('recipe captions: heavy latch is named, bare latch keeps "Rope\'s on."', () => {
   const captionFor = (opts) => {
     const got = [];
     const owner = {
@@ -150,12 +151,12 @@ test('recipe captions: heavy latch is named, bare latch keeps "Line\'s on."', ()
   };
   const heavy = captionFor({ attachHeaviness: 1 });
   assert.equal(heavy.length, 1);
-  assert.ok(heavy[0].text.includes('Heavy line on.'), heavy[0].text);
+  assert.ok(heavy[0].text.includes('Heavy rope on.'), heavy[0].text);
   const heavyByMass = captionFor({ towMass: WRECK_MASS });
-  assert.ok(heavyByMass[0].text.includes('Heavy line on.'), heavyByMass[0].text);
+  assert.ok(heavyByMass[0].text.includes('Heavy rope on.'), heavyByMass[0].text);
   const bare = captionFor({});
   assert.equal(bare.length, 1);
-  assert.ok(bare[0].text.includes("Line's on."), bare[0].text);
+  assert.ok(bare[0].text.includes("Rope's on."), bare[0].text);
   const light = captionFor({ towMass: FIGHTER_MASS });
-  assert.ok(light[0].text.includes("Line's on.") && !light[0].text.includes('Heavy'), light[0].text);
+  assert.ok(light[0].text.includes("Rope's on.") && !light[0].text.includes('Heavy'), light[0].text);
 });

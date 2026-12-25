@@ -47,7 +47,10 @@ function fixture() {
   return { doc, semanticManifest };
 }
 
-test('compiled fin keeps neutral normal coverage but restores the original accent fallback', async () => {
+// d3da4017e9 ("constant 1-px normal maps replaced"): a scale-0 placeholder normal is a
+// constant, so the compiler now drops it instead of retaining neutral coverage; hull and
+// mechanical keep base + ORM, and the accent keeps its procedural fallback (no normal/ORM).
+test('compiled fin drops the scale-0 placeholder normal but restores the original accent fallback', async () => {
   const root = await mkdtemp(join(tmpdir(), 'spaceface-fin-defaults-'));
   try {
     const { doc, semanticManifest } = fixture();
@@ -61,8 +64,8 @@ test('compiled fin keeps neutral normal coverage but restores the original accen
     const materials = new Map(result.getRoot().listMaterials().map((material) => [material.getName(), material]));
     for (const name of ['Material_Hull', 'Material_Mechanical']) {
       const material = materials.get(name);
-      assert.ok(material.getBaseColorTexture() && material.getNormalTexture() && material.getMetallicRoughnessTexture());
-      assert.equal(material.getNormalScale(), 0);
+      assert.ok(material.getBaseColorTexture() && material.getMetallicRoughnessTexture());
+      assert.equal(material.getNormalTexture(), null, 'the scale-0 placeholder normal is dropped, not retained');
       assert.equal(material.getOcclusionTexture(), null);
       assert.ok(Math.abs(material.getMetallicFactor() - 0.5) < 1e-6);
     }
@@ -101,7 +104,9 @@ test('default stripping is scoped and refuses non-neutral or incomplete markers'
   assert.throws(() => normalizeFinWedgeRuntimeDefaults(malformed, ASSET_ID), /incomplete source-default/);
 });
 
-test('shipped fin uses a block-aligned neutral normal without reintroducing AO', () => {
+// d3da4017e9 replaced the constant embedded normal with the shared Forge machinery
+// normal (external image, default scale): hull/mechanical share it at full strength.
+test('shipped fin uses the shared machinery normal without reintroducing AO', () => {
   const glb = readFileSync(new URL('../assets/ships/release/render-packages/fin-wedge/render.glb', import.meta.url));
   const jsonLength = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + jsonLength));
@@ -109,22 +114,15 @@ test('shipped fin uses a block-aligned neutral normal without reintroducing AO',
   const normalIndices = [];
   for (const name of ['Material_Hull', 'Material_Mechanical']) {
     const material = materials.get(name);
-    assert.equal(material.normalTexture.scale, 0);
+    assert.ok(material.normalTexture.index >= 0, 'a real normal map is bound');
+    assert.ok(!material.normalTexture.scale, 'no scale-0 placeholder: relief runs at default strength');
     assert.equal(material.occlusionTexture, undefined);
     normalIndices.push(material.normalTexture.index);
   }
-  assert.equal(normalIndices[0], normalIndices[1], 'the two materials share one placeholder');
+  assert.equal(normalIndices[0], normalIndices[1], 'the two materials share one normal map');
   const texture = json.textures[normalIndices[0]];
   const image = json.images[texture.extensions.KHR_texture_basisu.source];
-  const view = json.bufferViews[image.bufferView];
-  const start = 28 + jsonLength + (view.byteOffset || 0);
-  const ktx = glb.subarray(start, start + view.byteLength);
-  assert.deepEqual([...ktx.subarray(0, 12)],
-    [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
-  for (const offset of [20, 24]) {
-    const size = ktx.readUInt32LE(offset);
-    assert.ok(size > 0 && size % 4 === 0, 'the compressed texture base must be block-aligned');
-  }
+  assert.equal(image.name, 'forge_machinery_normal', 'the bound normal is the shared Forge machinery map');
   const accent = materials.get('Material_Accent');
   assert.equal(accent.normalTexture, undefined);
   assert.equal(accent.occlusionTexture, undefined);

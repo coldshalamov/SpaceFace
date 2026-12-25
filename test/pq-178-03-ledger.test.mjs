@@ -19,18 +19,20 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const STATION = 'station_helios';
 const STATION_NAME = 'Helios Station';
 
+// Beat wording rewritten in 5a2e6e7fbd (Forge handoff to finite physical Maw work):
+// the infested detail is mite-clearing + ore pods to CR-FEED; B3 delivers the slag core.
 const CAMPAIGN_RETELL = [
   'sampling the variance',
   'watching the lane take the sample',
   'docking the sample',
   'flying the sealed alloys to Tethys',
   'weighing the crate on Scale 4',
-  'feeding the infested hauler to the furnace',
+  'clearing four marked mites and feeding three ore pods to CR-FEED',
   'clearing the cinder marks',
   'running the compost to the understory',
   'holding the Nest',
   'answering the register on Elroy',
-  'delivering VARIANCE ADJUSTMENT',
+  'towing the slag core to Ceres',
   'feeding the furnace maw',
   "settling the Foreman's yard feud",
   "taking the traders' intro",
@@ -205,7 +207,7 @@ test('a completion method replaces the generic beat, and a hitch stays a second 
     'running the compost to the understory',
     'holding the Nest',
     'pulling the pods into the yard dock',
-    'delivering VARIANCE ADJUSTMENT',
+    'towing the slag core to Ceres',
     'feeding the furnace maw',
     "settling the Foreman's yard feud",
     'slinging the slag core',
@@ -232,7 +234,7 @@ test('beat flags retell a save whose receipt ring is empty', () => {
     'docking the sample',
     'flying the sealed alloys to Tethys',
     'weighing the crate on Scale 4',
-    'feeding the infested hauler to the furnace',
+    'clearing four marked mites and feeding three ore pods to CR-FEED',
     'clearing the cinder marks',
     'running the compost to the understory',
     'holding the Nest',

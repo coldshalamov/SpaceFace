@@ -120,12 +120,17 @@ test('M15 seed 4242: a posted industrial shortage boards an offer, exposes prere
     assert.equal(h.state.player.credits, credits);
     assert.equal(h.state.missions.active.length, 0);
     assert.deepEqual(h.state.player.cargo.items, {});
-    h.state.player.cargo.capVolume = 1;
+    // Slot law (7592bb895f): accept-time admission reads free hold slots, not volume,
+    // so a full bag is what refuses — the old capVolume=1 squeeze no longer binds.
+    const hold = h.state.player.cargo;
+    hold.slotCount = 8;
+    hold.slots = Array.from({ length: 8 }, () => ({ commodityId: 'cmdty_ore_iron', qty: 20 }));
+    hold.items = { cmdty_ore_iron: 160 };
     dock(h, 'station_helios');
     h.bus.emit('ui:acceptMission', { missionId: row.id });
     assert.equal(h.state.missions.active.length, 0, 'capacity is checked before accepting');
     assert.equal(h.state.player.credits, credits);
-    assert.ok(facts(h, 'toast').some((p) => /2.8u cargo capacity/.test(p.text)));
+    assert.ok(facts(h, 'toast').some((p) => /Need 4 units of hold space/.test(p.text)));
   } finally { h.sim.dispose(); }
 });
 

@@ -170,9 +170,12 @@ for (const seed of SEEDS) {
   test(`seed ${seed}: a ≥3-kill clear buys ≥4 s of thinner air, then a telegraphed group`, () => {
     const h = boot(seed);
     beginSwarm(h, seed);
+    // 559cfa2235: round one opens with three Wasps alone; the other seven stay owed to the
+    // opening beat. Those owed bodies are exactly what the breath holds back — clearing the
+    // visible three is the ≥3-kill clear, and the reservoir telegraphs before they land.
     tick(h, 40);
     const before = liveHostiles(h).length;
-    assert.ok(before >= 6, `wave opened with a swarm (${before})`);
+    assert.ok(before >= 3, `wave opened with a swarm (${before})`);
 
     let killed = 0;
     for (let i = 0; i < SWARM_CLEAR_KILLS; i++) {
@@ -231,7 +234,9 @@ test('quota still flows: a 3-kill breath does not stall wave 1', () => {
     tick(h, 1);
   }
   assert.ok(cleared, 'wave 1 still met its kill quota');
-  assert.ok(cleared.killed >= 15, `quota flowed (${cleared.killed} kills)`);
+  // Round one's roster is ten hulls (559cfa2235: three in view, seven redoubled) — the whole
+  // roster resolving is the flow; a breath that stalled the quota would clear short of it.
+  assert.ok(cleared.killed >= 10, `quota flowed (${cleared.killed} kills)`);
   // A finite-quota round clears only when every admitted body has resolved — survivors is
   // structurally 0 (survivalWave._checkCleared gates on _cohort.size). Nothing rolls forward;
   // wave 2 opens fresh. The >0 read belonged to the retired duration-clear ruleset.

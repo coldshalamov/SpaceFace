@@ -11,6 +11,7 @@ import { primitiveBlocksSegment } from '../src/combat/lineOfSight.js';
 import { skinContains } from '../src/data/modelTruthMath.js';
 import { modelTruthSkinPrimitives } from '../src/data/modelTruth.js';
 import { bandRadio, numbersBearingDue } from '../src/systems/bandRadio.js';
+import { weatherForecast } from '../src/data/seasonalWeather.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { world } from '../src/systems/world.js';
 import { hullInSolidRadarShadow } from '../src/world/solidDressing.js';
@@ -78,6 +79,9 @@ function speak(state, radio, player, messages, point) {
   state.bandRadio.identPending = false;
   state.bandRadio.nextLineAtS = 0;
   state.simTime = (Number(state.simTime) || 0) + 1;
+  // Sector weather (42da5d1297) earns one airing per forecast; prime it spent so this
+  // fixture isolates the Quiet Numbers shadow lane it is testing.
+  state.bandRadio.lastWeatherForecastId = weatherForecast(state.world.currentSectorId, state.simTime).id;
   const before = messages.length;
   radio.update(1, state);
   assert.ok(messages.length > before, 'Quiet Numbers must speak while the hull is in Vesta Forge');

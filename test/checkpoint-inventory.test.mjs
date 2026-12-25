@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addCargo, sellableCargoQuantity, releasableContractUnits } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
-import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 
 const good = 'cmdty_microchips';
 const pods = s => s.entityList.filter(e => e.alive && e.data?.jettisonedCargo);
-function shipments(t) {
-  const h = checkpointFlight(t, [mining]);
+async function shipments(t) {
+  // f736857731 (SAVE-S2) routes slot writes through the campaign file store.
+  const h = await campaignFlight(t, [mining]);
   const { state, jobs, cargo } = h;
   const board = state.missions.boards.station_helios = { slots: [] };
   for (const destination of ['station_ceres', 'station_drift']) {
@@ -23,7 +24,7 @@ function shipments(t) {
 }
 
 test('a conflicting owner cannot claim the pilot’s seal', async t => {
-  const { save, state } = shipments(t);
+  const { save, state } = await shipments(t);
   pods(state)[0].data.ownerId += 50;
   assert.ok(await save.save('quick'));
   assert.ok(await save.load('quick'));
@@ -33,7 +34,7 @@ test('a conflicting owner cannot claim the pilot’s seal', async t => {
 
 for (const legacy of [false, true]) {
   test('two chip jobs, one overboard, reload and physically recover only its seal' + (legacy ? ' (legacy pod)' : ''), async t => {
-    const { save, sim, state, jobs } = shipments(t);
+    const { save, sim, state, jobs } = await shipments(t);
     if (legacy) delete pods(state)[0].data.contractSeals;
     assert.ok(await save.save('quick'));
     assert.ok(await save.load('quick'));

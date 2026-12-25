@@ -82,6 +82,13 @@ function drive(playerSpeed = 0) {
     jettison() {
       (handlers.get('cargo:jettisoned') || []).forEach((fn) => fn({ commodityId: 'cmdty_ore_iron', amount: 3 }));
     },
+    // f02310a2e9: hints queue FIFO behind the 7 s display window and drain on the
+    // update cadence. Advance the clock the way real play does between dumps.
+    advance(seconds) {
+      state.simTime += seconds;
+      state.tick += Math.round(seconds * 60);
+      for (let i = 0; i < 3; i++) system.update(0.2, state);
+    },
     setSpeed(v) { state.entities.get(1).vel.x = v; },
     hints() { return events.filter((e) => e.event === 'hud:firstUse'); },
   };
@@ -96,6 +103,7 @@ test('TEACH-01: jettisoning above the drop-kick bar speaks the line once per pro
     assert.equal(shown.length, 1, 'the first at-speed dump earns exactly one hint');
     assert.equal(shown[0].payload.verbId, 'masslineJettisonImpulse');
     assert.match(shown[0].payload.text, /Dump aft to push/i);
+    h.advance(8); // let the kick line's display window pass before the next dump
     h.jettison();
     h.jettison();
     // The kick stays silent (once per profile); the shelf's jettisonLot names the verb's
@@ -118,6 +126,7 @@ test('TEACH-01: a parked dump teaches nothing and does not spend the flag', () =
     assert.equal(atRest.length, 0, 'no kick hint at rest');
     assert.equal(h.state.player.hints.masslineJettisonImpulse, undefined, 'the flag is unspent');
     assert.equal(h.hints()[0].payload.verbId, 'shelf:jettisonLot', 'the shelf names the verb');
+    h.advance(8); // shelf line's display window passes before the next dumps
     // Just under the bar is still not the drop-kick.
     h.setSpeed(DROP_KICK_CRUISE_SPEED - 1);
     h.jettison();

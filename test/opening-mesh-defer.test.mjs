@@ -119,13 +119,11 @@ test('a failed opening submission validation still releases the mesh streaming d
   // Live seed-47 regression: a first-visible geometry delta failed the opening validation and the
   // old latch skipped releaseOpeningMeshDefer, so no ship spawned or promoted after the first
   // picture ever gained a mesh for the rest of the session.
-  let admissionsResumed = 0;
   const owner = stageLoadSession({
     state: {
       mode: 'flight',
       render: stageLoadSession({
         'picture.validation': { ok: false, reason: 'first-visible-geometry-delta' },
-        resumeDeferredPipelineAdmissions: () => { admissionsResumed++; },
       }),
     },
     'holds.deferMeshStreaming': true,
@@ -141,7 +139,9 @@ test('a failed opening submission validation still releases the mesh streaming d
   assert.equal(getLoadSession(owner).picture.prepared, false,
     'the first-picture hold must end so syncEntityViews and camera follow resume');
   assert.equal(owner._meshReconcileDirty, true, 'a recovery scan must be requested');
-  assert.equal(admissionsResumed, 1, 'deferred pipeline admissions must resume');
+  // 3de964c655 ([FND:LOAD-18]): deferred arrivals resume on the owning submission's
+  // publication (armDeferredRelease), not from the paint release — covered by
+  // sector-arrival-publish-release / compile-one-gate.
 });
 
 test('a passing opening validation stamps firstPlayableFrameAt and releases the defer', () => {

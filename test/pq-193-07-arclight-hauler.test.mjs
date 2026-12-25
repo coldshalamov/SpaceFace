@@ -78,10 +78,12 @@ test('Helios start-sector traffic always includes one Arclight', () => {
     radius: 40, hull: 1000, hullMax: 1000,
     data: { stationId: 'station_helios', name: 'Helios Station' },
   });
+  // c1b4057996 replaced the lone Arclight fixture with Helios station traffic on both
+  // station legs, which requires station_coalition (Coalition HQ) beside Helios Station.
   sim.spawn({
-    type: 'station', team: 2, pos: { x: 900, z: 120 }, vel: { x: 0, z: 0 },
+    type: 'station', team: 2, pos: { x: -920, z: 1080 }, vel: { x: 0, z: 0 },
     radius: 34, hull: 1000, hullMax: 1000,
-    data: { stationId: 'station_helios_yard', name: 'Helios Yard' },
+    data: { stationId: 'station_coalition', name: 'Coalition HQ' },
   });
   bus.emit('sector:enter', {
     sectorId: 'sector_helios_prime',

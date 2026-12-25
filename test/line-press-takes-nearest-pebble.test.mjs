@@ -27,6 +27,13 @@ function station(id, x, z) {
 function harness(contacts, { aimWorld, aimIntentActive = true, rot = 0 } = {}) {
   const p = ship();
   p.rot = rot;
+  // The production pointer always carries its canvas pick (commit 04404ae96b,
+  // "Tag the reachable body nearest the mouse when F has no direct hit"): a
+  // miss is pickId:null, not a missing key. Mirror that shape here.
+  if (aimWorld && !('pickId' in aimWorld)) {
+    const picked = contacts.find((e) => e.pos.x === aimWorld.x && e.pos.z === aimWorld.z);
+    aimWorld = { ...aimWorld, pickId: picked ? picked.id : null, pickGeneration: null };
+  }
   const entityList = [p, ...contacts];
   const entities = new Map(entityList.map((e) => [e.id, e]));
   const state = {

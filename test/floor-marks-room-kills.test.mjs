@@ -13,6 +13,7 @@ import { BOT_FRAME_DT } from '../src/testing/bots/harness.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { FLOOR_MARK_CAPACITY, FLOOR_MARK_KIND, createFloorMarksSystem } from '../src/render/floorMarks.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 
 const ARENA = 'helios_core';
 const BLAST_EVENTS = ['bombs:detonated', 'charge:detonated', 'chain:detonated', 'environment:detonated', 'swarm:broodBurst', 'combat:shockwavePass'];
@@ -27,7 +28,15 @@ test('in the real Foundry run a body the burn kills leaves one slag splash, and 
     instrumentation({ rt, state, bus, bot, bridge }) {
       const fm = createFloorMarksSystem(new THREE.Scene());
       fm.bindBus(bus, state);
-      const ctx = { active: true, state };
+      const ctx = { active: true, state, hallCenter: null };
+      // The renderer anchors the hall from survivalArena:hallBuilt and hands that centre to
+      // floorMarks every update (renderer.js _syncFloorMarks). Without it the kill-scorch
+      // path tests against a hall centred on the origin and drops deaths past |z|=2000;
+      // the burn-slag path has no hall test, which masked the omission.
+      const refreshHallCenter = () => {
+        const hall = activeFoundryHall(state);
+        if (hall && hall.at) ctx.hallCenter = hall.at;
+      };
       fm.update(0, ctx);
       t.after(() => fm.dispose());
       bus.on('combat:statusApplied', (p) => facts.statuses.push({ tick: state.tick, statusId: p && p.statusId, targetId: p && p.targetId }));
@@ -89,6 +98,8 @@ test('in the real Foundry run a body the burn kills leaves one slag splash, and 
       const drain = bridge.drainActionReceipts;
       bridge.drainActionReceipts = function step(...args) {
         const out = drain.apply(this, args);
+        refreshHallCenter();
+        if (!landed) fm.update(0, ctx); // flush hallCenter into the marks system before any hit lands
         if (!landed) land();
         else {
           fm.update(BOT_FRAME_DT, ctx);

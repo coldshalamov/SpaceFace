@@ -189,13 +189,22 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       const turn=error-tug.angVel*0.4;
       press('ArrowLeft',turn < -0.035); press('ArrowRight',turn > 0.035);
       press('BracketRight',podRadius>PLANET_SITE.bands.sling);
+      const rotBefore=tug.rot;
       sim.step();
       minPodRadius=Math.min(minPodRadius,Math.hypot(pod.pos.x-center.x,pod.pos.z-center.z)-pod.radius);
       minHullRadius=Math.min(minHullRadius,Math.hypot(tug.pos.x-center.x,tug.pos.z-center.z)-tug.radius);
       const drive=readPhysicsTelemetry(tug);
       assert.equal(drive.tick,state.tick);
       maxDrive=Math.max(maxDrive,Math.hypot(drive.force.x,drive.force.z)/drive.mass);
-      assert.ok(maxDrive<=propulsionProfile.mainAccel+1e-4);
+      // Drive limits are per-axis (propulsionCatalog main/reverse/strafe caps, clamped
+      // independently in propulsionKernel reactionLimits): check the fitted forward and
+      // lateral components in the hull frame the control was written in, not magnitude.
+      const fwd=(drive.force.x*Math.cos(rotBefore)+drive.force.z*Math.sin(rotBefore))/drive.mass;
+      const lat=(-drive.force.x*Math.sin(rotBefore)+drive.force.z*Math.cos(rotBefore))/drive.mass;
+      assert.ok(fwd<=propulsionProfile.mainAccel+1e-4&&fwd>=-propulsionProfile.reverseAccel-1e-4,
+        `forward drive ${fwd} outside fitted caps ±(${propulsionProfile.reverseAccel}..${propulsionProfile.mainAccel}) at tick ${state.tick}`);
+      assert.ok(Math.abs(lat)<=propulsionProfile.strafeAccel+1e-4,
+        `lateral drive ${lat} exceeds strafeAccel ${propulsionProfile.strafeAccel} at tick ${state.tick}`);
       assert.ok(native.getAttachmentTelemetry({attachmentId:line.id,tick:state.tick}));
       maxHeat=Math.max(maxHeat,state.planet.ships[pod.id]?.heat||0);
 

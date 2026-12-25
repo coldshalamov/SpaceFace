@@ -229,8 +229,9 @@ test('the Veil survey uses the exact close anomaly scan once, files durable know
   const completionToast = h.events.find((entry) => entry.event === 'toast'
     && entry.payload.text.startsWith(`Mission complete: ${mission.title}`));
   assert.ok(completionToast);
+  // Zero-pay completion wording shortened in dae1460b96 (Helios drop, missions.js toast sweep).
   assert.equal(completionToast.payload.text,
-    `Mission complete: ${mission.title} — field record filed; no credits issued.`);
+    `Mission complete: ${mission.title}. No pay in it.`);
 
   const artifact = h.state.world.discovery[SECTOR_ID].pois[POI_ID].landmarkArtifact;
   assert.deepEqual(artifact, {

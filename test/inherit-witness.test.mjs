@@ -9,7 +9,7 @@ import { survivalResults } from '../src/systems/survivalResults.js';
 import { ships } from '../src/systems/ships.js';
 import { economy } from '../src/systems/economy.js';
 import { emptyCrucibleProfile, loadCrucibleMeta, pinSwarmRank, resetCrucibleMetaForTests,
-  settleCrucibleRun, mergeCrucibleProfiles } from '../src/systems/survivalRecords.js';
+  saveCrucibleMeta, settleCrucibleRun, mergeCrucibleProfiles } from '../src/systems/survivalRecords.js';
 import { SWARM_RANK_BOUNCE_ID as BOUNCE, SWARM_RANK_FLAME_ID as FLAME } from '../src/data/swarmRanks.js';
 import { migrateCrossover } from '../src/data/swarmCrossover.js';
 import { crucibleResultsScreen } from '../src/ui/screens/crucible.js';
@@ -87,6 +87,12 @@ test('the real loss plate pins Bounce, the chart previews without tracking, and 
   const { ctx, state, bus, die, berth, lead } = pit(t);
   bus.emit('projectile:bounced', { ownerId: state.playerId, projectileId: 91, targetId: 4 });
   assert.equal(die().witnessedRank, BOUNCE);
+  // 87768221ff: a pilot in their first three runs sees killer and advice only,
+  // with the build rows (and the pin inside them) hidden. This plate check is
+  // about a veteran pilot, so record the earlier runs before mounting.
+  const veteran = loadCrucibleMeta();
+  veteran.records.lifetime.runs = 10;
+  saveCrucibleMeta(veteran);
   const { document, restore } = installDom();
   const screen = Object.create(crucibleResultsScreen);
   const root = document.body.appendChild(document.createElement('div'));

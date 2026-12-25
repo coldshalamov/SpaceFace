@@ -243,9 +243,11 @@ test('integration stays one-voice, reduced-motion aware, and off the frame loop'
   const epilogueSource = readFileSync(new URL('../src/ui/endingEpilogue.js', import.meta.url), 'utf8');
   const commsSource = readFileSync(new URL('../src/ui/comms.js', import.meta.url), 'utf8');
   assert.match(commsSource, /createEndingEpilogue/);
+  // 5a9691fbb9 [FND:STRUCT-DOOR-UI]: the epilogue lives on the adventure
+  // interface, so the gate reads adventure.endingEpilogue behind !!adventure.
   assert.match(
     commsSource,
-    /choiceModalOpen\s*\|\|\s*endingEpilogue\.isOpen\(\)\s*\|\|\s*endingEpilogue\.hasPending\(\)/,
+    /choiceModalOpen\s*\|\|\s*!!adventure\s*&&\s*\(adventure\.endingEpilogue\.isOpen\(\)\s*\|\|\s*adventure\.endingEpilogue\.hasPending\(\)\)/,
     'a deferred epilogue still owns modal attention',
   );
   // G16-02 retired the epilogue's injected sheet to styles/ui.css — the reduced-motion

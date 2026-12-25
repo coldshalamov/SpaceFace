@@ -40,7 +40,8 @@ test('player partial recovery remains legal salvage with exact supported lot pro
     let claimJumps=0;f.runtime.bus.on('salvage:claimJumped',()=>claimJumps++);
     const legal=()=>JSON.stringify({heat:f.state.player.heat,rep:Object.fromEntries(Object.entries(f.state.factions).map(([id,v])=>[id,v.rep])),incidents:f.state.lawSecurity.reportedIncidents});
     const before=legal();
-    f.state.player.cargo.capVolume=f.state.player.cargo.usedVolume+1;
+    // 7592bb895f (slot bag): volume is a readout, slots are the hard cap — leave room for exactly 1 unit.
+    { const cargo=f.state.player.cargo; cargo.slots=[{commodityId:'cmdty_ore_copper',qty:19}]; cargo.slotCount=1; cargo.items={cmdty_ore_copper:19}; cargo.usedVolume=19; }
     assert.equal(f.runtime.getSystem('mining')._collectPayload(pod,player),true);
     assert.equal(pod.data.amount,1);
     const facts=winnowRecoveryFacts(f.state,f.batchId);
@@ -85,7 +86,8 @@ test('replayed exact pickup receipt cannot move the remainder a second time', as
   try {
     const p=f.pods[0];let receipt;
     f.runtime.bus.on('pickup:collected',event=>{if(event.pickupId===p.id) receipt=event;});
-    f.state.player.cargo.capVolume=f.state.player.cargo.usedVolume+1;
+    // 7592bb895f (slot bag): volume is a readout, slots are the hard cap — leave room for exactly 1 unit.
+    { const cargo=f.state.player.cargo; cargo.slots=[{commodityId:'cmdty_ore_copper',qty:19}]; cargo.slotCount=1; cargo.items={cmdty_ore_copper:19}; cargo.usedVolume=19; }
     f.runtime.getSystem('mining')._collectPayload(p,f.state.entities.get(f.state.playerId));
     assert.equal(p.data.amount,1);
     winnowPickupReceipt(f.owner,receipt);
@@ -315,7 +317,8 @@ test('actual civilian alarm owns escape until its owner expires it, then recover
  f.state.simTime+=100;
  assert.equal(f.owner._reactCivilianViolence(e,rec,[],f.state),false);
  assert.equal(e.data.violenceAlarmed,false);assert.equal(rec.violenceAlarmed,false);
- assert.equal(e.data.civilianReaction,'dump_cargo','historical reaction intentionally remains');
+ // 4b9cd64be0: a cocky pilot keeps the load and runs ('hold_cargo_flee') instead of dumping.
+ assert.equal(e.data.civilianReaction,'hold_cargo_flee','historical reaction intentionally remains');
  stepWinnowRecovery(f.owner,e,rec);
  assert.equal(e.data.intent.vestaWinnowOwned,true);assert.equal(e.data.intent.boost,false);
  }finally{f.close();}
@@ -356,8 +359,9 @@ test('existing worker STATUS hail recalls finite Winnow facts after Continue wit
  const offer=createContactHailOffer(f.state,availability,'winnow-hail',f.state.simTime+30);assert.ok(offer.actions.some(x=>x.id==='status'));
  const untouched=JSON.stringify({traffic:f.state.traffic,credits:f.state.player.credits,cargo:f.state.player.cargo,economy:f.state.economy});
  const response=createContactHailResponse(f.state,offer,'status');assert.equal(response.lines.length,3);
- assert.ok(response.lines[0]);assert.match(response.lines[1],/10u original.*Forge accepted 2u.*loose 8u/);
- assert.match(response.lines[2],/0u recovered.*Confirmed lost 0u/);
+ assert.ok(response.lines[0]);// df01ea648d: cargo counts read “units”, not “u”, on every player-readable line.
+ assert.match(response.lines[1],/10 units original.*Forge accepted 2 units.*loose 8 units/);
+ assert.match(response.lines[2],/0 units recovered.*Confirmed lost 0 units/);
  assert.deepEqual(createContactHailResponse(f.state,offer,'status').lines,response.lines);
  assert.equal(JSON.stringify({traffic:f.state.traffic,credits:f.state.player.credits,cargo:f.state.player.cargo,economy:f.state.economy}),untouched);
  const old=e.data.worldRecordId;e.data.worldRecordId='foreign';assert.equal(winnowRecoveryHailLines(f.state,e),null);e.data.worldRecordId=old;
@@ -365,7 +369,7 @@ test('existing worker STATUS hail recalls finite Winnow facts after Continue wit
  const legacy=contactHailAvailability(f.state);assert.equal(legacy.kind,'trader');
  const legacyOffer=createContactHailOffer(f.state,legacy,'legacy-tann',f.state.simTime+30);
  assert.ok(legacyOffer.actions.some(x=>x.id==='route'));
- assert.match(createContactHailResponse(f.state,legacyOffer,'route').lines[1],/Forge accepted 2u/);
+ assert.match(createContactHailResponse(f.state,legacyOffer,'route').lines[1],/Forge accepted 2 units/);
  e.data=data;
  const restored=f.state.traffic.vestaWinnowRecovery.batches[0];restored.phase='collect';
  e.data.vestaWinnowRecovery={batchId:restored.id,saved:{persistent:false}};
@@ -431,7 +435,7 @@ test('carrier casualty preserves legal player recovery and one ordinary Forge sa
     assert.equal(killed.ok,true);assert.ok(e.hull<=0);
     reconcileWinnowRecovery(f.owner);reconcileWinnowRecovery(f.owner);
     assert.equal(b.phase,'carrier_lost');assert.equal(notices.length,1);
-    assert.match(notices[0].text,/10u.*loose.*legal salvage.*Forge/i);
+    assert.match(notices[0].text,/10 units.*loose.*legal salvage.*Forge/i);
     assert.equal(winnowRecoveryFacts(s,b.id).original,10);assert.equal(winnowRecoveryFacts(s,b.id).loose,10);
     assert.ok(f.pods.every(p=>p.data.salvorClaimedBy==null));
     const beforeLegal=JSON.stringify({heat:s.player.heat,rep:Object.fromEntries(Object.entries(s.factions).map(([id,v])=>[id,v.rep])),incidents:s.lawSecurity.reportedIncidents});

@@ -235,7 +235,10 @@ test('run:waveProgress publishes the cohort countdown — bodies left of the quo
     if (i % 4 === 0) killOne(h);
     tick(h, 1);
   }
-  const later = named(h.emitted, 'run:waveProgress');
+  // The 600-tick window now crosses into wave 2 under the current between-rounds flow
+  // (8115fdd520: a pad starts the round on its own button), whose progress (total 16)
+  // publishes after wave 1's. Judge the wave-1 countdown on its own payloads: 10 → 0.
+  const later = named(h.emitted, 'run:waveProgress').filter((e) => e.payload.wave === 1);
   assert.ok(later.length >= 2, 'progress published again when the quota countdown moved');
   const last = later[later.length - 1].payload;
   assert.equal(last.total, swarmCourseQuota(1));

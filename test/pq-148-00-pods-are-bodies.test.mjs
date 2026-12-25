@@ -141,6 +141,18 @@ async function bootPhysics(seed = 14801) {
     data: { defId: hitchDef.id },
   });
   state.playerId = player.id;
+  // Spawn the hostile BEFORE prepareBackend: live sync (SG02_LIVE_SYNC_OPTIONS,
+  // requireDynamicMints) only admits ships a flight system marks active, and this
+  // bare [cargo, physics] sim has none — a ship spawned after prepare stays a
+  // ghost with no Rapier body (siblings mass-coupling/pq-147 spawn targets pre-prepare).
+  const waspDef = wasp();
+  const hostile = sim.spawn({
+    type: 'ship', team: 1, pos: { x: -96, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI, angVel: 0,
+    radius: waspDef.collisionRadius, mass: waspDef.mass, hull: waspDef.hull, hullMax: waspDef.hull,
+    driveId: waspDef.driveId, collides: true, flags: {},
+    physicsBody: { schemaVersion: 1, radius: waspDef.collisionRadius, mass: waspDef.mass, inertiaY: 40, dynamic: true, ccd: true, material: 'ship', revision: 0 },
+    data: { defId: waspDef.id },
+  });
   const physicsSys = sim.registry.get('physics');
   const cargoSys = sim.registry.get('cargo');
   const ready = await physicsSys.prepareBackend(state);
@@ -150,6 +162,7 @@ async function bootPhysics(seed = 14801) {
     state,
     helpers,
     player,
+    hostile,
     cargoSys,
     physicsSys,
     cleanup() {
@@ -186,7 +199,8 @@ test('Hitch is ship_kestrel; Pulse is not nerfed; Wasp cruise is the shotgun bar
   assert.ok(pulse, 'Pulse exists');
   assert.equal(pulse.impulsePerHit, 84, 'PQ-148.00 does not nerf Pulse');
   assert.equal(pulse.damageType, 'energy', 'do not retune Pulse onto radiation');
-  assert.equal(wasp().mass, 16);
+  // c2fd2b609b (SHIP-TRIAD-1) cut Wasp mass 16 -> 11.
+  assert.equal(wasp().mass, 11);
   assert.equal(IRON.massPerU, 0.8);
 });
 
@@ -313,32 +327,10 @@ test('ore shotgun: shoved pod moves a Wasp ≥ 30% cruise on rapier-dynamic', as
   const t = await bootPhysics(14802);
   try {
     const waspDef = wasp();
-    const hostile = t.sim.spawn({
-      type: 'ship',
-      team: 1,
-      pos: { x: -96, z: 0 },
-      vel: { x: 0, z: 0 },
-      rot: Math.PI,
-      angVel: 0,
-      radius: waspDef.collisionRadius,
-      mass: waspDef.mass,
-      hull: waspDef.hull,
-      hullMax: waspDef.hull,
-      driveId: waspDef.driveId,
-      collides: true,
-      flags: {},
-      physicsBody: {
-        schemaVersion: 1,
-        radius: waspDef.collisionRadius,
-        mass: waspDef.mass,
-        inertiaY: 40,
-        dynamic: true,
-        ccd: true,
-        material: 'ship',
-        revision: 0,
-      },
-      data: { defId: waspDef.id },
-    });
+    // Spawned pre-prepareBackend inside bootPhysics so it owns a Rapier body (see there).
+    const hostile = t.hostile;
+    assert.ok(hostile, 'hostile Wasp exists');
+    assert.equal(hostile.mass, waspDef.mass);
 
     t.state.player.cargo.capVolume = 40;
     t.state.player.cargo.capMass = 60;

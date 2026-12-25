@@ -86,8 +86,10 @@ test('refusing the lesson move still clears the wave on the ordinary kill clock'
 test('the opening line names the lesson, not the held pack', () => {
   const taught = planWave({ ...BASE, teachOpening: true });
   const line = waveOpeningLine(1, taught);
-  assert.match(line, /rock/i, 'the rock is the lesson — the line must name it');
-  assert.match(line, /throw/i, 'the line must name the move');
+  // 71050bd11d (PLAY-ROPE-FIRST-LESSON): Training asks for the crate and the Rope, not a
+  // thrown rock — the line names the Swing and the load in the pilot's hands.
+  assert.match(line, /(crate|rock)/i, 'the load is the lesson — the line must name it');
+  assert.match(line, /swing/i, 'the line must name the move');
   assert.ok(!line.includes('Break the pack'), 'the pack is held — it cannot be broken yet');
   assert.ok(!/Contact from/.test(line), 'held-pack bearings would describe bodies not on the field');
 });

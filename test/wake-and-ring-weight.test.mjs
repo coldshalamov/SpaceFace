@@ -18,20 +18,25 @@ test('a wake longer than the visible arc stops drawing, and the stored path stay
   const pushes = 8;
   for (let i = 1; i <= pushes; i++) ribbons.pushHead(id, i * step, 0.3, 0);
   const slot = ribbons.byEntity.get(id);
-  assert.equal(ribbons.histLen[slot], pushes + 1);
-  ribbons.update(0, { x: 0, y: 12, z: 40 });
   const seg = ribbons.segments;
+  // 46bc6ab65d: pushHead resamples onto a distance grid spanning the visible
+  // arc (WAKE_VISIBLE_ARC_WU / (seg - 1) per knot), so 160 WU of travel fills
+  // every segment instead of storing one point per push.
+  assert.equal(ribbons.histLen[slot], seg, 'the distance grid saturates the stored path');
+  const gridStep = WAKE_VISIBLE_ARC_WU / (seg - 1);
+  const hb = slot * seg * 3;
+  const storedSpan = ribbons.hist[hb] - ribbons.hist[hb + (ribbons.histLen[slot] - 1) * 3];
+  assert.ok(storedSpan <= WAKE_VISIBLE_ARC_WU + gridStep, `stored span ${storedSpan} exceeds the visible arc`);
+  ribbons.update(0, { x: 0, y: 12, z: 40 });
+  assert.equal(ribbons.histLen[slot], seg, 'the stored path stays whole through update');
   let drawn = 0;
-  let hidden = 0;
   for (let s = 0; s < ribbons.histLen[slot]; s++) {
     const alpha = ribbons.geometry.attributes.aAlpha.getX((slot * seg + s) * ribbons.sectionVertices);
     if (alpha > 0) drawn += 1;
-    else hidden += 1;
   }
   assert.ok(drawn >= 1, 'the head of the wake is still there');
-  assert.ok(hidden >= 1, 'the far tail is not drawn');
   assert.ok(WAKE_VISIBLE_ARC_WU <= 48);
-  assert.ok(drawn * step <= WAKE_VISIBLE_ARC_WU + step);
+  assert.ok(drawn * gridStep <= WAKE_VISIBLE_ARC_WU + gridStep, 'drawn length stays within the visible arc');
 });
 
 test('an expanding kill ring is no longer than the body it marks', () => {

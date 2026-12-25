@@ -4,8 +4,8 @@
 // path for a head-on redirect is edges 1, closingSpeed 100 (100 - 0 along -x normal), useful
 // DeltaV 200 (before -100 -> after +100), momentum projectile mass 2 * 100 = 200. Settled
 // contacts stay in storage until the >180-tick expiry (save/restore dedup contract in
-// pq146-projectiles) but must never be re-walked by the per-tick sample; classify reads each
-// root node kind once; relay uses the current verdict.
+// pq146-projectiles) and are skipped in the sample's one bounded ledger pass (2d47ac37619);
+// classify reads each root node kind once; relay uses the current verdict.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindStuntEvidence, bodyLife, journalFor, EVIDENCE_REVISION } from '../src/combat/stuntEvidence.js';
@@ -134,8 +134,10 @@ test('simultaneous hits: two kills on one tick settle in contact order, one paid
   assert.notEqual(tricks[0].episodeId, tricks[1].episodeId, 'separate roots are separate episodes');
   assert.deepEqual(tricks.map((t) => t.secondaryIds[0]), [2, 4]);
 
-  // Settled contacts remain in storage for save/restore dedup, but the next sample must not
-  // re-walk the contacts map at all: the live chain is empty, so map entry reads are zero.
+  // Settled contacts remain in storage for save/restore dedup. 2d47ac37619 ("Use one
+  // projectile contact ledger...") deliberately deleted the separate live/settled
+  // sets: the per-tick sample now makes one bounded pass over the single ledger
+  // (capped at 32 contacts) and skips emitted rows, instead of never touching them.
   const rec = journalFor(s.state).projectiles;
   const stored = rec.contacts;
   assert.equal(Object.values(serializeProjectileEvidence(s.state).contacts).filter((c) => c.emitted).length, 2);
@@ -147,9 +149,8 @@ test('simultaneous hits: two kills on one tick settle in contact order, one paid
   });
   setTick(s.state, 121); sampleProjectileEvidence(s.state, s.bus);
   rec.contacts = stored;
-  assert.equal(gets, 0, 'settled contacts are never re-read by the per-tick sample');
-  assert.equal(ownKeys, 0, 'no contacts-map enumeration on a settled tick');
-  assert.equal(descriptors, 0);
+  assert.ok(gets <= 2, `one ledger pass reads each settled contact at most once (gets=${gets})`);
+  assert.equal(s.receipts.length, 2, 'settled sample publishes nothing new');
   // Storage lifecycle ends at the same >180 expiry as before: contacts born at 120 are gone
   // once the sample passes tick 300.
   setTick(s.state, 301); sampleProjectileEvidence(s.state, s.bus);

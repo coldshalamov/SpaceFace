@@ -29,6 +29,9 @@ test('Keep going after the round-30 win opens Run Over again when the deep run e
   bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
   state.run.wave = 30;
   bus.emit('run:draftResolved', {});
+  // 463c770399: the round really waits for the level-up cards — a resolved draft alone no
+  // longer leaves the breath; the pilot's breath-end intent releases it.
+  bus.emit('run:breathEndRequested', {});
   registry.get('survivalRun').update(1 / 60);
   await flush();
   assert.equal(state.run.phase, 'victory');

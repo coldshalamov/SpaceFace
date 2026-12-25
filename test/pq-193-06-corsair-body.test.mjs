@@ -39,7 +39,9 @@ test('corsair raiders publish a distinct packaged body, not the pirate Rig', () 
   assert.equal(pirate.assetId, RIG_ID);
   assert.equal(swoop.file, RIG_FILE);
   assert.equal(swoop.assetId, RIG_ID);
-  assert.equal(tether.file, RIG_FILE, 'tether-control keeps the pirate Rig');
+  // 2d70612ed0 (FX-TETHER-RAIDER-HULL): "The Tether Raider flies its own cable-drum and harpoon hull".
+  assert.equal(tether.file, 'wholeships/ashline_rig_hook.glb', 'tether-control flies its own hook hull');
+  assert.equal(tether.assetId, 'SF_WHOLESHIP_ASHLINE_RIG_HOOK');
   assert.equal(jackal.file, 'wholeships/swarm_jackal.glb', 'mine_layer_jackal has its own authored Swarm body, not the pirate Rig');
   assert.notEqual(corsair.file, pirate.file);
 

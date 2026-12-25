@@ -48,7 +48,7 @@ const CAREERS = Object.freeze([
   Object.freeze({
     careerId: 'hunter',
     targetDefId: 'ship_wasp',
-    targetName: 'Wasp',
+    targetName: 'Shiv',
     definition: HUNTER_LADDER_DEF,
     stepIds: HUNTER_LADDER_STEP_IDS,
     createBranch: (ladders) => createHunterLadderFsm({ ladders }),

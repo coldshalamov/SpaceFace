@@ -487,7 +487,7 @@ test('doctrines without a corridor commit keep resolving aim freely each tick', 
     'non-committed roles still retarget freely');
 });
 
-test('the ranged corridor is untouched by the run-corridor extension', () => {
+test('the ranged corridor draws its committed bearing, like the run corridors', () => {
   const runtime = new CombatDoctrineRuntime({ seed: 1931 });
   const frame = () => perception(
     [shipContact(1, { x: 620, mobilityBand: 'low', threat: 0.95 })],
@@ -504,8 +504,12 @@ test('the ranged corridor is untouched by the run-corridor extension', () => {
   assert.equal(cue.phase, 'charge_cue');
   assert(cue.aimCommit && Math.abs(cue.aimCommit.capRad - 0.1) < 1e-9,
     'the ranged corridor keeps its authored 0.1 rad correction band');
-  assert.equal(cue.attackLine.heading, 0.5,
-    'the ranged cue keeps its own drawn-line contract (scope boundary of this change)');
+  // d84e45b543 gave Lancers the same readable firing lane: the drawn line is the
+  // stamped aim-commit bearing (toward the target at +x), not the hull's heading 0.5.
+  assert.equal(cue.attackLine.heading, cue.aimCommit.bearing,
+    'the ranged cue draws its committed bearing');
+  assert(Math.abs(cue.attackLine.dir.x - Math.cos(cue.aimCommit.bearing)) < 1e-9);
+  assert(Math.abs(cue.attackLine.dir.z - Math.sin(cue.aimCommit.bearing)) < 1e-9);
 });
 
 // --- Lying paint: the lane announce reads the same holds that gate the volley -------------

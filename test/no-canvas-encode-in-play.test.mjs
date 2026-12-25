@@ -26,7 +26,10 @@ const ALLOW = new Map([
   ['src/render/shipShot.js', 'dev ship-shot route (/?dev=shipshot): explicit capture query, never the play path'],
   ['src/render/shipPreview.js', 'dev ship preview tool: off the play path'],
   ['src/render/fleetLook.js', 'dev fleet-look tool: off the play path'],
-  ['src/render/asteroidInteriorPreview.js', 'dev asteroid-interior preview: off the play path'],
+  // Photo mode (867823eb10 restored the Photo door): runPhotoCapture runs only from the
+  // Capture click/key handler with the world paused, never a sim step; the async toBlob
+  // path is primary and sync toDataURL is only its non-DOM fallback.
+  ['src/ui/screens/pause.js', 'photo capture: encodes only on the explicit Capture click in paused photo mode, async toBlob first'],
   // Screen-only canvas readers: 2D canvases the screen itself drew (no WebGL readback, no play-path encode).
   ['src/ui/ship/hullPoster.js', 'screen-only reader: getImageData of an authored hull-poster canvas for the poster image'],
   ['src/ui/orrery/hullSchematic.js', 'screen-only reader: getImageData of a schematic canvas for an alpha map'],

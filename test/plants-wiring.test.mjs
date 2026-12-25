@@ -61,11 +61,14 @@ test('traffic-family: every ops mixin is installed on the real traffic singleton
     assert.equal(typeof traffic[`_init${name}`], 'function', `traffic._init${name} is wired`);
     if (hasReact) {
       assert.equal(typeof traffic[`_react${name}`], 'function', `traffic._react${name} is wired`);
-      // Both dispatch branches must reach it: the module's react body appears in traffic.js
-      // exactly at the two dispatch sites plus nowhere else (imports are name-level).
+      // 7302390f26 consolidated the two dispatch branches into one reaction chain
+      // (_runTrafficPlantReactions, called from the single per-pilot loop), so the react
+      // body must appear exactly once in that chain (imports are name-level).
       const wired = readFileSync(join(HERE, '..', 'src', 'systems', 'traffic.js'), 'utf8');
       const calls = wired.split(`_react${name}(e, rec, stations, state, player)`).length - 1;
-      assert.equal(calls, 2, `${file}: dispatch calls _react${name} in BOTH branches (found ${calls})`);
+      assert.equal(calls, 1, `${file}: the one reaction chain calls _react${name} (found ${calls})`);
+      assert.ok(wired.includes('this._runTrafficPlantReactions(e, rec, stations, state, player)'),
+        'traffic dispatch reaches the one reaction chain');
     }
   }
 });
@@ -144,7 +147,7 @@ test('plantsRuntime registers every standalone plant module (116)', () => {
   const files = [
     ...readdirSync(PLANTS_DIR).filter((f) => f.endsWith('.js')).map((f) => f),
     ...readdirSync(join(PLANTS_DIR, 'mercies')).filter((f) => f.endsWith('.js')).map((f) => 'mercies/' + f),
-  ].filter((f) => f !== 'plantsRuntime.js' && f !== 'towWatch.js' && f !== 'radioObserverMercy.js' && f !== 'playerImpulse.js');   // playerImpulse.js: shared helper (7d8e4ea1b10), not a plant
+  ].filter((f) => f !== 'plantsRuntime.js' && f !== 'towWatch.js' && f !== 'radioObserverMercy.js' && f !== 'playerImpulse.js' && f !== 'plantOffer.js');   // playerImpulse.js/plantOffer.js: shared helpers (7d8e4ea1b10/f5a0e5b421), not plants
   const expected = files.length - OPS_MODULES.length; // towWatch/radioObserverMercy already filtered out above
   assert.equal(PLANT_COUNT, expected, `plantsRuntime lists all ${expected} standalone plants`);
   assert.equal(typeof plantsRuntime.init, 'function');

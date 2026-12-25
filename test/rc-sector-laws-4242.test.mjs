@@ -69,7 +69,7 @@ test('4242: forced interdiction warns at jump start and the arrival hulls use th
   owner._activeDrive = () => DEFAULT_DRIVE; owner._spendFuel = () => {}; owner._interdictChance = () => 1;
   owner._directHostileSpawnIsSafe = () => true; owner._stampHomeSector = () => {};
   owner.helpers = { spawnEntity(spec) { const entity = { id: 100 + spawned.length, ...spec }; spawned.push(entity); events.push('hull'); return entity; } };
-  owner.enterSector = sectorId => { state.world.currentSectorId = sectorId; events.push('arrival'); };
+  owner.enterSector = sectorId => { state.world.currentSectorId = sectorId; events.push('arrival'); return { done: true, result: {} }; };
   bus.on('jump:interdictionWarning', payload => events.push({ warning: payload }));
   bus.on('jump:start', payload => events.push({ start: payload }));
   owner._tickCharging(1, state);

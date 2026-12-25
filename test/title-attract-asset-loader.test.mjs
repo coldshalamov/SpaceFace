@@ -10,7 +10,9 @@ test('the production cabinet tape is bundled and complete', () => {
   assert.equal(SWARM_CABINET_ATTRACT_TAPE.ruleset, 'swarm');
   assert.equal(SWARM_CABINET_ATTRACT_TAPE.arenaId, 'helios_core');
   assert.equal(SWARM_CABINET_ATTRACT_TAPE.sampleHz, 10);
-  assert.equal(SWARM_CABINET_ATTRACT_TAPE.frames.length, 120);
+  // c260c934c4 re-recorded the tape from the current Swarm fight; the new
+  // production recording holds 108 frames at 10 Hz.
+  assert.equal(SWARM_CABINET_ATTRACT_TAPE.frames.length, 108);
   assert.ok(SWARM_CABINET_ATTRACT_TAPE.frames.every((frame) => frame.player && Array.isArray(frame.ships)
     && Array.isArray(frame.projectiles) && Array.isArray(frame.props) && Array.isArray(frame.brood)));
 });

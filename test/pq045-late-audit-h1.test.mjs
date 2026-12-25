@@ -94,7 +94,10 @@ function spawnCanonicalCeresJob(sim) {
 }
 
 function assertReplacementUnchanged(replacement, jobId, message) {
-  assert.deepEqual(replacement.data, {
+  // Spawn stamps projectile attackSource (entity.js stampAttackSource, 7fcda9f414). Set only that
+  // one stamp aside: nothing else may be added to or changed on a same-id replacement.
+  const { attackSource: _spawnStamp, ...data } = replacement.data;
+  assert.deepEqual(data, {
     jobId,
     intent: { brake: true },
     unrelatedSameIdReplacement: true,

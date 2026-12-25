@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import {
   collectInstancePoolCompileRoots, collectInstancePoolCompileRootsSteps,
   collectInstancePoolCompileRootsAndSubjects, collectInstancePoolCompileRootsAndSubjectsSteps,
-  collectLateAdmittedCompileRoots,
+  collectLateAdmittedCompileRoots, collectUncompiledSceneDrawables,
 } from '../src/render/residencyManager.js';
 
 test('late admission collects entity roots whose drawables were not in the opening leaf set', () => {
@@ -88,9 +88,21 @@ test('the sliced cast walk skips drawable checks in pool-only mode and matches r
   assert.deepEqual(full, collectInstancePoolCompileRootsAndSubjects(scene));
 });
 
+test('uncompiled scene drawables are the late drawables outside the opening set, hidden ones included', () => {
+  const opening = { isMesh: true, name: 'opening' };
+  const late = { isMesh: true, name: 'late' };
+  const hiddenLate = { isMesh: true, name: 'hidden-late', visible: false };
+  const group = { name: 'group' };
+  const scene = { traverse(fn) { for (const node of [this, group, opening, late, hiddenLate]) fn(node); } };
+  assert.deepEqual(collectUncompiledSceneDrawables(scene, [opening]), [late, hiddenLate]);
+  assert.deepEqual(collectUncompiledSceneDrawables(null), []);
+});
+
 test('admission compile path includes shadow depth and post-opening drain', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const readiness = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
+  // c3bf02118d extracted opening GPU preparation from renderer.js into openingGpuResources.js.
+  const openingGpu = await readFile(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
   assert.match(renderer, /compileShadowDepthPipelines/);
   assert.match(renderer, /armAdmissionShadows/);
   assert.match(renderer, /scheduleFlightShadowDepth/);
@@ -98,8 +110,7 @@ test('admission compile path includes shadow depth and post-opening drain', asyn
   assert.match(renderer, /preparePostOpeningPipelines/);
   assert.match(renderer, /precompileFlightTable\(renderer, state.render\)/);
   assert.match(renderer, /admitOpeningUnitsAcrossSlices/);
-  assert.match(renderer, /collectUncompiledSceneDrawables/);
   assert.match(readiness, /preparePostOpeningPipelines/);
-  assert.match(renderer, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening.programTable'/, 'record only the resolved flight program table');
+  assert.match(openingGpu, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening.programTable'/, 'record only the resolved flight program table');
   assert.doesNotMatch(renderer, /scheduleUpgradeFrame/, 'must not relitigate upgrade-frame scheduling');
 });

@@ -70,15 +70,32 @@ for (const [sectorId, wreckId] of [
   });
 }
 
-test('a v14 save with a Choir-Tender bearing loads with its husk unstripped', (t) => {
-  const fixture = new URL('./fixtures/saves/machine/v14-primary.json', import.meta.url);
-  const envelope = JSON.parse(readFileSync(fixture, 'utf8'));
-  const prior = envelope.data.player.uniqueWrecks.bearings.wreck_choir_tender;
-  assert.equal(Object.hasOwn(prior, 'huskStripped'), false);
-  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4242 });
-  t.after(() => runtime.dispose());
-  assert.equal(runtime.getSystem('save').loadEnvelope(envelope, 'machine-copy'), true);
-  const bearing = runtime.state.player.uniqueWrecks.bearings.wreck_choir_tender;
-  assert.equal(bearing.phase, prior.phase);
+test('a Choir-Tender bearing saved before huskStripped existed deserializes unstripped', (t) => {
+  // 5614a66ba2 refuses saves below the supported window (now v26..v40) as
+  // older_version, so the v14 machine fixture can no longer load at all. The
+  // behaviour it pinned — an absent huskStripped defaults false in
+  // uniqueWrecks normalize (uniqueWrecks.js `huskStripped: phase === 'salvaged'
+  // && record.huskStripped === true`) — is checked on the live owner instead.
+  const wreckId = 'wreck_choir_tender';
+  const sim = setup(t, 'sector_helios_prime');
+  const { state, bus } = sim;
+  const owner = sim.registry.get('uniqueWrecks');
+  const player = state.entities.get(state.playerId);
+  bus.emit('game:started', {});
+  const bearing = state.player.uniqueWrecks.bearings[wreckId];
+  bus.emit('scan:pulse', { pos: { ...bearing.exactPos } });
+  sim.registry.get('mining')._drainWreck(player, state.entityList.find((e) => e.alive && e.data?.uniqueWreckId === wreckId), 18, 8);
+  bus.emit('uniqueWreck:choose', { wreckId, choiceId: 'claim_hardware' });
+  assert.equal(bearing.phase, 'salvaged');
+  assert.equal(bearing.outcome, 'claimed');
   assert.equal(bearing.huskStripped, false);
+
+  const blob = JSON.parse(JSON.stringify(owner.serialize()));
+  delete blob.bearings[wreckId].huskStripped;
+  const restored = setup(t, 'sector_helios_prime');
+  restored.registry.get('uniqueWrecks').deserialize(blob);
+  const loaded = restored.state.player.uniqueWrecks.bearings[wreckId];
+  assert.equal(loaded.phase, 'salvaged');
+  assert.equal(loaded.outcome, 'claimed');
+  assert.equal(loaded.huskStripped, false);
 });

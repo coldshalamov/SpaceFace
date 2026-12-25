@@ -42,14 +42,14 @@ async function boot(t){
 test('starter tier-zero Massline latches a physical hull without granting Shipjack recovery consent',async t=>{
   const h=await boot(t);assert.equal(h.identify().ok,true);
   assert.equal(hasRecoveryTowConsent(h.state,h.target),false);
-  const before=JSON.stringify(h.state.rockCore);h.press();
+  const before=JSON.stringify(h.state.rockCore),massBefore=h.target.mass;h.press();
   assert.equal(h.state.player.tether.active,true,JSON.stringify({denials:h.denials,preview:h.state.masslineAcquisition}));
   const line=h.kernel.attachments.get(h.state.player.tether.attachmentId);
   assert.equal(line.targetId,h.target.id);assert.equal(line.targetGeneration,h.target.occupantGeneration);
   assert.equal(h.native.attachments.size,1,'a genuine native Massline exists');
   assert.equal(hasRecoveryTowConsent(h.state,h.target),false,'physical attachment is not recovery consent');
   assert.equal(JSON.stringify(h.state.rockCore),before,'eligibility did not grant or mutate Line progress');
-  assert.equal(h.target.radius,18);assert.ok(h.target.mass>=55,'the real hauler geometry/mass remain');
+  assert.equal(h.target.radius,18);assert.equal(h.target.mass,massBefore,'the real hauler geometry/mass remain');
 });
 
 test('Shipjack consent and crew state do not gate physical latching; line obstruction still does',async t=>{

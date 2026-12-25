@@ -177,6 +177,9 @@ function domFixture(){
 
 test('Charon toast lifecycle keeps direct receipts truthful and an old feed cannot clear its successor',()=>{
   const f=fixture(),dom=domFixture();
+  // 083b348c80 deliberately quiets ordinary info receipts over the first minute
+  // ("no news or CRUSHED over the first minute"); this lifecycle proof runs after it.
+  f.state.simTime=120;
   const first=createToasts({state:f.state,bus:f.bus});
   let second;
   try {
@@ -200,6 +203,8 @@ test('actual toast presenter surfaces the canonical cue after replay, preserves 
     domainUpdates:[{segs:['mode'],v:'flight'},{segs:['simTime'],v:2},{segs:['playerId'],v:1},{segs:['world','currentSectorId'],v:C.sectorId},{segs:['ui','docked'],v:false}],events});
   send();await flush();assert.equal(dom.live.textContent,payload.text);assert.ok(dom.hud.children.includes(dom.root),'existing first-use feed repair still runs');
   main.bus.emit('save:loaded',{});dom.live.textContent='';dom.body.dataset.sfHudJob='fight';send();await flush();assert.equal(dom.live.textContent,'','combat still quiets discovery');
+  // Past the first minute (083b348c80 quiets ordinary info receipts before it).
+  main.state.simTime=120;
   main.bus.emit('toast',{text:'Cargo sold: 5 CR',kind:'info'});assert.equal(dom.live.textContent,'Cargo sold: 5 CR','ordinary receipts still use synchronous path');
 });
 

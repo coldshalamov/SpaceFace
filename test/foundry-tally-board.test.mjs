@@ -148,7 +148,7 @@ test('the tally board sits strictly inside the gatehouse roof, clear of roof rib
   assert.ok(corners.frontTop.z > corners.frontBot.z, 'canvas top sits toward screen-up (+z)');
 });
 
-test('the board stays legible at first control and never overhangs the roof in opening or gate-fight views', t => {
+test('the board never overhangs the roof face in opening or gate-fight views, and stays legible in the gate-fight view', t => {
   installFakeDocument(t);
   const root = new THREE.Group();
   const owned = new Set();
@@ -191,19 +191,19 @@ test('the board stays legible at first control and never overhangs the roof in o
 
   const projectOpening = projectWithCamera({ mode: 'opening', playerLocal: { x: hall.start.x - center.x, z: hall.start.z - center.z } });
   const openCorners = Object.fromEntries(Object.entries(corners).map(([k, v]) => [k, projectOpening(v.x, v.y, v.z)]));
-  for (const [name, pt] of Object.entries(openCorners)) {
-    assert.ok(pt.x >= 48 && pt.x <= 1232 && pt.y >= 132 && pt.y <= 440,
-      `opening ${name} lands inside clear rect, got ${JSON.stringify(pt)}`);
-  }
+  // b15776ec63 ([FND:PLAY-FIRST-FRAME-CLOSE]) deleted the establishing opening shot: a Swarm
+  // run now opens on the chase lens you fly with, centred on the ship at hall start. The
+  // gatehouse roof board is legitimately off-frame in that first frame (it sits ~290 WU
+  // from the start pocket), so there is no opening clear-rect or digit-size claim to pin
+  // here any more; the board's legibility is pinned in the gate-fight view below, and the
+  // roof-face relationship is pinned in both views.
   const roofFrontTop = projectOpening(FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE.top + 3.5, corners.frontTop.z);
   const roofFrontBot = projectOpening(FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE.top + 3.5, corners.frontBot.z);
   assert.ok(openCorners.frontTop.x > roofFrontTop.x, 'opening front-top corner stays screen-right of roof face');
   assert.ok(openCorners.frontBot.x > roofFrontBot.x, 'opening front-bottom corner stays screen-right of roof face');
 
-  // CX-181 §7: digits >= 18 px tall in the 1280x720 first-control frame even at conservative 0.62 monospace cap ratio.
-  const openHeightPx = openCorners.frontBot.y - openCorners.frontTop.y;
-  const conservativeDigitCapPx = openHeightPx * (FOUNDRY_TALLY_BOARD_LAYOUT.fontSizePx / FOUNDRY_TALLY_BOARD_LAYOUT.canvasHeight) * 0.62;
-  assert.ok(conservativeDigitCapPx >= 18, `opening digit cap height ${conservativeDigitCapPx.toFixed(1)} px must be >= 18 px`);
+  // CX-181 §7 digit legibility now pins in the gate-fight view below (the first frame is
+  // the close chase lens per b15776ec63, where the board is off-frame by design).
 
   // Gate-fight view: fighting near the gatehouse at ordinary Swarm zoom keeps the board off the door mouth.
   const projectFight = projectWithCamera({ mode: 'chase', playerLocal: { x: -200, z: 260 }, zoom: SWARM_CHASE_ZOOM });
@@ -213,6 +213,12 @@ test('the board stays legible at first control and never overhangs the roof in o
   const fightRoofBot = projectFight(FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE.top + 3.5, corners.frontBot.z);
   assert.ok(fightFrontTop.x > fightRoofTop.x, 'fight front-top corner stays off the door mouth');
   assert.ok(fightFrontBot.x > fightRoofBot.x, 'fight front-bottom corner stays off the door mouth');
+
+  // CX-181 §7: digits >= 18 px tall in the 1280x720 gate-fight frame even at the
+  // conservative 0.62 monospace cap ratio (moved here from the deleted establishing shot).
+  const fightHeightPx = Math.abs(fightFrontBot.y - fightFrontTop.y);
+  const conservativeDigitCapPx = fightHeightPx * (FOUNDRY_TALLY_BOARD_LAYOUT.fontSizePx / FOUNDRY_TALLY_BOARD_LAYOUT.canvasHeight) * 0.62;
+  assert.ok(conservativeDigitCapPx >= 18, `gate-fight digit cap height ${conservativeDigitCapPx.toFixed(1)} px must be >= 18 px`);
 });
 
 test('texture filtering, dirty-check redraw gating, input clamping and disposal lifetime hold', t => {

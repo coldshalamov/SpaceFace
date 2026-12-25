@@ -67,9 +67,16 @@ test('room walls sleep until the pilot can matter to them, and never keep a wron
   const quiet = () => walls.find(w => w.alive && runtime.owner.records.get(w)?.quietUntil > runtime.owner.quiet.travel);
   for (let i = 0; i < 5; i++) step(0, 0);
   const named = quiet();
-  requestActivityReclassify(state, named);
+  // Baseline quiet step, then the requested step: the named wall must be visited again.
+  // (2a875d0a88 removed the per-record `seen` epoch; visits are the behaviour it left.)
+  let beforeVisits = runtime.owner.stats.recordVisits;
   step(0, 0);
-  assert.equal(runtime.owner.records.get(named).seen.t, state.simTime);
+  const quietVisits = runtime.owner.stats.recordVisits - beforeVisits;
+  requestActivityReclassify(state, named);
+  beforeVisits = runtime.owner.stats.recordVisits;
+  step(0, 0);
+  assert.ok(runtime.owner.stats.recordVisits - beforeVisits > quietVisits,
+    'requested wall was not re-evaluated in the step after requestActivityReclassify');
   const gone = quiet();
   gone.alive = false;
   step(0, 0);

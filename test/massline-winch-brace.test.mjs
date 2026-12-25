@@ -162,8 +162,10 @@ test('brace load rides the one envelope: warning, lease, grace, snap, then ordin
   assert.equal(warning.payload.brace, true);
   assert.ok(Math.abs(warning.payload.ratio - 0.8) < 1e-9);
   assert.equal(h.attachment.nearBreakWarned, true);
-  assert.equal(h.attachment.breakWarningUntilTick, h.state.tick + 15,
-    'the pilot keeps the same 15-tick counterplay window as every other overload');
+  // 2cfba106ea (PLAY-ROPE-NO-SILENT-NO-SLIP): any break announces itself for 0.6 s first —
+  // 36 ticks at 60 Hz, the one warning window every overload shares.
+  assert.equal(h.attachment.breakWarningUntilTick, h.state.tick + 36,
+    'the pilot keeps the same 0.6-second counterplay window as every other overload');
   assert.equal(h.attachment.state, 'active', 'the warned line is still recoverable');
 
   // A volley that keeps the line over its ceiling past the warning window: the brace load rides the

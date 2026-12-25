@@ -257,8 +257,11 @@ test('a kinetic hull never banks — slugs cannot prism, so the blocked shot sta
   applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
 
   const lead = Math.atan2(target.pos.z - shooter.pos.z, target.pos.x - shooter.pos.x);
-  assert.equal(shooter.data.intent.fire, true,
-    'kinetic doctrine still fires the blocked lane — no optic knowledge exists to borrow');
+  // 2154f25b33 ("no fire through rock"): the LOS gate holds the trigger on a lane
+  // that dies on the flank mirror instead of wasting the volley into it.
+  assert.equal(shooter.data.intent.fire, false,
+    'kinetic doctrine holds the blocked lane — no optic knowledge exists to borrow');
+  assert.equal(shooter.data.intent.fireBlockReason, 'line_of_sight_blocked');
   assert.ok(Math.abs(shooter.data.intent.aimAngle - lead) < 1e-9);
   assert.equal(shooter.data.combat.opticBankId, null);
   assert.equal(planOpticBankShot({
@@ -326,7 +329,9 @@ test('a turret-only energy battery cannot bank — the mount leads the target it
   applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
 
   const lead = Math.atan2(target.pos.z - shooter.pos.z, target.pos.x - shooter.pos.x);
-  assert.equal(shooter.data.intent.fire, true);
+  // 2154f25b33: the LOS gate holds the trigger on the mirror-blocked lane.
+  assert.equal(shooter.data.intent.fire, false);
+  assert.equal(shooter.data.intent.fireBlockReason, 'line_of_sight_blocked');
   assert.ok(Math.abs(shooter.data.intent.aimAngle - lead) < 1e-9,
     'no aim-following mount exists to fly the corridor — the aim stays honest');
   assert.equal(shooter.data.combat.opticBankId, null,

@@ -15,7 +15,10 @@ function makeNode(tag = 'div') {
     append(...k) { k.forEach((c) => this.appendChild(c)); },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; },
     setAttribute(n, v) { this.attributes[n] = String(v); if (n === 'id') this.id = String(v); },
+    removeAttribute(n) { delete this.attributes[n]; },
     getAttribute(n) { return this.attributes[n] ?? null; },
+    replaceChildren(...k) { this.children = []; k.forEach((c) => this.appendChild(c)); },
+    querySelector() { return null; },
     addEventListener() {}, removeEventListener() {},
     contains() { return true; },
   };

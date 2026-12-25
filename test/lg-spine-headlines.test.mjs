@@ -23,6 +23,8 @@ import {
   validateEmbodiedMissions,
 } from '../src/story/campaign47a/embodiedMissions.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
+import { factionMeridian } from '../src/systems/faction_meridian.js';
+import { spineBreakContainers, spineBreakOutcome } from '../src/missions/spineBreakWorksite.js';
 
 // LG-SPINE-HEADLINES — every story beat names a physical headline verb, resolved per
 // run for the branch beats, and the live boards/records carry the same verb through
@@ -121,7 +123,12 @@ function harness(outcome) {
     },
   };
   const missions = Object.assign({}, missionsProto);
-  missions.init({ state, bus, helpers, registry: { get: () => null } });
+  // Spine Break's loose boxes are cut and re-coupled by the Meridian coupler
+  // law (5bd5919b5b unified the Book Four worksites); drive the real owner.
+  const meridian = Object.assign({}, factionMeridian);
+  const registry = { get: (name) => (name === 'faction_meridian' ? meridian : null) };
+  meridian.init({ state, bus, helpers });
+  missions.init({ state, bus, helpers, registry });
   missions.newGame();
   state.missions.active = [];
   state.ui.trackedMissionId = null;
@@ -130,7 +137,29 @@ function harness(outcome) {
   state.story.flags.elroy_outcome = outcome;
   missions._syncCampaignSidecarAfterAdvance();
   missions._refreshNavigation({ forceStory: true, silent: true });
-  return { state, bus, missions, toasts };
+  return { state, bus, missions, meridian, toasts };
+}
+
+// Spine Break is a physical worksite: Meridian closes a coupler only when a
+// loose authored box drifts to the surviving train's tail. Drive the real
+// owner tick by tick and feed it each loose box, as the live campaign test does.
+function recoupleSpineBreak(h, mission) {
+  for (let tick = 0; tick < 240; tick++) {
+    h.state.simTime += 1 / 60;
+    h.meridian.update(1 / 60, h.state);
+    const outcome = spineBreakOutcome(h.state, mission);
+    if (outcome.recoupled >= outcome.goal) break;
+    const live = spineBreakContainers(h.state, mission);
+    const tail = live.filter((entity) => entity.data?.spineLoose !== true)
+      .sort((a, b) => (b.data?.spineIndex || 0) - (a.data?.spineIndex || 0))[0];
+    const loose = live.find((entity) => entity.data?.authoredLoose === true
+      && entity.data?.spineLoose === true);
+    assert.ok(tail && loose, 'Spine Break keeps a live tail and one loose authored box');
+    loose.pos = { x: tail.pos.x - 12, z: tail.pos.z };
+    loose.vel = { x: 0, z: 0 };
+  }
+  assert.equal(spineBreakOutcome(h.state, mission).status, 'spine_recoupled',
+    'three loose boxes re-couple to the live spine before the tug docks');
 }
 
 function completePhysically(h, mission) {
@@ -148,6 +177,7 @@ function completePhysically(h, mission) {
     h.bus.emit('sector:enter', { sectorId: mission.destSectorId });
     h.missions.spawnTargetsForSector(mission.destSectorId);
     h.missions._ensureMissionTargets(mission);
+    if (mission.params?.bookScene === 'spine_break') recoupleSpineBreak(h, mission);
     let berth = [...h.state.entities.values()].find((entity) => (
       entity && entity.type === 'station' && entity.data && entity.data.stationId === mission.destStationId
     ));
@@ -170,7 +200,12 @@ function completePhysically(h, mission) {
   h.state.world.currentSectorId = mission.destSectorId;
   h.bus.emit('sector:enter', { sectorId: mission.destSectorId });
   for (const targetId of [...(mission.targetEntityIds || [])]) {
-    h.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId });
+    // Combat marks the victim dead before its synchronous entity:killed event;
+    // the Weighing casualty gate (96dc18a001, a80a0d9e89) reads that real
+    // death, not the id alone.
+    const target = h.state.entities.get(targetId);
+    if (target) target.alive = false;
+    h.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId, entity: target });
   }
 }
 

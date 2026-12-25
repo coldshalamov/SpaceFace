@@ -320,8 +320,9 @@ test('E3: a frozen or unknown mode has one policy — no queue and every system 
     assert.equal(shouldSkipSystemOnCatchup(id, unknownState), true, `${id} must be skipped on catch-up too`);
   }
 
-  // Flight catch-up still runs the full table clock.
-  const catchupFlightState = { ...catchupDockedState, mode: 'flight' };
+  // Flight catch-up still runs the full table clock. Tick 19 is a stationServices due
+  // tick: 0ea957c4b6 moved it to a [6, phase 1] cadence, so it is absent on other ticks.
+  const catchupFlightState = { ...catchupDockedState, mode: 'flight', tick: 19 };
   const queue = updateQueueForThisStep(partitions, catchupFlightState);
   assert.ok(queue.length > 0);
   assert.equal(queue.some((s) => s.name === 'weapons'), true);

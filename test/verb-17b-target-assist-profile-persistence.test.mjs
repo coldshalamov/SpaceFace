@@ -37,7 +37,9 @@ function writeProfile(state, strength) {
   const storage = local();
   globalThis.localStorage = storage;
   const bus = createBus();
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  // cdcb81d3ba (SAVE-S3): the profile lives behind helpers.playerProfile, not
+  // globalThis.localStorage; save.init falls back to the installed port view.
+  save.init({ state, bus, helpers: { playerProfile: storage }, registry: { get: () => null } });
   bus.emit('settings:changed', { section: 'gameplay' });
   const raw = storage.getItem(PROFILE_SETTINGS_KEY);
   return { save, storage, profile: raw ? JSON.parse(raw) : null };
@@ -68,7 +70,7 @@ test('the boot read keeps the choice — the whole point of the profile', () => 
     // A fresh session reading that stored profile.
     const next = createGameState(4242);
     globalThis.localStorage = storage;
-    save.init({ state: next, bus: createBus(), helpers: {}, registry: { get: () => null } });
+    save.init({ state: next, bus: createBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
     assert.equal(next.settings.gameplay.targetAssistStrength, strength, `boot: ${strength}`);
   }
 });

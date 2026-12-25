@@ -103,21 +103,22 @@ function rescueCast(h) {
   return h.state.entityList.filter((e) => e.data && e.data.rescue === true);
 }
 
-test('scenePrepared while loading stages the six rescue roles quietly', async () => {
+// FND-PLAY-ONE-OPENER (5c5db013b7): "The second (rescue) rail is folded into the five-beat
+// rail and deleted" — the prepared cast is now the three-role opening cast (rock, derelict,
+// asteroid) adopted as ob.openingCast; the six-role rescue funnel no longer exists.
+test('scenePrepared while loading stages the three opening-cast roles quietly', async () => {
   const h = boot('loading');
   await scenePrepared(h);
   const cast = rescueCast(h);
-  assert.equal(cast.length, 6);
+  assert.equal(cast.length, 3);
   const roles = cast.map((e) => e.data.rescueRole).sort();
-  assert.deepEqual(roles, ['asteroid', 'beacon', 'derelict', 'pod', 'rock', 'scout']);
+  assert.deepEqual(roles, ['asteroid', 'derelict', 'rock']);
   const byRole = Object.fromEntries(cast.map((e) => [e.data.rescueRole, e]));
   assert.equal(byRole.derelict.type, 'wreck');
-  assert.equal(byRole.scout.type, 'drone');
-  assert.equal(byRole.pod.type, 'payload');
-  assert.equal(byRole.beacon.type, 'beacon');
+  assert.equal(byRole.rock.type, 'asteroid');
+  assert.equal(byRole.asteroid.type, 'asteroid');
   assert.equal(byRole.derelict._invulnUntil, Infinity);
-  assert.equal(byRole.beacon._invulnUntil, Infinity);
-  assert.equal(h.rngStats.draws, 2, 'the spec builder draws exactly its two rolls');
+  assert.equal(h.rngStats.draws, 1, 'the spec builder draws exactly its one roll');
   assert.equal(h.seen.rescueStarted, 0, 'no funnel event before real start');
   assert.equal(h.seen.toast, 0, 'no toast while loading');
   assert.equal(h.seen.tutorialSay, 0, 'no tutorial voice while loading');
@@ -133,37 +134,37 @@ test('repeated scenePrepared joins the existing prepared cast without new draws'
   await scenePrepared(h);
   const second = rescueCast(h).map((e) => e.id);
   assert.deepEqual(second, first, 'the same actor set is kept');
-  assert.equal(h.rngStats.draws, 2, 'idempotent prepare never draws again');
-  assert.equal(h.state.entityList.length, 7);
+  assert.equal(h.rngStats.draws, 1, 'idempotent prepare never draws again');
+  assert.equal(h.state.entityList.length, 4);
 });
 
 test('game:started adopts the prepared actors by exact reference', async () => {
   const h = boot('loading');
   await scenePrepared(h);
   const prepared = rescueCast(h);
-  const preparedIds = prepared.map((e) => e.id).sort();
+  const preparedIds = prepared.map((e) => e.id).sort((a, b) => a - b);
   h.state.mode = 'flight';
   h.bus.emit('game:started', {});
-  const rescue = h.state.onboarding && h.state.onboarding.rescue;
-  assert.ok(rescue && rescue.active === true);
+  const openingCast = h.state.onboarding && h.state.onboarding.openingCast;
+  assert.ok(openingCast, 'the opening cast is adopted');
+  assert.equal(h.state.onboarding.active, true);
   assert.deepEqual(
-    Object.values(rescue.ids).slice().sort(),
+    Object.values(openingCast).slice().sort((a, b) => a - b),
     preparedIds,
-    'the adopted funnel ids are the prepared actors',
+    'the adopted opening-cast ids are the prepared actors',
   );
-  for (const [slot, id] of Object.entries(rescue.ids)) {
+  for (const [slot, id] of Object.entries(openingCast)) {
     const live = h.state.entities.get(id);
     assert.ok(live, `adopted actor still in the world: ${slot}`);
     assert.equal(prepared.includes(live), true, `same object reference adopted: ${slot}`);
   }
-  assert.equal(h.seen.rescueStarted, 1, 'exactly one rescue:started at real start');
-  assert.equal(h.rngStats.draws, 2, 'adoption never draws the cast roll again');
-  assert.equal(rescue.startedAt, h.state.simTime);
+  assert.equal(h.rngStats.draws, 1, 'adoption never draws the cast roll again');
+  assert.equal(h.state.onboarding.startedAt, h.state.simTime);
   assert.equal(h.state.onboarding.missingThree, undefined, 'the missing-three rail is gone');
   assert.ok(h.state.onboarding.storeSentence);
 });
 
-test('the opening latch and throw guide the learner while Cold Start stays tracked', async () => {
+test('the opening latch guides the learner while Cold Start stays tracked', async () => {
   const h = boot('loading');
   const notices = [];
   h.helpers.voice.say = (notice) => { notices.push(notice); return true; };
@@ -180,7 +181,7 @@ test('the opening latch and throw guide the learner while Cold Start stays track
     h.sys.update(0.25, h.state);
   };
   tick();
-  const { rock, derelict, scout } = h.state.onboarding.rescue.ids;
+  const { rock } = h.state.onboarding.openingCast;
   const position = (id) => {
     const { x, z } = h.state.entities.get(id).pos;
     return { x, z };
@@ -201,32 +202,16 @@ test('the opening latch and throw guide the learner while Cold Start stays track
   attachments.line = { ownerId: h.state.playerId, targetId: rock, state: 'active' };
   h.bus.emit('tether:latched', { targetId: rock });
   tick();
-  assert.equal(h.state.nav.waypoint.markerId, 'rescue:swing');
-  assert.deepEqual(h.state.nav.waypoint.pos, position(derelict));
-  assert.ok(!notices.some((notice) => notice.text === h.state.nav.waypoint.reason),
-    'the throw instruction belongs to the tracker while its marker is live');
+  // ONE-OPENER rope beat: latching the rock turns the lesson line to the let-go cue,
+  // spoken once, with the marker staying on the rock (no rescue swing funnel any more).
+  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:tether');
+  assert.deepEqual(h.state.nav.waypoint.pos, position(rock));
+  assert.equal(h.state.nav.waypoint.reason, '[F] again — let go.');
 
   delete attachments.line;
   h.bus.emit('tether:broke', { targetId: rock });
   tick();
   assert.deepEqual(h.state.nav.waypoint.pos, position(rock));
-
-  h.state.player.tether = { active: true, targetId: scout };
-  attachments.line = { ownerId: h.state.playerId, targetId: scout, state: 'active' };
-  h.bus.emit('tether:latched', { targetId: scout });
-  tick();
-  assert.deepEqual(h.state.nav.waypoint.pos, position(rock));
-  assert.equal(h.state.nav.waypoint.reason, 'Let go of the current rope. Rope the marked rock.');
-
-  h.state.player.tether = { active: false };
-  delete attachments.line;
-  tick();
-  assert.match(h.state.nav.waypoint.reason, /^Rope the loose rock/);
-
-  h.bus.emit('massline:throw', { payloadId: rock });
-  tick();
-  assert.equal(h.state.nav.waypoint.label, '47-A sample');
-  assert.deepEqual(h.state.nav.waypoint.pos, sample.pos);
   assert.equal(h.state.ui.trackedMissionId, mission.id);
 });
 
@@ -246,7 +231,7 @@ test('carve-outs: flight mode, scenario payload, hints off, and active runs skip
 
   const survival = boot('loading');
   await scenePrepared(survival);
-  assert.equal(rescueCast(survival).length, 6);
+  assert.equal(rescueCast(survival).length, 3);
   const second = boot('loading');
   second.state.run = { kind: 'survival', phase: 'loadout' };
   await scenePrepared(second);
@@ -260,7 +245,7 @@ test('carve-outs: flight mode, scenario payload, hints off, and active runs skip
   const idleRun = boot('loading');
   idleRun.state.run = { kind: 'survival', phase: 'inactive' };
   await scenePrepared(idleRun);
-  assert.equal(rescueCast(idleRun).length, 6, 'an inactive run envelope is an ordinary adventure boot');
+  assert.equal(rescueCast(idleRun).length, 3, 'an inactive run envelope is an ordinary adventure boot');
 });
 
 test('temporary circuits never stage onboarding actors, objectives or first-use speech; Adventure still can', async () => {
@@ -293,11 +278,11 @@ test('temporary circuits never stage onboarding actors, objectives or first-use 
   configureRacingCorridorSession(h.state, false);
   h.state.mode = 'loading';
   await scenePrepared(h);
-  assert.equal(rescueCast(h).length, 6, 'a subsequent ordinary Adventure still prepares its cast');
+  assert.equal(rescueCast(h).length, 3, 'a subsequent ordinary Adventure still prepares its cast');
   h.state.mode = 'flight';
   h.bus.emit('game:started', {});
   assert.equal(h.state.onboarding.active, true);
-  assert.equal(h.seen.rescueStarted, 1);
+  assert.ok(h.state.onboarding.openingCast, 'Adventure adopts the prepared opening cast');
 });
 
 test('a cancelled prepare never removes a reissued foreign same-id entity', async () => {
@@ -312,15 +297,14 @@ test('a cancelled prepare never removes a reissued foreign same-id entity', asyn
   h.state.entityList.push(foreign);
   h.state.mode = 'flight';
   h.bus.emit('game:started', {});
-  const rescue = h.state.onboarding && h.state.onboarding.rescue;
-  assert.ok(rescue, 'the funnel still stages');
+  const openingCast = h.state.onboarding && h.state.onboarding.openingCast;
+  assert.ok(openingCast, 'the opening cast still stages');
   assert.equal(h.state.entities.get(rock.id), foreign, 'the foreign same-id entity is never deleted');
   assert.equal(foreign.alive, true);
   for (const stale of others) {
     assert.equal(stale.alive, false, 'owned leftovers of the cancelled cast are removed');
   }
-  assert.equal(h.state.entities.get(rescue.ids.rock).id, rescue.ids.rock);
-  assert.equal(h.seen.rescueStarted, 1);
+  assert.equal(h.state.entities.get(openingCast.rock).id, openingCast.rock);
 });
 
 test('teardown removes owned prepared actors; a stale descriptor cannot touch reissued ids', async () => {
@@ -331,7 +315,7 @@ test('teardown removes owned prepared actors; a stale descriptor cannot touch re
   for (const actor of cast) {
     assert.equal(actor.alive, false, 'owned prepared actor removed');
   }
-  assert.equal(h.sys._preparedRescue, null);
+  assert.equal(h.sys._preparedCast, null);
 
   const second = boot('loading');
   await scenePrepared(second);
@@ -346,10 +330,10 @@ test('a scenario game:started after a prepared scene discards the owned cast', a
   const h = boot('loading');
   await scenePrepared(h);
   const cast = rescueCast(h);
-  assert.equal(cast.length, 6);
+  assert.equal(cast.length, 3);
   h.state.mode = 'flight';
   h.bus.emit('game:started', { scenario: '47a' });
-  assert.equal(h.state.onboarding.rescue, undefined, 'the harness keeps its own cast');
+  assert.equal(h.state.onboarding.openingCast, undefined, 'the harness keeps its own cast');
   for (const actor of cast) {
     assert.equal(actor.alive, false, 'the prepared cast does not leak into the harness world');
   }
@@ -368,27 +352,27 @@ test('a second prepare after the world was rebuilt re-stages instead of trusting
   h.state.entityList.push(player);
   await scenePrepared(h);
   const second = rescueCast(h);
-  assert.equal(second.length, 6, 'the new world gets its own cast');
+  assert.equal(second.length, 3, 'the new world gets its own cast');
   assert.equal(second.some((e) => first.includes(e)), false, 'no stale actor is revived');
   h.state.mode = 'flight';
   h.bus.emit('game:started', {});
-  const rescue = h.state.onboarding && h.state.onboarding.rescue;
-  assert.ok(rescue && Object.values(rescue.ids).every((id) => id != null));
+  const openingCast = h.state.onboarding && h.state.onboarding.openingCast;
+  assert.ok(openingCast && Object.values(openingCast).every((id) => id != null));
 });
 
 test('hints turned off after prepare releases the owned cast at start', async () => {
   const h = boot('loading');
   await scenePrepared(h);
   const cast = rescueCast(h);
-  assert.equal(cast.length, 6);
+  assert.equal(cast.length, 3);
   h.state.settings.gameplay.tutorialHints = false;
   h.state.mode = 'flight';
   h.bus.emit('game:started', {});
   for (const actor of cast) {
     assert.equal(actor.alive, false, 'an owned prepared actor is removed with its descriptor');
   }
-  assert.equal(h.sys._preparedRescue, null);
-  assert.equal(h.state.onboarding.rescue, undefined);
+  assert.equal(h.sys._preparedCast, null);
+  assert.equal(h.state.onboarding.openingCast, undefined);
   assert.equal(h.seen.rescueStarted, 0);
 });
 

@@ -36,7 +36,10 @@ function audioHost(state) {
   const hushes = [];
   const played = [];
   const host = Object.create(audio);
-  host.rt = {};
+  // A started razor voice resolves its overtone against rt.ctx (elementaryVoices
+  // playRazorOvertone reads ctx.currentTime) — the stub play reports started, so the
+  // host needs the ctx a live audio host always has once anything has played.
+  host.rt = { ctx: { currentTime: 0 } };
   host.state = state;
   host.play = (id, opts = {}) => { played.push({ id, ...opts }); return { id }; };
   host._triggerHush = (input) => { hushes.push(input); };

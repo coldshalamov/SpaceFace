@@ -9,6 +9,7 @@ import { ensureActivityClassified, entityNeedsPhysics } from '../src/world/activ
 import { DEFAULT_GRACE_S, PRESENTATION_TIER, SIM_TIER } from '../src/world/activityClassification.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { entityIsDurableCandidate } from '../src/world/worldRecords.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const SECTOR = 'sector_helios_prime';
 const AWAY_SECTOR = 'sector_tethys_junction';
@@ -181,19 +182,14 @@ test('Skim salvage stays one-owner across dormant sector travel and Continue', (
   } finally { sim.dispose(); }
 });
 
-test('accepted 47-A Skim wrecks survive the public Save and Continue owner', async () => {
-  const previousStorage = globalThis.localStorage;
-  const values = new Map();
-  globalThis.localStorage = {
-    getItem: key => values.get(String(key)) ?? null,
-    setItem: (key, value) => values.set(String(key), String(value)),
-    removeItem: key => values.delete(String(key)),
-    key: index => [...values.keys()][index] ?? null,
-    get length() { return values.size; },
-  };
+test('accepted 47-A Skim wrecks survive the public Save and Continue owner', async (t) => {
+  // f736857731 (SAVE-S2): slot writes go through the campaign file store, not
+  // localStorage; wire the disk-backed store the other public-save suites use.
+  const { store } = await campaignStore(t);
   const sim = createSimulation({ seed: 47, systems: [world, mining, missionsProto, save], updateOrder: [] });
   try {
     const { state, bus, registry } = sim;
+    registry.get('save').helpers.saveFileStore = store;
     state.mode = 'flight';
     state.world.currentSectorId = SECTOR;
     const player = sim.spawn({ type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 },
@@ -210,18 +206,24 @@ test('accepted 47-A Skim wrecks survive the public Save and Continue owner', asy
     missions._installContract47aColdStart();
     const mission = state.missions.active.find(row => row.storyTag === 'campaign47a:b0:recovery');
     assert.ok(mission);
-    assert.equal(missions._resolveContract47aSampleSource(mission)?.id, rock.id);
-    bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: player.id, pos: { ...rock.pos } });
+    // ad61020c66: the resolver returns the towable sample body spawned at the bound rock,
+    // while the durable binding still names the fixture rock's field slot.
+    const sampleSource = missions._resolveContract47aSampleSource(mission);
+    assert.equal(sampleSource?.data?.contract47aSample, true, 'resolver returns the towable 47-A sample body');
+    assert.equal(mission.params.sampleSource?.slotId, 'skim-test-rock', 'the bound source rock is the fixture rock in its field');
+    assert.deepEqual(mission.params.samplePos, { x: rock.pos.x, z: rock.pos.z });
+    // cf4d16c55a: recovery is the physical latch on the towable sample body, and the
+    // Skim resolves through the lane/dock variants (no timed _stepContract47aSkim).
+    bus.emit('tether:latched', { targetId: sampleSource.id, sourceId: player.id });
     assert.equal(mission.params.sampleRecovered, true);
-    state.simTime = mission.params.sampleRecoveredAt + 9;
-    missions._stepContract47aSkim(state);
+    assert.equal(missions._resolveContract47aSkim(mission, 'lane'), true);
     const original = state.entityList.filter(e => e.alive !== false && e.data?.contract47aSkim === true);
     assert.equal(original.length, 3);
-    assert.match(receipts.find(row => /took the 47-A sample/.test(row.text))?.text || '',
+    assert.match(receipts.find(row => /47-A sample was recovered/.test(row.text))?.text || '',
       /3 wrecks ahead to salvage, 1 alloy each/);
     const signatures = original.map(e => ({ label: e.data.scanLabel, pos: { ...e.pos } }));
     const saveOwner = registry.get('save');
-    assert.equal(await Promise.resolve(saveOwner.save('quick')), true, 'public Save writes the actual slot');
+    assert.equal(await saveOwner.saveAsync('quick'), true, 'public Save writes the actual slot');
     assert.equal(await Promise.resolve(saveOwner.load('quick')), true, 'public Continue restores the slot');
     const restored = state.entityList.filter(e => e.alive !== false && e.data?.contract47aSkim === true);
     assert.equal(restored.length, 3);
@@ -235,7 +237,5 @@ test('accepted 47-A Skim wrecks survive the public Save and Continue owner', asy
     assert.equal(continued?.params.skimResolved, true, 'the accepted mission remains latched');
   } finally {
     sim.dispose();
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
   }
 });

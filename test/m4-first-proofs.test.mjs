@@ -135,9 +135,12 @@ test('the industrial beam severs the nursery relay — ecology state, cues, and 
   assert.ok(h.events.some((e) => e.type === 'toast' && /pale emitter goes dark/.test(e.payload.text)),
     'the sever narrates itself to the player');
   const coilToast = h.events.some((e) => e.type === 'toast' && /field coil/.test(e.payload.text));
-  const coilItem = h.state.player.moduleInventory
+  // d9711b5035 (SIM-RELIC-TABLE): the coil is a relic — owned through the grant ledger
+  // (alienEcology.uniqueGrants), never fitted into an inventory slot.
+  const coilItem = ae.uniqueGrants && ae.uniqueGrants.mod_resonant_massline_m != null;
+  const coilFitted = h.state.player.moduleInventory
     .some((m) => m && m.defId === 'mod_resonant_massline_m');
-  assert.ok(coilToast && coilItem, 'the severed relay yields its resonant massline coil once');
+  assert.ok(coilToast && coilItem && !coilFitted, 'the severed relay yields its resonant massline coil once');
 
   // Exactly once: a second beam pass on the severed node is a durable no-op — the intent
   // does not re-fire, no second toast, no second coil.

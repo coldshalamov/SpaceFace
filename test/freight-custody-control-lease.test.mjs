@@ -17,6 +17,6 @@ l=claim();assert.ok(req());const replacementPending=api.claimActivity(e,e.data.a
 l=claim();assert.ok(req());e.data.ai.activity={kind:'transit',reason:'foreign'};assert.ok(req());assert.equal(api.cancelActivity(l),true);flush();assert.ok(force()>0);assert.equal(e.data.ai.activity.reason,'foreign');
 l=claim();assert.ok(req());e.occupantGeneration=(e.occupantGeneration||0)+1;assert.equal(api.cancelActivity(l),false);flush();assert.equal(force(),0);
 l=claim();assert.ok(req());flush();e.data.ai.activity={kind:'transit',reason:'changed'};const changed=api.claimActivity(e,e.data.ai.activity);assert.equal(force(),0,'reclaim retires old receipt despite changed activity');api.cancelActivity(changed);
-e.data.ai.activity={kind:'transit',reason:'stock'};assert.ok(req());flush();assert.ok(force()>0);h.state.tick++;h.state.simCatchupIndex=1;flush();assert.ok(force()>0);h.state.simCatchupIndex=0;
+e.data.ai.activity={kind:'transit',reason:'stock'};assert.ok(req());flush();assert.ok(force()>0);h.state.tick++;h.state.simCatchupIndex=1;flush();assert.equal(force(),0);h.state.simCatchupIndex=0; // 221c281090: no held-maneuver replay on catch-up steps; a missing request relinquishes control
 console.log('LEASE_API_PASS',JSON.stringify({cases:10,diag:p.inspect(),proof:h.proof()}));
 }finally{h.dispose();}

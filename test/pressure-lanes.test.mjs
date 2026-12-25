@@ -100,14 +100,18 @@ test('round 6 plan: two deep files, elite trailing the east file, counts preserv
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 6, ruleset: 'swarm' });
   assert.ok(plan && plan.ok !== false);
 
+  // db466bbfb7 "Feed the haul in round six": the se file drops to one Bruiser
+  // ("Leave a gap in one file") and the second Wasp pack grows to three.
+  // 6dd106df89: the held-back closer Bruiser (atOwedLeft) is not opening pressure.
+  const opening = plan.packages.filter((p) => p.atOwedLeft == null);
   const counts = {};
-  for (const pkg of plan.packages) counts[pkg.enemyId] = (counts[pkg.enemyId] || 0) + pkg.count;
-  assert.deepEqual(counts, { wasp_swarmer: 5, bruiser_brawler: 4, choir_zealot: 1 },
-    'the authored opening cast is the same bodies as before — only their files moved');
-  assert.equal(plan.packages.reduce((s, p) => s + p.count, 0), 10, 'opening pressure unchanged');
+  for (const pkg of opening) counts[pkg.enemyId] = (counts[pkg.enemyId] || 0) + pkg.count;
+  assert.deepEqual(counts, { wasp_swarmer: 6, bruiser_brawler: 3, choir_zealot: 1 },
+    'the authored opening cast after the round-six feed: six Wasps, three Bruisers, one Choir');
+  assert.equal(opening.reduce((s, p) => s + p.count, 0), 10, 'opening pressure unchanged');
 
   const files = new Map();
-  for (const pkg of plan.packages) {
+  for (const pkg of opening) {
     if (pkg.enemyId !== 'bruiser_brawler') continue;
     if (!files.has(pkg.gateGroup)) files.set(pkg.gateGroup, []);
     files.get(pkg.gateGroup).push(pkg);
@@ -147,22 +151,23 @@ test('round 6 live spawn: deep files on adjacent bearings, elite deepest and lat
 
   for (const gate of ['se', 'diagonal_b']) {
     const file = byGate(bodies, gate).filter((e) => e.data.lootTableId === 'bruiser_brawler');
-    const expected = gate === 'se' ? 2 : 2;
+    // db466bbfb7: se fields one charger (the gap), diagonal_b fields lead + elite.
+    const expected = gate === 'se' ? 1 : 2;
     assert.equal(file.length, expected, `${gate} file fields its chargers`);
     for (const body of file) {
       assert.ok(angleDiff(angleOf(body._spawnPos), bearingAngle(gate)) <= 23,
         `${gate} file body stays on its bearing (angle ${angleOf(body._spawnPos).toFixed(1)})`);
     }
     const depths = file.map((e) => distOf(e._spawnPos));
-    assert.ok(depths[1] > depths[0] + 60,
-      `${gate} file is deep: depth body lands well behind the lead (${depths.map((d) => Math.round(d)).join(' < ')})`);
+    if (depths.length > 1) {
+      assert.ok(depths[1] > depths[0] + 60,
+        `${gate} file is deep: depth body lands well behind the lead (${depths.map((d) => Math.round(d)).join(' < ')})`);
+    }
   }
-  const seMean = byGate(bodies, 'se')
-    .filter((e) => e.data.lootTableId === 'bruiser_brawler')
-    .reduce((s, e) => s + angleOf(e._spawnPos), 0) / 2;
-  const eastMean = byGate(bodies, 'diagonal_b')
-    .filter((e) => e.data.lootTableId === 'bruiser_brawler')
-    .reduce((s, e) => s + angleOf(e._spawnPos), 0) / 2;
+  const seFile = byGate(bodies, 'se').filter((e) => e.data.lootTableId === 'bruiser_brawler');
+  const eastFileBodies = byGate(bodies, 'diagonal_b').filter((e) => e.data.lootTableId === 'bruiser_brawler');
+  const seMean = seFile.reduce((s, e) => s + angleOf(e._spawnPos), 0) / seFile.length;
+  const eastMean = eastFileBodies.reduce((s, e) => s + angleOf(e._spawnPos), 0) / eastFileBodies.length;
   assert.ok(angleDiff(seMean, eastMean) >= 30, 'a broadside gap separates the two files');
 
   const eastKills = byGate(bodies, 'diagonal_b').filter((e) => e.data.lootTableId === 'bruiser_brawler');
@@ -196,11 +201,14 @@ test('round 11 plan: diagonal line leads, Warden keeps the gunner bearing, count
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 11, ruleset: 'swarm' });
   assert.ok(plan && plan.ok !== false);
 
+  // 6dd106df89: round eleven holds one more Warden back as its closer
+  // (atOwedLeft); opening counts exclude it.
+  const opening = plan.packages.filter((p) => p.atOwedLeft == null);
   const counts = {};
-  for (const pkg of plan.packages) counts[pkg.enemyId] = (counts[pkg.enemyId] || 0) + pkg.count;
+  for (const pkg of opening) counts[pkg.enemyId] = (counts[pkg.enemyId] || 0) + pkg.count;
   assert.deepEqual(counts, { wasp_swarmer: 6, lancer_sniper: 7, warden_escort: 1 },
-    'the same bodies as before — only the wasps moved out from behind the dome');
-  assert.equal(plan.packages.reduce((s, p) => s + p.count, 0), 14, 'opening pressure unchanged');
+    'the same opening bodies as before — only the wasps moved out from behind the dome');
+  assert.equal(opening.reduce((s, p) => s + p.count, 0), 14, 'opening pressure unchanged');
 
   const line = plan.packages.filter((p) => p.enemyId === 'wasp_swarmer');
   assert.equal(line.length, 6, 'the line is six singleton hulls stepping outward');

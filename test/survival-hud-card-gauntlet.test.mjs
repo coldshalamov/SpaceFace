@@ -87,7 +87,8 @@ test('the Gauntlet card shows wave of total, a threat census and the score', () 
         assert.match(dom.threatFig.textContent, /^\d+ \/ \d+$/);
         assert.equal(dom.threatFig.textContent, '25 / 30');
       }
-      assert.equal(dom.score.textContent, '1,250');
+      // Score reads in years since 0a6a876276 ([FND:PLAY-SCORE-IN-YEARS]): 1250 / 150 = 8.
+      assert.equal(dom.score.textContent, '8');
       assert.match(dom.level.textContent, /LV 2/);
       survivalHud.destroy();
     }
@@ -141,7 +142,7 @@ test('a Swarm run keeps the card hidden and the UI route draws the one run plate
     plate.update(state);
     assert.equal(plate.dom.root.hidden, true, 'no Swarm plate over a Gauntlet');
     assert.equal(survivalHud._dom.root.hidden, false, 'the Gauntlet card is up');
-    assert.equal(survivalHud._dom.score.textContent, '1,250');
+    assert.equal(survivalHud._dom.score.textContent, '8');
     plate.destroy();
     survivalHud.destroy();
   });

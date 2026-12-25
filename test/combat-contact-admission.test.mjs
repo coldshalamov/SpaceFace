@@ -425,7 +425,10 @@ test('a refused player contact never falls back to the fixed-palette cone', () =
   system._impactParticleCone = (...args) => { cones.push(args); };
 
   bus.emit('combat:damage', damagePayload());
-  assert.equal(cones.length, 0,
+  // bc15703227 (FX-HIT-WEIGHT, 'throws sparks') added the ship spark fan through the same
+  // _impactParticleCone seam (spread 0.75); the forbidden fallback cones use spread 0.82/0.95.
+  const fallbackCones = cones.filter((args) => args[3] === 0.82 || args[3] === 0.95);
+  assert.equal(fallbackCones.length, 0,
     'a saturated player contact draws residue, never the generic fixed-palette cone');
   assert.equal(fx.stats().cues.refused, 1, 'the structural sheet really was refused');
   system.destroy();

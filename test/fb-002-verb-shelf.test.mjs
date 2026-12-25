@@ -201,7 +201,9 @@ test('glyph sets: face buttons spell xb / ds / fh, shoulders are stable', () => 
   // gyreSnare = l1+alt: LB + <face alt>. (The skim collector's old seat went to RIG's LB
   // in the five-power merge, so the face-button spelling is pinned on the snare and Pull.)
   assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'LB + Y');
-  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB');
+  // e6af90fd7d [FND:PLAY-PAD-TELEKINESIS]: telekinesis took LB alone and the
+  // Plow (rig, which the skim collector rides) moved to LB+X.
+  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB + X');
   state.settings.controls.gamepad = { glyphSet: 'ds' };
   assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'LB + △');
   assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), '✕');

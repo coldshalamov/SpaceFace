@@ -105,27 +105,31 @@ function ribbonWitness(profile, view) {
 }
 
 
+// Rebaked for the deliberate ribbon changes after the Oct-15 hoist: 1373316a71 (changed-range
+// uploads), 46bc6ab65d FX-36 wake signatures, c04186cea8 (streamed sections, uncleared retired
+// tails) and 10595151ad (endcap stop). The witness invariants above (zero alpha beyond the
+// submitted range, lifecycle) still gate every record; frame-truth passes on the same pool.
 const EXPECTED = {
-  "CORD/near": "47a8f20b1b269d2a5a60806cc2f101c4b5e57e3f0882bbc21de9584face9338d",
-  "CORD/far-wide": "0aee2538e55ce7e9798f510242201d05a492a5d5146cc8de4a79f982133859ea",
-  "CORD/near-zero-fov": "acfeaec31e29170971c05ef1b66c57fa355635cb349db6159e2ed841cd007230",
-  "CORD/invalid-tuning": "2c92e4353d58df40285a7d6d8b55d6dea6f39663abe2010f9636a3fd1290b392",
-  "BRAID/near": "a867a2aa4adea2463732db9c74cd1dd2e1855b56d0858d2b34215eeee8a2b043",
-  "BRAID/far-wide": "048d302d9a6938508cef3eff5c2f1c7cedb302d8b524304d2a9a50b1a50e2d86",
-  "BRAID/near-zero-fov": "85151242a888e05402406e13e044dd67ba825c1d6d0fbde1e92f8dc76e22f862",
-  "BRAID/invalid-tuning": "aa9a6a02fcc02343ea0dd4d50b316433977fd72fed5261278b3ad9957d028372",
-  "FORK/near": "903e1d1806c390ee5cac68826a7d178225a1b500a925e7b8c85114b2c0e254cf",
-  "FORK/far-wide": "6cf9c7ebb19d5ac4655b6e9cbc8f51f5f08c7a0f4e7bbb95429bf50d5b05af02",
-  "FORK/near-zero-fov": "8b88af1733bcd7fc151ccb4f878fa56f1afc3af94e4d209019ce85ea8e1b6b32",
-  "FORK/invalid-tuning": "a36b2aee84a8c03d6dedfbcf1e1592592f8b8893776f0823f448c1ee8057469c",
-  "SHEET/near": "695d3ceccde65e8dace753178d1c7c374cf9ffb78457649700d6ccaba78bc9b7",
-  "SHEET/far-wide": "635e2fa539d84763d384b03af3cbf4ef3d622445efb155773757fef10ae75ad4",
-  "SHEET/near-zero-fov": "181cea5e9a4ce8b22b5a4823cca47e6669d24070688aa72a78194eb39c289da9",
-  "SHEET/invalid-tuning": "0850467e3f2d32b379c58a94625a393ea7964a60398ecc3dede53323e703b02c",
-  "FILAMENT/near": "3c2ff081f7d581da7c3e0f8f1922f0113f0fe4d72fc19329a860de0e957454c2",
-  "FILAMENT/far-wide": "4212c5de9f323d212ce393ec15b7ae4efa472cbbedbf96dbdcff02ca58807076",
-  "FILAMENT/near-zero-fov": "ee4038542a82f448bdd9b89eb20bcc30ddedcd12115f2952207f2d5e3024df59",
-  "FILAMENT/invalid-tuning": "a3b24a393b5ad074a8275963a81a26e1558d02255a90891361aee6c795c96ec1"
+  "CORD/near": "b312a13cc5f5f9d6c1eeedb912048fcc7bb355055a9edc9e5b42f3fb9694ff9c",
+  "CORD/far-wide": "dbb9b683cd71da418b78f19c6390de834453d3c9b3af7c432171796406438ca0",
+  "CORD/near-zero-fov": "2de4654f4132c9d03af4bb1c8abb09fdd96a8f14270518b2618ab62bfdc2349c",
+  "CORD/invalid-tuning": "288087543348080917afea98da2ee7d755b38c3467e97e6fbbaa3b772a693505",
+  "BRAID/near": "1f2669e79476b80b2de2edaa840f25484a6e68d774a8249456a1ab6549bdfc3c",
+  "BRAID/far-wide": "361a7013dead3318cdef80cc30bf8cefac18ecd14363856e6d210518af9a4622",
+  "BRAID/near-zero-fov": "c88b2c8e4e1eaca5405ed139be28de5ac7d5780abdbf9df12c4aab982979d8c5",
+  "BRAID/invalid-tuning": "8824bd5bce9ffb88f23f64489c4ef8cc393b4b22c7d6a8e0e757998be6f01b9f",
+  "FORK/near": "c377b7ce9f6291fcee72d791784de602231f6f54b6e95acc7d7b45f80ca357a9",
+  "FORK/far-wide": "26657305774d3be40f32377533fada96225cd3e94cc9a0d33722e90063ad7f47",
+  "FORK/near-zero-fov": "164a06d4cb7860d9f2739ccc6c5c7c7494a1008686300b18823282161c659f0d",
+  "FORK/invalid-tuning": "ae45bbbe40a241d9a2d7f8a3f011e4add468ac1f4562aba441a4b61c569f295a",
+  "SHEET/near": "59ded86027c7821bc8bf6e9afecedcae40684021033cd7ee49c9f2b53385ad52",
+  "SHEET/far-wide": "ab6a5178a4ad324f78bc2c01c605003b16a3b0088b8c687603466627ce2ba398",
+  "SHEET/near-zero-fov": "40272368776751aa303da0cfecd8f356a6229743b06f17db46b723947c86ae03",
+  "SHEET/invalid-tuning": "8fa5b6037554f6e659466595e7e08c45b36d172207284a4726e732d0f585b7c7",
+  "FILAMENT/near": "6f3d482410240ab32fe7abaead33686884b4151d37b7863a0a2c7af05df16aeb",
+  "FILAMENT/far-wide": "eeb33b2f1bd9f43bde8c256f5284655d21e8a1333adb52fd1d59b76513ad75aa",
+  "FILAMENT/near-zero-fov": "6b89299dacf53730d195e4625939c78912a5bdd217593b409495efbf8bb42028",
+  "FILAMENT/invalid-tuning": "9eb5020f505bf0ba3c2868c29575d5dc7da533c912c2307e83b043fa160a63e8"
 };
 
 for (const [name, profile] of Object.entries(RIBBON_PROFILE)) {

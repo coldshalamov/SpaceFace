@@ -57,7 +57,9 @@ test('scanner range/occlusion and foreign or stale pulses cannot reveal original
   f.state.entities.set(8, wall);
   assert.equal(cinderglassJobObserveScan(f.sys, f.state, pulse), false);
   assert.equal(f.st.scanDone, false);
-  f.state.entities.delete(8);
+  // ba044ca63d: the witness occluder plan is topped up, not rebuilt on death — removal follows
+  // production retireEntity (coreSystem.js:1124), which sets alive=false before the map delete.
+  wall.alive = false; f.state.entities.delete(8);
   assert.equal(cinderglassJobObserveScan(f.sys, f.state, pulse), false, 'blocked pulse sequence cannot replay');
   f.state.world.hazardPresence = { nebula: true };
   f.pod.pos.x = 600;

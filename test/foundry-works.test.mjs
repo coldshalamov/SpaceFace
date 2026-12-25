@@ -275,7 +275,10 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
     const meshes = [];
     visual.traverse(node => { if (node.isMesh) meshes.push(node); });
     assert.equal(meshes.length, 2, 'the ingot and its one hot rim');
-    assert.ok(Math.abs(meshes[0].scale.x - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
+    // The ingot's box is baked into its geometry at the collider's half extents
+    // (0.78 x 0.8 x 0.86 of the radius, foundryBillet.js), so measure world width.
+    const ingotWidth = meshes[0].scale.x * meshes[0].geometry.parameters.width;
+    assert.ok(Math.abs(ingotWidth - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
     installed = structuredClone(seen.installed);
     [clock] = seen.clocks;
   } finally { sim.dispose(); }
@@ -639,7 +642,7 @@ test('the pilot bot ropes the billet only with a hostile in throw reach, then th
     bus.on('tether:latched', (p) => latched.push({ ...p }));
     bus.on('tether:releaseRated', (p) => released.push({ ...p }));
     const bot = createPilotBot({ persona: 'bruiser:ordinary', seed: 73311 });
-    const drive = async (n) => {
+    const drive = async (n, pinFar = false) => {
       const verbs = [];
       for (let i = 0; i < n; i++) {
         // The behaviour-lock driver's own loop: decide, press the verb, apply the held keys and aim.
@@ -649,6 +652,13 @@ test('the pilot bot ropes the billet only with a hostile in throw reach, then th
         bridge.apply(intent);
         bridge.frame++;
         await host.step(1);
+        if (pinFar) {
+          for (const e of state.entityList) {
+            if (e.alive && e !== maw && e.type === 'ship' && e.id !== state.playerId) {
+              placeEntity(e, player.pos.x - 2500, player.pos.z - 2500, 0);
+            }
+          }
+        }
       }
       return verbs;
     };
@@ -662,8 +672,16 @@ test('the pilot bot ropes the billet only with a hostile in throw reach, then th
     assert.equal(latched.filter((p) => p.targetId === billet.id).length, 0, 'no hostile in reach: the bot leaves the billet');
     // The boss comes inside throw reach: the bot ropes the billet and throws it at the boss.
     placeEntity(player, billet.pos.x - 150, billet.pos.z, 0);
-    placeEntity(maw, billet.pos.x, billet.pos.z - 260, 0);
-    const verbs = await drive(320);
+    // Dead ahead beyond the billet (still inside throw reach of the pilot): the bot thrusts
+    // toward the Maw, so its heading, aim and the billet all line up east and the Line's
+    // mark (which follows what you point at, PLAY-LINE) can settle on the billet. Parked
+    // off-axis, the bot thrusts sideways through the aim window and the mark never centres.
+    placeEntity(maw, billet.pos.x + 250, billet.pos.z, 0);
+    // Keep every other hostile pinned far away during this drive: reinforcements that fly
+    // into the aim cone legitimately steal the Line's mark from the billet, and the bot
+    // then sets the billet aside by policy (22d6f5d3c6) instead of latching it. The Maw
+    // stays in throw reach as the hammer target.
+    const verbs = await drive(320, true);
     const story = JSON.stringify(verbs.filter((v, i, a) => v.verb !== a[i - 1]?.verb).map((v) => `${v.tick} ${v.verb}`));
     assert.equal(latched.filter((p) => p.targetId === billet.id).length, 1, 'the bot ropes the billet ' + story);
     const thrown = verbs.find((v) => v.verb === 'throw');

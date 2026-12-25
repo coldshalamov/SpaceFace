@@ -352,29 +352,30 @@ fieldTest('Aim first still places Pull at release after a pointer move', () => {
   assert.deepEqual(t.events.map(e => e.payload.center), [{ x: -140, z: 0 }]);
 });
 
-fieldTest('the real standard-pad LB toggles Rig and the lifecycle fence requires neutral before reuse', () => {
+fieldTest('the real standard-pad LB+X chord toggles Rig and the lifecycle fence requires neutral before reuse', () => {
   const t = boot();
   const gp = createGamepad({ state: t.state, bus: t.sim.bus }, { connectionEvents: false });
   t.host.gamepad = gp;
   t.state.settings.controls.gamepad = { ...(t.state.settings.controls.gamepad || {}), enabled: true };
   let seq = 0;
-  // A standalone LB tap is committed on release so chords can consume it.
+  // e6af90fd7d: standalone LB is telekinesis on release; the Rig/Plow toggle is the
+  // LB+X chord (buttons 4+2), committed on the chord press itself.
   const frame = (pressed) => {
-    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 4 && pressed, touched: i === 4 && pressed, value: i === 4 && pressed ? 1 : 0 }));
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: (i === 4 || i === 2) && pressed, touched: (i === 4 || i === 2) && pressed, value: (i === 4 || i === 2) && pressed ? 1 : 0 }));
     t.host.ingestLaneDomEvent({ type: 'gamepadFrame', frame: { pads: [{ id: 'Standard Test Pad', index: 0, connected: true,
       mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: ++seq }] } });
   };
   frame(false); t.step();
-  frame(true); t.step(); assertCone(t, false, 'LB down can still start a chord');
-  frame(true); t.step(); assertCone(t, false, 'LB still held');
-  frame(false); t.step(); assertCone(t, true, 'standalone LB release');
-  frame(true); t.step(); assertCone(t, true, 'a second tap is pending before blur');
+  frame(true); t.step(); assertCone(t, true, 'LB+X chord press toggles on');
+  frame(true); t.step(); assertCone(t, true, 'chord still held');
+  frame(false); t.step(); assertCone(t, true, 'release keeps the cone working');
+  frame(true); t.step(); assertCone(t, false, 'a second chord press folds it');
   t.host.releaseHeldControls('blur'); frame(true); t.step();
-  assertCone(t, true, 'resume cannot reinterpret a held chord as another toggle');
-  frame(false); t.step(); assertCone(t, true, 'neutral only clears the fence');
-  frame(true); t.step(); assertCone(t, true, 'a fresh LB press can start a chord');
-  frame(false); t.step(); assertCone(t, false, 'a fresh LB tap folds the cone');
-  assert.deepEqual(t.coneEvents(), [true, false]);
+  assertCone(t, false, 'resume cannot reinterpret a held chord as another toggle');
+  frame(false); t.step(); assertCone(t, false, 'neutral only clears the fence');
+  frame(true); t.step(); assertCone(t, true, 'a fresh chord press toggles on');
+  frame(false); t.step(); assertCone(t, true, 'release leaves it on');
+  assert.deepEqual(t.coneEvents(), [true, false, true]);
 });
 
 fieldTest('worker touch taps retain their Rig edge even when press and neutral snapshots arrive before a tick', () => {

@@ -10,6 +10,7 @@ import {SECTORS} from '../src/data/sectors.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 import {zonesForSector} from '../src/data/sectorZones.js';
 import {planPoiBehaviors} from '../src/systems/livingPoiBehaviors.js';
+import {campaignStore} from './helpers/campaignStore.mjs';
 const SID='sector_triton_wake', PID='poi_triton_field_lab';
 const sector=SECTORS.find(s=>s.id===SID),lab=sector.pois.find(p=>p.id===PID);
 const global=(p)=>sectorLocalToGlobalForSector(p,SID);
@@ -65,12 +66,12 @@ test('partial progress resets under existing owner serialization; resolved and g
  }finally{h.sim.dispose()}
 });
 
-test('actual Save/Continue retains accepted causal mission and resolved lab, without reposting on return',async()=>{
- const storage=new Map();const prior=globalThis.localStorage;globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+test('actual Save/Continue retains accepted causal mission and resolved lab, without reposting on return',async(t)=>{
+ const disk=await campaignStore(t);
  const h=boot();try{finish(h);assert.equal(h.offers.length,1);const owner=h.sim.registry.get('missions');assert.equal(owner.acceptMission(h.offers[0].id),true);const id=h.state.missions.active[0].id;
- const saver=h.sim.registry.get('save');assert.equal(saver.save('quick'),true);h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};const loaded=await saver.load('quick');assert.ok(loaded);assert.ok(h.state.missions.active.some(m=>m.id===id));
+ const saver=h.sim.registry.get('save');saver.helpers.saveFileStore=disk.store;assert.ok(await saver.save('quick'));h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};const loaded=await saver.load('quick');assert.ok(loaded);assert.ok(h.state.missions.active.some(m=>m.id===id));
  h.state.world.currentSectorId=SID;h.own.planSector(SID);assert.equal(h.row().status,'aftermath');h.bus.emit('sector:exit',{sectorId:SID});h.own.planSector('sector_veil_nebula');h.state.world.currentSectorId=SID;h.own.planSector(SID);assert.equal(h.row().status,'aftermath');const n=h.offers.length;h.pulse(-200);assert.equal(h.offers.length,n);
- }finally{h.sim.dispose();globalThis.localStorage=prior}
+ }finally{h.sim.dispose()}
 });
 
 test('earned lab lead reaches a real neighboring target and settles through scanner and economy owners',()=>{

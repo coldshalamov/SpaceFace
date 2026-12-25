@@ -116,9 +116,9 @@ test('an explicit flight-ready role outranks the implicit runway glass role', ()
 
 test('the live-sector cook promotes decode-runway contacts and enumerates the wreck bucket', () => {
   const prepareStart = RENDERER_SOURCE.indexOf('state.render.prepareLiveSectorBeforeFlight = async');
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  assert.ok(prepareStart > 0 && cookStart > prepareStart);
-  const block = RENDERER_SOURCE.slice(prepareStart, cookStart);
+  // a8036cfb26 extracted the cook into createFlightCook, assigned before the prepare definition below.
+  assert.ok(prepareStart > 0);
+  const block = RENDERER_SOURCE.slice(prepareStart);
   const promoteAt = block.indexOf('requestDecodeRunwayPromote(state, this._simHelpers)');
   const enumerateAt = block.indexOf('indexedShipLikeScan(state)');
   assert.ok(promoteAt > 0 && enumerateAt > promoteAt,

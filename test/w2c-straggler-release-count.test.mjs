@@ -60,7 +60,9 @@ test('the grace timer still protects a hull that comes back inside the leash', (
   ]);
   for (let tick = 0; tick < GRACE_TICKS - 5; tick++) sys._commitStragglers();
   assert.deepEqual(removed, []);
-  sys.state.entities.get(20).pos.x = 600; // one hull returns to the fight
+  // One hull returns inside its own leash (ed9b222a49: preferredRange 240
+  // default → leash 360, not the old flat 800).
+  sys.state.entities.get(20).pos.x = 300;
   for (let tick = 0; tick < 20; tick++) sys._commitStragglers();
   assert.deepEqual(removed, []);
   assert.equal(sys.state.entities.get(20).data.ai.combatDoctrineId, 'pack_pursuit');

@@ -102,7 +102,9 @@ test('the freed slot runs again immediately after a scrap', () => {
 test('a run parked at completion over a full hold scraps the same way — nothing unloads', () => {
   const { state, inst, events } = boot();
   addCargo(state, 'cmdty_silicate', 2);
-  state.player.cargo.capVolume = 2; // the hold cannot take the refine output
+  // Slot-bag hold (7592bb895f): full means no free slot, volume is only a readout.
+  // The silicate stack owns the hold's only slot, so the refine output cannot fit.
+  state.player.cargo.slotCount = state.player.cargo.slots.length;
   state.crafting.queues[STATION] = {
     bpId: 'bp_refine_metals', elapsed: 1, total: 1, done: false, stationId: STATION,
   };
@@ -115,7 +117,8 @@ test('a run parked at completion over a full hold scraps the same way — nothin
 });
 
 test('an instant refine never queues behind timed work — the busy gate only holds timed jobs', () => {
-  const { state, inst } = boot({ ...TIMED_INPUTS, cmdty_crystal_silica: 2, cmdty_ore_copper: 2 });
+  // Microchip bill comes from the site recipe book (21fbbd1c40): purified silica, not crystal.
+  const { state, inst } = boot({ ...TIMED_INPUTS, cmdty_purified_silica: 2, cmdty_ore_copper: 2 });
   inst.build(TIMED, STATION);
   assert.equal(inst.isBusy(STATION), true);
   // Etch Microchips is a fab-side instant run (timeS 0): the line does not own it.
@@ -216,7 +219,7 @@ const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve
 
 test('Industry: a running line offers Scrap run, and instant rungs stay fabricable beside it', async (t) => {
   const ctx = screenCtx(
-    { cmdty_crystal_silica: 4, cmdty_ore_copper: 4, cmdty_comp_hullplate: 6, cmdty_polymers: 4 },
+    { cmdty_purified_silica: 4, cmdty_ore_copper: 4, cmdty_comp_hullplate: 6, cmdty_polymers: 4 },
     { bpId: 'bp_ship_pelican', elapsed: 30, total: 120, done: false, stationId: STATION },
   );
   const h = screenHarness(t, ctx);

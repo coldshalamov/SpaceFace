@@ -121,7 +121,7 @@ test('actual banner forwards the same requirement to UI, denial event and comms,
     bus.emit('dock:attempt', { stationId: ID });
     assert.equal(state.ui.dockDeny.text, TEXT);
     assert.deepEqual(events.filter(e => e.name === 'dock:denied').map(e => e.payload),
-      [{ stationId: ID, reason: 'hostile_rep', text: TEXT }]);
+      [{ stationId: ID, reason: 'hostile_rep', text: TEXT, remedy: 'Raise The Quiet standing to 1 (you are at 0).' }]);
     assert.deepEqual(speech, [{ channel: 'comms', text: TEXT, kind: 'dockDeny', factionId: 'faction_quiet' }]);
     bus.emit('dock:docked', { stationId: ID });
     assert.equal(speech.length, 1);

@@ -283,11 +283,16 @@ test('the actuator block is purely additive to the telemetry contract', () => {
     assert.ok(key in before, `pre-existing telemetry key ${key} disappeared`);
     assert.ok(key in live, `pre-existing telemetry key ${key} disappeared with live control`);
   }
+  // 'travel' is the deliberate D5 travel-drive readout (flightTelemetry forwards an
+  // always-present travel block for the velocity tape; see e3d316a746). It is not part
+  // of the pre-actuator contract, so it belongs beside 'actuators' in the added-fields set.
   assert.deepEqual(
     Object.keys(before).filter((k) => !PRE_EXISTING_KEYS.includes(k)),
-    ['actuators'],
-    'actuators must be the only added top-level field'
+    ['actuators', 'travel'],
+    'actuators and the D5 travel readout must be the only added top-level fields'
   );
+  assert.equal(live.travel.state, 'off');
+  assert.ok(Number.isFinite(live.travel.ceiling) && live.travel.ceiling > 0, 'travel ceiling must be published');
   // The pre-existing acceleration field keeps its own shape and meaning.
   assert.deepEqual(Object.keys(live.acceleration).sort(), ['x', 'z']);
   assert.equal(before.target, null);

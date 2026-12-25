@@ -224,7 +224,9 @@ test('compressed production geometry retains every native solid and both passive
     const asset = contract.assets[part];
     const pilot = pilots.pilots.find(row => row.key === key);
     for (const path of [pilot.sourceUrl, `${pilot.outputDir}/render.glb`]) {
-      const document = await io.readBinary(new Uint8Array(bytes(path)));
+      // Compiled packages reference shared external KTX2 textures (../_shared/images/);
+      // read from disk so NodeIO resolves them instead of throwing in binaryToJSON().
+      const document = await io.read(resolve(path.startsWith('assets/ships/release/render-packages/') ? packageRoot : root, path));
       await document.transform(dequantize());
       const nodes = document.getRoot().listNodes();
       const vertices = node => {

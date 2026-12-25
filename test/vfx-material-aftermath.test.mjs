@@ -267,7 +267,6 @@ test('FX-41 reactor and burning fuel retain their breach after delayed victim re
     const position = {x:8,z:1};
     h._onKilled({id:5,type:'ship',pos:{x:0,z:0},capital:true, ...evidence,
       presentation:{position,normal:{x:0,z:1}}});
-    assert.deepEqual(surfaces.map(a=>[a[0],a[1],a[3]]),[[0,8,1]]);
     victim.vel.x=0;
     position.x=300;
     h.state.entities.clear();
@@ -275,6 +274,10 @@ test('FX-41 reactor and burning fuel retain their breach after delayed victim re
     h.state.simTime+=1;
     h._updatePendingDetonations();
     h._explosions.update(0,h._emitExplosionPhase.bind(h));
+    // bc15703227 (FX-HIT-WEIGHT kill hold): the kill flash fires when the held
+    // detonation matures, not inside _onKilled; the breach snapshot (8,1) is
+    // still what the flash lands on after the victim is gone.
+    assert.deepEqual(surfaces.map(a=>[a[0],a[1],a[3]])[0],[0,8,1]);
     assert.deepEqual(surfaces.map(a=>[a[0],a[10]]),[[0,20],[4,20]]);
     assert.equal(h._explosions.entries[0].extent,50);
     assert.equal(h._explosions.entries[0].x,8);

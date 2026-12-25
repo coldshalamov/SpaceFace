@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
-import { swarmSupply, SWARM_REPAIR_KIND, swarmRepairInterval } from '../src/systems/swarmSupply.js';
+import { swarmSupply, SWARM_REPAIR_KIND, SWARM_REPAIR_PER_ROUND_MAX, swarmRepairInterval } from '../src/systems/swarmSupply.js';
 
 function fixture() {
   const state = createGameState(4242), bus = createBus();
@@ -35,10 +35,14 @@ test('native Brood explosion kills open the ordinary scoopable recovery opportun
   const h = fixture();
   const engine = createBroodEngine({ getState: () => h.state, bus: h.bus, fieldList: () => [] });
   engine.prepareWave(h.state.run, 1); engine.spawnWave(h.state);
-  assert.ok(engine.census().alive >= 20);
+  // SWARM-TRUTH-1 (15878844ed): early waves arrive as small composed packs on a cadence,
+  // not the whole wave on tick 1 — wave 1's opening pack is six bodies at this seed.
+  assert.ok(engine.census().alive > 0, 'the composed opening pack landed');
+  const packSize = engine.census().alive;
   engine.onExplosion({ pos: { x: 320, z: -80 }, radius: 100000, ownerId: h.player.id });
   assert.equal(engine.census().alive, 0);
-  assert.equal(h.cells().length, 3, 'one large room wipe offers bounded recovery');
+  assert.equal(h.cells().length, Math.floor(packSize / swarmRepairInterval(0.2)),
+    'one pack wipe offers the interval-earned, ration-bounded recovery');
   const cell = h.cells()[0];
   assert.deepEqual(cell.pos, { x: 320, z: -80 }, 'the pickup stays at the real blast receipt');
   assert.ok(Number.isFinite(cell.data.despawnAt));
@@ -64,16 +68,21 @@ test('Brood and ship kills share the same repair tally, with no duplicate corpse
 
 test('expired cells free the live supply budget and old/uncredited receipts earn nothing', () => {
   const h = fixture(), interval = swarmRepairInterval(0.2);
+  // S12 rationing (9806b01e22): a round pays at most SWARM_REPAIR_PER_ROUND_MAX cells,
+  // however many kills it credits; the live-pile cap still allows three across rounds.
   h.receipt(400);
-  assert.equal(h.cells().length, 3);
+  assert.equal(h.cells().length, SWARM_REPAIR_PER_ROUND_MAX);
   h.receipt(400);
-  assert.equal(h.cells().length, 3);
+  assert.equal(h.cells().length, SWARM_REPAIR_PER_ROUND_MAX);
   for (const cell of h.cells()) cell.alive = false;
   h.receipt(0, { removedCount: 400, environmentalCount: 400 });
   h.receipt(interval, { wave: h.state.run.wave - 1 });
   assert.equal(h.cells().length, 0);
   h.receipt(interval);
-  assert.equal(h.cells().length, 1);
+  assert.equal(h.cells().length, 0, 'expiry frees the live pile, not the spent round ration');
+  h.state.run.wave += 1;
+  h.receipt(interval);
+  assert.equal(h.cells().length, 1, 'the next round refills the ration');
   h.state.run.phase = 'draft';
   h.receipt(interval);
   assert.equal(h.cells().length, 1);

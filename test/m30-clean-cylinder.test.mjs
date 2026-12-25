@@ -278,7 +278,7 @@ test('M30 seed 4242: no message claims a pilot survived a failed or absent run',
 
 test('M30 seed 4242: recap wording follows the real crossing, delivery and settled outcome', () => {
   const f = runtime(), m = f.accept();
-  assert.equal(objectiveText(m), 'Join the charge at the entry refuge — within 420 u, relative speed below 12 u/s');
+  assert.equal(objectiveText(m), 'Join the charge at the entry refuge — within 420 m, relative speed below 12 m/s');
   f.match(m); f.step();
   f.at(m, T.exit); f.step();
   assert.equal(m.params.cleanCylinder.phase, 'delivery');

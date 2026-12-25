@@ -80,6 +80,9 @@ function makeHarness(currentBeat, seed = 4242) {
 
 test('accepting a non-rail contract mid-rail keeps the rail; finishing the rail then hands over to the tracked job', () => {
   const h = makeHarness(TETHER_BEAT);
+  // FND-PLAY-ONE-OPENER (5c5db013b7) holds the Helios board to the story spine while the
+  // 47-A ticket is live; settle that ticket so an ordinary contract can post beside the rail.
+  h.state.story.flags.contract_47a_b0_delivered = true;
   const board = h.missions.ensureBoard(HELIOS);
   const offer = board.slots.find((row) => row
     && row.source !== FIRST_TRADE_CONTRACT_SOURCE
@@ -113,6 +116,7 @@ test('a job taken before the rope lesson leaves the lesson its arrow: the object
   // Ember trace 12-07: dock at Helios before roping, accept Hitch, and the accept auto-track
   // made the tether beat yield to a job arrow the deferral had already cleared: no arrow anywhere.
   const h = makeHarness(TETHER_BEAT);
+  h.state.story.flags.contract_47a_b0_delivered = true; // ONE-OPENER gate lifted, see above
   const rock = {
     id: 9001, type: 'asteroid', alive: true, occupantGeneration: 7,
     pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, data: { onboarding: true, rescueRole: 'rock' },
@@ -212,6 +216,7 @@ test('posting a tagless authored freight returns its live mission and loads its 
 
 test("a job taken mid-rail survives a save and reload, and the rail still hands over to it", () => {
   const h = makeHarness(TETHER_BEAT);
+  h.state.story.flags.contract_47a_b0_delivered = true; // ONE-OPENER gate lifted, see above
   const offer = h.missions.ensureBoard(HELIOS).slots.find((row) => row
     && row.source !== FIRST_TRADE_CONTRACT_SOURCE && row.source !== ONBOARDING_CHOICE_SOURCE);
   assert.ok(offer);

@@ -78,7 +78,7 @@ function fieldNode({ pricePressure = 0.32, priceTag = 'route_scarcity' } = {}) {
   };
 }
 
-function makeContractState({ onboarding = null, seed = 7, simTime = 100 } = {}) {
+function makeContractState({ onboarding = null, seed = 7, simTime = 100, story = null } = {}) {
   const player = { id: 1, type: 'ship', alive: true, team: 1, pos: { x: 0, z: 0 } };
   return {
     mode: 'flight',
@@ -98,6 +98,7 @@ function makeContractState({ onboarding = null, seed = 7, simTime = 100 } = {}) 
     nav: {},
     ui: {},
     onboarding,
+    story,
     sectorSim: {
       field: {
         version: 1,
@@ -195,18 +196,25 @@ test('the teaching contract owns Helios first dock; field offers resume after it
   sys.init({ bus, state, helpers: { voice } });
   bus.emit('dock:docked', { stationId: STATION.id });
 
-  // The authored first-trade teaching row owns Helios's first dock — a same-class field offer
-  // yields the slot rather than crowd the teaching row.
-  const offers = bus.emitLog.filter((e) => e.evt === 'mission:offered');
-  assert.equal(offers.length, 1, 'one contract row posts on the first dock');
-  assert.equal(offers[0].payload.source, 'firstTradeContract');
-
+  // FND-PLAY-ONE-OPENER (5c5db013b7): while Kessler's ticket is live the Helios
+  // board is held to the story — no economy row (teaching included) posts, and
+  // every latch stays open for the next dock after the turn-in.
+  const held = bus.emitLog.filter((e) => e.evt === 'mission:offered');
+  assert.equal(held.length, 0, 'no contract row posts while the opening ticket is live');
   const own = ensureFieldContractState(state);
   assert.equal(
     isStationEpochEvaluated(own, STATION.id, 0),
-    true,
-    'the yielded field evaluation still marks its epoch (durable economy state)',
+    false,
+    'the held dock leaves its epoch open (durable economy state)',
   );
+
+  // Once the ticket is settled the authored first-trade teaching row owns the
+  // dock — a same-class field offer yields the slot rather than crowd it.
+  state.story = { beatIndex: 1, flags: {} };
+  bus.emit('dock:docked', { stationId: STATION.id });
+  const offers = bus.emitLog.filter((e) => e.evt === 'mission:offered');
+  assert.equal(offers.length, 1, 'one contract row posts once the ticket settles');
+  assert.equal(offers[0].payload.source, 'firstTradeContract');
 
   // The field contract is yielded, not dead: once the teaching latch is spent and the epoch
   // rolls, the scarcity offer posts through the same emit path — sealed into Ceres, not back
@@ -222,7 +230,7 @@ test('the teaching contract owns Helios first dock; field offers resume after it
   assert.notEqual(field.payload.destStationId, STATION.id, 'relief runs out, never to self');
 });
 
-test('economyContracts suppresses news voice and toast at first dock while onboarding is active', () => {
+test('economyContracts holds the board and suppresses news voice and toast at first dock while onboarding is active', () => {
   const bus = makeBus();
   const voice = makeVoice();
   const state = makeContractState({ onboarding: { active: true, finished: false } });
@@ -233,8 +241,8 @@ test('economyContracts suppresses news voice and toast at first dock while onboa
   assert.equal(voice.calls.length, 0, 'no news voice during onboarding first dock');
   const toasts = bus.emitLog.filter((e) => e.evt === 'toast');
   assert.equal(toasts.length, 0, 'no fallback toast during onboarding first dock');
-  // Offer still present (voice-only suppress).
-  assert.equal(bus.emitLog.filter((e) => e.evt === 'mission:offered').length, 1);
+  // FND-PLAY-ONE-OPENER (5c5db013b7): with the opening ticket live, no row posts at all.
+  assert.equal(bus.emitLog.filter((e) => e.evt === 'mission:offered').length, 0);
 });
 
 test('economyContracts resumes news voice after tutorial completion', () => {
@@ -263,7 +271,9 @@ test('economyContracts news suppress does not change offer payload shape', () =>
   const run = (onboarding) => {
     const bus = makeBus();
     const voice = makeVoice();
-    const state = makeContractState({ onboarding, seed: 11, simTime: 100 });
+    // Settled ticket (story beat 1) so the teaching row posts in both arms;
+    // only the onboarding voice gate differs between them.
+    const state = makeContractState({ onboarding, seed: 11, simTime: 100, story: { beatIndex: 1, flags: {} } });
     const sys = freshContracts();
     sys.init({ bus, state, helpers: { voice } });
     bus.emit('dock:docked', { stationId: STATION.id });

@@ -489,6 +489,17 @@ test('PQ-032.00 a live jump lands the leftover cargo outside the old 700 WU bert
 function playTheSpine(b3Settle) {
   const h = boot();
   h.sim.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1 });
+  // ad61020c66/5c5db013b7: B0 settles by towing the sample body to Helios — latch the
+  // marked sample through the real tether:latched owner and mirror it, then dock.
+  const b0 = h.state.missions.active.find((row) => row.storyTag === 'campaign47a:b0:recovery');
+  assert.ok(b0, 'B0 contract is live after newGame');
+  const sample = h.sim.spawn({
+    type: 'wreck', team: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
+    hull: 500, hullMax: 500, radius: 8, mass: 22, collides: true,
+    data: { tetherable: true, missionTag: b0.id, contract47aSample: true, scanLabel: '47-A sample' },
+  });
+  h.sim.bus.emit('tether:latched', { sourceId: h.player.id, targetId: sample.id, type: 'tether_standard' });
+  setLiveTether(h, sample.id, wuBetween(sample, h.player));
   h.sim.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
 

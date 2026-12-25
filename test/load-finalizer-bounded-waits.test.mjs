@@ -67,6 +67,9 @@ function fakeSg02Owner() {
     completedOrchardTail: () => null,
     publishCompletedOrchardContacts: () => 0,
     setFrameOrigin: () => true,
+    // physics._updateSg02DynamicAuthority calls this unguarded (physics.js);
+    // the real owner gained it in 79eea40a47 [FND:SIM-HEIGHT-STATE].
+    setDepthBoxes: () => {},
     syncFromEntityLayers: () => {},
     syncFromEntities: () => {},
     step: () => ({
@@ -189,6 +192,10 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
     // up is the load stall watch's business (LOADING_STALLED error screen with Retry).
     'waitForPhysics',
     'continuePhysicsPrep',
+    // nextRunFrame (635c7809a1 [FND:LIFE-35] frame-boundary publish) resolves on
+    // the next rendered frame or on the load-session abort signal; a starved
+    // rAF lands in the same LOADING_STALLED stall watch as waitForPhysics.
+    'nextRunFrame',
   ]);
   for (const callee of awaited) {
     assert(allowed.has(callee),

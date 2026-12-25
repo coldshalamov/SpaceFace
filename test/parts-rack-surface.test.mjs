@@ -24,7 +24,10 @@ test('the shipped parts rack shares one compressed wear texture across its struc
   assert.equal(images[0], 0, 'the shared wear map is the package base-colour image');
   // The review adds one embedded relief map beside the wear map.
   assert.ok(gltf.images.length >= 2);
-  assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2' && Number.isInteger(image.bufferView)));
+  // Byte-identical KTX2 images now live in the shared bank and resolve by uri (3cb987de46);
+  // an embedded bufferView is the older spelling of the same compressed image.
+  assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2'
+    && (Number.isInteger(image.bufferView) || (typeof image.uri === 'string' && image.uri.length > 0))));
   assert.equal(gltf.materials.find((item) => item.name === 'esk_light_repair')
     .pbrMetallicRoughness.baseColorTexture, undefined, 'repair light stays independently emissive');
   for (const mesh of gltf.meshes) for (const primitive of mesh.primitives) {

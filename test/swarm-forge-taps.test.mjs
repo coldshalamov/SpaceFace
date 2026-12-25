@@ -516,9 +516,10 @@ test('review 1: Plating rank after Glass Cannon adds the halved bonus, never low
     h.state.run.pilot.nodes = [...(h.state.run.pilot.nodes || []), 'juggernaut_plating'];
     swarmElites._maintainPlatingRanks(h.state);
     h.upkeep();
-    assert.equal(h.pilot.hullMax, 107, 'plating adds 14 x 0.5 on top of 100');
+    // 6418ad24a6: each Plating is worth 40 hull, up from 14 — the halved join is unchanged.
+    assert.equal(h.pilot.hullMax, 120, 'plating adds 40 x 0.5 on top of 100');
     h.upkeep();
-    assert.equal(h.pilot.hullMax, 107, 'stable across further upkeep');
+    assert.equal(h.pilot.hullMax, 120, 'stable across further upkeep');
   } finally { h.destroy(); }
 });
 

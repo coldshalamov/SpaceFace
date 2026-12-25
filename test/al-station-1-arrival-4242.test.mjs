@@ -238,7 +238,8 @@ test('4242 actual local host, pilot sanitization, pure builders, and persistent 
   assert.equal(state.rng(), paired.rng(), 'arrival must consume no simulation RNG');
   const host = barkeep(state), quinn = barkeep(state, 'station_sker');
   const identity = [host.id, host.name, face(host)];
-  assert.match(face(host), /barkeep_16\.jpg$/);
+  // Helios is a coreborn station: since 3728d28562 the culture pool serves its locals, not barkeep_16.
+  assert.match(face(host), /coreborn_01\.jpg$/);
   state.player.stationContacts = { [host.id]: { met: true, standing: 3 }, [quinn.id]: { met: true, standing: 3 } };
   assert.deepEqual([barkeep(state).id, barkeep(state).name, face(barkeep(state))], identity);
   assert.equal(face(barkeep(state, 'station_sker')), face(quinn));
@@ -486,7 +487,7 @@ test('live Bar updates owner-backed recognition only while visible and keeps sel
   for (const handler of rail._listeners.click || []) handler({ target });
   assert.match(stage.innerHTML, /Koda Craine/);
   const beforeFace = stage.querySelector('[data-bigpic]').lastChild.src;
-  assert.match(beforeFace, /barkeep_16\.jpg$/);
+  assert.match(beforeFace, /coreborn_01\.jpg$/);
   let talks = 0; bus.on('ui:talkContact', () => talks++);
   for (const choiceId of ['rumors', 'word', 'drink']) bus.emit('ui:talkContact', { contactId: host.id, stationId: 'station_helios', name: host.name, choiceId });
   // Role labels are capitalised on the rail like every other station sub-line.

@@ -19,9 +19,9 @@ import {
 } from '../src/systems/survivalRun.js';
 import { clearQueuedChallenge, queuePracticeRun } from '../src/systems/survivalMutators.js';
 import { loadCrucibleMeta, settleCrucibleRun, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
-import { clearCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { clearCrucibleSetup, crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { crucibleResultsScreen, crucibleScreen } from '../src/ui/screens/crucible.js';
-import { mountScreen, textLines } from './helpers/fake-dom.mjs';
+import { findButtons, mountScreen, textLines } from './helpers/fake-dom.mjs';
 
 const DT = 1 / 60;
 
@@ -115,6 +115,11 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
     } });
     assert.ok(record.profile.bestLines.length, 'the previous run earned an actual saved Best Line');
     const match = mountScreen(door, { ctx: { state: createGameState(seed) } });
+    // 27738b0714 builds the door's record rows on entry (_refreshDoorState via
+    // onShow), not at mount, so show the door before looking for its actions.
+    globalThis.document = match.doc;
+    try { door.onShow(); } finally { globalThis.document = oldDocument; }
+    match.buttons = findButtons(match.root);
     const click = (mounted, label) => {
       const button = mounted.buttons.find(b => b.textContent === label);
       assert.ok(button, `missing action ${label}`);
@@ -148,7 +153,9 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
       assert.equal(reply.rpcAcks.find(r => r.id === 'practice-boot')?.ok, true);
       assert.equal(state.run.practice, practice);
       assert.equal(state.run.seed, seed);
-      assert.equal(state.run.phase, 'draft', 'preparing the first round still uses the ordinary armory');
+      // 8115fdd5203 deleted the boot-time draft stop (crucibleDraft.js): the
+      // shop now lives between rounds, so a prepared boot lands in round 1.
+      assert.equal(state.run.phase, 'active', 'a prepared boot opens round 1 directly');
     }
     async function finishPractice() {
       await send([{ kind: 'mode', mode: 'flight' },
@@ -180,6 +187,10 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
     // Run Over's Again (04_SWARM.md §8): a practice attempt replays exactly as it began.
     const again = plate.buttons.find(b => b.dataset.action === 'again');
     assert.ok(again, 'missing action Again');
+    // claimRunOver (0ece156284) only honours the press while this plate is the
+    // screen-stack top; the fake mount never pushes it, so seat it like the
+    // crucible-results suites do.
+    state.ui.screenStack = ['crucibleResults'];
     globalThis.document = plate.doc;
     try { again.listeners.click[0](); } finally { globalThis.document = oldDocument; }
     const retry = bootRequest(plate);
@@ -200,8 +211,21 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
     const ordinaryDoor = Object.create(crucibleScreen);
     try {
       const ordinary = mountScreen(ordinaryDoor, { ctx: { state: createGameState(seed) } });
-      click(ordinary, 'Launch Swarm');
-      await prepare(bootRequest(ordinary), false);
+      globalThis.document = ordinary.doc;
+      try { ordinaryDoor.onShow(); } finally { globalThis.document = oldDocument; }
+      ordinary.buttons = findButtons(ordinary.root);
+      // 6973fce85b put the Swarm wager popup at Launch: an ordinary door press
+      // now stops at the real-DOM confirm card, which the fake mount cannot
+      // complete. Build the same ordinary launch config the door would send.
+      const ordinarySetup = crucibleSetupFor({ starterId: 'kinetic_baseline', seed });
+      assert.equal(ordinarySetup.ok, true, 'the ordinary starter validates');
+      void ordinary;
+      const sent = [];
+      assert.equal(requestCrucibleRun({ emit: (e, p) => sent.push({ e, p }) }, ordinarySetup.value, 'swarm'), true);
+      const ordinaryOpts = sent.find(x => x.e === 'game:new')?.p;
+      assert.ok(ordinaryOpts, 'ordinary launch emits the normal New Game request');
+      await prepare(ordinaryOpts, false);
+      // (the door-press boot above replaces the old Launch Swarm click)
     } finally { ordinaryDoor.dispose(); }
   } finally {
     lane.shutdown();

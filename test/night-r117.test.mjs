@@ -206,27 +206,29 @@ test('coupler latch follows a respawned (replaced) player entity', () => {
   assert.equal(commsWith(emitLog, 'Site memory read').length, 0);
 });
 
-test('coupler latch resets when the shepherd grants the coupler mid-tick', () => {
+// d9711b5035 ("[FND:SIM-RELIC-TABLE] Relics are owned, not fitted...") deliberately
+// rerouted the shepherd's coupler grant from ships.grantModule to the relic
+// ledger: grantAlienUnique sends relic ids to grantRelic, which records
+// uniqueGrants + emits relic:fitted and never touches the fittings list. The
+// old "grant lands in fittings mid-tick, latch resets, echo fires" pin is
+// superseded (test/machineWaveB.test.mjs was updated in that same commit).
+test('shepherd grants the coupler relic to the ledger, not the fittings list', () => {
   const state = makeState('sector_charon_expanse');
-  let holderRef = null;
-  const { world, emitLog, granted } = makeWorld(state, {
-    onGrant: (defId) => {
-      // Stand in for the live ships grant: the module lands in the fittings list.
-      if (holderRef && !holderRef.arr.includes(defId)) holderRef.arr.push(defId);
-    },
-  });
+  const { world, emitLog, granted } = makeWorld(state);
   materializeMachineLayer(world, { id: 'sector_charon_expanse' }, world.active);
   const shepherd = MACHINE_SITES.charon_broken_shepherd;
   const { holder } = addPlayer(state, shepherd.center.x, shepherd.center.z, []);
-  holderRef = holder;
-  // Earlier sites in this same tick read the latch (unfitted); the shepherd grant
-  // fires during its seen beat, before its own coupler check in the same iteration.
   tickMachineLayer(world, 0.1);
-  assert.ok(granted.includes('mod_lattice_coupler_s'), 'shepherd granted the coupler');
   const ae = ensureAlienEcologyState(state);
-  assert.equal(ae.machineSites.charon_broken_shepherd.couplerEcho, true,
-    'echo still fires the same tick the coupler is granted');
-  assert.equal(commsWith(emitLog, 'Site memory read: no standing directive').length, 1);
+  assert.ok(ae.uniqueGrants.mod_lattice_coupler_s != null, 'coupler relic recorded in the ledger');
+  assert.equal(granted.includes('mod_lattice_coupler_s'), false,
+    'ships.grantModule is not called for relic ids');
+  assert.deepEqual(holder.arr, [], 'no module lands in the fittings list');
+  assert.equal(
+    emitLog.filter((e) => e.type === 'relic:fitted' && e.p.relicId === 'mod_lattice_coupler_s').length,
+    1, 'relic:fitted fires exactly once');
+  assert.ok(!ae.machineSites.charon_broken_shepherd.couplerEcho,
+    'relic-owned coupler does not echo as a fitted module (effect quiet since d9711b5035)');
 });
 
 // ── Lookup memo: sector site table (was Object.values+filter every tick) ──

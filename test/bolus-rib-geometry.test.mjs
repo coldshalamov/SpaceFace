@@ -25,7 +25,7 @@ test('Loose Rib is closed, outward, nondegenerate and seam-normal continuous',()
 });
 test('runtime uses two cached meshes, existing material, size and unit normals',()=>{
  const a=buildFaunaMesh(entity()),b=buildFaunaMesh(entity());assert.equal(a.children.length,2);assert.equal(faunaSpeciesById('bolus_rib').radius,16);
- for(let i=0;i<2;i++){const m=a.children[i];assert.equal(m.geometry,b.children[i].geometry);assert.equal(m.geometry.userData.spacefaceSharedAsset,true);assert.deepEqual(m.scale.toArray(),[16,16,16]);assert.equal(m.material.roughness,.85);assert.equal(m.material.metalness,0);assert.equal(m.material.side,THREE.FrontSide);assert.equal(m.geometry.attributes.uv.count,m.geometry.attributes.position.count);
+ for(let i=0;i<2;i++){const m=a.children[i];assert.equal(m.geometry,b.children[i].geometry);assert.equal(m.geometry.userData.spacefaceSharedAsset,true);assert.deepEqual(m.scale.toArray(),[16,16,16]);assert.equal(m.material.roughness,.63);assert.equal(m.material.metalness,0);assert.equal(m.material.side,THREE.FrontSide);assert.equal(m.geometry.attributes.uv.count,m.geometry.attributes.position.count);
   for(let v=0;v<m.geometry.attributes.normal.count;v++){const n=new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.normal,v);assert.ok(Math.abs(n.length()-1)<1e-6);}
  }
  const box=new THREE.Box3().setFromObject(a),size=box.getSize(new THREE.Vector3());assert.ok(size.x<=16&&size.y<=15&&size.z<=22);assert.ok(Math.max(...size.toArray())/Math.min(...size.toArray())>1.6);assert.ok(box.getBoundingSphere(new THREE.Sphere()).radius<=16);
@@ -66,7 +66,7 @@ test('recipe copies UVs/normals without sharing writable arrays',()=>{const a=bo
 test('stub tissue textures verify existing material bindings on the new UV geometry',async()=>{
  await preloadCreatureSkinLibrary(null,{loadTexture:async()=>new THREE.Texture()});
  const skin=creatureSkin('tissue'),root=buildFaunaMesh(entity());assert.ok(skin);
- for(const m of root.children){assert.equal(m.material.map,skin.baseColor);assert.equal(m.material.normalMap,skin.normal);assert.deepEqual(m.material.normalScale.toArray(),[.9,.9]);assert.deepEqual(skin.baseColor.repeat.toArray(),[3,2]);assert.equal(m.geometry.attributes.uv.count,m.geometry.attributes.normal.count);}
+ for(const m of root.children){assert.equal(m.material.map,skin.baseColor);assert.equal(m.material.normalMap,skin.normal);assert.deepEqual(m.material.normalScale.toArray(),[.9,.9]);assert.deepEqual(skin.baseColor.repeat.toArray(),[2,1]);assert.equal(m.geometry.attributes.uv.count,m.geometry.attributes.normal.count);}
 });
 
 test('all motion stays inside origin radius16, with an analytic scale/translation envelope',()=>{

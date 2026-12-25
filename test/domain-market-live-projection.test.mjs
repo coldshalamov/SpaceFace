@@ -49,14 +49,14 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
     cmdty_ore_iron: { buy: 33, sell: 29, seenAt: 40 },
   };
 
+  // 6fddfd284f deleted the per-listing cycle simulation (closed-form prices are stored
+  // curves); there is no cycles authority left to mirror or sign.
   const authorityBeforeQuotes = {
     market: state.economy.markets[STATION],
-    cycles: state.economy.cycles[STATION],
     marketIntel: state.economy.marketIntel[STATION],
     marketMemory: state.player.marketMemory[STATION],
   };
   const authoritySignatureBeforeQuotes = canonicalSignature(authorityBeforeQuotes);
-  const resetCycles = structuredClone(state.economy.cycles[STATION]);
   const differ = createDomainDiffer({ probe: true });
   const mirror = new Map();
   const checker = createDomainProbeChecker(mirror);
@@ -85,8 +85,6 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
         `${commodityId}.${key} remains parity-identical`);
     }
   }
-  assert.deepEqual(mirror.get('economy').cycles[STATION], state.economy.cycles[STATION],
-    'cycle authority remains fully mirrored');
   assert.deepEqual(mirror.get('economy').marketIntel[STATION], state.economy.marketIntel[STATION],
     'marketIntel remains fully mirrored');
   assert.deepEqual(mirror.get('player').marketMemory[STATION], state.player.marketMemory[STATION],
@@ -99,7 +97,6 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
   }
   assert.equal(canonicalSignature({
     market: state.economy.markets[STATION],
-    cycles: state.economy.cycles[STATION],
     marketIntel: state.economy.marketIntel[STATION],
     marketMemory: state.player.marketMemory[STATION],
   }), authoritySignatureBeforeQuotes,
@@ -140,7 +137,6 @@ test('station marketLive projection keeps live fields and explicit 60-pass caden
   assert.equal(Object.hasOwn(mirror.get('economy').markets, STATION), false);
 
   state.economy.markets = deleted;
-  state.economy.cycles = { [STATION]: resetCycles };
   const resetMarket = createDomainDiffer().diff(state, 0).updates
     .find((update) => pathIs(update, 'economy', 'markets', STATION));
   assert.ok(resetMarket, 'a fresh differ mints the reset market immediately');

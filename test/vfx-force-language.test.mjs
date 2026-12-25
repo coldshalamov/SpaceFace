@@ -34,7 +34,7 @@ test('every weapon recipe keeps its contact dialect, wire number and public look
   ['well-collar','metric'],['wedge','kinetic'],['sticky-charge','reactive'],['primer-arc','induction'],
   ['cooker-seam','propulsion'],['driver-slug','kinetic'],['ricochet-disc','kinetic'],['return-glaive','coherent'],
   ['singularity-mortar','metric'],['debris-orbit','metric'],['flame-fan','propulsion'],['bank-stream','coherent'],
-  ['tumbler-bolt','metric']];
+  ['tumbler-bolt','metric'],['saucer-ray','coherent'],['saucer-bolt','coherent']];
  assert.deepEqual(WEAPON_DRAW_VARIANTS,rows.map(r=>r[0]));
  for(const [variant,dialect] of rows){
   assert.equal(weaponSignature(variant).family,dialect,variant);

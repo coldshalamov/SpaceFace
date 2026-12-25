@@ -73,6 +73,11 @@ function starveYard(h, baseEq = 24, fill = 0.05) {
   const market = econ.ensureMarket(YARD);
   market[IRON].baseEq = baseEq;
   market[IRON].stock = baseEq * fill;
+  // Stored-curves market (6fddfd284f): the live shelf is eq + decayed dents, so starve the
+  // shelf itself (the nxi-108 convention), not just its stamped stock mirror.
+  market[IRON].eq = market[IRON].stock;
+  market[IRON].equilibrium = market[IRON].stock;
+  market[IRON].dents = [];
   return market;
 }
 

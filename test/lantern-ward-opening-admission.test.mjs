@@ -64,7 +64,7 @@ function assertActualSubjects(rows, { censuses, combined, plan }) {
     assert.deepEqual(census.geometryBufferIds, uniqueSorted(leaves.map(leaf => `uuid:${leaf.geometry.uuid}`)));
     const programs = uniqueSorted(leaves.flatMap(leaf => (
       Array.isArray(leaf.material) ? leaf.material : [leaf.material]
-    )).map(openingProgramSubjectKey));
+    )).map(material => openingProgramSubjectKey(material)));
     assert.deepEqual(census.programKeys.map(entry => entry.key).sort(), programs);
     for (const program of census.programKeys) {
       assert.equal(program.source, 'producer-material-subject');

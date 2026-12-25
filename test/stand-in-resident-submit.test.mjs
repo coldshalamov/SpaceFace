@@ -26,8 +26,11 @@ function pendingRoot({ markerResident = true, markerVisible = true, hullResident
 test('a visible resident marker keeps a latched pending root on the glass', () => {
   const { root } = pendingRoot();
   assert.equal(rootDrawsResidentStandIn(root), true);
+  // 2fa8ae5736 ("Keep shown bodies visible through render admission") removed the
+  // pipelines/geometry pending gates from shouldSubmitEntityMesh: only concealment
+  // or the camera's glass verdict removes a submitted body now.
   const base = { pipelinesPending: true, geometryPending: true, onLiveGlass: true };
-  assert.equal(shouldSubmitEntityMesh(base), false);
+  assert.equal(shouldSubmitEntityMesh(base), true, 'pending latches no longer blank submission');
   assert.equal(shouldSubmitEntityMesh({ ...base, standInResident: true }), true);
   assert.equal(shouldSubmitEntityMesh({ ...base, standInResident: true, onLiveGlass: false }), false,
     'glass verdict still applies');

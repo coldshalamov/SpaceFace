@@ -249,7 +249,8 @@ test('register and resize semantics preserve resident conduit placement without 
   assert.equal(work.powerWidth, site.powerWidth);
   assert.ok(work.laneWidthPx > site.laneWidthPx, 'probe widths track the active register projection');
   const source = readFileSync(new URL('../src/ui/asteroid/asteroidRenderer3d.js', import.meta.url), 'utf8');
-  const resize = source.slice(source.indexOf('function resize()'), source.indexOf('const ro =', source.indexOf('function resize()')));
+  // 41f97ab3bf renamed the old resize() path to resizeView() in the cached-board-rectangle refactor.
+  const resize = source.slice(source.indexOf('function resizeView()'), source.indexOf('// ---------------------------------------------------------------- rock', source.indexOf('function resizeView()')));
   assert.match(resize, /refreshAuthoredOverlayRegisterMetrics\(\)/);
   assert.doesNotMatch(resize, /(?:rebuildOverlays|acquireWorksConduitTemplates)\s*\(/,
     'resize updates resident probe metrics without topology/template work');

@@ -10,6 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 
 const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const flashKind = Number(source.match(/const SPR_FLASH = (\d+);/)?.[1]);
 const PLAYER_ID = 1;
 const TARGET_ID = 9;
 
@@ -60,12 +61,13 @@ function liveParticles(system, id = 'shard') {
   return Array.from({ length: pool.families[id].highWater }, (_, i) => pool.evaluate(id, i)).filter(Boolean);
 }
 
-test('combat:weakPointHit is subscribed by the renderer', () => {
-  assert.match(source, /add\('combat:weakPointHit'/,
-    'vfx.js must consume combat:weakPointHit');
-});
-
-test('weak-point receipt spawns a directional breach fan, torn-metal streaks, and a juice cue', () => {
+// FX-37 (9c29b716a2) removed the breach fan from this receipt: the arc bonus
+// is announced before routeDamage, so it cannot establish a breach picture —
+// the settled damage hit seats the material fan. The receipt itself now emits
+// only the juice cue and one flash at the exact hit position. (The former
+// source-regex subscription test was wording-only; the bus behaviour below
+// proves the subscription.)
+test('weak-point receipt announces the arc bonus with a flash and juice cue, without inventing a breach', () => {
   const { system, bus } = makeHarness();
   const cues = [];
   bus.on('presentation:vfxCue', (p) => cues.push(p));
@@ -76,28 +78,19 @@ test('weak-point receipt spawns a directional breach fan, torn-metal streaks, an
     pos: { x: 48, z: 0 },
   });
 
-  const particles = liveParticles(system);
-  assert.ok(particles.length >= 8,
-    `weak-point hit must spray breach sparks (got ${particles.length})`);
-  assert.ok(particles.every((particle) => Math.abs(particle.x - 48) < 1.5
-    && Math.abs(particle.z) < 1.5),
-  'breach sparks must originate at the supplied hit point');
-  const outward = particles.filter((particle) => particle.vx > 0
-    && particle.vx >= Math.abs(particle.vz) * 0.75);
-  assert.ok(outward.length >= 8,
-    'breach sparks must fan outward from the target surface normal');
-
-  const streaks = liveParticles(system, 'streak');
-  assert.ok(streaks.length >= 3, 'breach must lay down directional torn-metal streaks');
-  assert.ok(streaks.some((streak) => Math.abs(streak.x - 48) < 1.5
-    && Math.abs(streak.z) < 1.5
-    && streak.ax > 0
-    && streak.ax >= Math.abs(streak.az) * 0.75),
-  'one breach streak must point outward from the supplied hit point');
+  const flashes = (system._spr || []).filter((sprite) => sprite && sprite.alive && sprite.kind === flashKind);
+  assert.ok(flashes.length >= 1, 'weak-point receipt must flash at the hit point');
+  assert.ok(flashes.some((sprite) => Math.abs(sprite.x - 48) < 1.5 && Math.abs(sprite.z) < 1.5),
+    'the flash must sit at the supplied hit point');
+  assert.equal(liveParticles(system).length, 0,
+    'the arc announcement alone must not invent breach shards; the damage hit seats those');
+  assert.equal(liveParticles(system, 'streak').length, 0,
+    'the arc announcement alone must not invent torn-metal streaks');
 
   const cue = cues.find((c) => c.id === 'combat.weakPoint');
   assert.ok(cue, 'a combat.weakPoint juice cue must be emitted');
   assert.equal(cue.magnitude, 2);
+  system.destroy();
 });
 
 test('weak-point receipt with no renderer scene is a no-op', () => {

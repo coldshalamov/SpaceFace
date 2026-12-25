@@ -46,7 +46,9 @@ function boot() {
   return {
     state, ctx, bus, kernel,
     spawn(spec) {
-      const entity = helpers.spawnEntity({ type: 'ship', team: 2, vel: { x: 0, z: 0 },
+      // Hostile hull, not a team-2 civilian: since 955615f78a friendlies are insulated at the
+      // heat prop, and isHostileToPlayer reads team 2 as never hostile.
+      const entity = helpers.spawnEntity({ type: 'ship', team: 1, data: { encounter: {} }, vel: { x: 0, z: 0 },
         mass: 2, radius: 12, hull: 100, hullMax: 100, shield: 0, ...spec });
       entity.physicsBody = { schemaVersion: 1, radius: entity.radius, mass: entity.mass,
         inertiaY: 1, dynamic: true, revision: 0 };

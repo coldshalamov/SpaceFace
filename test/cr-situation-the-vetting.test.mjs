@@ -61,9 +61,12 @@ async function boot(opts = {}) {
   };
   state.player.credits = opts.credits != null ? opts.credits : 5000;
   if (opts.cargo) {
-    for (const [id, qty] of Object.entries(opts.cargo)) {
-      state.player.cargo.items[id] = qty;
-    }
+    // Slot-bag hold (7592bb895f): slots are the truth, items is the derived mirror.
+    // A fresh hold already carries slots: [], so seeding items alone is invisible
+    // to removeCargo — seed the slots and keep the mirror in step.
+    const cargo = state.player.cargo;
+    cargo.slots = Object.entries(opts.cargo).map(([commodityId, qty]) => ({ commodityId, qty }));
+    cargo.items = { ...opts.cargo };
   }
   const events = [];
   for (const name of [

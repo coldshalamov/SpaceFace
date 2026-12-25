@@ -5,7 +5,9 @@
 // dispatch patrol lawmen, and takes the ordinary-combat kill. That response is only lethal once
 // the first-session attacker cap (engagementAuthority MAX_FIRST_SESSION_ATTACKERS=2 until
 // simTime 600) lifts; this test runs the in-cap regime deterministically at 60 Hz instead of
-// waiting out a browser throttle.
+// waiting out a browser throttle. f5a06207f0 (OUTLAW-HOUR) also steps the law up offence
+// by offence in 0.9+ sectors — first hail/fine, second one patrol, third the full
+// response — so boot presets two prior priced offences and this assault is the third.
 //
 // The trigger is the same event weapons emits for a real landed round (combat:damage with the
 // player as attacker and a lawful target); everything downstream — incident, dispatch, doctrine,
@@ -66,6 +68,9 @@ function boot() {
   };
   state.simTime = POST_CAP_SIMTIME;
   state.tick = POST_CAP_SIMTIME * 60;
+  // Two prior priced offences (OUTLAW-HOUR ladder): this assault is the third, the
+  // full-response rung in a 0.98-security jurisdiction.
+  state.player.heatOffenceCount = 2;
   state.player.credits = NEW_GAME.credits;
 
   const stationPos = sectorLocalToGlobalForSector(COALITION_LOCAL, HELIOS);

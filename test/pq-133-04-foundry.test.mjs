@@ -250,6 +250,10 @@ test('ten wave schedules materialize under the unchanged cap and cleanup waits f
       for (const entity of cohort) {
         combat.onHit(createImpactHit({ targetId: entity.id, ownerId: h.state.playerId, damage: 100000,
           damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s', pos: entity.pos }));
+        // 0765a57b7b: hits on not-yet-admitted combatants are held to the next tick
+        // (kernel applyHeldHits) — advance one tick and run prePhysics to land them.
+        h.state.tick += 1;
+        combat.ensureKernel().prePhysics(DT);
         assert.equal(entity.alive, false);
         h.bus.emit('entity:destroyed', { id: entity.id });
       }

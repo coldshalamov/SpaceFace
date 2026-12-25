@@ -164,6 +164,8 @@ test('a carried Again picture submits its matching frame to the requirement with
 
 // I4: a stale CONCRETE key must not ready on the carried draw — the frame the
 // live route submits names the live (null) key, and the requirement refuses it.
+// 3de964c655 ([FND:LOAD-18]): the draw gate now requires preparedForRun(live key),
+// so a key mismatch refuses the draw fail-closed instead of submitting it.
 test('a carried Again draw naming a stale concrete key does not verdict ready', () => {
   const f = fixture();
   const { picture } = getLoadSession(f.owner);
@@ -183,8 +185,8 @@ test('a carried Again draw naming a stale concrete key does not verdict ready', 
     _renderPostRoute: () => { f.draw(); return true; },
     _rendererLifecycle: { setTimeout() {}, guard: fn => fn },
   });
-  assert.equal(f.owner.drawPreparedFrame(), true, 'the prepared carried picture still draws');
-  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.equal(f.owner.drawPreparedFrame(), false, 'a stale-key requirement refuses the carried draw fail-closed');
+  assert.equal(f.owner.state.render.worldSubmittedFrames ?? 0, 0);
   assert.equal(requirement.verdict().kind, 'pending',
     'a frame submitted under a different key never satisfies this requirement');
 });

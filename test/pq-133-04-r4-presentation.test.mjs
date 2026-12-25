@@ -168,7 +168,7 @@ test('reduced settings scale the cue: the caption carries the settings, the even
     plain.bus.flush();
     const plainCaption = plain.records.captions.at(-1);
     assert.ok(plainCaption, 'a player-relevant bank captions');
-    assert.equal(plainCaption.text, 'Shot banked off the surface — ricochet continues.');
+    assert.equal(plainCaption.text, 'Banked it — still flying.');
     assert.equal(plainCaption.reducedMotion, false);
     assert.equal(plainCaption.flashReduced, false);
   } finally { plain.teardown(); }

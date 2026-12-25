@@ -743,7 +743,9 @@ for (const seed of SEEDS) {
     body.pos.copy(pointAt(frame, frame.fronts[0].radius, frame.fronts[0].gapAngle + Math.PI));
     const beforePos = body.pos.clone(), beforeVel = body.vel.clone();
     f.state.simTime = 30; f.state.tick = 1800; f.runtime.update(1 / 60);
-    assert.deepEqual(body.pos, beforePos); assert.deepEqual(body.vel, beforeVel);
+    // Bound entities carry ColumnVec3 column views; compare the motion, not the backing class.
+    assert.deepEqual({ x: body.pos.x, y: body.pos.y, z: body.pos.z }, { x: beforePos.x, y: beforePos.y, z: beforePos.z });
+    assert.deepEqual({ x: body.vel.x, y: body.vel.y, z: body.vel.z }, { x: beforeVel.x, y: beforeVel.y, z: beforeVel.z });
     const command = consumePhysicsCommand(body);
     assert.ok(command?.impulses?.length > 0, 'the actual physicsAuthority receives current, with no direct velocity write');
     assert.ok(command.impulses.every(impulse => magnitude(impulse) <= STORM_LIMITS.maxImpulse + 1e-8));

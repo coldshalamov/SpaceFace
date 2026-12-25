@@ -11,7 +11,10 @@ for (const [speed, method, pay] of [[8, 'sealed_delivery', 600], [11, 'partial_s
     state.run.kind = 'adventure';
     state.story = { beatIndex: 1, flags: {}, campaign47a: createCampaign47aState() };
     const offer = jobs.ensureBoard('station_helios').slots.find(m => m?.storyTag === 'campaign47a:b1:alloy_run');
-    assert.match(offer.brief, /8 m\/s/);
+    // ee437fd663 ("Fly Kessler's load... [FND:CONTENT-BRIEFS-IN-VERBS]") deliberately
+    // rewrote the briefs in verbs: the numeric "8 m/s" is now "walking pace". The
+    // sealed/partial payment behaviour below still docks at the real thresholds.
+    assert.match(offer.brief, /walking pace/);
     assert.ok(jobs.acceptMission(offer.id));
     const ticket = state.missions.active.find(m => m.storyTag === offer.storyTag);
     const { cmdtyId, qty } = ticket.params;

@@ -28,7 +28,8 @@ test('full aboard reserve gives handoff guidance instead of an impossible loose-
   for (const e of [h,r]) {
     const view = charonSupplyPresentation(state, e);
     assert.match(view.compact[1], /6 KITS ABOARD/);
-    assert.match(view.route[1], /handoff.*original cutter.*hull gap of 4 WU.*relative drift within 2 WU\/s/i);
+    // 4051a93264 renamed WU to m in player-facing guidance.
+    assert.match(view.route[1], /handoff.*original cutter.*hull gap of 4 m or less.*relative drift within 2 m\/s/i);
     assert.doesNotMatch(view.route.join(' '), /Bring the original loose|Taking any cancels|slow it and release your tether/);
     assert.match(view.route[1], /No loose reserve remains/);
   }
@@ -40,7 +41,7 @@ test('remaining loose stock names its real receiver, not the barge or cutter', (
     const { state, r } = fixture({ loose, aboard: 6-loose });
     const view = charonSupplyPresentation(state, r);
     assert.match(view.route[1], /Bring the original loose supply pod into hull contact with the original hauler/);
-    assert.match(view.route[1], /drift within 2 WU\/s.*release your tether/);
+    assert.match(view.route[1], /drift within 2 m\/s.*release your tether/);
     assert.doesNotMatch(view.route[1], /No loose reserve remains/);
   }
 });

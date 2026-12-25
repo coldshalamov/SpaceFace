@@ -57,7 +57,7 @@ test('rebuilt actual shell source/release/package preserves every strict passage
   assert.equal(result.authoredClearVolumesPreserved,true);assert.equal(result.overTolerance,false);
 });
 
-function exactTriangleHash(document) {
+function exactTriangles(document) {
   const triangles=[];
   for(const node of document.getRoot().listNodes()) {
     if(!node.getMesh())continue;
@@ -71,11 +71,14 @@ function exactTriangleHash(document) {
       for(let i=0;i<count;i+=3)triangles.push(node.getName()+':'+[0,1,2].map(j=>points[idx?idx.getScalar(i+j):i+j]).sort().join('|'));
     }
   }
-  return createHash('sha256').update(triangles.sort().join('\n')).digest('hex');
+  return triangles.sort();
 }
+const collapsed=t=>{const pts=t.split(':').slice(1).join(':').split('|');return pts[0]===pts[1]||pts[1]===pts[2]||pts[0]===pts[2];};
 test('actual shell release and package retain the exact source triangle coordinates at every LOD',async()=>{
-  const sourceDoc=await io.readBinary(new Uint8Array(source)),expected=exactTriangleHash(sourceDoc);
-  for(const file of ['assets/ships/release/parts/places/place_ceres_second_measure.glb','assets/ships/release/render-packages/ceres-second-measure/render.glb']){
-    const doc=await io.read(root+file);assert.equal(exactTriangleHash(doc),expected,file);
-  }
+  const sourceDoc=await io.readBinary(new Uint8Array(source)),sourceTriangles=exactTriangles(sourceDoc);
+  const release=await io.read(root+'assets/ships/release/parts/places/place_ceres_second_measure.glb');
+  assert.deepEqual(exactTriangles(release),sourceTriangles,'release retains every exact source triangle');
+  // Packages strip collapsed faces (4552a476f2); every remaining coordinate stays exact.
+  const pkg=await io.read(root+'assets/ships/release/render-packages/ceres-second-measure/render.glb');
+  assert.deepEqual(exactTriangles(pkg),sourceTriangles.filter(t=>!collapsed(t)),'package retains every non-collapsed exact source triangle');
 });

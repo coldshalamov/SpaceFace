@@ -415,7 +415,8 @@ test('velocityLanguage exports neither flag name — the flags are gone', () => 
 });
 
 // ---- 6. the export contract (brief §3, exact; extended by fh2-feel-verbs-flight-never-ignores
-// with the stun-spark cadence/status list and the gun-family hull nudge).
+// with the stun-spark cadence/status list and the gun-family hull nudge, and by
+// bc15703227 [FX-HIT-WEIGHT] with KILL_HOLD_S / damageLayer / strikeAxes).
 
 test('feel.js exports exactly the section-3 list plus the flight-honesty additions', () => {
   const expected = [
@@ -429,6 +430,7 @@ test('feel.js exports exactly the section-3 list plus the flight-honesty additio
     'FOV_PUNCH_CAP',
     'FOV_PUNCH_RISE_RATE',
     'GUN_HULL_NUDGE_BY_FAMILY',
+    'KILL_HOLD_S',
     'SL_ALPHA_MAX',
     'SL_FLOW_MAX',
     'SL_LEN_SCALE_MAX',
@@ -443,6 +445,7 @@ test('feel.js exports exactly the section-3 list plus the flight-honesty additio
     'VIG_MOTION_HOLD_S',
     'VIG_REDUCED_PEAK_FLOOR',
     'addFovPunch',
+    'damageLayer',
     'damageVignettePeak',
     'feel',
     'isStunStatusId',
@@ -457,6 +460,7 @@ test('feel.js exports exactly the section-3 list plus the flight-honesty additio
     'stepDamageVignette',
     'stepFovPunch',
     'stepStunSparkCadence',
+    'strikeAxes',
     'traumaFromContact',
   ];
   assert.deepEqual(Object.keys(feelModule).sort(), expected);

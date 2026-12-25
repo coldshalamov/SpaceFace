@@ -23,6 +23,15 @@ function docked({ credits = 10000, hull = 10, heat = 0 } = {}) {
   state.entities.set(player.id, player);
   state.entities.set(station.id, station);
   state.entityList.push(player, station);
+  // 8a4931a8ec ("Land law and traffic on living-world views") made law resolve
+  // stations through the entity index, which is built at sim creation — before
+  // this fixture inserted its entities by hand. Register them in the lanes the
+  // index readers walk, as a real spawn would.
+  if (state.entityIndex) {
+    state.entityIndex.stations?.push(station);
+    state.entityIndex.shipLike?.push(player);
+    state.entityIndex.byStationId?.set(STATION, station);
+  }
   state.player.credits = credits;
   state.player.heat = heat;
   state.ui.docked = true;

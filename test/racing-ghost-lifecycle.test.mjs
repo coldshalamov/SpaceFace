@@ -7,6 +7,7 @@ import { racingOfferFor, raceGateGlobals } from '../src/data/raceLevels.js';
 import { raceRecordKey } from '../src/systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY, readRacingGhost, getRacingGhostPlayback,
   validateRacingGhost, listRacingGhosts, sampleRacingGhost } from '../src/systems/racingGhosts.js';
+import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 
 function fixture(t) {
   const rows = new Map(), storage = {
@@ -16,7 +17,11 @@ function fixture(t) {
   };
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  // LIFE-21 (e3ee0f7162): ghost recording reads the installed profile storage by default.
+  const previousProfile = racingStorage();
+  installRacingProfile(storage);
   t.after(() => {
+    installRacingProfile(previousProfile);
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
   });

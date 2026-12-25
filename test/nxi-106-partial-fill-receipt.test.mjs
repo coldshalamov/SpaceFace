@@ -9,14 +9,19 @@ import assert from 'node:assert/strict';
 import { economy } from '../src/systems/economy.js';
 import { SID, IRON, boot } from './helpers/stationQuotes.mjs';
 
+// Capacity law changed deliberately in 7592bb895f (slot-bag hold): the partial-fill buys
+// below use a full 8-slot bag whose iron stack sits at 16/20, so exactly 4 units fit.
+const WATER = 'cmdty_ice_water'; // bulky filler stacks of 10
+const NEARLY_FULL = { capVolume: 20, items: { [IRON]: 16, [WATER]: 70 } };
+
 test('NXI-106: a partial buy fill keeps one consistent cargo, credit and receipt amount', () => {
-  const { state, econ } = boot({ capVolume: 24, usedVolume: 20 });
+  const { state, econ } = boot(NEARLY_FULL);
   try {
     const creditsBefore = state.player.credits;
     const result = econ.execute(SID, IRON, 'buy', 10, { intentId: 'nxi106-partial-buy' });
     assert.ok(result.ok, 'a partial fill succeeds: ' + result.reason);
     assert.equal(result.qty, 4, 'the result reports the accepted quantity, not the request');
-    const cargoDelta = state.player.cargo.items[IRON] || 0;
+    const cargoDelta = (state.player.cargo.items[IRON] || 0) - 16;
     const creditDelta = creditsBefore - state.player.credits;
     assert.equal(cargoDelta, result.qty, 'cargo gained exactly the accepted quantity');
     assert.equal(creditDelta, result.total, 'credits paid exactly the accepted total');
@@ -35,7 +40,7 @@ test('NXI-106: a partial buy fill keeps one consistent cargo, credit and receipt
 });
 
 test('NXI-106: replaying the partial-fill intent returns the same accepted receipt', () => {
-  const { state, econ } = boot({ capVolume: 24, usedVolume: 20 });
+  const { state, econ } = boot(NEARLY_FULL);
   try {
     const first = econ.execute(SID, IRON, 'buy', 10, { intentId: 'nxi106-replay' });
     assert.ok(first.ok && first.qty === 4);
@@ -44,7 +49,7 @@ test('NXI-106: replaying the partial-fill intent returns the same accepted recei
     assert.equal(second.qty, first.qty, 'the replay reports the same accepted quantity');
     assert.equal(second.total, first.total, 'the replay reports the same settled total');
     assert.equal(second.receipt.quantity, first.receipt.quantity, 'the preserved receipt keeps the accepted amount');
-    assert.equal((state.player.cargo.items[IRON] || 0), 4, 'no double fill');
+    assert.equal((state.player.cargo.items[IRON] || 0), 20, 'no double fill (16 held + 4 accepted)');
   } finally { economy._instance = null; }
 });
 

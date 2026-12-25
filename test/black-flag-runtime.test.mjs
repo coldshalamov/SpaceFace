@@ -291,6 +291,7 @@ test('ordinary spawned cutter relinquishes its real job and traffic roster; park
     assert.equal(traffic._active.includes(cutter.id), false);
     assert.equal(cutter.data.cargoManifest, manifest, 'the finite original cargo object remains aboard');
     assert.equal(cutter.alive, true);
+    rt.player.pos = { ...cutter.pos };
     assert.equal(rt.command('hail', cutter).ok, true); rt.step(1.6);
     assert.equal(rt.command('port', cutter).ok, true); rt.step(1.3);
     assert.equal(rt.command('helm', cutter).ok, true);

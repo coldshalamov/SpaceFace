@@ -52,8 +52,10 @@ function fixtureState({ simTime = 4 * CAL_DAY_S, credits = 500, flags = {}, hold
     world: { currentSectorId: 'sector_vesta_forge' },
     player: {
       credits,
+      // Post-slot-bag (7592bb895f) a full hold is full slots, not full volume:
+      // one slot bound, holding one full stack of something else.
       cargo: holdFull
-        ? { capVolume: 2, usedVolume: 2, items: {} }
+        ? { capVolume: 60, usedVolume: 0, slotCount: 1, slots: [{ commodityId: 'cmdty_food', qty: 20 }], items: { cmdty_food: 20 } }
         : { capVolume: 60, usedVolume: 0, items: {} },
     },
     ui: { docked: true, dockedStationId: SOMMELIER.stationId },

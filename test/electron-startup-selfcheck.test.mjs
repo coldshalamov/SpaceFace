@@ -52,8 +52,12 @@ test('no asar opt-out (OnlyLoadAppFromAsar would break the packaged app)', () =>
   );
 });
 
-test('renderer boundary stays at both windows', () => {
+test('every BrowserWindow keeps the renderer boundary', () => {
   const main = read('electron/main.cjs');
+  // cdcb81d3ba removed the player-store migration window; the game window is the only
+  // BrowserWindow left, so the law is now "every window", counted against constructions.
+  const windows = (main.match(/new BrowserWindow\(/g) || []).length;
+  assert.ok(windows >= 1, 'the shell builds its game window');
   for (const [pattern, label] of [
     [/contextIsolation:\s*true/g, 'contextIsolation: true'],
     [/nodeIntegration:\s*false/g, 'nodeIntegration: false'],
@@ -61,7 +65,7 @@ test('renderer boundary stays at both windows', () => {
     [/webSecurity:\s*true/g, 'webSecurity: true'],
   ]) {
     const count = (main.match(pattern) || []).length;
-    assert.ok(count >= 2, `${label} must be set on both BrowserWindows (game window and second window); found ${count}`);
+    assert.equal(count, windows, `${label} must be set on every BrowserWindow; found ${count} for ${windows} window(s)`);
   }
   assert.doesNotMatch(main, /nodeIntegration:\s*true/, 'no window may enable nodeIntegration');
   assert.doesNotMatch(main, /sandbox:\s*false/, 'no window may disable the sandbox');

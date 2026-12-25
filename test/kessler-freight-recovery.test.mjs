@@ -70,17 +70,22 @@ test('partial actual collection updates the remaining units on the pod tag', () 
   const h = fixture();
   try {
     h.s.player.cargo.capMass = 100;
-    h.s.player.cargo.capVolume = 4; // iron volPerU 1.0 — four units fit
+    // 7592bb895f: the hold is a slot bag and volume is a readout, not a gate
+    // (pickupAcceptance.js: "Cargo's hard limit is the bag's slot count").
+    // Partial collection now comes from the stack cap: iron stacks hold 20,
+    // so with 13 already aboard and one slot, seven more fit.
+    addCargo(h.s, IRON, 13);
+    h.s.player.cargo.slotCount = 1;
     h.m._collectPayload(h.w, h.p);
     h.tick();
-    const held = h.s.player.cargo.items[IRON] || 0;
+    const held = (h.s.player.cargo.items[IRON] || 0) - 13;
     assert.ok(held > 0 && held < 17);
     assert.equal(tag(h.w), receiptTag(h.w, 17 - held), 'the tag follows the drained pool');
     assert.equal(h.w.data.kesslerRead, true, 'weighed identity is preserved');
-    h.s.player.cargo.capVolume = 100;
+    h.s.player.cargo.slotCount = 12;
     h.m._collectPayload(h.w, h.p);
     h.tick();
-    assert.equal(h.s.player.cargo.items[IRON], 17);
+    assert.equal(h.s.player.cargo.items[IRON], 30);
     assert.equal(h.w.alive, false);
   } finally { h.sim.dispose(); }
 });
@@ -174,10 +179,12 @@ test('a persisted weighed pod re-materializes with its tag and refreshes on part
     h.sim.bus.emit('save:loaded', {});
     h.tick();
     assert.equal(tag(restored), receiptTag(restored, 17), 'restore corrects the older stamp-only label');
-    h.s.player.cargo.capVolume = 5;
+    // Slot-stack partial (7592bb895f), as in the first partial test above.
+    addCargo(h.s, IRON, 13);
+    h.s.player.cargo.slotCount = 1;
     h.m._collectPayload(restored, h.p);
     h.tick();
-    const held = h.s.player.cargo.items[IRON] || 0;
+    const held = (h.s.player.cargo.items[IRON] || 0) - 13;
     assert.ok(held > 0 && held < 17);
     assert.equal(tag(restored), receiptTag(restored, 17 - held), 'the restored pod still answers for its real remainder');
     assert.equal(recoveryProps(h.s).length, 0);
@@ -193,10 +200,12 @@ test('an old save with no comparison record and a stale-format tag is tolerated 
     h.w.data.scanLabel = `Iron freight · Scale 4 · plate 18.8t / stamp 20.0t · freight retained`;
     h.tick(); // discovery only — the old tag is preserved, not rewritten
     assert.equal(tag(h.w), 'Iron freight · Scale 4 · plate 18.8t / stamp 20.0t · freight retained');
-    h.s.player.cargo.capVolume = 5;
+    // Slot-stack partial (7592bb895f), as in the first partial test above.
+    addCargo(h.s, IRON, 13);
+    h.s.player.cargo.slotCount = 1;
     h.m._collectPayload(h.w, h.p);
     h.tick();
-    const held = h.s.player.cargo.items[IRON] || 0;
+    const held = (h.s.player.cargo.items[IRON] || 0) - 13;
     assert.ok(held > 0 && held < 17);
     // On first real change the tag is rebuilt from its honest parts — name kept, never minted.
     assert.equal(tag(h.w), receiptTag(h.w, 17 - held, 'Iron freight'));

@@ -31,7 +31,8 @@ test('each authored preview shows its real thresholds and locked prerequisites',
       assert.ok(!offer.choices.some(choice => choice.id.startsWith('attempt:')));
     } else assert.equal(offer.statusFlag, 'ready');
   }
-  assert.match(eventPreviewSpec(state, 'soft_berth').detail, /open mouth.*whole load.*support.*4 u\/s/);
+  // df01ea648d "plain units everywhere": speeds read m/s, not u/s.
+  assert.match(eventPreviewSpec(state, 'soft_berth').detail, /open mouth.*whole load.*support.*4 m\/s/);
   assert.match(eventPreviewSpec(state, 'split_decision').detail, /95%.*80%/);
 });
 

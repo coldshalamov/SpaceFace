@@ -48,25 +48,30 @@ const SAMPLE_TICKS = 240;
 // with a sector the residency plan does NOT keep live (always a leak, budget zero).
 const CENSUS_BUDGET = Object.freeze({
   FULL: {
-    ship: { max: 20, from: '7 wr_npc records (3 resident NPCs, the closed-refinery scavenger, the wreck-field scavenger, plus further sector-tagged spawns), the ambient convoy set (haulers incl. Jorah of the Seam Haul, Rell of the Moisture Column ore carrier, surveyor, escort, salvor, patrol, yard tug, one unassigned convoy), the Second Measure shipbreak crew ship, the Tally-3 claim assessor, Red Kite' },
+    ship: { max: 23, from: '7 wr_npc records (3 resident NPCs, the closed-refinery scavenger, the wreck-field scavenger, plus further sector-tagged spawns), the ambient convoy set (haulers incl. Jorah of the Seam Haul, Rell of the Moisture Column ore carrier, surveyor, escort, salvor, patrol, yard tug, one unassigned convoy), the Second Measure shipbreak crew ship, the Tally-3 claim assessor, Red Kite, the Ninth Mouth rescue barge (53194ad2f4) and later convoy spawns' },
     station: { max: 6, from: 'Ceres Refinery, Belt Outpost, and the 4 sector gates (Helios Prime, Tethys Junction, Pallas Drift, Hyperion Cut)' },
     asteroid: { max: 12, from: 'the geology/activity set on fields f_ceres_1, f_ceres_2, f_ceres_3 (the other ~320 rocks live in asteroidField), 3 kill-machine anvil rocks + 3 encounter terrain-anchor rocks (D207: now sector-tagged at spawn instead of untagged; a third anchor rock landed with the later encounter passes)' },
     fx: { max: 32, from: '16 authored POI markers (Abandoned Driller, Refinery Flare Rack, Inbound Weigh Pin, Throughline Weigh Beacon, 3 Kettle Line, Rookery Prospect, Claim Forty-Tag, Re-stake on Forty, Ash Pin on the Pallas Leg, Cathedral Vigil, Lapsed Claim Cache, Short-Ration Pod, Shaft 7 Stake, Three-Lamp Corner), 5 place-dressing pieces (Throughline Distress Beacon, Disabled Refinery Client, Throughline Bait Wreck, Cathedral Grave Shard, Refinery Cargo Staging Pod), 3 world-site roots (Cinder Sluice, Second Measure, Wreck Cathedral), 4 spectrum landmarks (reflector, relay, gallery rock, beacon), 1 reactive-matter crane, 3 Freight Spine ring markers' },
     wreck: { max: 14, from: 'The Long Berth one-off, Second Measure shipbreak (3 mesh-less targetable clamp components + 5 invisible solid collision-envelope colliders + 3 released payload wrecks = 11), Ceres Refinery Tender, 1 debris wreck' },
-    fauna: { max: 12, from: 'closed_refinery fauna cast (11 scavengers + 1 sessile)' },
-    payload: { max: 16, from: '4 reactive-matter payloads (iron, spar, spring, fuel), 1 yard tug lot, 1 Tally-3 claim crate, 3 salvage-sort/squatter cores (D207: now sector-tagged at spawn instead of untagged), 5 Hinge Works drift bodies (solvent tanks A+B, Morrow / disabled hauler, Iona + Merrit tank crews), the RATCHET Physical Rig Workshop body, 1 transient encounter survivor payload' },
-    beacon: { max: 1, from: 'the furnace intake beacon on the refinery disposal circuit (furnaceIntake + circuitMark)' },
+    fauna: { max: 26, from: 'closed_refinery fauna cast plus the Cinder Nursery alien-ecology fauna (DEBRIS DRIFT / HULL SCARRING drifters, 0625b7b2ab)' },
+    payload: { max: 39, from: '4 reactive-matter payloads (iron, spar, spring, fuel), 1 yard tug lot, 1 Tally-3 claim crate, 3 salvage-sort/squatter cores (D207: now sector-tagged at spawn instead of untagged), 5 Hinge Works drift bodies (solvent tanks A+B, Morrow / disabled hauler, Iona + Merrit tank crews), the RATCHET Physical Rig Workshop body, 1 transient encounter survivor payload, Breakwater Spur site bodies (13, 7b7256122e), Ninth Mouth payloads (3 worklights, fallen rock, receiver radio, 2 shoulders, 53194ad2f4) and rig-workshop winch bodies' },
+    beacon: { max: 16, from: 'the furnace intake beacon on the refinery disposal circuit (furnaceIntake + circuitMark) plus the authored site/encounter beacon sets admitted with Breakwater Spur, Ninth Mouth and rig-workshop content' },
     poi: { max: 4, from: 'Red Kite course marks (timing buoy + 3 gates)' },
     mine: { max: 1, from: '1 closed-refinery salvage-field mine' },
   },
   UNTAGGED: {
-    ship: { max: 5, from: 'the player, 1 sling-ring approach hauler, 2 DMC fleeing-trader encounter ships (the wreck-field scavenger moved to FULL in D207 - it is sector-tagged at spawn now)' },
+    ship: { max: 15, from: 'the player, ambient hauler traffic through the pocket, 2 DMC fleeing-trader encounter ships (the wreck-field scavenger moved to FULL in D207 - it is sector-tagged at spawn now)' },
     asteroid: { max: 5, from: 'transient encounter leftovers only (the kill-machine anvils and terrain anchors moved to FULL in D207 - they are sector-tagged at spawn now)' },
-    payload: { max: 3, from: '1 scavenger-squatter payload (the salvage-sort cores moved to FULL in D207 - they are sector-tagged at spawn now)' },
+    payload: { max: 12, from: '1 scavenger-squatter payload (the salvage-sort cores moved to FULL in D207 - they are sector-tagged at spawn now) plus untagged neighbour-station fuel-tank payloads (Helios Station / Drift Market)' },
+    prop: { max: 4, from: 'Household Fridge encounter props (pl11TheFridge, fd583cc9e5) and transient encounter dressing' },
+    debris: { max: 2, from: 'transient encounter debris in the pocket' },
+    wreck: { max: 1, from: '1 transient encounter wreck leftover' },
+    beacon: { max: 5, from: 'transient encounter beacons in the pocket' },
+    cargo: { max: 1, from: '1 transient encounter cargo pod' },
   },
   REDUCED: {
     station: { max: 11, from: 'Helios Prime (Helios Station, Coalition HQ, 3 gates) + Pallas Drift (Drift Market, Smuggler Den, 4 gates)' },
-    asteroid: { max: 6, from: 'Helios Prime 3 + Pallas Drift 3 field rocks' },
+    asteroid: { max: 7, from: 'Helios Prime 3 + Pallas Drift field rocks (4)' },
   },
   STRAY: {},
 });

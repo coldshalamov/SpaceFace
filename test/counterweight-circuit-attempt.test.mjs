@@ -143,7 +143,9 @@ test('recoverable miss: load stops short of the gate → retry from attach', () 
   assert.equal(journal.attempt.retryCount, 1);
   assert.equal(journal.attempt.legs[3].retries, 1);
   const [entry] = commissionEntries({ counterweightCircuitView: { eventId: def.id, attemptId: 1, journal } });
-  assert.ok(entry.details.some(([label, value]) => label === 'Leg' && value.includes('1 retry')));
+  // 61c9892236 retired the word "retry" from player-facing lines ("offer Try again"):
+  // the journal detail now reads "1 repeat". The retry count itself is pinned above.
+  assert.ok(entry.details.some(([label, value]) => label === 'Leg' && value.includes('1 repeat')));
   // Recreate the same physical swing and complete the previously missed gate.
   const retryFrames = [];
   for (let deg = 180; deg >= -30; deg -= 3) {

@@ -56,7 +56,9 @@ assert.equal(sinkWpn.heatDissip, baseWpn.heatDissip, 'heat dissipation is unscal
 const beamFit = fittingsFromDefaultModules('ship_ironback', ['wpn_beam_laser_m', 'mod_thermal_sink_m']);
 const beam = makeShipEntitySpec('ship_ironback', { isPlayer: true, fittings: beamFit }).data.weapons[0];
 assert.equal(beam.defId, 'wpn_beam_laser_m');
-assert.equal(beam.range, WEAPONS.find(w => w.id === beam.defId).range * 1.4);
+// cd1e1a6b80: a beam has no bolt speed, so it converts HALF the accelerator pct into
+// reach (+40% -> +20%), where a projectile mount above keeps the full 1.40x speed.
+assert.equal(beam.range, WEAPONS.find(w => w.id === beam.defId).range * 1.2);
 assert.equal(getDerivedStats('ship_ironback', beamFit).maxWeaponRange, beam.range, 'fit preview matches beam reach');
 
 console.log('Accelerator (retired thermal sink) module tests passed.');

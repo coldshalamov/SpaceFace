@@ -23,7 +23,7 @@ function actor(id, dynamic, occupantGeneration = 1) {
   };
 }
 
-test('tumble material follows all commands in original order across sleep, wake, and retirement', async () => {
+test('tumble material follows each command in original order across sleep, wake, and retirement', async () => {
   const owner = await nativeOwner();
   const loose = actor(1, true);
   loose.activity = { simTier: SIM_TIER.S2_ABSTRACT };
@@ -53,8 +53,11 @@ test('tumble material follows all commands in original order across sleep, wake,
     writePhysicsControl(fast, { mode: 'tumbling' });
     queuePhysicsImpulse(fast, { x: 1800, z: 0 });
     step(1);
+    // The step applies each row's command and its tumble material in roster
+    // order (aa6c173cd2 merged the passes): per entity the material still
+    // follows its own command, and both streams keep the original order.
     assert.deepEqual(frames[0].events, [
-      ['command', 1], ['command', 2], ['material', 1, true], ['material', 2, true],
+      ['command', 1], ['material', 1, true], ['command', 2], ['material', 2, true],
     ]);
     assert.ok(frames[0].receipts.some(([a, b]) => a === fast.id && b === wall.id));
 
@@ -62,7 +65,7 @@ test('tumble material follows all commands in original order across sleep, wake,
     loose.physicsSleeping = true;
     queuePhysicsImpulse(fast, { x: -60, z: 0 });
     step(2);
-    assert.deepEqual(frames[1].events, [['command', 2], ['material', 1, false], ['material', 2, false]]);
+    assert.deepEqual(frames[1].events, [['material', 1, false], ['command', 2], ['material', 2, false]]);
     assert.equal(owner.records.get(loose.id).body.isSleeping(), true);
 
     queuePhysicsImpulse(loose, { x: 240, z: 0 });
@@ -176,16 +179,20 @@ test('a mixed authored burst retires past the disposal quota and permits ID reus
   }
 });
 
-test('a retained plain projectile still guides and teleports and reconciles changed body authoring', async () => {
+// c807c30c8c ("Bullets leave Rapier: projectiles fly in projectileFlight …
+// body branch deleted") removed native bodies for projectiles entirely: plain
+// and guided rounds alike now fly outside Rapier and never mint a record.
+test('plain and guided projectiles mint no native body — they fly outside Rapier', async () => {
   const owner = await nativeOwner();
   const missile = actor(1, true);
   missile.type = 'projectile';
   missile.data.kind = 'missile';
   missile.physicsBody.ccd = true;
-  const sync = () => owner.syncFromEntityLayers([], [missile], 1);
+  const plain = actor(2, true);
+  plain.type = 'projectile';
+  plain.physicsBody.ccd = true;
+  const sync = () => owner.syncFromEntityLayers([], [missile, plain], 1);
   try {
-    sync();
-    const original = owner.records.get(missile.id);
     const syncRecord = owner._syncRecord;
     let reconciliations = 0;
     owner._syncRecord = function (...args) {
@@ -193,43 +200,31 @@ test('a retained plain projectile still guides and teleports and reconciles chan
       return syncRecord.apply(this, args);
     };
 
+    sync();
+    assert.equal(owner.records.size, 0, 'no native record is minted for a projectile');
+    assert.equal(owner.records.get(missile.id), undefined);
+    assert.equal(owner.records.get(plain.id), undefined);
+
     missile.vel.x = 500;
+    plain.pos.x = 250;
+    plain.flags = { noInterp: true };
     sync();
-    assert.equal(original.body.linvel().x, 500);
-    assert.equal(original.body.isCcdEnabled(), true);
-    missile.pos.x = 250;
-    missile.flags = { noInterp: true };
-    sync();
-    assert.equal(original.body.translation().x, 250);
-    assert.equal(missile.flags.noInterp, false);
-    assert.equal(owner.records.get(missile.id), original);
-    assert.equal(reconciliations, 0);
-
-    missile.physicsBody.revision++;
-    missile.physicsBody.radius = 9;
-    sync();
-    assert.equal(reconciliations, 1);
-    assert.equal(owner.records.get(missile.id).collider.shape.radius, 9);
-
-    missile.physicsBody = { ...missile.physicsBody, radius: 12 };
-    sync();
-    assert.equal(reconciliations, 2);
-    assert.equal(owner.records.get(missile.id).collider.shape.radius, 12);
-
-    missile.data.collisionProxy = 'station_ring_hub';
-    sync();
-    assert.equal(reconciliations, 3);
-    assert.equal(owner.records.get(missile.id).proxyId, 'station_ring_hub');
+    assert.equal(owner.records.size, 0, 'guidance and teleport edits mint nothing either');
+    assert.equal(reconciliations, 0, 'projectile authoring never reaches _syncRecord');
+    assert.equal(missile.vel.x, 500, 'the guided round keeps its authored velocity for projectileFlight');
+    assert.equal(plain.pos.x, 250, 'the plain round keeps its authored pose');
   } finally {
     owner.dispose();
   }
 });
 
-test('ordered projectile sync retains plain mirrors while simultaneous guidance, pose and life changes resolve', async () => {
+test('ordered dynamic sync retains plain bodies while simultaneous guidance, pose and life changes resolve', async () => {
   const owner = await nativeOwner();
+  // c807c30c8c took projectiles out of Rapier entirely; the retained-mirror
+  // contract now belongs to the dynamic bodies the owner actually manages.
   const projectile = (id, generation) => {
     const entity = actor(id, true, generation);
-    entity.type = 'projectile';
+    entity.type = 'wreck';
     Object.assign(entity.physicsBody, { revision: 1, ccd: true });
     return entity;
   };
@@ -261,15 +256,17 @@ test('ordered projectile sync retains plain mirrors while simultaneous guidance,
     visited.length = 0;
     plain.pos.x = 65;
     plain.flags = { noInterp: true };
-    guided.vel.x = 505;
+    guided.pos.x = 120;
+    guided.flags = { noInterp: true };
     revised.physicsBody.revision++;
     revised.physicsBody.radius = 9;
     owner.syncFromEntityLayers([], [plain, guided, nextLife, revised], 1);
-    assert.deepEqual(visited, [plain.id], 'only the teleported plain round is rewritten');
+    assert.deepEqual(visited, [plain.id, guided.id], 'only the teleported bodies are rewritten');
     assert.equal(owner.records.get(plain.id), plainRecord);
     assert.equal(plainRecord.body.translation().x, 65);
-    assert.equal(plainRecord.body.isCcdEnabled(), true);
-    assert.equal(owner.records.get(guided.id).body.linvel().x, 505);
+    // (The old projectile CCD-on assertion died with c807: projectiles have
+    // no body to enable CCD on, and a resting wreck's CCD gate stays off.)
+    assert.equal(owner.records.get(guided.id).body.translation().x, 120);
     assert.notEqual(owner.records.get(nextLife.id), retired);
     assert.equal(owner.records.get(nextLife.id).entity, nextLife);
     assert.equal(owner.records.get(revised.id).collider.shape.radius, 9);

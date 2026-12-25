@@ -196,7 +196,9 @@ test('abort ends the contract without payment and a full hold denies acceptance 
   } finally { host.dispose(); }
   const full = await boot();
   try {
-    full.state.player.cargo.capVolume = 0;
+    // CARGO-BUILD-1 (7592bb895f): hold admission is the slot bag, not capVolume.
+    full.state.player.cargo.slots = [{ commodityId: 'cmdty_polymers', qty: 999 }];
+    full.state.player.cargo.slotCount = 1;
     const id = 'scene:full-hold';
     assert.equal(full.director.requestAuthoredEncounter({ shapeId: SHAPE, encounterId: id,
       sectorId: MACHINE.sectorId, anchor: { ...MACHINE.globalPos } }).ok, true);

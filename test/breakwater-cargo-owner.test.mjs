@@ -324,7 +324,10 @@ for (const cause of ['market-refused', 'setter-refused', 'economy-conflict', 'bo
     const t = await boot('consignment'); try {
       t.receive();
       const market = t.state.economy.markets.station_beltout[commodityId], before = market.stock;
-      if (cause === 'market-refused') delete t.state.economy.markets.station_beltout[commodityId];
+      // ECON-BUILD (6fddfd284f) mints a missing market row on demand, so deleting
+      // the entry no longer refuses; refuse through the real 'untraded' gate by
+      // denying the lazy mint (_liveEntryForWrite), keeping the lot-kept checks.
+      if (cause === 'market-refused') { delete t.state.economy.markets.station_beltout[commodityId]; t.econ._liveEntryForWrite = () => null; }
       if (cause === 'setter-refused') t.owner._setTrafficManifest = () => false;
       if (cause === 'economy-conflict') (t.state.economy.committedIntents ||= {})['freight:breakwater-cargo:consignment'] = {
         receipt: { receiptId: 'breakwater-cargo:consignment', stationId: 'station_beltout', commodityId, qty: 7 } };

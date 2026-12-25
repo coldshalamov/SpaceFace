@@ -34,8 +34,10 @@ test('PQ-155.01: committed ladder stays hour → verb → cost → gate', () => 
   assert.equal(VERB_LADDER_RATES.creditsPerHour, 6000);
   assert.equal(VERB_LADDER_RATES.rpPerHour, 12);
   // The first-contact pool is derived from live data, never written down.
+  // 8f45fdd512 removed the duplicate missions.js copy; canonical beat 0 pays no RP
+  // (credits/rep/part only), so its term is 0 — pool is the two research grants (3+3).
   assert.equal(VERB_LADDER_RATES.earlyRpPool,
-    STORY_BEATS[0].reward.rp
+    (STORY_BEATS[0].reward.rp ?? 0)
     + RESEARCH_GRANTS['anomaly:triangulated'].rp
     + RESEARCH_GRANTS['signal:investigated'].rp);
 });

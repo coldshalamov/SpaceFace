@@ -14,7 +14,7 @@ import { createRunState } from '../src/core/runState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { fields as fieldOwner } from '../src/systems/fields.js';
 import { swarmFortify } from '../src/systems/swarmFortify.js';
-import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { collisionConsequences, stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createGameState } from '../src/core/gameState.js';
 import { physics } from '../src/core/physics.js';
@@ -138,6 +138,13 @@ test('Gravity Beacon gathers eight diving Wasp Swarmers onto a ring — none die
       physicsBody: { schemaVersion: 1, radius: 12, mass: 55, inertiaY: 220, dynamic: true, ccd: false, material: 'debris', revision: 0 },
       data: { majorDebris: true, parentType: 'debris' },
     });
+    // 4820e6e2fc: in Swarm a bump the player did not cause costs no hull, so the preservation
+    // check must fling its wreck the way the game does — the throw stamp plus the player-
+    // energised mark a body the pilot set moving carries (the weapons.js energise stamp),
+    // not a bare authored vel.
+    stampPlayerThrow(sim.state, wreck);
+    wreck.data.energisedUntil = sim.state.simTime + 3;
+    wreck.data.energisedBy = sim.state.playerId;
     for (let tick = 0; tick < 120; tick++) sim.step();
     const thrownKill = killed.find((k) => k.impactorId === wreck.id);
     assert.ok(thrownKill, 'a thrown body must still kill the light hostile it meets');

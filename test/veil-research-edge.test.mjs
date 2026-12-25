@@ -163,6 +163,8 @@ function extractedPlaceResolver() {
     // fh2-u-sector-landmarks added this call to the resolver body; stub it null
     // (no landmark assignment) so the extraction stays runnable.
     resolveSectorWreckLandmark: () => null,
+    // fh2-u-nest-baffle (a8d06fd7ad) added this reference to the resolver body.
+    NEST_BAFFLE_PLACE_ID: 'place_nest_baffle',
     factionBerthById: () => null,
     LATCH_PLACE_FILE: '', CERES_SHIPBREAK_FILES: {},
     CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID: {},

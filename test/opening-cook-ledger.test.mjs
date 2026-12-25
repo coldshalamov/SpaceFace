@@ -211,8 +211,11 @@ test('settled Swarm composition advances the cook while the general upgrade queu
 });
 
 test('Swarm records the actual program table size before its binding snapshot', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening.programTable'[\s\S]*?programs: programs.size/);
+  // The GPU-residency pass moved out of renderer.js into openingGpuResources.js
+  // (c3bf02118d, "Share opening and sector GPU captures..."); the recorded order is
+  // unchanged there: finish the table, record its size, then capture the snapshot.
+  const openingGpu = await readFile(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(openingGpu, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening\.programTable'[\s\S]*?programs: programs\.size/);
 });
 
 test('cookLiveSceneGpu records cook.rockPools across populated, empty, and failing pool passes', async () => {

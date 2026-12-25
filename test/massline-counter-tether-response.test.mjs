@@ -104,7 +104,8 @@ test('a player-relevant counter-tether warning reaches specific HUD and caption 
     assert.equal(alerts[0].text, 'ROPE CUT');
     assert.equal(alerts[0].shape, 'arc');
     assert.equal(captions.length, 1);
-    assert.match(captions[0].text, /preparing to cut/i);
+    // 485b7cb47d plain-words sweep: the caption now reads "They're fixing to cut your rope."
+    assert.match(captions[0].text, /fixing to cut/i);
     assert.equal(captions[0].assertive, true);
   } finally {
     adapters.dispose();

@@ -74,7 +74,7 @@ test('ending the borrowed session admits the original offers without lost opport
   configureRacingCorridorSession(state, false);
   assert.equal(isWorkshopAdventure(state), true);
   assert.equal(workshop.discover(), true);
-  assert.match(state.rigWorkshop.prompt.title, /RATCHET/);
+  assert.match(state.rigWorkshop.prompt.title, /Ratchet/);
   custody.enterSector();
   assert.equal(opportunities.length, 1);
   assert.equal(opportunities[0].encounterId, 'black_flag_empty_seat');
@@ -111,7 +111,7 @@ test('racing admission leaves warning delivery, explicit distress, and existing 
   bus.emit('rigWorkshop:jointBroken', {});
   assert.equal(feedback.length, 1);
   assert.equal(feedback[0].kind, 'warning');
-  assert.match(feedback[0].text, /recover the original loose part/);
+  assert.match(feedback[0].text, /recover the loose part/);
   assert.equal(isBlackFlagAdventure(state), true, 'only offer admission is excluded, not explicit custody actions');
   assert.equal(custody.command({ action: 'distress' }).ok, true);
   assert.equal(distress.length, 1);

@@ -655,19 +655,26 @@ test('ambient admission cannot evict hero residents and owner cleanup is selecti
       0, i, 0, 0, 30, 1, 2, 0.8, 0, '#ffffff', 0, 0, 1, 0, 0.9,
     );
   }
+  // e97fa618f0 retired the CPU streak pool: the GPU streak family is the only trail
+  // path now, so saturation is whatever live count the family holds after the fill.
+  const saturatedStreaks = saturated.system._liveTrailStreakCount;
+  assert.ok(saturatedStreaks > 0, 'the streak family admits residents before the receipt');
   assert.equal(saturated.system._onCeresJobActionReceipt(
     saturated.receipts.get('ceres_seam_miner'),
   ), true);
   saturated.system._updateCeresJobActionVfx(0.01);
-  assert.equal(saturated.system._liveTrailStreakCount, 96);
+  assert.equal(saturated.system._liveTrailStreakCount, saturatedStreaks);
   assert.equal(saturated.system._liveSpriteCount, 256);
-  assert.equal(saturated.system._ts.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
+  assert.equal((saturated.system._ts || []).some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(saturated.system._spr.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
 
   const selective = makeVfxHarness();
-  const unrelatedStreak = selective.system._spawnProjectileTrailStreak(
+  // e97fa618f0: GPU streak receipts carry no CPU-pool .alive flag; the live count is the contract.
+  selective.system._spawnProjectileTrailStreak(
     0, 0, 0, 30, 0.1, 2, 0.8, '#ffffff', 0, 0, 1, 0, 0.6,
   );
+  const unrelatedStreaks = selective.system._liveTrailStreakCount;
+  assert.ok(unrelatedStreaks > 0, 'the unrelated streak is resident before the receipt');
   const unrelatedSprite = selective.system._spawnSprite(
     0, 0, 0, 0, 30, 1, 2, 0.8, 0, '#ffffff', 0, 0, 1, 0, 0.6,
   );
@@ -678,14 +685,14 @@ test('ambient admission cannot evict hero residents and owner cleanup is selecti
   assert.ok(selective.system._stationOperationVfx.batch.count>0);
   selective.system._clearCeresJobActionVfx();
   assert.equal(selective.system._stationOperationVfx.batch.count,0);
-  assert.equal(unrelatedStreak.alive, true);
+  assert.equal(selective.system._liveTrailStreakCount, unrelatedStreaks);
   assert.equal(unrelatedSprite.alive, true);
-  assert.equal(selective.system._ts.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
+  assert.equal((selective.system._ts || []).some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(selective.system._spr.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(selective.system._onCeresJobActionReceipt(receipt), true,
     'owner cleanup clears dedupe as well as only its owned residents');
   selective.bus.emit('sector:enter');
-  assert.equal(unrelatedStreak.alive, false, 'world boundary retires old-world trails');
+  assert.equal(selective.system._liveTrailStreakCount, 0, 'world boundary retires old-world trails');
   assert.equal(unrelatedSprite.alive, false, 'world boundary retires old-world sprites');
   assert.equal(selective.system.inspect().ceresJobActions.active, 0);
   saturated.system.destroy();

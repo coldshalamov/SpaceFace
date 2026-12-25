@@ -42,7 +42,10 @@ test('fresh Crucible starts with a readable gun, bank-shot rig and escape tool',
   // Ruling R5 (design/overhaul/00_RULINGS.md, 2026-11-18): the starter is a competent pistol — dmg 9,
   // heat 6/shot. Cadence and impulse are untouched. Pinned by test/zc-a34-guns-nudge.test.mjs.
   assert.equal(pulse.dmg, 10, 'R5 Pew band (gun-curve bench 2026-11-20)');
-  assert.equal(pulse.rof, 5.5);
+  // Wave B starter buff (5fb64eb12f, fh2-refvid-02): player pulse fires 7.5/s;
+  // npcProfile pins the old 5.5 so every NPC copy stays exactly as before.
+  assert.equal(pulse.rof, 7.5);
+  assert.equal(pulse.npcProfile.rof, 5.5, 'NPC copies keep the pre-buff cadence');
   assert.equal(pulse.impulsePerHit, 84, 'B4 starter 5% cruise impulse is intact');
   assert.equal(pulse.heatPerShot, 6, 'kit-balance vent lever; not a deleted gun');
 });

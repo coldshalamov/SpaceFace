@@ -25,6 +25,7 @@ import { PLAYER_PLASMA_STREAM_RECIPE } from '../src/render/thruster/recipes/plas
 import { PlasmaRibbonPlume } from '../src/render/thruster/ribbon/plasmaRibbons.js';
 import { ContrailTrail } from '../src/render/thruster/ribbon/contrailTrail.js';
 import { PlasmaStreamSystem } from '../src/render/thruster/systems/plasmaStream.js';
+import { HullScorchPool } from '../src/render/weapons/contactMarks.js';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -102,7 +103,21 @@ const AUDITED_FLOAT_TYPE_FILES = new Map([
   ['src/render/programCanon.js', 'flat-normal neutral texture, NEAREST'],
   ['src/render/foundryEnvironment.js', 'HDR decode to Float32 only; the texture it returns is RGBA16F'],
   ['src/render/thruster/systems/plasmaStream.js', 'plasma spine, NEAREST (checked above)'],
+  ['src/render/dynamicBufferRanges.js', 'FloatType is only compared against a buffer type in createRowPublisher; creates no texture'],
+  ['src/render/instanceLayer/instanceLayer.js', 'BatchedMesh finish palette DataTexture: DataTexture defaults are NEAREST/NEAREST (pinned below)'],
+  ['src/render/weapons/contactMarks.js', 'receiverFaces DataTexture read with texelFetch in the vertex shader; NEAREST by DataTexture default (checked below)'],
 ]);
+
+test('audited FloatType DataTextures stay NEAREST (contact-marks faces texture)', () => {
+  const pool = new HullScorchPool(new THREE.Scene(), { capacity: 2 });
+  assert.equal(pool.faces.type, THREE.FloatType, 'expected the float faces texture to be checked');
+  assertFilterableEverywhere(pool.faces, 'contact-marks receiverFaces');
+  assert.match(pool.material.vertexShader, /texelFetch\(receiverFaces/,
+    'receiverFaces must be read by texelFetch, never a filtered lookup');
+  // The instance-layer palette relies on the same DataTexture defaults.
+  const palette = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+  assertFilterableEverywhere(palette, 'DataTexture float default');
+});
 
 function* runtimeSources(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

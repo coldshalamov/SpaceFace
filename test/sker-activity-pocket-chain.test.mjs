@@ -93,7 +93,7 @@ test('the activity-pocket registry includes Sker Haven, and the older sectors ar
   // Older sectors keep their exact contracts.
   assert.equal(CERES_POCKET_ACTOR_SLOT_ORDER.length, 8);
   assert.equal(HELIOS_POCKET_ACTOR_SLOT_ORDER.length, 4);
-  assert.equal(PALLAS_POCKET_ACTOR_SLOT_ORDER.length, 8);
+  assert.equal(PALLAS_POCKET_ACTOR_SLOT_ORDER.length, 10);
 });
 
 test('Sker pockets obey the same band, shape and topology laws Ceres does', () => {

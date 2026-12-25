@@ -9,16 +9,12 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { compactUniformNormalTextures } from '../scripts/lib/compactUniformNormal.mjs';
 
-const sourcePath = new URL('../assets/ships/release/parts/engines/engine_ion_small.glb', import.meta.url);
 const basisJs = new URL('../vendor/addons/libs/basis/basis_transcoder.js', import.meta.url);
 const basisWasm = new URL('../vendor/addons/libs/basis/basis_transcoder.wasm', import.meta.url);
-let normalBytes;
-test.before(async () => {
-  await MeshoptDecoder.ready;
-  const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(fileURLToPath(sourcePath));
-  normalBytes = doc.getRoot().listTextures().find((t) => t.getName() === 'spaceface_neutral_normal_1024').getImage();
-});
+// d3da4017e9 replaced the constant placeholder normal maps on the modular hulls, so the legacy
+// 824-byte payload (sha256 d807ff9d…, the lib's match key) no longer ships in any part asset.
+// Embed it verbatim — the compaction behaviour under test is defined on exactly these bytes.
+const normalBytes = new Uint8Array(Buffer.from('q0tUWCAyMLsNChoKAAAAAAEAAAAABAAAAAQAAAAAAAAAAAAAAQAAAAsAAAACAAAAWAEAACwAAACEAQAAJAAAAAAAAAAAAAAAAAAAAAAAAADFAgAAAAAAAHMAAAAAAAAAAAAQAAAAAACbAgAAAAAAACoAAAAAAAAAAAAEAAAAAAB+AgAAAAAAAB0AAAAAAAAAAAABAAAAAABhAgAAAAAAAB0AAAAAAAAAAEAAAAAAAABFAgAAAAAAABwAAAAAAAAAABAAAAAAAAApAgAAAAAAABwAAAAAAAAAAAQAAAAAAAANAgAAAAAAABwAAAAAAAAAAAEAAAAAAADzAQAAAAAAABoAAAAAAAAAQAAAAAAAAADaAQAAAAAAABkAAAAAAAAAEAAAAAAAAADBAQAAAAAAABkAAAAAAAAAEAAAAAAAAACoAQAAAAAAABkAAAAAAAAAEAAAAAAAAAAsAAAAAAAAAAIAKACmAQEAAwMAAAAAAAAAAAAAAAB/AAAAAAAAAAAA/////x8AAABLVFh3cml0ZXIAQmFzaXMgVW5pdmVyc2FsIDEuNTAAACi1L/0gEIEAABcQ8P+fPOcBAAAAAAAAAAAotS/9IBCBAAAXEPD/nzznAQAAAAAAAAAAKLUv/SAQgQAAFxDw/5885wEAAAAAAAAAACi1L/0gQI0AAEgXEPD/nzznAQACAM2MIANHKLUv/WAAAJUAAEgXEPD/nzznAQACAO2ZFGTgCCi1L/1gAAOVAABIFxDw/5885wEAAgDtZ1aQgSMotS/9YAAPlQAASBcQ8P+fPOcBAAIA7Z/pgQuOKLUv/WAAP50AAEgXEPD/nzznAQACAO1/JgcuOAIotS/9YAD/nQAASBcQ8P+fPOcBAAIA7f+ZGrjgCCi1L/2gAAAEAJwAAEgXEPD/nzznAQACAO3/MzNwwRFFAAAAAQD9/5NPICi1L/2gAAAQAJwAAEgXEPD/nzznAQACAO3/MzNwwRFMAAAIFwEA/P85EAJMAAAIFwEA/P85EAJMAAAIFwEA/P85EAJMAAAIFwEA/P85EAJMAAAIFwEA/P85EAJMAAAIFwEA/P85EAJNAAAIFwEA/P85EAI=', 'base64'));
 
 function fixture({ alsoColor = false, modify = false, used = true } = {}) {
   const doc = new Document(), image = normalBytes.slice();
@@ -67,15 +63,13 @@ test('an explicitly externalized legacy payload keeps its content-addressed iden
   assert.deepEqual(texture.getImage(), image);
 });
 
-test('the compact payload reuses the fin package’s existing neutral image', async () => {
-  const { doc, texture } = fixture();
-  compactUniformNormalTextures(doc);
-  const finPath = new URL('../assets/ships/release/render-packages/fin-wedge/render.glb', import.meta.url);
-  const fin = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(fileURLToPath(finPath));
-  const existing = fin.getRoot().listTextures().find((t) => t.getName().startsWith('spaceface_neutral_normal_4'));
-  assert.ok(existing);
-  assert.deepEqual(texture.getImage(), existing.getImage());
+test('the compact payload is one shared image across packages', () => {
+  // d3da4017e9 replaced the fin package's placeholder too, so byte-identity is now checked
+  // between two independent compactions: every package shares the one compact payload.
+  const first = fixture(), second = fixture();
+  assert.equal(compactUniformNormalTextures(first.doc), 1);
+  assert.equal(compactUniformNormalTextures(second.doc), 1);
+  assert.deepEqual(first.texture.getImage(), second.texture.getImage());
 });
 
 test('all mip levels decode to the same pixels and BC7 blocks as the existing normal map', async () => {

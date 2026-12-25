@@ -402,7 +402,9 @@ test('unheld floor bodies need just one pre-solve sleep read and still wake on a
 
     queuePhysicsImpulse(bodies[1], { x: 77, z: 0 });
     step(1);
-    assert.deepEqual(reads, [4, 4, 2], 'only the moving body and the commanded sleeper sample the next solve');
+    // 62d72683b1 publishes island (sleep) state only on transitions: the commanded sleeper
+    // transitions awake at the impulse, so it samples once — no post-solve re-read.
+    assert.deepEqual(reads, [4, 3, 2], 'only the moving body and the commanded sleeper sample the next solve');
     assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, false, true]);
     assert.ok(bodies[1].vel.x > 0);
   } finally {

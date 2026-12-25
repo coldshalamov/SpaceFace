@@ -242,11 +242,13 @@ test('a loaded sweeper retains its exact cargo and return job through Continue',
     sim.registry.get('world').enterSector('sector_vesta_forge');
     const yard = [...state.entities.values()].find(e => e.type === 'station' && e.data?.stationId === 'station_forge');
     assert.ok(yard);
-    const spec = makeShipEntitySpec('ship_kestrel', { pos: { x: yard.pos.x + 120, z: yard.pos.z }, rot: 0 });
+    // West of the yard: the resident cast ship at yard+162 collects the east-side
+    // fixture pickup on the first step, before the booked sweeper can fly to it.
+    const spec = makeShipEntitySpec('ship_kestrel', { pos: { x: yard.pos.x - 120, z: yard.pos.z }, rot: 0 });
     Object.assign(spec.data, { trafficRole: 'sweeper', worldRecordId: 'sweeper:continue', sectorId: 'sector_vesta_forge' });
     const worker = sim.spawn(spec);
     const pickup = sim.spawn({ type: 'pickup', collides: true, radius: 2, mass: 5,
-      pos: { x: yard.pos.x + 165, z: yard.pos.z },
+      pos: { x: yard.pos.x - 165, z: yard.pos.z },
       data: { kind: 'cargo', commodityId: 'cmdty_scrap_metal', amount: 3 } });
     const owner = sim.registry.get('traffic'); owner._ensureState();
     const empty = owner._emptySalvorManifest(worker, 0); worker.data.cargoManifest = empty;
@@ -305,6 +307,9 @@ test('destroying the loaded worker spills the same finite value into the ordinar
     worker.alive = false;
     sim.bus.emit('entity:killed', { id: worker.id, killerId: 999, type: 'ship',
       pos: { x: worker.pos.x, z: worker.pos.z }, targetHostileToPlayer: false });
+    // Since 6deaab422c the manifest pod mints on the deferred spawn lane at the end
+    // of the step, not inside the kill event — step once to drain it.
+    sim.step(1 / 60);
     const bodies = state.entityList.filter(e => e.alive && e.type === 'payload'
       && e.data?.payloadType === CIVILIAN_MANIFEST_PAYLOAD_TYPE);
     assert.equal(bodies.length, 1);

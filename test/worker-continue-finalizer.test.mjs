@@ -20,9 +20,13 @@ const finalizerAt = source.indexOf('async function finalizeLoadedGame(');
 const finalizer = source.slice(finalizerAt, source.indexOf('\n\nconst _loadingClearColor', finalizerAt));
 const failureAt = source.indexOf('function failGameStart(');
 const failure = source.slice(failureAt, source.indexOf('\nasync function waitForAuthoredPartLibrary', failureAt));
+// 635c7809a1 ([FND:LIFE-35]) also moved the frame-boundary publish wait into
+// finalizeLoadedGame via nextRunFrame (defined just above startNewGame in main.js).
+const nextRunFrameAt = source.indexOf('function nextRunFrame(');
+const nextRunFrameSource = source.slice(nextRunFrameAt, source.indexOf('\n}\n', nextRunFrameAt) + 3);
 const enterFlightAt = source.indexOf('function enterFlightMode(');
 const enterFlightSource = source.slice(enterFlightAt, failureAt);
-assert.ok(bootWiring && finalizerAt >= 0 && failureAt >= 0 && enterFlightAt >= 0);
+assert.ok(bootWiring && finalizerAt >= 0 && failureAt >= 0 && enterFlightAt >= 0 && nextRunFrameAt >= 0);
 
 function deferred() {
   let resolve, reject;
@@ -77,20 +81,26 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     GameStartReadinessError, describeGameStartFailure, createTimeEffects,
     laneSetMode: (state, bus, mode) => { state.mode = mode; },
     laneCommandSink: () => worker ? () => {} : null,
+    requestAnimationFrame: (cb) => setTimeout(cb, 0),
+    cancelAnimationFrame: (ticket) => clearTimeout(ticket),
     SF_DEBUG: false, console: { error: (...args) => logs.push(args) },
   };
-  const finalize = new Function(...Object.keys(deps), `${failure}\n${finalizer}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
+  const finalize = new Function(...Object.keys(deps), `${failure}\n${nextRunFrameSource}\n${finalizer}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   let pending = null;
   let finalizerCalls = 0;
   const helpers = { finalizeLoadedGame(payload) {
     finalizerCalls++;
     return pending = finalize(state, bus, { get: () => null }, guard, payload);
   } };
+  // 635c7809a1 ([FND:LIFE-35]) added currentChannel: () => pageSimHost.current to the extracted
+  // boot wiring; the fixture tracks without an incarnation identity (owner stays null, so the
+  // channel fence in take() is inert), but the callback must still resolve.
+  const pageSimHost = { current: null };
   const track = new Function(
-    'installWorkerContinueTransition', 'state', 'bus', 'runTransitionGuard', 'helpers',
+    'installWorkerContinueTransition', 'state', 'bus', 'runTransitionGuard', 'helpers', 'pageSimHost',
     ...Object.keys(deps), `${failure}\n${bootWiring}\nreturn trackWorkerContinue.track;`,
   )(
-    installWorkerContinueTransition, state, bus, guard, helpers, ...Object.values(deps),
+    installWorkerContinueTransition, state, bus, guard, helpers, pageSimHost, ...Object.values(deps),
   );
   const failureUi = mountStartupFailurePresenter(t, bus, state);
   bus.on('save:error', payload => {

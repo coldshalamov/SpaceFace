@@ -41,7 +41,9 @@ test('cancelled cold Settings preparation never reapplies a non-English URL over
     }
     visit(parse(file, { sourceType: 'module' }));
     assert.ok(action && hide);
-    const owner = { _set() { assert.fail('cancelled setting persisted'); }, _render() {} };
+    // onHide also cancels the open settle animation (e160c16f94); the real
+    // screen object carries _cancelSettle beside onHide, so the fake does too.
+    const owner = { _set() { assert.fail('cancelled setting persisted'); }, _render() {}, _cancelSettle() {} };
     const context = { refs: {}, ctx: { bus: { emit() {} } }, cue() {},
       ensureLocaleReady: source.ensureLocaleReady, setGameLocale: source.setGameLocale };
     const handler = runInNewContext(`(function(){return (${action});})`, context).call(owner);

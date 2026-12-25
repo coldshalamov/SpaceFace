@@ -715,7 +715,16 @@ test('seed 4242: the swap drops three real pickups in the gap; the jettison spra
   for (const piece of dropped) {
     const dRunner = Math.hypot(piece.pos.x - runner.pos.x, piece.pos.z - runner.pos.z);
     const dKeeper = Math.hypot(piece.pos.x - keeper.pos.x, piece.pos.z - keeper.pos.z);
-    assert.ok(Math.min(dRunner, dKeeper) < 40, `the piece lies in the meet gap (${Math.min(dRunner, dKeeper).toFixed(1)} wu)`);
+    // 1261921245: the three pieces land spaced across the whole gap (drift +
+    // perpendicular jitter in trafficCausalChainOps), so the middle piece sits
+    // near the gap centre, not within 40 wu of a hull. It still lies in the gap:
+    // on the runner->keeper segment, or close to a hull.
+    const gx = keeper.pos.x - runner.pos.x, gz = keeper.pos.z - runner.pos.z;
+    const gap2 = gx * gx + gz * gz || 1;
+    const t = ((piece.pos.x - runner.pos.x) * gx + (piece.pos.z - runner.pos.z) * gz) / gap2;
+    const perp = Math.abs((piece.pos.x - runner.pos.x) * gz - (piece.pos.z - runner.pos.z) * gx) / Math.sqrt(gap2);
+    assert.ok(Math.min(dRunner, dKeeper) < 40 || (t >= -0.05 && t <= 1.05 && perp < 30),
+      `the piece lies in the meet gap (min ${Math.min(dRunner, dKeeper).toFixed(1)} wu, t=${t.toFixed(2)}, perp=${perp.toFixed(1)} wu)`);
   }
 
   // The jettison enters ≈163 s: three pieces off the runner's tail.

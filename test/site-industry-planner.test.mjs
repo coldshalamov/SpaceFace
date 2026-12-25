@@ -85,8 +85,11 @@ test('final stock is reserved before any branch can consume it', () => {
 });
 
 test('manufacturing plan is independent of object insertion order', () => {
-  const a = plan({ cmdty_electronics: 1, cmdty_regocrete: 3 });
-  const b = plan({ cmdty_regocrete: 3, cmdty_electronics: 1 });
+  // cmdty_refined_metals has two producers (iron smelt, scrap melt); name the canonical
+  // iron route (ed3e47fdc2 / c0196beddb) so this test stays about insertion order.
+  const opts = { recipeChoice: { cmdty_refined_metals: 'sr_smelt_iron' } };
+  const a = plan({ cmdty_electronics: 1, cmdty_regocrete: 3 }, opts);
+  const b = plan({ cmdty_regocrete: 3, cmdty_electronics: 1 }, opts);
   assert.deepEqual(a, b);
 });
 
@@ -94,7 +97,7 @@ test('inputs, goals and recipe definitions remain untouched', () => {
   const targets = { cmdty_regocrete: 3 };
   const stock = { cmdty_silicate: 2, cmdty_refined_metals: 1 };
   const before = JSON.stringify({ targets, stock, recipes: SITE_RECIPES });
-  plan(targets, { stock });
+  plan(targets, { stock, recipeChoice: { cmdty_refined_metals: 'sr_smelt_iron' } });
   assert.equal(JSON.stringify({ targets, stock, recipes: SITE_RECIPES }), before);
 });
 

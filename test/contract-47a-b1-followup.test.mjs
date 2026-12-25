@@ -93,8 +93,11 @@ function bootAtFirstBerth(t, { tutorialAtDock = false } = {}) {
   state.simTime = 40;
   state.settings.gameplay.tutorialHints = tutorialAtDock;
   if (tutorialAtDock) {
+    // 169e6111a2: a berth-first save that never threw the rope resumes on the rope, so a
+    // pilot genuinely standing at the dock beat carries rope+raider done in the record.
     sim.registry.get('onboarding').deserialize({
       version: 2, active: true, mainRailActive: true, currentBeatKey: 'dock',
+      beatDoneAt: { rope: 1, raider: 1 },
     });
   }
   state.world.currentSectorId = HELIOS;
@@ -106,7 +109,10 @@ function bootAtFirstBerth(t, { tutorialAtDock = false } = {}) {
     data: { fieldId: 'f_helios_starter', asteroidSlotId: 'fixture-47a-slot' } });
   const missions = sim.registry.get('missions');
   missions.newGame();
-  bus.emit('mining:yield', { minerId: state.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: { ...rock.pos } });
+  // ad61020c66: B0 completes by towing the sample body to the dock, not by mining yield.
+  const sampleBody = missions.promoteContract47aSample();
+  state.player.tether = { active: true, targetId: sampleBody.id };
+  bus.emit('tether:latched', { targetId: sampleBody.id, sourceId: state.playerId });
   const dock = (stationId, sectorId) => {
     state.world.currentSectorId = sectorId;
     Object.assign(state.ui, { docked: true, dockedStationId: stationId });
@@ -259,9 +265,9 @@ test('replacement stock restores only the undelivered part of an accounted alloy
 
 test('47-A settlement dispatches the sealed alloy run — §34.7 Book 1 first post', () => {
   const h = harness();
-  h.bus.emit('mining:yield', {
-    commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos },
-  });
+  const sampleBody = h.missions.promoteContract47aSample();
+  h.state.player.tether = { active: true, targetId: sampleBody.id };
+  h.bus.emit('tether:latched', { targetId: sampleBody.id, sourceId: 1 });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
   const activeB1 = () => h.state.missions.active

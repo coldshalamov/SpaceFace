@@ -62,7 +62,7 @@ try{
  assert.ok(offer.actions.some(a=>a.id==='return_gas'),'RETURN GAS reaches public three-action receipt');
  assert.ok(offer.actions.length<=3);assert.ok(offer.lines.length<=2);assert.match(offer.lines.join(' '),/No payment/);assert.match(offer.lines.join(' '),/law/i);
  sim.bus.emit('contactHail:choice',{requestId:offer.requestId,targetId:receiver.id,choice:'return_gas'});assert.ok(response);
- assert.match(response.lines.join(' '),/3u BACK ABOARD FOR TETHYS/);
+ assert.match(response.lines.join(' '),/3 units BACK ABOARD FOR TETHYS/);
  const result={qty:3};
  assert.equal(receiver.data.cargoManifest.totalQty,12);assert.equal(pod.data.amount,0);
  step(2);assert.equal(s.player.tether.active,false,'normal entity retirement releases the used line');

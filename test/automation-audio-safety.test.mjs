@@ -26,7 +26,7 @@ test('standard Chromium and Electron automation launches are hard-muted without 
   await safe.chromium.launchPersistentContext('C:\\profile', { args: ['--mute-audio'] });
   await safe._electron.launch(electronOptions);
 
-  assert.deepEqual(calls[0][1].args, ['--mute-audio', '--ignore-gpu-blocklist']);
+  assert.deepEqual(calls[0][1].args, ['--mute-audio', '--headless=new', '--use-angle=d3d11', '--enable-gpu', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows']);
   assert.deepEqual(calls[1][2].args, ['--mute-audio'], 'an existing mute switch must not duplicate');
   assert.deepEqual(calls[2][1].args, ['--mute-audio', '.']);
   assert.deepEqual(browserOptions.args, ['--ignore-gpu-blocklist'], 'browser options remain caller-owned');

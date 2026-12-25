@@ -7,6 +7,7 @@ import { recordedKitId } from '../src/ui/screens/resultsSheet.js';
 import { announceBindingConflict } from '../src/ui/screens/settings.js';
 import { save, slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
 import { sanitizeWindowState } from '../electron/windowState.cjs';
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { fakeDom, textLines } from './helpers/fake-dom.mjs';
 
 test('statistics keeps career kills consistent with its cause rows and names current law', () => {
@@ -69,7 +70,9 @@ test('recovery receipts exist before UI subscribers and survive a lazily mounted
 
 test('imported thumbnails obey the same decoded byte bound as newly saved thumbnails', () => {
   const thumbnail = 'data:image/png;base64,' + 'a'.repeat(40 * 1024);
-  const card = slotCardFromEnvelopeData('2', { fmt: 'spaceface-save', version: 1, data: { player: {}, world: {}, meta: {} }, thumbnail });
+  // 5614a66ba2 (SAVE-S6): envelopes below v26 are refused whole, so this import probe
+  // must carry a supported version to exercise the thumbnail bound itself.
+  const card = slotCardFromEnvelopeData('2', { fmt: 'spaceface-save', version: CURRENT_VERSION, data: { player: {}, world: {}, meta: {} }, thumbnail });
   assert.equal(card.thumbnail, undefined);
 });
 

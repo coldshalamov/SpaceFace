@@ -61,12 +61,13 @@ async function scene() {
     attachments: sim.registry.get('combat').kernel.attachments };
 }
 
-test('native 18 tonne original preserves Mule55 and starter Line T0; full cohort is measured', async () => {
+test('native 18 tonne original preserves Mule33 and starter Line T0; full cohort is measured', async () => {
   const t = await scene(); t.step(3);
   const native = t.sim.registry.get('physics')._sg02;
   assert.equal(resolvePhysicsBodySpec(t.pod).mass, 18);
   assert.equal(native.records.get(t.pod.id).body.mass(), 18);
-  assert.equal(native.records.get(t.carrier.id).body.mass(), 55);
+  // c2fd2b609b SHIP-TRIAD-1 set Mule mass 55->33 to separate the starter ships in flight.
+  assert.equal(native.records.get(t.carrier.id).body.mass(), 33);
   assert.equal(lineThrowTierForBody(t.pod), 0);
   assert.equal(lineCanThrow(0, t.pod), true);
   assert.equal(t.latch.hullMax, 60);

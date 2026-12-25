@@ -38,7 +38,8 @@ test('a fresh records wall counts zeros and the next real mark, in plain words',
   const text = rows.map((row) => `${row.label} ${row.value} ${row.next}`).join('\n');
   assert.match(text, /Distance flown 0 m/);
   assert.match(text, /Jumps 0 Next: make one jump/);
-  assert.match(text, /Swing releases 0 Next: let go at the top of a swing/);
+  // Renamed to 'Timed throws' by 7940c9b23f ("name throws ... consistently").
+  assert.match(text, /Timed throws 0 Next: let go at the top of a swing/);
   assert.match(text, /Status Clean/);
   assert.match(text, /Heat 0%/);
   assert.doesNotMatch(text, /not yet|razor|Massline/i);

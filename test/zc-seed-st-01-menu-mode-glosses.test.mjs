@@ -24,11 +24,14 @@ test('all six non-primary mode verbs carry a one-line gloss', () => {
 test('the glosses say what the mode is, not the verb again', () => {
   // The failure ST-01 fixes is a bare label; a gloss that merely repeats the label is a stub.
   assert.ok(!/^(Help|Archive|Circuits|Sandbox|Physics challenges|Crucible)$/i.test(MENU_MODE_GLOSSES.physics));
-  assert.match(MENU_MODE_GLOSSES.crucible, /survival/i);
-  assert.match(MENU_MODE_GLOSSES.circuits, /race.*time trials/i);
-  assert.match(MENU_MODE_GLOSSES.sandbox, /flight/i);
-  assert.match(MENU_MODE_GLOSSES.physics, /orbital/i);
-  assert.match(MENU_MODE_GLOSSES.archive, /codex/i);
+  // b25c53d8f8 ("mode lines in plain promises") rewrote every gloss on purpose — 'A scored
+  // ten-wave survival run' became 'Short scored fights', and so on down the table — so these
+  // match the plain promises the title now shows, not the pre-rewrite copy.
+  assert.match(MENU_MODE_GLOSSES.crucible, /scored.*fights/i);
+  assert.match(MENU_MODE_GLOSSES.circuits, /timed.*runs/i);
+  assert.match(MENU_MODE_GLOSSES.sandbox, /fly/i);
+  assert.match(MENU_MODE_GLOSSES.physics, /orbit/i);
+  assert.match(MENU_MODE_GLOSSES.archive, /intro.*stories/i);
 });
 
 test('both rendered verb groups read the gloss table (wiring slice)', () => {

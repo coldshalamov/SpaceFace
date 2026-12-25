@@ -46,6 +46,14 @@ function makeDom() {
         return child;
       },
       append(...kids) { for (const kid of kids) this.appendChild(kid); },
+      // masslineHud.bracketWordSize builds its kbd + separator + verb with replaceChildren
+      // (22c0661ccd8); a real element reports the joined words as its
+      // textContent, so the stub does the same or the bracket read below sees ''.
+      replaceChildren(...kids) {
+        for (const child of [...this.children]) this.removeChild(child);
+        for (const kid of kids) this.appendChild(kid);
+        this.textContent = this.children.map((child) => child.textContent || '').join('');
+      },
       prepend(child) { return this.insertBefore(child, this.children[0] || null); },
       removeChild(child) {
         this.children = this.children.filter((entry) => entry !== child);

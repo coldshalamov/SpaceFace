@@ -1,7 +1,8 @@
 // NXB-030 — Prove three existing hull sidegrades through actual physical jobs.
 //
 // The packet's demand: hull choice should be decided by the work, not by a stat sheet.
-// Three real starter identities (Hitch / Pelican / Wasp), three existing reachable jobs
+// Three real starter identities (Hitch / Mule / Shiv, recast by SHIP-TRIAD-1
+// 86877f7594), three existing reachable jobs
 // with distinct demands (a freight leg, a precision tow-recovery, a short fight), all
 // answered through the owners that actually run them:
 //
@@ -11,8 +12,8 @@
 //   ui/presenters/engineeringPreview presentModuleFitPreview — the live module fit preview
 //
 // The packet's repair rides along: the live fit preview rows used to advertise a Hitch
-// turn-rate edge over the Pelican that the kernel never produces (both hulls are governed
-// at the same 2.45 yaw ceiling). The preview now reads the live channels, and the test
+// turn-rate edge over the Mule that the kernel never produces (both hulls are governed
+// at the same yaw ceiling). The preview now reads the live channels, and the test
 // proves the advertised rows equal the live values — including a thruster refit where
 // the advertised turn-rate gain is real.
 
@@ -76,8 +77,8 @@ const STARTERS = NEW_GAME_STARTERS.map((s) => ({
 }));
 const byName = (name) => STARTERS.find((b) => b.name === name);
 const HITCH = byName('Hitch');
-const PELICAN = byName('Pelican');
-const WASP = byName('Wasp');
+const MULE = byName('Mule');
+const SHIV = byName('Shiv');
 
 const playerWithMass = (massT) => ({
   id: 'player',
@@ -148,7 +149,7 @@ test('NXB-030 fixture honesty: three real starter builds, three live board jobs'
 
 // ---------------------------------------------------------------------------
 
-test('NXB-030 freight leg: same loaded mass through the kernel, Pelican carries it best', () => {
+test('NXB-030 freight leg: same loaded mass through the kernel, Mule carries it best', () => {
   const loaded = STARTERS.map((b) => ({ build: b, derived: derivedFor(b, FREIGHT_MASS_T) }));
 
   for (const { build, derived } of loaded) {
@@ -168,23 +169,24 @@ test('NXB-030 freight leg: same loaded mass through the kernel, Pelican carries 
   }
 
   const hitch = loaded.find((x) => x.build === HITCH).derived;
-  const pelican = loaded.find((x) => x.build === PELICAN).derived;
-  const wasp = loaded.find((x) => x.build === WASP).derived;
+  const mule = loaded.find((x) => x.build === MULE).derived;
+  const shiv = loaded.find((x) => x.build === SHIV).derived;
 
-  // Pelican's mass-oriented package: the largest hold and the drive that keeps the most
-  // of its rated push once the ore is aboard — kernel-verified, not spec-sheet.
-  assert.ok(pelican.cargoCap > hitch.cargoCap * 2, 'Pelican holds 2.6x the Hitch');
-  assert.ok(pelican.cargoCap > wasp.cargoCap * 5, 'Pelican holds 5.4x the Wasp');
-  assert.ok(forwardAccelFor(pelican) > forwardAccelFor(hitch),
-    'under identical ore, the Pelican shoves harder than the Hitch');
-  assert.ok(pelican.massLoadFactor > hitch.massLoadFactor, 'Pelican sheds the least authority');
-  assert.ok(pelican.massLoadFactor > wasp.massLoadFactor);
+  // Mule's mass-oriented package: the largest hold, and once the ore is aboard it
+  // sheds the least authority of the three — kernel-verified, not spec-sheet.
+  assert.ok(mule.cargoCap > hitch.cargoCap * 2, 'Mule holds over 3x the Hitch');
+  assert.ok(mule.cargoCap > shiv.cargoCap * 5, 'Mule holds over 7x the Shiv');
+  assert.ok(mule.massLoadFactor > hitch.massLoadFactor, 'Mule sheds the least authority under load');
+  assert.ok(mule.massLoadFactor > shiv.massLoadFactor);
 
-  // The counterweight: that mass is the cost. The Pelican is the heaviest and its dash
-  // impulse is the weakest — the freight pick pays in sprint and slam response.
-  assert.ok(pelican.operationalMass > hitch.operationalMass);
-  assert.ok(pelican.boost.dashImpulse < wasp.boost.dashImpulse);
-  assert.ok(pelican.boost.dashImpulse < hitch.boost.dashImpulse);
+  // The counterweight: that mass is the cost. The Mule is the heaviest and its loaded
+  // push is the weakest — the freight pick pays in shove. Its bow dash is the strongest
+  // of the trio (the Bowl signature), which is a ram answer, not freight speed.
+  assert.ok(mule.operationalMass > hitch.operationalMass);
+  assert.ok(forwardAccelFor(mule) < forwardAccelFor(hitch),
+    'under identical ore, the loaded Mule shoves softer than the Hitch');
+  assert.ok(mule.boost.dashImpulse > hitch.boost.dashImpulse);
+  assert.ok(mule.boost.dashImpulse > shiv.boost.dashImpulse);
 });
 
 // ---------------------------------------------------------------------------
@@ -210,26 +212,29 @@ test('NXB-030 precision recovery: tow margin, reel rate and the turning circle',
   }
 
   const hitch = results.find((x) => x.build === HITCH);
-  const pelican = results.find((x) => x.build === PELICAN);
-  const wasp = results.find((x) => x.build === WASP);
+  const mule = results.find((x) => x.build === MULE);
+  const shiv = results.find((x) => x.build === SHIV);
 
-  // Pelican owns the line: most tow headroom plus the heavy winch's faster reel.
-  assert.ok(pelican.tow > wasp.tow && wasp.tow > hitch.tow, 'tow class orders Pelican > Wasp > Hitch');
-  assert.ok(pelican.derived.tetherReelRateMult > 1.5, 'the winch is fitted, not implied');
-  assert.ok(hitch.derived.tetherReelRateMult === 1 && wasp.derived.tetherReelRateMult === 1,
-    'the other hulls reel at base rate — the Pelican advantage is a fitted module');
+  // The light Shiv drags the most; Hitch and Mule share the same tow class.
+  assert.ok(shiv.tow > hitch.tow && shiv.tow > mule.tow, 'tow class: Shiv out-drags both');
+  assert.ok(Math.abs(hitch.tow - mule.tow) < 0.1, 'Hitch and Mule tow in the same class');
+  // The reel advantage is the Hitch hull signature now (618585de03), not a fitted
+  // module: its Reel trick carries reelRateMult 1.5, the others carry no reel trick.
+  assert.equal(HITCH.def.signature?.reelRateMult, 1.5, 'the Hitch signature reels half again as fast');
+  assert.notEqual(MULE.def.signature?.reelRateMult, 1.5, 'the Mule has no reel signature');
+  assert.notEqual(SHIV.def.signature?.reelRateMult, 1.5, 'the Shiv has no reel signature');
 
-  // The honest split on the same job: the Wasp owns the turning circle and the Hitch
-  // owns the shortest precision stop — the Pelican is not the answer everywhere.
-  assert.ok(wasp.radius < pelican.radius, 'Wasp turns tighter at precision speed');
-  assert.ok(Math.abs(hitch.radius - pelican.radius) < EPS,
-    'Hitch and Pelican share the same governed turn — the old spec-sheet gap is gone');
-  assert.ok(hitch.stopDistance < wasp.stopDistance, 'lightest hull stops shortest');
+  // The honest split on the same job: the Shiv owns the turning circle and the Mule
+  // owns the shortest precision stop — no hull takes the whole recovery.
+  assert.ok(shiv.radius < mule.radius && mule.radius < hitch.radius,
+    'precision turn orders Shiv < Mule < Hitch');
+  assert.ok(mule.stopDistance < hitch.stopDistance && hitch.stopDistance < shiv.stopDistance,
+    'the heavy Mule stops shortest at precision speed');
 });
 
 // ---------------------------------------------------------------------------
 
-test('NXB-030 short fight: Wasp carries the fight the Pelican cannot', () => {
+test('NXB-030 short fight: Shiv carries the fight the Mule cannot', () => {
   const entries = STARTERS.map((b) => {
     const derived = derivedFor(b);
     const weapons = buildWeaponList(b.def, b.fittings, true, derived);
@@ -237,8 +242,8 @@ test('NXB-030 short fight: Wasp carries the fight the Pelican cannot', () => {
     return { build: b, derived, weapons, fire };
   });
   const hitch = entries.find((x) => x.build === HITCH);
-  const pelican = entries.find((x) => x.build === PELICAN);
-  const wasp = entries.find((x) => x.build === WASP);
+  const mule = entries.find((x) => x.build === MULE);
+  const shiv = entries.find((x) => x.build === SHIV);
 
   // Every hull can take the contract — none is locked out of the fight.
   for (const e of entries) {
@@ -247,25 +252,28 @@ test('NXB-030 short fight: Wasp carries the fight the Pelican cannot', () => {
     assert.ok(e.derived.shieldMax > 0, `${e.build.name} carries a shield`);
   }
 
-  // Wasp's combat package wins on every fight axis the kernel and fittings expose.
-  assert.equal(wasp.weapons.length, 2);
+  // The fight axes split: the Shiv wins speed, turn and guns; the Mule wins
+  // durability, dash and the ram plate. Neither takes the whole fight.
+  assert.equal(shiv.weapons.length, 2);
   assert.equal(hitch.weapons.length, 1);
-  assert.equal(pelican.weapons.length, 1);
-  assert.ok(wasp.derived.hullMax + wasp.derived.shieldMax > pelican.derived.hullMax + pelican.derived.shieldMax);
-  assert.ok(pelican.derived.hullMax + pelican.derived.shieldMax > hitch.derived.hullMax + hitch.derived.shieldMax);
-  assert.ok(governedFightSpeedFor(wasp.derived) > governedFightSpeedFor(hitch.derived));
-  assert.ok(governedYawRateFor(wasp.derived) > governedYawRateFor(pelican.derived));
-  assert.ok(wasp.derived.boost.dashImpulse > hitch.derived.boost.dashImpulse);
-  assert.ok(wasp.derived.ramDamageDealtMult > 1 && hitch.derived.ramDamageDealtMult === 0);
+  assert.equal(mule.weapons.length, 1);
+  assert.ok(mule.derived.hullMax + mule.derived.shieldMax > hitch.derived.hullMax + hitch.derived.shieldMax);
+  assert.ok(hitch.derived.hullMax + hitch.derived.shieldMax > shiv.derived.hullMax + shiv.derived.shieldMax);
+  assert.ok(governedFightSpeedFor(shiv.derived) > governedFightSpeedFor(hitch.derived));
+  assert.ok(governedFightSpeedFor(shiv.derived) > governedFightSpeedFor(mule.derived));
+  assert.ok(governedYawRateFor(shiv.derived) > governedYawRateFor(mule.derived));
+  assert.ok(mule.derived.boost.dashImpulse > hitch.derived.boost.dashImpulse);
+  assert.ok(shiv.derived.ramDamageDealtMult > 1 && mule.derived.ramDamageDealtMult > 1
+    && hitch.derived.ramDamageDealtMult === 0);
 
-  // Kernel-verified: the Wasp's yaw command really is higher in flight.
-  const waspStep = kernelStep(wasp.derived, { throttle: 1, turn: 1 });
+  // Kernel-verified: the Shiv's yaw command really is higher in flight.
+  const shivStep = kernelStep(shiv.derived, { throttle: 1, turn: 1 });
   const hitchStep = kernelStep(hitch.derived, { throttle: 1, turn: 1 });
-  assert.ok(waspStep.telemetry.targetYawRate > hitchStep.telemetry.targetYawRate);
+  assert.ok(shivStep.telemetry.targetYawRate > hitchStep.telemetry.targetYawRate);
 
-  // The trade is real: the Wasp's 120u hold is the smallest on the roster — it wins
-  // the fight and loses the freight leg it cannot carry as deep.
-  assert.ok(wasp.derived.cargoCap < hitch.derived.cargoCap);
+  // The trade is real: the Shiv's 120u hold is the smallest on the roster — it wins
+  // the speed fight and loses the freight leg it cannot carry as deep.
+  assert.ok(shiv.derived.cargoCap < hitch.derived.cargoCap);
 });
 
 // ---------------------------------------------------------------------------
@@ -282,15 +290,15 @@ test('NXB-030 no build is best everywhere — and none is mandatory', () => {
 
   // Each build surrenders at least one headline axis.
   const h = derivedFor(HITCH);
-  const p = derivedFor(PELICAN);
-  const w = derivedFor(WASP);
+  const p = derivedFor(MULE);
+  const w = derivedFor(SHIV);
   assert.ok(h.cargoCap < p.cargoCap, 'Hitch gives up hold capacity');
-  assert.ok(h.boost.dashImpulse < w.boost.dashImpulse, 'Hitch gives up dash');
-  assert.ok(p.boost.dashImpulse < h.boost.dashImpulse, 'Pelican gives up sprint');
-  assert.ok(buildWeaponList(PELICAN.def, PELICAN.fittings, true, p).length <
-    buildWeaponList(WASP.def, WASP.fittings, true, w).length, 'Pelican gives up guns');
-  assert.ok(w.cargoCap < p.cargoCap && w.cargoCap < h.cargoCap, 'Wasp gives up freight depth');
-  assert.ok(w.tetherReelRateMult === 1, 'Wasp gives up the reel rate');
+  assert.ok(h.boost.dashImpulse < p.boost.dashImpulse, 'Hitch gives up dash');
+  assert.ok(forwardAccelFor(p) < forwardAccelFor(h), 'Mule gives up push');
+  assert.ok(buildWeaponList(MULE.def, MULE.fittings, true, p).length <
+    buildWeaponList(SHIV.def, SHIV.fittings, true, w).length, 'Mule gives up guns');
+  assert.ok(w.cargoCap < p.cargoCap && w.cargoCap < h.cargoCap, 'Shiv gives up freight depth');
+  assert.ok(w.hullMax + w.shieldMax < h.hullMax + h.shieldMax, 'Shiv gives up durability');
 });
 
 // ---------------------------------------------------------------------------

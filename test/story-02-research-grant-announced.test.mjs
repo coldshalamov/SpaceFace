@@ -61,7 +61,7 @@ test('STORY-02: a grant raises one alert line naming the source', () => {
   });
   const lines = h.said.filter((p) => p.channel === 'alert');
   assert.equal(lines.length, 1, 'one line for the grant');
-  assert.match(lines[0].text, /\+3 RP/);
+  assert.match(lines[0].text, /\+3 research/);
   assert.match(lines[0].text, /first anomaly/i);
   assert.equal(lines[0].id, 'alert:research:first-anomaly');
 });

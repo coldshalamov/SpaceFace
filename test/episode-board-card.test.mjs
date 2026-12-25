@@ -150,7 +150,8 @@ test('the card reads place, cast, answer, pay and item from the record through t
   assert.equal(presentation.castLine, describeCast(cast));
   assert.match(presentation.castLine, /rushing pack/);
   assert.match(presentation.castLine, /strafing passes/);
-  assert.match(presentation.castLine, /heavy that is terrain/);
+  // eda7eb4d08 reworded the wall job line to "a plated heavy".
+  assert.match(presentation.castLine, /plated heavy/);
   assert.equal(presentation.answerLine, castAnswer(plan));
   assert.equal(presentation.rewardCr, 1400);
   assert.equal(presentation.rewardItemName, entityLabel('module:mod_ram_plate'));

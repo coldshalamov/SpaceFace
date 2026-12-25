@@ -105,7 +105,9 @@ test('the picker gates on band, champion and eligibility law', () => {
     assert.ok(isSwarmBossWave(w));
     assert.equal(swarmBroodLateReserve(w, () => 0.5), null, `champion wave ${w} keeps no reserve`);
   }
-  for (const w of [31, 37, 55]) {
+  // 341f9e9e1f: past round 30 a boss walks every fifth round, so 55 is a champion row now
+  // (null above) and the deep-reserve samples sit on ordinary rounds either side of it.
+  for (const w of [31, 37, 56]) {
     const deep = swarmBroodLateReserve(w, () => 0.9);
     assert.ok(deep, `wave ${w} holds a deep reserve`);
     const fam = swarmBroodLateFamily(deep.familyId);

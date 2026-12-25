@@ -37,7 +37,7 @@ function fixture() {
   });
   const encoded = [], durableWrites = [], events = [];
   owner.bus.on('save:error', event => events.push(event));
-  owner._startAutosaveEncoding = (_job, capture) => { encoded.push(capture.data); return true; };
+  owner._startAutosaveEncoding = (job) => { encoded.push(job.capture.data); return true; };
   owner._beginAutosaveTransaction = () => { durableWrites.push('transaction'); throw new Error('unexpected durable write'); };
   owner._writeSlot = () => { durableWrites.push('slot'); throw new Error('unexpected durable write'); };
   const flush = () => {
