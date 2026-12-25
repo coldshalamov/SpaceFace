@@ -39,26 +39,11 @@ export const PL_259_PAID_STAMP = 'plantsPl259PaidUntil';
 export const PL_259_BILLED_STAMP = 'plantsPl259BilledUntil';
 export const PL_259_OFFER_STAMP = 'plantsPl259OfferedFor';
 
-/** Pure: is this hull genuinely broken down (root/data flags, plant distress, or disabled drive)? */
-export function isBrokenDown(e, state = null) {
+/** Pure: is this hull genuinely broken down (the real distress stamps traffic writes)? */
+export function isBrokenDown(e) {
   if (!e || e.alive === false || e.type !== 'ship') return false;
-  if (e.disabled === true || e.flags?.disabled === true || e.flags?.derelict === true) return true;
   const d = e.data || {};
-  if (d.disabled || d.derelict || d.engineDead || d.deadInWater || d.surrendered
-    || d.driveDead || d.driveDisabled) return true;
-  if (d.plants && typeof d.plants === 'object') {
-    for (const key in d.plants) {
-      const row = d.plants[key];
-      if (row && typeof row === 'object' && row.disabled === true) return true;
-    }
-  }
-  const runtime = state?.combat?.entities?.[e.id];
-  if (runtime) {
-    if (runtime.capabilities?.drive === false) return true;
-    const drive = runtime.subsystems?.subsystem_drive;
-    if (drive?.destroyed === true || drive?.effectiveDisabled === true) return true;
-  }
-  return false;
+  return !!(d.disabled || d.derelict || d.engineDead || d.deadInWater || d.surrendered);
 }
 
 export function createPl259SpareAndShare() {
@@ -172,7 +157,7 @@ export function createPl259SpareAndShare() {
       let pod = null;
       let podD = SPARE_TUNING.reachWu;
       for (const e of plantRoomBodies(s)) {
-        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e, s) && e.pos) {
+        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e) && e.pos) {
           const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
           if (d <= needyD) { needyD = d; needy = e; }
         }
@@ -201,7 +186,7 @@ export function createPl259SpareAndShare() {
       this._served.add(p.pickupId);
       const now = this._now();
       const collector = s.entities && s.entities.get ? s.entities.get(p.collectorId) : null;
-      if (p.collectorId !== s.playerId && isBrokenDown(collector, s)) {
+      if (p.collectorId !== s.playerId && isBrokenDown(collector)) {
         // The cooldown is per hull: a deed is three docks chalked PAID, not three docks per
         // pod — the same broken hull re-fed inside the offer-memory window earns no more.
         const lastDeedAt = this._deeds.get(offer.forHullId);
