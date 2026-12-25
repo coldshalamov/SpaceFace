@@ -41,9 +41,21 @@ export const pl14DoNotTilt = {
     lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._podId = null;
     this._lastSector = null;
+    this._delivered = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
+    // A new or loaded game recycles ids: the ones held here would name other bodies.
+    const forget = () => {
+      this._podId = null;
+      this._lastSector = null;
+      // A pod already delivered this game is not seeded again by loading: it pays once.
+      this._seeded = this._delivered;
+    };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, forget);
+    for (const event of ['game:new', 'game:newGame']) {
+      on(event, () => { this._delivered = false; this._seeded = false; });
+    }
     on('tether:whipImpact', (p) => {
       const s = this.state;
       if (!s || !p) return;
@@ -97,6 +109,7 @@ export const pl14DoNotTilt = {
       && !pod.data.delivered
       && Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= PL14_TUNING.deliveryRangeWu) {
       pod.data.delivered = true;
+      this._delivered = true;
       const knocks = pod.data.knockCount | 0;
       if (knocks === 0) {
         if (this.bus) {

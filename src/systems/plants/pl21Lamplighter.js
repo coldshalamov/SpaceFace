@@ -3,6 +3,8 @@
 // yourself and it lights. Lazy-spawns ONLY inside the activation radius — the 47-A replay path
 // never comes near, so zero spawns and zero RNG draws off-route.
 
+import * as lifecycle from '../plantLifecycle.js';
+
 export const PL21_LAMP_LIT_EVENT = 'plants:pl21:lampLit';
 export const PL21_DARK_REACHED_EVENT = 'plants:pl21:darkLampReached';
 export const PL21_DARK_LIT_EVENT = 'plants:pl21:darkLampLit';
@@ -35,6 +37,18 @@ export const pl21Lamplighter = {
     this._litIndex = 0;
     this._nextLitAt = 0;
     this._stalled = false;
+    this._unsubs = [];
+    // A new or loaded game recycles ids: the ones held here would name other bodies.
+    const forget = () => {
+      this._spawned = false;
+      this._skiffId = null;
+      this._lampIds = [];
+      this._darkLampId = null;
+      this._litIndex = 0;
+      this._nextLitAt = 0;
+      this._stalled = false;
+    };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) lifecycle.listenIfPresent(this)(event, forget);
   },
 
   update(dt, state) {
@@ -125,6 +139,7 @@ export const pl21Lamplighter = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

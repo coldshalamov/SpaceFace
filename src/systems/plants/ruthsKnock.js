@@ -62,7 +62,9 @@ export const ruthsKnockPlant = {
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('massline:throw', (p) => this._onThrow(p));
-    on('sector:exit', () => { this._knocks = new Map(); this._heldOnce = new Set(); });
+    for (const event of ['sector:exit', 'game:new', 'game:newGame', 'save:loaded']) {
+      on(event, () => { this._knocks = new Map(); this._heldOnce = new Set(); });
+    }
   },
 
   update: eventOnly,
@@ -145,10 +147,11 @@ export const ruthsKnockPlant = {
     const player = s.entities && s.entities.get(s.playerId);
     if (!player || !player.pos || !inGarden(player.pos, garden.pos)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    // the wreck you Line: the live thrown payloadId (or legacy aimTargetId), or the wreck beside you
+    // the wreck you Line: the live thrown payloadId (or legacy aimTargetId). Only a throw that
+    // names no body falls back to the wreck beside you, so slinging something else judges nothing.
     const thrownId = p.payloadId != null ? p.payloadId : p.aimTargetId;
     let wreck = thrownId != null ? this._wreck(thrownId) : null;
-    if (!wreck && player.pos) {
+    if (thrownId == null) {
       const wrecks = queryLane(s, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
       for (let i = 0; i < wrecks.length; i++) {
         const e = wrecks[i];

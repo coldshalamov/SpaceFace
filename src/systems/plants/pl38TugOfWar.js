@@ -39,6 +39,17 @@ export const pl38TugOfWar = {
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
     on('physics:impact', (p) => this._onImpact(p));
+    // A new or loaded game recycles ids: the ones held here would name other bodies.
+    const forget = () => {
+      this._spawned = false;
+      this._crateId = null;
+      this._pirateIds = [];
+      this._ropeCut = false;
+      this._thirdRopeLatchPos = null;
+    };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, forget);
+    // Loading is not a way to be paid twice: only another game opens the payout again.
+    for (const event of ['game:new', 'game:newGame']) on(event, () => { this._rewarded = false; });
   },
 
   update(dt, state) {

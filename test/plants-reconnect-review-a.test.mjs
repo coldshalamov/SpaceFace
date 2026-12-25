@@ -7,6 +7,12 @@ import { createPl367LingeringLift, liftPositions, deadStationSpec, LINGERING_LIF
 import { createChalkSeat, seatsFor, marketRingRadiusFor, CHALK_SEAT_TUNING, PL_287_SAT_EVENT } from '../src/systems/plants/chalkSeat.js';
 import { pl32MailbagChutes, PL32_TUNING } from '../src/systems/plants/pl32MailbagChutes.js';
 import { pl87Copycat, PL87_TRIED_EVENT } from '../src/systems/plants/pl87Copycat.js';
+import { pl14DoNotTilt, PL14_TUNING } from '../src/systems/plants/pl14DoNotTilt.js';
+import { pl17OldRacer, PL17_TUNING } from '../src/systems/plants/pl17OldRacer.js';
+import { pl21Lamplighter, PL21_TUNING } from '../src/systems/plants/pl21Lamplighter.js';
+import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTow.js';
+import { pl38TugOfWar, PL38_TUNING } from '../src/systems/plants/pl38TugOfWar.js';
+import { ruthsKnockPlant, RUTHS_TUNING, PLANTS_RUTHS_KNOCK_EVENT } from '../src/systems/plants/ruthsKnock.js';
 
 function boot(plant, sectorId, at) {
   const bus = createBus();
@@ -114,4 +120,60 @@ test('PL-87: a new or loaded game does not inherit the kid', () => {
   h.run(1);
   assert.equal(stranger.data.landedSlingshot, undefined);
   pl87Copycat.destroy();
+});
+
+for (const [label, plant, sectorId, at, idField] of [
+  ['PL-14', pl14DoNotTilt, PL14_TUNING.homeSectorId, PL14_TUNING.homePos, '_podId'],
+  ['PL-17', pl17OldRacer, 'sector_tethys_junction', PL17_TUNING.laneStart, '_racerId'],
+  ['PL-21', pl21Lamplighter, 'sector_helios_prime', PL21_TUNING.anchor, '_skiffId'],
+  ['PL-33', pl33FuneralTow, 'sector_pallas_drift', PL33_TUNING.anchor, '_towId'],
+  ['PL-38', pl38TugOfWar, 'sector_io_reach', PL38_TUNING.anchor, '_crateId'],
+]) {
+  test(`${label}: after a load it lets go of the old ids`, () => {
+    const h = boot(plant, sectorId, at);
+    h.run(1);
+    const oldId = plant[idField];
+    assert.ok(oldId != null, 'spawned');
+    h.bus.emit('save:loaded', {});
+    const stranger = { id: oldId, type: 'station', alive: true, pos: { x: at.x + 5, z: at.z + 5 }, vel: { x: 0, z: 0 }, data: {} };
+    h.state.entities.set(oldId, stranger);
+    h.run(3);
+    assert.deepEqual(stranger.pos, { x: at.x + 5, z: at.z + 5 });
+    assert.deepEqual(stranger.vel, { x: 0, z: 0 });
+    assert.notEqual(plant[idField], oldId);
+    plant.destroy();
+  });
+}
+
+test('PL-168: slinging something that is not a wreck judges no wreck', () => {
+  const h = boot(ruthsKnockPlant, RUTHS_TUNING.sectorId, { x: 0, z: 0 });
+  const garden = { id: RUTHS_TUNING.stationId, type: 'station', alive: true, pos: { x: 0, z: 0 }, data: { stationId: RUTHS_TUNING.stationId } };
+  const wreck = { id: 50, type: 'wreck', alive: true, pos: { x: 40, z: 0 }, data: {} };
+  const rock = { id: 51, type: 'asteroid', alive: true, pos: { x: 30, z: 0 }, data: {} };
+  for (const e of [garden, wreck, rock]) { h.state.entities.set(e.id, e); h.state.entityList.push(e); }
+  const said = h.count(PLANTS_RUTHS_KNOCK_EVENT);
+  h.bus.emit('massline:throw', { payloadId: 51 });
+  assert.equal(said.length, 0);
+  h.bus.emit('massline:throw', { payloadId: 50 });
+  assert.equal(said.length, 1);
+  ruthsKnockPlant.destroy();
+});
+
+test('PL-14: a delivered pod pays once, loading does not seed another', () => {
+  const h = boot(pl14DoNotTilt, PL14_TUNING.homeSectorId, PL14_TUNING.homePos);
+  const paid = h.count('economy:grantCredits');
+  h.run(1);
+  const pod = h.state.entities.get(pl14DoNotTilt._podId);
+  h.state.world.currentSectorId = 'sector_phoebe_echo';
+  h.player.pos.x = pod.pos.x; h.player.pos.z = pod.pos.z;
+  h.run(1);
+  assert.equal(paid.length, 1);
+  h.bus.emit('save:loaded', {});
+  h.state.world.currentSectorId = PL14_TUNING.homeSectorId;
+  h.run(1);
+  assert.equal(pl14DoNotTilt._podId, null);
+  h.bus.emit('game:newGame', {});
+  h.run(1);
+  assert.ok(pl14DoNotTilt._podId != null, 'another game gets its pod');
+  pl14DoNotTilt.destroy();
 });

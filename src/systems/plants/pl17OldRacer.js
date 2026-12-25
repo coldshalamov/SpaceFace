@@ -33,6 +33,14 @@ export const pl17OldRacer = {
     this._matchS = 0;
     this._pacing = false;
     this._beaten = false;
+    // A new or loaded game recycles ids: the ones held here would name other bodies.
+    const forget = () => {
+      this._racerId = null;
+      this._matchS = 0;
+      this._pacing = false;
+      this._beaten = false;
+    };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) lifecycle.listenIfPresent(this)(event, forget);
   },
 
   update(dt, state) {

@@ -1,6 +1,7 @@
 // PL-33 The funeral tow — a slow tow crosses Rib Street in Pallas and every lamp in the harbor
 // dims. Dim yours and be nodded to. Boost past it and Rib Street remembers.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL33_RESPECTED_EVENT = 'plants:pl33:respected';
@@ -38,6 +39,16 @@ export const pl33FuneralTow = {
     this._crossing = false;
     this._crossingDone = false;
     this._dimHoldS = 0;
+    this._unsubs = [];
+    // A new or loaded game recycles ids: the ones held here would name other bodies.
+    const forget = () => {
+      this._spawned = false;
+      this._towId = null;
+      this._crossing = false;
+      this._crossingDone = false;
+      this._dimHoldS = 0;
+    };
+    for (const event of ['game:new', 'game:newGame', 'save:loaded']) lifecycle.listenIfPresent(this)(event, forget);
   },
 
   update(dt, state) {
@@ -112,6 +123,7 @@ export const pl33FuneralTow = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;
