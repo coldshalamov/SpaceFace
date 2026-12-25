@@ -162,6 +162,25 @@ test('compliance uses the economy scan seam, suppresses only the legacy customs 
   assert.equal(lawfulInspectionStatusText(fixture.patrol, fixture.state), 'LAW · HOLD CLEAR');
 });
 
+test('a spoof the patrol sees through is said out loud', () => {
+  const fixture = boot({ cargoItems: { cmdty_narcotics: 2 } });
+  const toasts = [];
+  fixture.bus.on('toast', (payload) => toasts.push(payload));
+  const prompt = createLawfulInspectionPrompt({ state: fixture.state, bus: fixture.bus });
+  const active = offer(fixture.sim);
+  assert.ok(active);
+  fixture.state.player.lawfulInspection.active.spoofChance = 1e-9;
+  fixture.bus.emit('lawfulInspection:choose', { caseId: active.id, choice: 'spoof', source: 'test' });
+  assert.deepEqual(toasts.filter((t) => /forged manifest detected/.test(t.text)).map((t) => t.kind), ['warn']);
+  // The weir reads a hold in passing and has no card at all.
+  fixture.bus.emit('law:voice', { id: 'law:weir-read:helios_weir', text: 'CUSTOMS CORRIDOR: manifest read.' });
+  assert.equal(toasts.at(-1).text, 'CUSTOMS CORRIDOR: manifest read.');
+  // Lines a card already shows stay on the card.
+  fixture.bus.emit('law:voice', { id: 'lawful-inspection:bribed:x', text: 'Move along.' });
+  assert.equal(toasts.some((t) => t.text === 'Move along.'), false);
+  prompt.destroy();
+});
+
 test('contraband discovery is correlated but confiscated, fined, struck, and heated only by existing owners', () => {
   const fixture = boot({ cargoItems: { cmdty_narcotics: 3 } });
   const log = eventLog(fixture.bus, ['contraband:scanned', 'lawfulInspection:resolved']);

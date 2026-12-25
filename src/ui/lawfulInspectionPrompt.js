@@ -78,6 +78,15 @@ export function createLawfulInspectionPrompt(ctx = {}) {
   bus.on('lawfulInspection:offered', offered);
   bus.on('lawfulInspection:scanning', scanning);
   bus.on('lawfulInspection:resolved', resolved);
+  // Every other authored law line is shown by a law card or a receipt. These two had neither:
+  // a spoof the patrol saw through, and a weir that read the hold as the ship passed.
+  const spoken = (payload) => {
+    const id = String(payload?.id || '');
+    const spoofFailed = id.startsWith('lawful-inspection:spoof-fail:');
+    if (!payload?.text || (!spoofFailed && !id.startsWith('law:weir-read:'))) return;
+    bus.emit('toast', { text: payload.text, kind: spoofFailed ? 'warn' : 'info', ttl: RESULT_TTL_S });
+  };
+  bus.on('law:voice', spoken);
   // sector:exit / game:new / game:load are deck-owned transitions now.
 
   return {
@@ -87,7 +96,7 @@ export function createLawfulInspectionPrompt(ctx = {}) {
     choose: () => false,
     tick: () => {},
     destroy: () => {
-      for (const [event, handler] of [['lawfulInspection:offered', offered], ['lawfulInspection:scanning', scanning], ['lawfulInspection:resolved', resolved]]) {
+      for (const [event, handler] of [['lawfulInspection:offered', offered], ['lawfulInspection:scanning', scanning], ['lawfulInspection:resolved', resolved], ['law:voice', spoken]]) {
         try { bus.off && bus.off(event, handler); } catch (_) {}
       }
     },
