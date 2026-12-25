@@ -3907,11 +3907,11 @@ export const onboarding = {
       wing.data.ai.forcePlayerTarget = false;
       wing.data.ai.huntPlayer = false;
       // A running hull that has lost sight of the pilot flies to its order's anchor, so the anchor
-      // lies past the exit range, straight away from the pilot. At the wing's own seat it brought
-      // the wing back to its post a minute later.
+      // lies far past the exit range, straight away from the pilot: the wing is then still flying
+      // while the exit fades it out. A near or own-seat anchor left it parked in reach for good.
       const pilot = this.state.entities?.get?.(this.state.playerId)?.pos || wing.pos;
       const dx = wing.pos.x - pilot.x, dz = wing.pos.z - pilot.z;
-      const reach = EGRESS.distanceWu * 1.5 / (Math.hypot(dx, dz) || 1);
+      const reach = EGRESS.distanceWu * 5 / (Math.hypot(dx, dz) || 1);
       wing.data.ai.activity = normalizeActivity({
         kind: ActivityKind.DISENGAGE,
         reason: 'onboarding_raid:withdrawn',

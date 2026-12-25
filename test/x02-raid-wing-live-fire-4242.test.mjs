@@ -15,6 +15,8 @@ import { createStrangerPilot, createServices } from '../scripts/lib/bench/playth
 const DT = 1 / 60;
 const CAP_TICKS = 60 * 220;
 const OBSERVE_TICKS = 60 * 90; // a parked wing drifts home at about a minute
+const FOLLOW_TICKS = 60 * 20;
+const FOLLOW_GAP = 600; // wu, inside the range at which a runner counts as gone
 const STUB_LEDGER = {
   recordTrade() {}, recordCreditsNoSale() {}, recordDecision() {}, recordNote() {}, sampleVerbs() {},
 };
@@ -133,7 +135,17 @@ test('X-02: the latch on the raider sends the wing away without a shot or a law 
   const present = () => wing.alive !== false && state.entities.get(wing.id) === wing;
   const gap = () => Math.hypot(wing.pos.x - player.pos.x, wing.pos.z - player.pos.z);
   let lastGap = gap();
+  // The pilot shadows it for a while, then gives up and sits there: it must still get away.
+  const spot = { x: player.pos.x, z: player.pos.z };
+  const follow = () => {
+    const d = Math.hypot(wing.pos.x - spot.x, wing.pos.z - spot.z);
+    if (d <= FOLLOW_GAP) return;
+    spot.x = wing.pos.x - (wing.pos.x - spot.x) * FOLLOW_GAP / d;
+    spot.z = wing.pos.z - (wing.pos.z - spot.z) * FOLLOW_GAP / d;
+  };
   for (let i = 0; i < OBSERVE_TICKS && present(); i++) {
+    if (i < FOLLOW_TICKS) follow();
+    player.pos.x = spot.x; player.pos.z = spot.z;
     runtime.runTicks(1, DT);
     if (present()) lastGap = gap();
   }
