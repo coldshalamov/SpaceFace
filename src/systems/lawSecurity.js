@@ -4451,16 +4451,14 @@ export const lawSecurity = {
       stationId: weir.stationId || null,
       factionId: 'faction_scn',
     });
+    const scan = this._economy()?.runScan?.({
+      stationId: weir.stationId || null,
+      factionId: 'faction_scn',
+      source: 'customs_weir',
+    });
+    // A slipped read ends in no clear, waived or seizure notice: its own id lets the page say it.
     this._say('alert', weir.readText || 'CUSTOMS WEIR: manifest read — transit logged.',
-      `law:weir-read:${weir.id}`, 'faction_scn');
-    const economySystem = this._economy();
-    if (economySystem && typeof economySystem.runScan === 'function') {
-      economySystem.runScan({
-        stationId: weir.stationId || null,
-        factionId: 'faction_scn',
-        source: 'customs_weir',
-      });
-    }
+      `law:weir-${scan?.evaded ? 'evaded' : 'read'}:${weir.id}`, 'faction_scn');
   },
 
   _dwellWeirPods(step, state, weir) {

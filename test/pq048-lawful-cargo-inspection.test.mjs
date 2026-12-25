@@ -12,6 +12,7 @@ import { customsPrompt } from '../src/ui/customsPrompt.js';
 import { createLawfulInspectionPrompt } from '../src/ui/lawfulInspectionPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { lawfulInspectionStatusText } from '../src/ui/targetPanel.js';
+import { HELIOS_CUSTOMS_WEIR } from '../src/world/customsWeir.js';
 
 const HELIOS = 'sector_helios_prime';
 const SCN = 'faction_scn';
@@ -179,6 +180,32 @@ test('a spoof the patrol sees through is said out loud', () => {
   fixture.bus.emit('law:voice', { id: 'lawful-inspection:bribed:x', text: 'Move along.' });
   assert.equal(toasts.some((t) => t.text === 'Move along.'), false);
   prompt.destroy();
+});
+
+// Drive the real reader: a slow hull held inside the Helios gate until the read completes.
+function readAtHeliosWeir(detectionChance) {
+  const center = HELIOS_CUSTOMS_WEIR.center;
+  const fixture = boot({ playerPos: center, patrolPos: { x: center.x + 9000, z: center.z },
+    patrolLawful: false, cargoItems: { cmdty_narcotics: 2 } });
+  const toasts = [];
+  fixture.bus.on('toast', (payload) => toasts.push(payload.text));
+  const prompt = createLawfulInspectionPrompt({ state: fixture.state, bus: fixture.bus });
+  const economySystem = fixture.sim.registry.get('economy');
+  economySystem.auditorScanChance = () => detectionChance;
+  economySystem._rng = () => 0.5;
+  const scans = eventLog(fixture.bus, ['player:scannedByPatrol']);
+  const law = fixture.sim.registry.get('lawSecurity');
+  for (let i = 0; i < 8; i++) law._updateCustomsWeir(0.5, fixture.state);
+  delete economySystem.auditorScanChance;
+  delete economySystem._rng;
+  prompt.destroy();
+  assert.equal(scans['player:scannedByPatrol'].length, 1, 'the weir read the hold once');
+  return toasts.filter((text) => text.startsWith('CUSTOMS CORRIDOR'));
+}
+
+test('a weir read the smuggler slips still says it happened, and a caught one says it once', () => {
+  assert.deepEqual(readAtHeliosWeir(0), [HELIOS_CUSTOMS_WEIR.readText]);
+  assert.deepEqual(readAtHeliosWeir(1), [], 'the seizure notice reports a caught read');
 });
 
 test('contraband discovery is correlated but confiscated, fined, struck, and heated only by existing owners', () => {
