@@ -14,9 +14,11 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+# A run that has started always finishes: with cancel-on-push, a busy day never completes one.
+# Pushes made meanwhile collapse into a single queued run of the newest commit.
 concurrency:
   group: all-tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
