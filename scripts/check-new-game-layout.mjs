@@ -78,10 +78,16 @@ try {
     try {
       await openNewGameWithKeyboard(page, server.baseUrl);
       result.gpu = await readGpuIdentity(page);
-      await page.screenshot({ path: join(OUT_DIR, result.screenshot), fullPage: false });
-
       const newGameModal = await collectModalSemantics(page);
       assertModalSemantics(viewport, newGameModal, 'newGame');
+
+      // One press starts the run, so Launch has the focus on arrival and name, difficulty and seed fold
+      // under a closed Options word. Open it from the keyboard, then measure and walk the whole form.
+      await focusButtonWithKeyboard(page, 'Options', '[data-screen="newGame"] .sf-ng-options__sum');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelector('[data-screen="newGame"] .sf-ng-options')?.open === true,
+        null, { timeout: 15000 });
+      await page.screenshot({ path: join(OUT_DIR, result.screenshot), fullPage: false });
 
       result.metrics = await collectLayoutMetrics(page);
       assertLayout(viewport, result.metrics);
@@ -89,15 +95,16 @@ try {
       result.tabOrder = await verifyNewGameTabOrder(page);
       assert.deepEqual(
         result.tabOrder.map((entry) => entry.control),
-        // Kit order (Task B §1.1): name, the live difficulty word, seed, New seed, then the foot:
-        // Back, then Launch (the one primary word, last in the foot). Both actions are direct Tab stops.
-        ['pilot-name', 'difficulty', 'universe-seed', 'new seed', 'back', 'launch'],
+        // Kit order (Task B §1.1): the Options word, name, the live difficulty word, seed, New seed, then
+        // the foot: Back, then Launch (the one primary word, last in the foot). Both actions are direct Tab stops.
+        ['options', 'pilot-name', 'difficulty', 'universe-seed', 'new seed', 'back', 'launch'],
         `${viewport.width}x${viewport.height}: New Game tab order must reach both actions directly`,
       );
+      // The opened form may scroll its own body; the panel holding the actions may not move.
       assert.equal(
-        result.tabOrder.every((entry) => entry.panelScrollTop === 0 && entry.bodyScrollTop === 0),
+        result.tabOrder.every((entry) => entry.panelScrollTop === 0),
         true,
-        `${viewport.width}x${viewport.height}: keyboard traversal must not scroll the setup body or panel`,
+        `${viewport.width}x${viewport.height}: keyboard traversal must not scroll the setup panel`,
       );
 
       if (viewport === VIEWPORTS[0]) {
@@ -201,7 +208,7 @@ async function openNewGameWithKeyboard(page, url = null) {
   await waitForVisible(page, '[data-screen="newGame"]', 'New Game');
   await page.waitForFunction(() => {
     const panel = document.querySelector('[data-screen="newGame"]');
-    return panel && panel.querySelector('input[type="text"]') === document.activeElement;
+    return !!panel && panel.querySelector('.sf-ng-launch') === document.activeElement;
   }, null, { timeout: 15000 });
 }
 
@@ -223,7 +230,7 @@ async function focusButtonWithKeyboard(page, label, selector = null) {
 async function verifyNewGameTabOrder(page) {
   const order = [];
   order.push(await focusedControlSnapshot(page));
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     order.push(await focusedControlSnapshot(page));
   }
@@ -244,6 +251,7 @@ async function focusedControlSnapshot(page) {
     const buttons = panel ? Array.from(panel.querySelectorAll('button')) : [];
     let control = active === name ? 'pilot-name' : active === difficulty ? 'difficulty' : 'unknown';
     if (active === seed) control = 'universe-seed';
+    if (active?.matches?.('.sf-ng-options__sum')) control = 'options';
     if (buttons.includes(active)) control = active.textContent.trim().toLowerCase();
     if (difficultyWords && active && difficultyWords.contains(active)) control = 'difficulty';
     return {
