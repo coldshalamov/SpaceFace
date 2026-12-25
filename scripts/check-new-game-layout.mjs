@@ -500,9 +500,10 @@ function isDisposedPreviewRequest(issue) {
     && /^Request failed blob:.*net::ERR_ABORTED$/i.test(String(issue.text || ''));
 }
 
+// Chromium reports the drawer's empty replies (an absent slot, an accepted write) as cancelled requests.
 function isHandledStoreProbeAbort(issue) {
   return issue && issue.type === 'error'
-    && String(issue.text || '').includes('__spaceface_player_store')
+    && String(issue.text || '').includes('__spaceface_saves')
     && String(issue.text || '').includes('net::ERR_ABORTED');
 }
 
