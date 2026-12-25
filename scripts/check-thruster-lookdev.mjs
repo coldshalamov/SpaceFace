@@ -4,13 +4,13 @@
  *
  * Does NOT trust unit tests alone. Captures headless rear + rear¾ shots, then
  * asserts from live PlasmaStreamSystem geometry:
- *   1) trail tip is aft of the nozzle (not nose-forward / backwards)
- *   2) history path has enough samples for a real wake (not a nozzle stub)
- *   3) drawn strip span is long enough to read as a trail
- *   4) the exhaust plume itself is drawn and long enough
+ *   1) history path has enough samples for a real wake (not a nozzle stub)
+ *   2) drawn strip span is long enough to read as a trail
+ *   3) the exhaust plume itself is drawn and long enough
+ * It does not check which way the trail points. Judge that in the shots.
  *
- * (4) exists because 1-3 only ever measured the history filament, which is the thin stylistic
- * thread — not the exhaust. Every one of them would stay green with the plume entirely missing.
+ * (3) exists because 1-2 only measure the history filament, which is the thin stylistic
+ * thread — not the exhaust. Both of them would stay green with the plume entirely missing.
  *
  * Exit 0 = shippable on structure gates. Exit 1 = do not claim thruster done.
  *
@@ -41,11 +41,8 @@ const ITER = 'gate';
 const GATE_DIR = path.join(OUT, `iter-${ITER}`);
 
 const MIN_HISTORY = 24;
-const MIN_POINT_COUNT = 32;
-const MIN_AFT_SPAN_WU = 8; // tip must be at least this far aft of nozzle
-const MIN_TIP_BEHIND_ROOT_WU = 3;
-const MIN_VOLUME_STEPS = 16; // a march this coarse cannot resolve filaments at close framing
-const MIN_PLUME_LEN_WU = 6; // proxy must actually span a plume, not sit as a nub on the bell
+const MIN_TRAIL_SPAN_WU = 8; // recorded contrail must be at least this long
+const MIN_PLUME_LEN_WU = 6; // the jet must actually be a plume, not a nub on the bell
 
 function run(cmd, cmdArgs) {
   return new Promise((resolve, reject) => {
@@ -92,8 +89,8 @@ function measureStreamGeometry() {
     if (!(con.liveSamples >= 8)) {
       fails.push(`contrail liveSamples ${con.liveSamples} < 8 (no real wake)`);
     }
-    if (!(con.spanWU >= MIN_AFT_SPAN_WU)) {
-      fails.push(`contrail span ${con.spanWU.toFixed(2)} < ${MIN_AFT_SPAN_WU} WU (trail too short)`);
+    if (!(con.spanWU >= MIN_TRAIL_SPAN_WU)) {
+      fails.push(`contrail span ${con.spanWU.toFixed(2)} < ${MIN_TRAIL_SPAN_WU} WU (trail too short)`);
     }
   }
 
@@ -129,7 +126,7 @@ for (const f of needShots) {
   }
 }
 
-// 2) Geometry / history structure gate (would have caught backwards + no trail)
+// 2) Geometry / history structure gate (catches a missing trail or plume)
 const measure = measureStreamGeometry();
 const captureJson = JSON.parse(await readFile(path.join(GATE_DIR, 'capture.json'), 'utf8'));
 
@@ -140,10 +137,7 @@ const report = {
   fails: measure.fails,
   measure: {
     liveX: measure.liveX,
-    rootX: measure.rootX,
-    tipX: measure.tipX,
     span: measure.span,
-    plumeTipX: measure.plumeTipX,
     plumeLen: measure.plumeLen,
     historyCount: measure.info?.path?.historyCount,
     pointCount: measure.info?.pointCount,
@@ -159,10 +153,7 @@ const report = {
   shots: needShots.map((f) => path.join(GATE_DIR, f)),
   thresholds: {
     MIN_HISTORY,
-    MIN_POINT_COUNT,
-    MIN_AFT_SPAN_WU,
-    MIN_TIP_BEHIND_ROOT_WU,
-    MIN_VOLUME_STEPS,
+    MIN_TRAIL_SPAN_WU,
     MIN_PLUME_LEN_WU,
   },
 };
@@ -187,7 +178,7 @@ await writeFile(
     `**Recipe:** \`${report.recipeId}\``,
     ``,
     report.ok
-      ? `Trail is aft of nozzle, history is present, captures written.`
+      ? `Trail and plume are present, history is recorded, captures written.`
       : `Do **not** claim thruster done. Fix fails below, re-run this gate, re-read the PNGs.`,
     ``,
     `## Fails`,
@@ -195,10 +186,7 @@ await writeFile(
     ``,
     `## Measure`,
     `- liveX=${report.measure.liveX}`,
-    `- rootX=${report.measure.rootX}`,
-    `- tipX=${report.measure.tipX}`,
     `- span=${report.measure.span}`,
-    `- plumeTipX=${report.measure.plumeTipX}`,
     `- plumeLen=${report.measure.plumeLen}`,
     `- historyCount=${report.measure.historyCount}`,
     `- pointCount=${report.measure.pointCount}`,
@@ -219,7 +207,7 @@ if (!report.ok) {
 
 console.log('THRUSTER LOOKDEV GATE PASS');
 console.log(`shots: ${GATE_DIR}`);
-console.log(`tip aft of nozzle: tipX=${report.measure.tipX?.toFixed?.(2)} liveX=${report.measure.liveX}`);
+console.log(`trail span: ${report.measure.span?.toFixed?.(2)} WU`);
 console.log(`historyCount=${report.measure.historyCount} pointCount=${report.measure.pointCount}`);
-console.log(`plume: ${report.measure.plumeLen?.toFixed?.(2)} WU aft`);
+console.log(`plume: ${report.measure.plumeLen?.toFixed?.(2)} WU long`);
 process.exit(0);

@@ -1,7 +1,7 @@
 /**
  * Player thruster recipe — a swept-ribbon exhaust plus a stylistic history thread.
  *
- *  1. `jet`    Physical envelope of the exhaust: length, exit radius, exhaust speed, shock train.
+ *  1. `jet`    Physical envelope of the exhaust: length, exit radius, shock train.
  *              These are engine properties, so the plume never scales with hull speed. The ribbon
  *              block below says what the gas inside this envelope looks like.
  *  2. `throat` The over-range pinpoint inside the bell that an emission integral cannot reach.
@@ -44,23 +44,17 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
     exitRadiusWU: 1.32,
     // Length at zero throttle as a fraction of lengthWU (a lit engine is never zero-length).
     driveLengthFloor: 0.45,
-    // Advection speed of the filament field, WU/s. A steady jet's coherent structure is nearly
-    // standing (it is set by the nozzle), so this is deliberately far below any literal exhaust
-    // velocity: axialFreq * this must land around 3 cycles/s or the filaments read as static.
-    exhaustSpeedWU: 30,
-    boostSpeedMul: 1.6,
-    boostCollimate: 0.28,
     // Standing shock train. Kept compact near the throat: a train that survives far downstream
     // reads as a rung ladder rather than the couple of diamonds a real nozzle shows.
+    // `pinch` sets how strong the diamonds are.
     shock: {
       pitchWU: 1.5,
-      amplitude: 0.34,
       boostGain: 0.4,
       pinch: 0.14,
       decayWU: 5.0,
     },
     // One-shot ignition transient so boost reads as an event, not a width ramp.
-    ignition: { decayPerS: 3.6, lengthOvershoot: 0.24, radianceOvershoot: 0.7, shockGain: 0.8 },
+    ignition: { decayPerS: 3.6, lengthOvershoot: 0.24 },
     // Rotational memory of the live jet (owner ruling 2026-09-30). `exhaustRefSpeedWU` is the
     // convection speed of the visible structure: tipAgeS = jetLength / that, so a stubbier
     // throttle jet is stiffer and boost's longer jet lags more. `maxMemoryS` caps the reach;
@@ -123,12 +117,9 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   },
 
   drive: {
-    idleFloor: 0.04,
-    // Boost is length + heat, NOT width. A uniform width multiply is what made boost read as a
-    // triangle inflating in place.
+    // Boost stretches the jet. Its extra heat comes from ribbon/driveEnvelope.js, and it never
+    // widens: a uniform width multiply is what made boost read as a triangle inflating in place.
     boostLengthMul: 1.55,
-    boostWidthMul: 1.08,
-    boostRadianceMul: 1.5,
   },
 
   // Nozzle-interior glow discs (one per socket): the lit engine core inside the bell.
