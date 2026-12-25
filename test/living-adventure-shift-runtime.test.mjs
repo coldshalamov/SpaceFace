@@ -7,8 +7,9 @@ import { NEW_GAME } from '../src/data/newGameDefaults.js';
 
 // VISION: the shift runs without an accepted mission or a pilot steering the workers.
 // What a player sees: the first cut drops ore, the barge scoops it, hauls it at its designed
-// speed and lands it at Helios, and the cutter goes on working. The loaded haul (claim, weigh
-// post, refinery) is about 2,000 units at 22 a second, so a second delivery cannot fit 180 s.
+// speed and lands it at Helios, and the cutter goes on working. The first landing is near 116 s
+// and the next round trip is another two minutes or more, so two cannot fit 180 s. In this seed
+// a blast near 148 s also sends the barge fleeing far off its run, so only one is asked for.
 test('production seed 8008: the first cut drops ore, the barge lands it and the cutter works on',
   { timeout: 420_000 }, async () => {
     os.setPriority(os.constants.priority.PRIORITY_LOW);
