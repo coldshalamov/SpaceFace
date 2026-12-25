@@ -200,6 +200,39 @@ const PLACE_ROWS = [
     note: 'A/B/C WIRE. Routed through PLACE_FILES. G1/G2/G4 stay OPEN.',
   }),
   row({
+    assetId: 'place_interdiction_buoy',
+    family: 'place-infrastructure',
+    status: 'never-touched',
+    derivations: [
+      d('sector-anchor-poi', 'SECTOR_ANCHORS.sector_helios_prime.pois', 'poi_helios_picket'),
+    ],
+  }),
+  row({
+    assetId: 'place_worklight_tower',
+    family: 'place-infrastructure',
+    status: 'never-touched',
+    derivations: [
+      d('sector-anchor-poi', 'SECTOR_ANCHORS.sector_ceres_belt.pois', 'poi_ceres_flare_rack'),
+    ],
+  }),
+  row({
+    assetId: 'place_ceres_second_measure',
+    family: 'place-infrastructure',
+    status: 'never-touched',
+    derivations: [
+      d('world-site-stage', 'WORLD_SITE_MANIFESTS', 'sector_ceres_belt site / stage "working"'),
+      d('world-site-binding', 'WORLD_SITE_ASSET_BINDINGS', 'place_ceres_second_measure'),
+    ],
+  }),
+  row({
+    assetId: 'place_rock_metallic_ore_boulder',
+    family: 'place-geology',
+    status: 'never-touched',
+    derivations: [
+      d('claimable-body', 'CLAIMABLE_BODY_SITES', 'sector_ceres_belt/poi_claim_rookery'),
+    ],
+  }),
+  row({
     assetId: 'place_tally_post',
     family: 'place-infrastructure',
     status: 'awaiting-re-authoring',
