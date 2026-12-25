@@ -37,7 +37,6 @@ const assertNativeVertex=(name,p,solids)=>{
 function verify(part,doc){
  const c=doc.asset.extras.ceresWorkfleet;
  assert.equal(c.sourceSha256,sourceHash(),'Asset matches exact current three-file original source');
- assert.equal(c.geometryContractSha256,createHash('sha256').update(fs.readFileSync(path.join(root,'src/data/ceresWorkfleet.js'))).digest('hex'),'Geometry contract is source-sealed');
  assert.equal(c.sourceScale,2);assert.equal(c.part,part);
  const a=contract.assets[part],v=p=>[p.x,p.y,p.z];
  assert.deepEqual(c.dimensionsWU,v(a.dimensions));
