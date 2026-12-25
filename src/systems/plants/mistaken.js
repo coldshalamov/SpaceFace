@@ -33,6 +33,9 @@ export const MISTAKEN_TUNING = Object.freeze({
   waveOffS: 6,                // waving a lamp clears the mistake for this long afterwards
   towCooldownS: 90,           // after a tow, the same patrol will not re-sweep for this long
   towTugAheadWu: 26,          // the recovery tug clamps on this close
+  tugStayS: 12,               // it stands by this long, or until you wake, then pulls off
+  tugGoneWu: 1400,            // pulled off and this far away, it is gone
+  tugLeaveS: 60,              // and it is gone this long after pulling off regardless
   tugRadius: 7,
   tugHull: 60,
   memoryCap: 16,              // bounded per-patrol + player-stillness rows
@@ -101,8 +104,10 @@ export const mistakenOps = {
    */
   _reactMistaken(e, rec, stations, state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return false;
-    if (!isMistakenPatrol(e, rec, state)) return false;
     if (!player || player.alive === false || !player.pos) return false;
+    // Before the patrol test: any traffic hull's turn tends the tug, so it outlives its patrol.
+    if (this._mistakenTug) this._mistakenTendTug(state, player);
+    if (!isMistakenPatrol(e, rec, state)) return false;
 
     const now = finite(state.simTime, 0);
     const memory = this._mistakenMemoryMap();
@@ -197,14 +202,41 @@ export const mistakenOps = {
     }
   },
 
+  // The recovery tug is this plant's own hull: nothing else will ever fly it or take it away.
+  // Not reset by _initMistaken, so a tug still in the world is never orphaned; a tug that a load
+  // or New Game swept away fails the identity check and is forgotten.
+  _mistakenTendTug(state, player) {
+    const row = this._mistakenTug;
+    const tug = row.tug;
+    if (tug.alive === false || state.entities?.get(tug.id) !== tug) { this._mistakenTug = null; return; }
+    const now = finite(state.simTime, 0);
+    const dx = finite(tug.pos.x) - finite(player.pos.x);
+    const dz = finite(tug.pos.z) - finite(player.pos.z);
+    if (row.leftAt == null) {
+      const woke = Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) > MISTAKEN_TUNING.stillSpeedWu * 2
+        || player.data?.lampsOn === true || player.data?.lampsFlashing === true;
+      if (!woke && now - row.bornAt < MISTAKEN_TUNING.tugStayS) return;
+      row.leftAt = now;
+    }
+    if (Math.hypot(dx, dz) > MISTAKEN_TUNING.tugGoneWu || now - row.leftAt >= MISTAKEN_TUNING.tugLeaveS) {
+      this.helpers?.removeEntity?.(tug.id);
+      this._mistakenTug = null;
+      return;
+    }
+    this._routeIntent?.(tug, 0, 1, false, Math.atan2(dz, dx), false);
+  },
+
   _mistakenSpawnTug(patrol, state, player, now) {
+    // One recovery tug at a time: a second mistake while it is still about sends no second hull.
+    if (this._mistakenTug && state.entities?.get(this._mistakenTug.tug.id) === this._mistakenTug.tug) return;
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
+    const ahead = MISTAKEN_TUNING.towTugAheadWu, heading = finite(player.rot);
     const tug = typeof spawnEntity === 'function'
       ? spawnEntity({
         type: 'ship',
         pos: {
-          x: finite(player.pos.x) + finite(player.vel && player.vel.x) * 0.2,
-          z: finite(player.pos.z) + finite(player.vel && player.vel.z) * 0.2,
+          x: finite(player.pos.x) + Math.cos(heading) * ahead,
+          z: finite(player.pos.z) + Math.sin(heading) * ahead,
         },
         vel: { x: 0, z: 0 },
         radius: MISTAKEN_TUNING.tugRadius,
@@ -223,6 +255,7 @@ export const mistakenOps = {
         },
       })
       : null;
+    if (tug) this._mistakenTug = { tug, bornAt: now, leftAt: null };
 
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit(PLANTS_MISTAKEN_TOW_EVENT, {

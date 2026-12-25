@@ -251,6 +251,39 @@ test('PL-102 parked dead-still, lamps off: patrol sweeps, taps twice, tug clamps
   assert.ok(popups.some((p) => p.text === MISTAKEN_TOW_LINE));
 });
 
+test('PL-102 the recovery tug pulls off when you wake, leaves the world, and only one comes', () => {
+  const bus = createBus();
+  const player = makePlayer({});
+  const state = makeState({ simTime: 0, entities: new Map([['p1', player]]) });
+  const { host, spawns, removed } = makeHost(bus, state, mistakenOps, (h) => h._initMistaken());
+  const flown = [];
+  host._routeIntent = (hull, moveX, throttle) => flown.push({ id: hull.id, throttle });
+  const patrol = makeShip('pat1', { x: 100, z: 0, data: { trafficRole: 'patrol' }, team: 1 });
+  const hauler = makeShip('h1', { x: 300, z: 0, data: { trafficRole: 'hauler' } });
+  for (const t of [0, 61, 62.3, 71]) {
+    state.simTime = t;
+    host._reactMistaken(patrol, { role: 'patrol' }, [], state, player);
+  }
+  const [tug] = spawns;
+  assert.ok(Math.hypot(tug.pos.x, tug.pos.z) > player.radius + tug.radius, 'it clamps on alongside, not inside you');
+  host._mistakenSpawnTug(patrol, state, player, 72);
+  assert.equal(spawns.length, 1, 'one tug at a time');
+
+  state.simTime = 72;
+  host._reactMistaken(hauler, { role: 'hauler' }, [], state, player);
+  assert.equal(flown.length, 0, 'it stands by a moment');
+  player.vel.x = 40; // wake up and fly off
+  state.simTime = 73;
+  host._reactMistaken(hauler, { role: 'hauler' }, [], state, player);
+  assert.equal(flown.at(-1).id, tug.id, 'it pulls off, tended by any traffic hull');
+  assert.equal(flown.at(-1).throttle, 1);
+  assert.equal(removed.length, 0, 'never removed in front of you');
+  player.pos.x = 2000;
+  state.simTime = 74;
+  host._reactMistaken(hauler, { role: 'hauler' }, [], state, player);
+  assert.deepEqual(removed, [tug.id]);
+});
+
 test('PL-102 wave a lamp during the sweep and the patrol waves you on', () => {
   const bus = createBus();
   const waveEvents = [];
