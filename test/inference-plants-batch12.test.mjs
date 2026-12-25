@@ -227,8 +227,10 @@ test('PL-40: rated yank cracks the wedge, haul separation frees the heavy tail',
   assert.ok(tail && rock, 'tail wedged in rock');
   assert.equal(tail.mass, 140, 'heavier than expected');
   assert.equal(tail.data.wedged, true);
-  // Rated yank cracks it loose.
-  h.bus.emit('tether:releaseRated', { targetId: tail.id, ownerId: 1, speed: 60 });
+  // Unrelated actor's sourceId does not crack the wedge; player's live sourceId does.
+  h.bus.emit('tether:releaseRated', { targetId: tail.id, sourceId: 999, playerSpeed: 60 });
+  assert.equal(tail.data.wedged, true, 'non-player sourceId ignored');
+  h.bus.emit('tether:releaseRated', { targetId: tail.id, sourceId: 1, playerSpeed: 60 });
   assert.equal(tail.data.wedged, false);
   // Haul separation.
   tail.pos.x = rock.pos.x + 100;

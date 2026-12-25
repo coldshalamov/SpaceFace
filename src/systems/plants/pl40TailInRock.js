@@ -93,7 +93,8 @@ export const pl40TailInRock = {
     if (!s || !p || this._freed || this._tailId == null) return;
     const targetId = p.targetId != null ? p.targetId : p.entityId;
     if (targetId !== this._tailId) return;
-    if (p.ownerId != null && String(p.ownerId) !== String(s.playerId)) return;
+    const actorId = p.sourceId != null ? p.sourceId : p.ownerId;
+    if (actorId != null && String(actorId) !== String(s.playerId)) return;
     const tail = s.entities && s.entities.get(this._tailId);
     if (!tail) return;
     // The rated yank cracks it out of the wedge.
