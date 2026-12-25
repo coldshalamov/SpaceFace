@@ -1790,9 +1790,11 @@ export const lawSecurity = {
       victimAnchor: null,
     };
     // OUTLAW-HOUR ladder: the heat owner's priced-offence count shapes the response in
-    // >=0.9 sectors (first offence hail+fine, second one patrol, third full).
-    const policy = authorityResponsePolicy(effectiveLawSecurity(state),
-      state.player ? state.player.heatOffenceCount : null);
+    // >=0.9 sectors (first offence hail+fine, second one patrol, third full). The count is the
+    // PILOT's record: it never thins the answer to somebody else attacking.
+    const playerAttacker = !!attacker && attacker.id === state.playerId;
+    const offenceCount = playerAttacker && state.player ? state.player.heatOffenceCount : null;
+    const policy = authorityResponsePolicy(effectiveLawSecurity(state), offenceCount);
     const patrolResponse = scaleBySector(currentSectorId(state), 'patrolResponse', 1);
     incident.security = policy.security;
     incident.dispatchDelayS = policy.dispatchDelayS * patrolResponse;
@@ -1801,10 +1803,10 @@ export const lawSecurity = {
     // every tick in _updateIncident, and the dispatch delay only starts counting when heat
     // reaches the intercept tier. NPC-attacker incidents keep the standing timer — NPCs carry
     // no heat ledger.
-    incident.playerLadder = attacker && attacker.id === state.playerId ? true : undefined;
+    incident.playerLadder = playerAttacker ? true : undefined;
     if (incident.playerLadder) {
       incident.responseTier = lawResponseTierFor(state.player && state.player.heat,
-        { security: policy.security, offenceCount: state.player ? state.player.heatOffenceCount : null });
+        { security: policy.security, offenceCount });
       incident.dispatchAt = null;
     } else {
       incident.dispatchAt = incident.startedAt + incident.dispatchDelayS;

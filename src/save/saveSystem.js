@@ -5143,8 +5143,11 @@ export const save = {
 
   async exportSlotAsync(slot) {
     const card = (await this.listSlots())[slot];
-    const result = await this._readCampaign(slot, { op: 'export', backup: card?.integrity === 'recovery' });
+    const backup = card?.integrity === 'recovery';
+    const result = await this._readCampaign(slot, { op: 'export', backup });
     if (!result.ok) return null;
+    // The card already shows the backup, so say the file that left is the older copy.
+    if (backup) this.bus.emit('save:exportRecovery', { slot, source: 'previous_generation', recoveredSavedAt: card.savedAt || null });
     return this._attachProfileToExport(result.text);
   },
 

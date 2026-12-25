@@ -3508,10 +3508,20 @@ export const missionLogScreen = {
     const first = actions[0];
     const mission = first?.missionId || first?.mapAction?.missionId;
     const onCard = mission && first.action !== 'track' && activeMissions?.some(m => m.id === mission);
-    this._recommendEl.hidden = !first || !!onCard;
+    // The card says only the next step. A multi-part job (Cinder, Sorrel) also reports where it
+    // stands, and this row is the one place that shows it.
+    const report = onCard && first.brief && first.brief.how !== first.body ? first.brief.how : '';
+    this._recommendEl.hidden = !first || (!!onCard && !report);
     if (this._recommendHeader) this._recommendHeader.hidden = this._recommendEl.hidden;
     if (this._recommendEl.hidden) {
       this._recommendEl.innerHTML = '';
+      return;
+    }
+    if (report) {
+      this._recommendEl.innerHTML =
+        '<div class="k-rows"><div class="k-row k-row--static sf-mlog-rec-item sf-mlog-rec-item--' + escapeHtml(first.tone || 'info') + ' is-now" data-current-action="true" data-mid="' + escapeHtml(mission) + '">' +
+          '<div><span class="k-row__sub sf-mlog-rec-body">' + escapeHtml(report) + '</span></div>' +
+        '</div></div>';
       return;
     }
     this._recommendEl.innerHTML = actions.map((a) => (

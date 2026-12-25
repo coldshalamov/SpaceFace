@@ -1833,6 +1833,17 @@ export const missionStoryOps = {
    * (`campaign47a:b4:operation`) is the step that closes Pick a Side after the branch
    * intro settled the door through _settleContract47aB4Branch. */
   _advanceEmbodiedStoryMission(m) {
+    // Cold Start's pay line rides the ticket's own settlement, not the beat: a tug won in the
+    // lane plus a Helios dock can close the beat while the ticket is still open and unpaid.
+    const tug = m?.storyTag === CONTRACT_47A_B0_TAG ? m.params?.blackLineTug?.phase : null;
+    if (tug === 'lost' || tug === 'won') {
+      this.bus.emit('comms:popup', {
+        id: 'b0_47a_payment', sender: 'HELIOS', category: 'story', ttl: 9, persist: true,
+        text: tug === 'lost'
+          ? `Kessler paid ${m.reward_cr} CR for the report only. Sample stolen. Helios Jobs → tow 47-A to Ceres Refinery.`
+          : `Kessler paid ${m.reward_cr} CR in full. Helios received the 12.4 t sample.`,
+      });
+    }
     const story = this.state && this.state.story;
     const beat = story && STORY_BEATS[story.beatIndex];
     if (!beat || beat.beat < 1 || beat.beat > 4 || !m || !m.storyTag) return false;
@@ -2736,20 +2747,10 @@ export const missionStoryOps = {
     if (beat.reward) {
       // Beat 0 pays on the ticket itself now (reward_cr = CONTRACT_47A_REWARD_CR
       // at install; the tug-lost 60% scales there too). Posting the story
-      // grant as well paid the first job twice.
+      // grant as well paid the first job twice. Its pay line posts when the ticket
+      // settles (_advanceEmbodiedStoryMission).
       if (beat.reward.credits && !options.skipCredits && beat.beat !== 0) {
-        const amount = beat.beat === 0 && story.flags?.contract_47a_tug_outcome === 'lost'
-          ? Math.round(beat.reward.credits * 0.6) : beat.reward.credits;
-        this.bus.emit('economy:grantCredits', { amount, reason: `story:${beat.id}` });
-        if (beat.beat === 0 && ['lost', 'won'].includes(story.flags?.contract_47a_tug_outcome)) {
-          const lost = story.flags.contract_47a_tug_outcome === 'lost';
-          this.bus.emit('comms:popup', {
-            id: 'b0_47a_payment', sender: 'HELIOS', category: 'story', ttl: 9, persist: true,
-            text: lost
-              ? `Kessler paid ${amount} CR for the report only. Sample stolen. Helios Jobs → tow 47-A to Ceres Refinery.`
-              : `Kessler paid ${amount} CR in full. Helios received the 12.4 t sample.`,
-          });
-        }
+        this.bus.emit('economy:grantCredits', { amount: beat.reward.credits, reason: `story:${beat.id}` });
       }
       if (beat.reward.rp && !options.skipCredits) {
         // Missions is the sole positive RP writer — beat 0's field sample is the tutorial's
