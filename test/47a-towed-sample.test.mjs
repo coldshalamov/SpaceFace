@@ -1,36 +1,15 @@
 import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
 import { addCargo } from '../src/systems/cargo.js';
-import { missions as prototype } from '../src/systems/missions.js';
+import { bootContract47aRecovery } from './helpers/bootHarness.mjs';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 
 function setup() {
-  const state = createGameState(471);
-  state.mode = 'flight';
-  state.world.currentSectorId = 'sector_helios_prime';
-  state.settings.gameplay.tutorialHints = false;
-  state.onboarding = { active: false, finished: true };
-  const player = { id: state.playerId, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, flags: {} };
-  const rock = { id: 901, type: 'asteroid', alive: true, pos: { x: 160, z: 0 }, data: { fieldId: 'f_helios_starter', asteroidSlotId: 'sample-site' } };
-  state.entities.set(player.id, player);
-  state.entities.set(rock.id, rock);
-  state.entityList.push(player, rock);
-  const bus = createBus();
-  let next = 1000;
-  const helpers = {
-    spawnEntity(spec) { const body = { ...spec, id: next++, alive: true }; state.entities.set(body.id, body); state.entityList.push(body); return body; },
-    removeEntity(id) { const body = state.entities.get(id); if (body) body.alive = false; state.entities.delete(id); },
-  };
-  const owner = Object.create(prototype);
-  owner.init({ state, bus, helpers, registry: { get: () => null } });
-  owner._installContract47aColdStart();
-  return { state, bus, owner, player, rock, mission: state.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery') };
+  return bootContract47aRecovery();
 }
 
 test('47-A spawns a heavy tow body; mining does not deliver it, docking on the line does', () => {
