@@ -23,9 +23,11 @@ export const PL68_TUNING = Object.freeze({
 });
 
 function isIronMaw(entity) {
-  if (isIronMawEntity(entity)) return true;
   if (!entity || !entity.data) return false;
   const d = entity.data;
+  // Its escorts, chunks and halves carry the encounter id too; only the hull leaves the jaw.
+  if (d.physicalRole && d.physicalRole !== 'capital_hull') return false;
+  if (isIronMawEntity(entity)) return true;
   const ids = [d.defId, d.enemyTypeId, d.capitalBossId, d.lootTableId]
     .filter((v) => v != null).map((v) => String(v).toLowerCase());
   return ids.some((id) => id.includes('iron_maw') || id.includes('iron-maw') || id.includes('ironmaw'));
@@ -81,7 +83,7 @@ export const pl68Leftovers = {
   update(dt, state) {
     if (!state || this._jawId == null) return;
     const jaw = state.entities && state.entities.get(this._jawId);
-    if (!jaw || jaw.alive === false || !jaw.pos) { this._clear(); return; }
+    if (!jaw || jaw.alive === false || !jaw.pos || !jaw.data?.pl68IronMawJaw) { this._clear(); return; }
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     if (!(jaw.data && jaw.data.jawArmed)) return;
     if (now < this._rearmAt) return;
@@ -91,7 +93,7 @@ export const pl68Leftovers = {
       if (e.id === state.playerId) continue;
       const speed = Math.hypot(e.vel.x || 0, e.vel.z || 0);
       if (speed < PL68_TUNING.snapMinSpeedWuS) continue;
-      const hostile = e.type === 'ship' && e.team === 2;
+      const hostile = e.type === 'ship' && (e.team === 1 || e.team === 2); // Swarm enemies are team 1
       const thrownMass = (e.type === 'asteroid' || e.type === 'rock' || e.type === 'debris'
         || e.type === 'chunk' || e.type === 'wreck')
         && e.data && ((e.data.thrownByPlayerUntil || 0) >= now - 4 || (e.data.energisedUntil || 0) >= now);

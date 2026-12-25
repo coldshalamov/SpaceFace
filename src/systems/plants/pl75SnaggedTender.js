@@ -34,6 +34,16 @@ export const pl75SnaggedTender = {
     this._hardYank = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
+    // A new or loaded world has discarded the tender, so its latches go with it.
+    const startOver = () => {
+      this._spawned = false;
+      this._tenderId = null;
+      this._resolved = false;
+      this._hardYank = false;
+    };
+    on('game:new', startOver);
+    on('game:newGame', startOver);
+    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
@@ -79,7 +89,8 @@ export const pl75SnaggedTender = {
     if (this._resolved) return;
 
     const tender = this._tenderId != null && state.entities.get(this._tenderId);
-    if (!tender || tender.alive === false || !tender.pos || !tender.vel) return;
+    // Entity ids are recycled, so the id counts only while it still names the tender.
+    if (!tender || tender.alive === false || !tender.pos || !tender.vel || !tender.data?.pl75Tender) return;
 
     // The snag grips: only a latched Line moves it at all, and gently unless helped.
     const latched = state.combat && state.combat.attachments && state.combat.attachments.byId

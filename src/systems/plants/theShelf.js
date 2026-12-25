@@ -169,6 +169,8 @@ export const theShelfPlant = {
     const onExhale = bolusIrisOpen(now);
     this._ledger.delete(id);
     const e = s.entities && s.entities.get(id);
+    // Ids are recycled: after a load this one may name a body that was never left here.
+    if (e && (rec.body !== e || rec.life !== e.occupantGeneration)) return;
     if (e && e.data && e.data.swarmFloorPad && e.data.swarmFloorPad.label === 'THE SHELF — KEPT') {
       delete e.data.swarmFloorPad;
     }

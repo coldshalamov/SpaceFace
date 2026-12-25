@@ -27,6 +27,16 @@ export const pl40TailInRock = {
     this._freed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
+    // A new or loaded world has discarded the wedge, so its latches go with it.
+    const startOver = () => {
+      this._spawned = false;
+      this._rockId = null;
+      this._tailId = null;
+      this._freed = false;
+    };
+    on('game:new', startOver);
+    on('game:newGame', startOver);
+    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
   },
@@ -65,7 +75,8 @@ export const pl40TailInRock = {
 
     const rock = this._rockId != null && state.entities.get(this._rockId);
     const tail = this._tailId != null && state.entities.get(this._tailId);
-    if (!rock || !tail || tail.alive === false || !tail.pos) return;
+    // Entity ids are recycled, so each id counts only while it still names its own prop.
+    if (!rock?.data?.pl40Rock || !tail?.data?.pl40Tail || tail.alive === false || !tail.pos) return;
 
     // Wedged fast until the Line does its work.
     if (tail.data.wedged === true && tail.vel) {
@@ -96,7 +107,7 @@ export const pl40TailInRock = {
     const actorId = p.sourceId != null ? p.sourceId : p.ownerId;
     if (actorId != null && String(actorId) !== String(s.playerId)) return;
     const tail = s.entities && s.entities.get(this._tailId);
-    if (!tail) return;
+    if (!tail?.data?.pl40Tail) return;
     // The rated yank cracks it out of the wedge.
     if (tail.data) tail.data.wedged = false;
     if (tail.vel) { tail.vel.x += 60; }

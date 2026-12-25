@@ -47,8 +47,10 @@ export const jobBorrowedAccordingToYou = {
       this._unsubs.push(this.bus.on(ev, fn));
     };
     on('jobs13:borrowed:payDebt', () => this._payDebt());
-    on('tether:cut', () => this._onLineCut());
-    on('tether:broken', () => this._onLineCut());
+    // Only a line on the cradle or its tug is this job's line; other ropes are the pilot's business.
+    const theirs = (p) => p?.targetId == null || p.targetId === this._cradleId || p.targetId === this._tugId;
+    on('tether:cut', (p) => { if (theirs(p)) this._onLineCut(); });
+    on('tether:broken', (p) => { if (theirs(p)) this._onLineCut(); });
   },
 
   _payDebt() {

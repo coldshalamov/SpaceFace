@@ -3,6 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { pl86Itemised, PL86_ARRIVED_EVENT } from '../src/systems/plants/pl86Itemised.js';
+import { pl75SnaggedTender, PL75_TUNING } from '../src/systems/plants/pl75SnaggedTender.js';
+import { pl40TailInRock, PL40_TUNING } from '../src/systems/plants/pl40TailInRock.js';
+import { pl68Leftovers } from '../src/systems/plants/pl68Leftovers.js';
+import { jobBorrowedAccordingToYou, J13_BORROWED_TUNING } from '../src/systems/plants/jobBorrowedAccordingToYou.js';
 
 function boot() {
   const bus = createBus();
@@ -42,3 +46,77 @@ for (const reset of ['game:new', 'game:newGame', 'save:loaded']) {
     pl86Itemised.destroy();
   });
 }
+
+test('PL-86: Tolliver comes once; shooting him does not bring another, and he is not a parked ship', () => {
+  const h = boot();
+  pl86Itemised.init(h);
+  const arrived = [];
+  h.bus.on(PL86_ARRIVED_EVENT, (p) => arrived.push(p));
+  for (let i = 0; i < 3; i++) h.bus.emit('entity:killed', { id: 900 + i, killerId: 1, parked: true });
+  pl86Itemised.update(0.2, h.state);
+  const tol = h.state.entities.get(pl86Itemised._tolliverId);
+  h.bus.emit('entity:killed', { id: tol.id, killerId: 1, parked: true });
+  assert.equal(h.state.world.pl86ParkedWrecked, 3);
+  tol.alive = false;
+  pl86Itemised.update(0.2, h.state);
+  pl86Itemised.update(0.2, h.state);
+  assert.equal(arrived.length, 1);
+  pl86Itemised.destroy();
+});
+
+for (const [name, plant, sectorId, anchor, idKey] of [
+  ['PL-75', pl75SnaggedTender, 'sector_charon_expanse', PL75_TUNING.anchor, '_tenderId'],
+  ['PL-40', pl40TailInRock, 'sector_pallas_drift', PL40_TUNING.anchor, '_tailId'],
+]) {
+  test(`${name} leaves a recycled id alone and sets its scene again after a load`, () => {
+    const h = boot();
+    h.state.world.currentSectorId = sectorId;
+    h.state.entities.get(1).pos = { x: anchor.x, z: anchor.z };
+    plant.init(h);
+    plant.update(0.2, h.state);
+    const oldId = plant[idKey];
+    assert.ok(oldId);
+    const stranger = { id: oldId, alive: true, data: {}, pos: { x: anchor.x + 500, z: anchor.z }, vel: { x: 4, z: 0 } };
+    h.state.entities.set(oldId, stranger);
+    h.bus.emit('tether:releaseRated', { targetId: oldId, sourceId: 1, playerSpeed: 90 });
+    plant.update(0.2, h.state);
+    assert.deepEqual(stranger.vel, { x: 4, z: 0 });
+    h.bus.emit('save:loaded', {});
+    plant.update(0.2, h.state);
+    assert.notEqual(plant[idKey], oldId);
+    plant.destroy();
+  });
+}
+
+test('PL-68: an escort or slab of the Maw leaves no jaw; the hull does, and it bites a team-1 enemy', () => {
+  const h = boot();
+  const routed = [];
+  h.helpers.routeCombatDamage = (req) => { routed.push(req); return { ok: true }; };
+  pl68Leftovers.init(h);
+  const slab = h.add({ type: 'ship', team: 1, pos: { x: 0, z: 0 },
+    data: { capitalBossEncounterId: 'capital_boss_hulk', physicalRole: 'throw_mass' } });
+  h.bus.emit('entity:killed', { id: slab.id });
+  assert.equal(pl68Leftovers._jawId, null);
+  const hull = h.add({ type: 'ship', team: 1, pos: { x: 200, z: 0 }, data: { capitalBodyId: 'iron_maw' } });
+  h.bus.emit('entity:killed', { id: hull.id });
+  assert.ok(pl68Leftovers._jawId);
+  hull.alive = false;
+  h.add({ type: 'ship', team: 1, pos: { x: 205, z: 0 }, vel: { x: 25, z: 0 } });
+  h.state.entityList = [...h.state.entities.values()];
+  pl68Leftovers.update(0.1, h.state);
+  assert.equal(routed.length, 1);
+  pl68Leftovers.destroy();
+});
+
+test('the borrowed cradle ignores a rope cut on something else', () => {
+  const h = boot();
+  h.state.world.currentSectorId = J13_BORROWED_TUNING.sector;
+  h.state.entities.get(1).pos = { x: J13_BORROWED_TUNING.anchor.x, z: J13_BORROWED_TUNING.anchor.z };
+  jobBorrowedAccordingToYou.init(h);
+  jobBorrowedAccordingToYou.update(0.2, h.state);
+  h.bus.emit('tether:cut', { targetId: 555 });
+  assert.equal(jobBorrowedAccordingToYou._lineCut, false);
+  h.bus.emit('tether:cut', { targetId: jobBorrowedAccordingToYou._cradleId });
+  assert.equal(jobBorrowedAccordingToYou._lineCut, true);
+  jobBorrowedAccordingToYou.destroy();
+});

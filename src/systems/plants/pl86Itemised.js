@@ -84,7 +84,7 @@ export const pl86Itemised = {
       if (!p || p.killerId !== state.playerId) return;
       const targetId = p.id != null ? p.id : p.targetId;
       const target = targetId != null && state.entities && state.entities.get(targetId);
-      if (!isParkedShip(state, target, p)) return;
+      if (target?.data?.pl86Tolliver || !isParkedShip(state, target, p)) return;
       const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
       world.pl86ParkedWrecked = (world.pl86ParkedWrecked | 0) + 1;
     });
@@ -131,7 +131,13 @@ export const pl86Itemised = {
 
     if (this._active && !this._resolved) {
       const tol = this._tolliverId != null && state.entities.get(this._tolliverId);
-      if (!tol || tol.alive === false || !tol.data?.pl86Tolliver) { this._active = false; return; }
+      // Shot, or left behind by a jump: the visit is over. He does not come round a second time.
+      if (!tol || tol.alive === false || !tol.data?.pl86Tolliver) {
+        this._resolved = true;
+        this._active = false;
+        this.bus?.emit(PL86_LOST_EVENT, {});
+        return;
+      }
       // He follows, close enough to read the list out loud.
       const dx = player.pos.x - tol.pos.x;
       const dz = player.pos.z - tol.pos.z;

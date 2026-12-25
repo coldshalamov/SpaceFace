@@ -38,6 +38,16 @@ export const pl19BellsTwin = {
     // The main Bell's ring: pl245TheBellsHush emits plants:pl245:ring on the shift clock.
     on('plants:pl245:ring', () => { this._mainRungAt = this._now(); });
     on('physics:impact', (p) => this._onImpact(p));
+    // A new or loaded world has discarded both props: a recycled id is not the bell or the cache.
+    const startOver = () => {
+      this._bellId = null;
+      this._cacheId = null;
+      this._twinRungAt = -Infinity;
+      this._mainRungAt = -Infinity;
+    };
+    on('game:new', startOver);
+    on('game:newGame', startOver);
+    on('save:loaded', startOver);
   },
 
   _now() {
