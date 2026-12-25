@@ -1582,7 +1582,7 @@ test('a body inside the suck annulus eats one pull lane, not two (basin+suck cap
   assert.equal(t.sys._rt.coreId, core.id, 'core held before placing the overlap probe');
   // The probe sits inside the suck band of the held core AND inside the basin — the
   // exact volume where _pullPass and _suckPass used to stack impulses on one body.
-  const probe = rock(t.sim, core.pos.x + 20, core.pos.z, 6, 4);
+  const probe = rock(t.sim, core.pos.x + 28, core.pos.z, 6, 4);
   const calls = [];
   const orig = t.sys._queueAccel;
   t.sys._queueAccel = function (e, ax, az, m, dt, s) {
@@ -1847,11 +1847,10 @@ test('the appetite re-tick speaks at the maw in BEAM and at the clump seat in HO
   // annulus owns them outright — they never touch basinCount.
   rock(t.sim, clump.pos.x + 30, clump.pos.z + 10, 4, 3);
   rock(t.sim, clump.pos.x - 26, clump.pos.z + 24, 4, 3);
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // index step
   // Publish runs before this step's physics integration, so the seat it reads
   // is exactly this pre-step pos — an exact pin, not a tolerance.
   const seatX = clump.pos.x; const seatZ = clump.pos.z;
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // counted — shownN past peak
+  t.state.input.actions.gyreSnare = true; t.sim.step(); // seen and counted at once — shownN past peak
   assert.ok(cues().length > before, 'an annulus arrival re-ticks the appetite voice');
   const holdAt = cues()[cues().length - 1].p.position;
   assert.ok(Math.abs(holdAt.x - seatX) < 1e-6 && Math.abs(holdAt.z - seatZ) < 1e-6,
@@ -2566,7 +2565,7 @@ test('a mode flip out of flight mid-hold drops with not_flight', async () => {
   hold(t);
   for (let i = 0; i < 10; i++) { t.state.input.actions.gyreSnare = true; t.sim.step(); }
   assert.equal(t.sys._rt.phase, 'holding');
-  t.state.mode = 'dock';
+  t.state.mode = 'loading'; // a jump: the sim still runs, outside flight
   t.sim.step();
   assert.equal(t.sys._rt.phase, 'off');
   assert.ok(t.events.some((e) => e.name === 'gyre:dropped' && e.p.reason === 'not_flight'));
@@ -2589,6 +2588,22 @@ test('save:loaded mid-launch retires the beam but the ball keeps its deadline an
   t.cleanup();
 });
 
+test('docking with the ball held lets it go, so undocking throws nothing', async () => {
+  const t = await bootPhysics();
+  rock(t.sim, T.mawDist, 0);
+  hold(t);
+  for (let i = 0; i < 10; i++) { t.state.input.actions.gyreSnare = true; t.sim.step(); }
+  assert.equal(t.sys._rt.phase, 'holding');
+  t.state.ui.docked = true;
+  t.bus.emit('dock:docked', {});
+  assert.equal(t.sys._rt.phase, 'off');
+  t.state.ui.docked = false;
+  t.state.input.actions.gyreSnare = false;
+  t.sim.step();
+  assert.equal(t.sys._rt.phase, 'off', 'no bowl on the way out of the station');
+  t.cleanup();
+});
+
 test('a mode flip mid-coil hands the un-thrown ball back disarmed — never a parked mine', async () => {
   const t = await bootPhysics();
   const a = rock(t.sim, T.mawDist, 0, 6, 4);
@@ -2600,7 +2615,7 @@ test('a mode flip mid-coil hands the un-thrown ball back disarmed — never a pa
   assert.equal(t.sys._rt.launchLeft, T.launchTicks, 'the burst has not fired a single tick');
   assert.equal(a.data.gyreLaunched, true, 'the launch committed its marks');
   const parkedPos = { x: a.pos.x, z: a.pos.z };
-  t.state.mode = 'dock';
+  t.state.mode = 'loading'; // a jump: the sim still runs, outside flight
   t.sim.step(); // not_flight lands mid-coil
   assert.equal(t.sys._rt.phase, 'off');
   // The ball never flew — it hands back like an interrupted adoption instead
@@ -3513,7 +3528,7 @@ test('a drop inside the promote-divergence window never hands back the innocent 
   // A non-boundary drop lands inside that window. The coil-abort victim must be
   // the launch-OWNED ball (coreId) — never the promoted survivor, which is
   // still a live thrown ball flying its own resolved launch.
-  t.state.mode = 'dock';
+  t.state.mode = 'loading'; // a jump: the sim still runs, outside flight
   t.sim.step(); // not_flight
   assert.equal(t.sys._rt.phase, 'off');
   assert.equal(a.data.gyreLaunched, true, 'the survivor keeps its mark');
@@ -3817,7 +3832,7 @@ test('a strain break publishes the torn core\'s last ~0.5 s — the close flies 
   hold(t3);
   for (let i = 0; i < 8; i++) { t3.state.input.actions.gyreSnare = true; t3.sim.step(); }
   assert.equal(t3.sys._rt.phase, 'holding');
-  t3.state.mode = 'docked';
+  t3.state.mode = 'loading';
   t3.state.input.actions.gyreSnare = false; t3.sim.step();
   assert.equal(t3.state.gyreSnare.tornId, body3.id,
     'a production mid-hold close publishes the freed core\'s track');
@@ -3944,10 +3959,8 @@ test('the absorb edge is exact: at skin+epsilon the meal merges, a hair past it 
   hold(t);
   assert.equal(t.sys._rt.phase, 'holding');
   const rt = t.sys._rt;
-  // A fresh spawn misses the next _suckPass — the spatial hash rebuilds in the
-  // physics half of the step — so a parked probe is first SEEN one step later,
-  // unmoved. Park against the core's observed drift, then step twice: the
-  // index step leaves it parked, the second step is its first visible check.
+  // The lane reads the live roster, so a parked probe is seen on its first step. Park it against the
+  // core's observed drift.
   let px = core.pos.x, pz = core.pos.z;
   t.state.input.actions.gyreSnare = true; t.sim.step();
   const drx = core.pos.x - px, drz = core.pos.z - pz;
@@ -3957,12 +3970,11 @@ test('the absorb edge is exact: at skin+epsilon the meal merges, a hair past it 
     core.pos.x + drx + rt.clumpRadius + 4 + T.absorbEpsilonWu - 0.4,
     core.pos.z + drz,
     3, 4);
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // hash index step
-  assert.equal(at.alive, true, 'a brand-new body is invisible to the lane for one step');
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // first visible check
+  t.state.input.actions.gyreSnare = true; t.sim.step();
   assert.equal(at.alive, false, 'dist <= clumpRadius + er + epsilon merges');
-  // A hair past it: the merge gate fails and the suck lane drags instead —
-  // it survives the refusing tick (the pull only lands it a later tick).
+  // A hair past it: the merge gate fails and the suck lane drags instead — it survives the refusing
+  // tick (the pull only lands it a later tick). Wait out the gap between meals first.
+  for (let i = 0; i < T.absorbGapTicks; i++) { t.state.input.actions.gyreSnare = true; t.sim.step(); }
   px = core.pos.x; pz = core.pos.z;
   t.state.input.actions.gyreSnare = true; t.sim.step();
   const drx2 = core.pos.x - px, drz2 = core.pos.z - pz;
@@ -3970,8 +3982,7 @@ test('the absorb edge is exact: at skin+epsilon the meal merges, a hair past it 
     core.pos.x + drx2 + rt.clumpRadius + 4 + T.absorbEpsilonWu + 1.5,
     core.pos.z + drz2,
     3, 4);
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // index step
-  t.state.input.actions.gyreSnare = true; t.sim.step(); // first visible check
+  t.state.input.actions.gyreSnare = true; t.sim.step();
   assert.equal(past.alive, true, 'a hair past the epsilon edge is dragged, not eaten');
   t.cleanup();
 });
