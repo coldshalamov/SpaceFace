@@ -567,7 +567,7 @@ test('PL-100: seedling 100 towed home takes root on your rock', () => {
   pod.pos.x = h.player.pos.x + 60; pod.pos.z = h.player.pos.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0, 'crossed but not home yet');
-  h.state.world.playerYardPos = { x: h.player.pos.x + 100, z: h.player.pos.z };
+  h.state.claims = { bodies: [{ id: 'claim_1', x: h.player.pos.x + 100, z: h.player.pos.z }] };
   pod.pos.x = h.player.pos.x + 120; pod.pos.z = h.player.pos.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 1, 'takes root');

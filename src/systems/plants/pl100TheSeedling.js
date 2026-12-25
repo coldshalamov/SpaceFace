@@ -15,10 +15,17 @@ export const PL100_TUNING = Object.freeze({
   yardRangeWu: 320,
 });
 
-function isPlayerYard(state, e) {
-  if (!e || !e.data) return false;
-  if (e.data.playerClaim === true || e.data.playerYard === true) return true;
-  return e.data.ownerId === state.playerId && (e.data.claim === true || e.data.yard === true);
+function nearPlayerClaim(state, pos, rangeWu) {
+  const bodies = state.claims && state.claims.bodies;
+  if (!Array.isArray(bodies)) return false;
+  for (const body of bodies) {
+    if (!body) continue;
+    const x = Number(body.x ?? (body.pos && body.pos.x));
+    const z = Number(body.z ?? (body.pos && body.pos.z));
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    if (Math.hypot(pos.x - x, pos.z - z) <= rangeWu) return true;
+  }
+  return false;
 }
 
 export const pl100TheSeedling = {
@@ -70,21 +77,8 @@ export const pl100TheSeedling = {
     }
     if (!this._crossed) return;
 
-    // Home: within reach of the yard, however the player keeps it.
-    const yardPos = state.world && state.world.playerYardPos;
-    let nearYard = false;
-    if (yardPos && Number.isFinite(yardPos.x) && Number.isFinite(yardPos.z)) {
-      if (Math.hypot(pod.pos.x - yardPos.x, pod.pos.z - yardPos.z) <= T.yardRangeWu) nearYard = true;
-    }
-    if (!nearYard) {
-      const list = state.entityList || [];
-      for (const e of list) {
-        if (!e || e.alive === false || !e.pos) continue;
-        if (!isPlayerYard(state, e)) continue;
-        if (Math.hypot(pod.pos.x - e.pos.x, pod.pos.z - e.pos.z) <= T.yardRangeWu) { nearYard = true; break; }
-      }
-    }
-    if (!nearYard) return;
+    // Home: within reach of a claimed yard body (owned by claims.js in state.claims.bodies).
+    if (!nearPlayerClaim(state, pod.pos, T.yardRangeWu)) return;
 
     this._planted = true;
     pod.alive = false;
