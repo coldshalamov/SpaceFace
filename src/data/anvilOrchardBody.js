@@ -1,13 +1,7 @@
 // New Forge reconstruction. Generated source geometry owns all physical coordinates.
 import geometry from './anvilOrchardGeometry.json' with { type: 'json' };
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
-function freeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const item of Object.values(value)) freeze(item);
-  }
-  return value;
-}
 export const ORCHARD_GEOMETRY = freeze(geometry);
 export const ORCHARD_FRAME_BODY_ID = 'anvil-orchard:frame:source-v1';
 export const ORCHARD_POD_BODY_ID = 'anvil-orchard:pod:source-v1';

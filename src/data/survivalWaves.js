@@ -9,6 +9,7 @@
 
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
 import { ENEMY_MASS_BY_ID, ENEMY_TYPES } from './enemies.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const SURVIVAL_WAVE_SCHEMA_VERSION = 1;
 
@@ -70,16 +71,6 @@ export function hasArenaPhase(phase) {
   return typeof phase === 'string' && ARENA_PHASE_SET.has(phase);
 }
 const ARENA_IDS = new Set(COMBAT_LAB_ARENAS.map((arena) => arena.id));
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
 
 /**
  * PQ-174.03 — Support / Anchor / Disruptor / Elite as positioning problems.

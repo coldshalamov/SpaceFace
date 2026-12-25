@@ -1,13 +1,11 @@
 // Capital scores are shipped ES-module content, not JSON mods. All values are serializable.
+import { deepFreeze as freezeDeep } from '../../../core/deepFreeze.js';
+export { freezeDeep };
+
 export const SCORE_VERSION = 1;
 export const SUBSYSTEM_ROLES = Object.freeze({
   thrusters: 'subsystem_drive', turrets: 'subsystem_weapon', bays: 'subsystem_tether_spool',
 });
-export function freezeDeep(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freezeDeep(child);
-  return Object.freeze(value);
-}
 export const sector = (heading, halfAngle, inner, outer, aim = 'hull') => ({
   kind: 'sector', aim, heading, halfAngle, inner, outer,
 });

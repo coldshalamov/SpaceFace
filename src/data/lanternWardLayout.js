@@ -3,13 +3,8 @@
 // second sector frame, spawn system or collision writer. World/physics consume
 // this same geometry contract; the renderer does not choose an object's pose.
 
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
+import { freezeAll as freeze } from '../core/deepFreeze.js';
+
 const point = (x, z) => ({ x, z });
 
 export const LANTERN_WARD_ID = 'district_helios_lantern_ward';

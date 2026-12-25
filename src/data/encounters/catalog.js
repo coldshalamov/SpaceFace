@@ -9,6 +9,8 @@ import {
   TWIST_VOCABULARY,
   ACTOR_VOCABULARY,
 } from './shape.js';
+import { deepFreeze } from '../../core/deepFreeze.js';
+export { deepFreeze };
 
 export {
   validateEncounterShape,
@@ -17,12 +19,6 @@ export {
   TWIST_VOCABULARY,
   ACTOR_VOCABULARY,
 };
-
-export function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 export function defineEncounter(trigger, body = {}) {
   const encounter = { ...trigger, ...body };

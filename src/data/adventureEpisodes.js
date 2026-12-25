@@ -22,12 +22,7 @@
 
 import { enemyJobFor } from './enemyJobs.js';
 import { ENCOUNTER_FORMATIONS } from '../systems/encounterComposer.js';
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object') return value;
-  for (const key of Object.keys(value)) deepFreeze(value[key]);
-  return Object.freeze(value);
-}
+import { freezeAll as deepFreeze } from '../core/deepFreeze.js';
 
 // Episode one (fh2-content-first-hour-yard-raid-round): a raiders' scrap yard in Vesta Forge,
 // reached after the hull's first starter ticket is settled. Site `zone_vesta_forge` ("The Forge",

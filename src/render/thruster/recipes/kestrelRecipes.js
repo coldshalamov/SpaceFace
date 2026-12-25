@@ -1,9 +1,6 @@
 // Runtime recipes accepted from GFX-GROK-01 and bound to the live Kestrel/Hitch seam.
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+
+import { deepFreeze } from '../../../core/deepFreeze.js';
 
 export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
   "schemaVersion": 1,

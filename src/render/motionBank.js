@@ -1,12 +1,9 @@
 // Package motion data loads independently of any ship or scene driver.
+import { deepFreeze as freezeMotionDocument } from '../core/deepFreeze.js';
+export { freezeMotionDocument };
+
 const VERIFIED_MOTION_BANKS = new WeakMap();
 export function verifiedMotionReceipt(bank) { return VERIFIED_MOTION_BANKS.get(bank); }
-
-export function freezeMotionDocument(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freezeMotionDocument(child);
-  return Object.freeze(value);
-}
 
 async function sha256Hex(bytes) {
   const subtle = globalThis.crypto && globalThis.crypto.subtle;

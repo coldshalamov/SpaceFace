@@ -4,11 +4,7 @@
 // The runtime may add high-frequency grain inside each ribbon, but the silhouette, gaps, density
 // knots, star associations, color hierarchy, and screen placement are all authored here.
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 const R = (recipe) => deepFreeze(recipe);
 

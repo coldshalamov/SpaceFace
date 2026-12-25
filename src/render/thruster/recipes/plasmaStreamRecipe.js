@@ -11,11 +11,7 @@
  * Scale reference: lab ship ~8 WU long, nozzle bell radius ~1.35 WU.
  */
 
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freezeDeep(child);
-  return Object.freeze(value);
-}
+import { deepFreeze as freezeDeep } from '../../../core/deepFreeze.js';
 
 export function smoothstep(edge0, edge1, x) {
   if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;

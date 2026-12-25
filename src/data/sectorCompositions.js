@@ -4,6 +4,8 @@
 // Units: world units (WU); field dimensions below are fractions of the existing cluster radius.
 // Do not retune v1 in a shipped campaign: add a version and migrate explicitly.
 
+import { freezeAll as freeze } from '../core/deepFreeze.js';
+
 export const ARRANGEMENT_VERSION = 1;
 export const ARRANGEMENT_LIMITS = Object.freeze({
   motifCandidates: 32,
@@ -12,14 +14,6 @@ export const ARRANGEMENT_LIMITS = Object.freeze({
   spatialCell: 80,
   maxPeerChecksPerCandidate: 96,
 });
-
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
 
 // All motifs have an asymmetric dense side and a readable aperture. angleDeg is an offset
 // from the field -> focus bearing, unless axisDeg explicitly gives a sector-local bearing.

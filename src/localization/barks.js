@@ -11,6 +11,7 @@ import {
   BARK_SITUATIONS,
   HULL_RECOGNITION,
 } from '../data/contactBarks.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 const BARK_TRANSLATION_SCHEMA = 'spaceface.localizedBarkCatalog.v1';
 const BARK_TRANSLATION_LOCALES = Object.freeze(['es', 'fr', 'de', 'pt']);
@@ -20,12 +21,6 @@ let HULL = null;
 const locKey = (locale) => (
   locale === 'es-ES' ? 'es' : locale === 'fr-FR' ? 'fr' : locale === 'de-DE' ? 'de' : locale === 'pt-BR' ? 'pt' : null
 );
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 function hasExactKeys(value, expectedKeys) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;

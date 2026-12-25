@@ -2,15 +2,7 @@
 // Pure frozen data. No systems imports and no runtime writes after module init.
 // Arena geometry is intentionally sector/position mapping only (authored arenas are later work).
 
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const COMBAT_LAB_STARTER_PACKAGES = freezeDeep([
   {

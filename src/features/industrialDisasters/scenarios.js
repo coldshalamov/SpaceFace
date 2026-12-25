@@ -1,4 +1,5 @@
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { freezeAll as deepFreeze } from '../../core/deepFreeze.js';
 
 // One workplace, three different physical accidents. Coordinates below are local to the worksite,
 // never sector-local once materialized. The ordinary encounter owns the invitation, not the clock.
@@ -76,8 +77,4 @@ export const SCENARIO_IDS = Object.freeze(Object.keys(SCENARIOS));
 export function getScenario(id) { return typeof id === 'string' && Object.hasOwn(SCENARIOS, id) ? SCENARIOS[id] : null; }
 export function sitePoint(local, anchor = SITE.anchor) {
   return { x: anchor.x + local.x, z: anchor.z + local.z };
-}
-function deepFreeze(value) {
-  for (const child of Object.values(value)) if (child && typeof child === 'object') deepFreeze(child);
-  return Object.freeze(value);
 }

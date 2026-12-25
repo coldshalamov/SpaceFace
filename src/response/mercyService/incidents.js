@@ -3,6 +3,7 @@
 // Child incidents are emergent: they are not on the contract board.
 
 import { MODEL_IDS } from './models.js';
+import { deepFreeze as freezeDeep } from '../../core/deepFreeze.js';
 
 const BASE = Object.freeze({
   factionId: 'faction_free',
@@ -550,12 +551,6 @@ const RAW = [
     ],
   }),
 ];
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const key of Object.keys(value)) freezeDeep(value[key]);
-  return Object.freeze(value);
-}
 
 export const INCIDENTS = freezeDeep(RAW);
 

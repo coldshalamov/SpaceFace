@@ -1,4 +1,7 @@
 // Pure, bounded value helpers. Never coerce strings/null into evidence.
+import { deepFreeze as freeze } from '../../core/deepFreeze.js';
+export { freeze };
+
 export const object = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 export const array = v => Array.isArray(v) ? v : [];
 export const number = (v, fallback = 0) => typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -8,13 +11,6 @@ export const text = (v, limit = 120) => typeof v === 'string'
   ? v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit) : '';
 export const key = v => typeof v === 'string' || (typeof v === 'number' && Number.isSafeInteger(v))
   ? text(String(v), 160) : '';
-export function freeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const v of Object.values(value)) freeze(v);
-    Object.freeze(value);
-  }
-  return value;
-}
 export const clone = v => JSON.parse(JSON.stringify(v));
 // Locale-independent, stable display formatting. No host Intl configuration enters a save.
 export const integerText = v => String(Math.trunc(number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

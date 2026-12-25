@@ -2,13 +2,8 @@
 // second traffic/mining owner. Dimensions below are WU in asset-local X/Y-up/Z.
 import { CERES_SHIPBREAK_MANIFEST as SITE } from './ceresShipbreak.js';
 import { worldSiteAssetBinding } from './worldSiteAssetBindings.js';
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
-const freeze = value => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.values(value).forEach(freeze); Object.freeze(value);
-  }
-  return value;
-};
 const box = (id, x0, x1, z0, z1, y0 = -8, y1 = 8) => ({
   id, center: { x:(x0+x1)/2, y:(y0+y1)/2, z:(z0+z1)/2 },
   size: { x:x1-x0, y:y1-y0, z:z1-z0 },

@@ -5,14 +5,9 @@
  * Runtime never inflates prices because a player is wealthy or has played longer.
  */
 import { averageBoundedPrice } from './economyMath.js';
+import { deepFreeze } from '../core/deepFreeze.js';
+export { deepFreeze };
 const rounded = (n, digits = 6) => Number(n.toFixed(digits));
-export function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
 
 export const ECONOMY_MODEL = deepFreeze({
   version: 1,

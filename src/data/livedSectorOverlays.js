@@ -1,8 +1,4 @@
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const LIVED_SECTOR_OVERLAYS = deepFreeze({
   sector_helios_prime: {
