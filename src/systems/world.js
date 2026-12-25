@@ -215,7 +215,7 @@ import {
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
-import { isRacingCorridorSession, racingCorridorSceneryShift } from '../world/racingCorridor.js';
+import { isRacingCorridorSession, racingCorridorSceneryShift, racingOneOffSeat } from '../world/racingCorridor.js';
 import { requestDecodeRunwayPromote, resetWorldPresentationTables } from '../world/presentationSources.js';
 import {
   materializeAlienEcology,
@@ -4225,7 +4225,7 @@ export const world = {
         x: anchorPos.x + oneOff.offsetLocal.x,
         z: anchorPos.z + oneOff.offsetLocal.z,
       };
-      const pos = this._toGlobal(localPos, sector.id);
+      const pos = racingOneOffSeat(this.state, sector.id, this._toGlobal(localPos, sector.id), oneOff);
       let ent = null;
       if (oneOff.physicalBody) {
         const identityKey = `worldOneOff:${oneOff.id}`;

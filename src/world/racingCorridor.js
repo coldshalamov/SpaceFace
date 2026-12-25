@@ -271,6 +271,13 @@ export function racingCorridorSceneryShift(state, sectorId, pos, radius = 0, sea
   return { x: moved.x - pos.x, z: moved.z - pos.z };
 }
 
+/** A temporary circuit keeps its line clear: a loose solid one-off sits beside it. */
+export function racingOneOffSeat(state, sectorId, pos, oneOff) {
+  const shift = oneOff.physicalBody
+    && racingCorridorSceneryShift(state, sectorId, pos, oneOff.radius, `oneoff:${oneOff.id}`);
+  return shift ? { x: pos.x + shift.x, z: pos.z + shift.z } : pos;
+}
+
 /** Solid table props also use this membrane; kit/aftermath rows bypass the field arranger. */
 export function racingDressingSpec(state, spec) {
   if (spec?.collides !== true || !finitePoint(spec.pos)) return spec;
