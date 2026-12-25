@@ -831,7 +831,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
 | `vendor/three.module.js` | Three.js r184 ESM with the SpaceFace patch set (**vendored patches**: the patch index at the top of `vendor/three.module.js` lists every hunk; r184 is `REVISION` in `vendor/three.core.js`) | `THREE.*` | — |
-| `vendor/BufferGeometryUtils.js` | mergeGeometries helper | `mergeGeometries` | three |
+| `vendor/addons/utils/BufferGeometryUtils.js` | mergeGeometries helper (imported as `three/addons/utils/BufferGeometryUtils.js`) | `mergeGeometries` | three |
 
 ### root
 | File | Responsibility | Exports | Deps |
@@ -853,11 +853,10 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/core/runTransitionGuard.js` | monotonic async New Game/load ownership; private issued-token identity rejects clones/forgeries; stale readiness completions become no-ops | `createRunTransitionGuard` | — |
 | `src/core/entity.js` | Entity factory, type defaults, collision-mask bits, `hp` alias | `spawnEntity`,`EntityTypes`,`Masks` | gameState |
 | `src/core/physics.js` | integrate, spatial hash (cell 64), broad-phase, circle collision, swept projectile, response, bounds | `physics` system | entity, eventBus |
-| `src/core/spatialHash.js` | uniform grid build/query helper | `SpatialHash` | — |
+| `src/core/spatialQuery.js` | uniform-grid queries over the simulation step's bodies; the grid itself is kept by `src/core/spatialStep.js` | `buildStepSpatialQuery`,`createNearestEntityQueryService`,`STEP_MASK` | core/spatialStep |
 | `src/core/rng.js` | mulberry32, hash32 (FNV mix), wrapAngle | `mulberry32`,`hash32`,`wrapAngle` | — |
 | `src/core/math.js` | vec2/vec3 helpers on XZ plane, lerp, clamp, easeOutCubic | math fns | — |
-| `src/core/time.js` | sim-day boundary detection → `day:tick`; playtime accrual | `time` system | eventBus |
-| `src/core/coreSystem.js` | owns entities/lifetime sweep, `entity:spawnRequest`/`entity:kill` handlers, helpers (`queryRadius`,`worldToScreen` delegate) | `core` system | entity, physics |
+| `src/core/coreSystem.js` | owns entities/lifetime sweep, `entity:spawnRequest`/`entity:kill` handlers, the sim-day boundary (`day:tick`), helpers (`queryRadius`,`worldToScreen` delegate) | `core` system | entity, physics |
 
 ### src/systems/
 | File | Responsibility | Exports | Deps |
@@ -879,13 +878,13 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 ### src/render/
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
-| `src/render/renderer.js` | WebGLRenderer setup, scene, lights (3-light rig), draw pipeline, `worldToScreen`, syncEntityViews | `render` system | three, bloom, visualFactory |
+| `src/render/renderer.js` | WebGLRenderer setup, scene, lights (3-light rig), draw pipeline, `worldToScreen`, syncEntityViews | `render` system | three, post render graph, visualFactory |
 | `src/render/camera.js` | chase camera params (§0.14), damped follow, look-ahead, shake, zoom presets | `camera` | three, core/math |
-| `src/render/bloom.js` | single-pass bloom (bright-extract → blur → composite), RT management, resize | `Bloom` | three |
+| `src/render/post/spaceRenderGraph.js` | capability-aware HDR render graph; the bloom pass and its render targets live here | `SpaceRenderGraph` | three |
+| `src/render/post/postPresentation.js` | bloom pyramid level count by viewport and quality tier, bloom knee and default strength | `DEFAULT_BLOOM_STRENGTH`,`BLOOM_KNEE`,`bloomLevelCountForSize` | — |
 | `src/render/visualFactory.js` | memoized geometry/material/texture caches; ship/asteroid/station/pickup builders | `VisualFactory` | three, BufferGeometryUtils, canvasTextures |
 | `src/render/canvasTextures.js` | runtime canvas textures (noise/gradient/greeble/star/fbm cloud) | texture builders | — |
 | `src/render/spaceBackground.js` | **live** background: per-sector procedural nebula, parallax layers, velocity smear, wormhole mesh | `createSpaceBackground` | three |
-| `src/render/starfield.js` | **RETIRED** - an earlier 4-layer parallax Points + procedural-nebula + distant-planet implementation, superseded by `spaceBackground.js`. The module was deleted on the 2026-09-18 VFX pass; git history retains the technique quarry and `06_RETAINED_FUTURE_BACKLOG.md` records the harvest note. | - | - |
 | `src/render/vfx.js` | pooled particle system (Points+sprites), explosions/sparks/trails/shield ripple/warp, shake emit | `vfx` system | three, eventBus |
 | `src/render/feel.js` | hit-stop/FOV/vignette response; owns only the `feel:hit-stop` time-effects request | `feel` system | timeEffects, eventBus |
 
@@ -900,17 +899,14 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/ui/targetPanel.js` | selected-target panel (hull/shield/dist/closing) | `TargetPanel` | core |
 | `src/ui/alerts.js` | contextual alert queue (dedupe, severity, ttl) | `Alerts` | — |
 | `src/ui/toasts.js` | transient toast stack | `Toasts` | — |
-| `src/ui/objectiveTracker.js` | active mission objectives + off-screen arrow | `ObjectiveTracker` | missions(read) |
-| `src/ui/damageNumbers.js` | floating combat numbers, world→screen projection | `DamageNumbers` | render |
-| `src/ui/screens/stationHub.js` | dock hub: 7-tab rail + content pane | `StationHub` | the tab screens |
-| `src/ui/screens/market.js` | trade table, qty stepper, price impact, sparklines | `MarketScreen` | economy(quote/execute) |
-| `src/ui/screens/shipyard.js` | buy/sell hulls, stat tables | `ShipyardScreen` | ships |
-| `src/ui/screens/outfitting.js` | slot grid, drag-fit, live stat-delta, energy balance | `OutfittingScreen` | ships(getDerivedStats) |
-| `src/ui/screens/missionBoard.js` | offer cards, gating, accept | `MissionBoard` | missions |
-| `src/ui/screens/services.js` | refuel/repair/ammo/insurance | `ServicesScreen` | economy, world |
-| `src/ui/screens/factions.js` | rep panel (-1000..1000, 9 tiers), relationships | `FactionsScreen` | factions |
-| `src/ui/screens/bar.js` | contacts list, procedural avatars, dialog | `BarScreen` | missions/dialog |
-| `src/ui/screens/starmap.js` | pannable/zoomable sector graph canvas, route preview, Set Course | `StarmapScreen` | world(route) |
+| `src/ui/floatingText.js` | floating combat text: pooled DOM numbers for damage, ore yield, credits and pickups, projected world→screen | `createFloatingText` | render |
+| `src/ui/station/stationApp.js` | docked station shell: owns the station body, its tab screens and the helpers under `src/ui/station/` | `createStationApp` | the tab screens |
+| `src/ui/station/screens/concourse.js` | station arrival concourse: one service bar (Repair/Refuel/Rearm) and the numbered doors | `createConcourseScreen` | economy, world |
+| `src/ui/station/screens/market.js` | trade table, qty stepper, price impact, sparklines | `createMarketScreen` | economy(quote/execute) |
+| `src/ui/station/screens/shipworks.js` | buy/sell hulls, fitting and staging, stat tables | `createShipworksScreen`,`createShipStage` | ships |
+| `src/ui/station/screens/contracts.js` | contract offers, dossier, gating, accept | `createContractsScreen` | missions |
+| `src/ui/station/screens/factions.js` | "Standing & Relations": the rep panel for every power | `createFactionsScreen` | factions |
+| `src/ui/station/screens/bar.js` | contacts list, dialog | `createBarScreen` | missions/dialog |
 | `src/ui/screens/techTree.js` | DAG node graph, prereq lines, research confirm | `TechTreeScreen` | ships |
 | `src/ui/screens/automationPanel.js` | Drones/Traders/Outposts/Fleet tabs, cap bar | `AutomationPanel` | automation |
 | `src/ui/screens/pause.js` | pause menu (resume/settings/save/load/quit) | `PauseScreen` | save |
@@ -925,7 +921,6 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 |---|---|---|---|
 | `src/audio/audioSystem.js` | graph (master→limiter→buses), event→SFX, positional attenuation, alarms, threat | `audio` system | data/audioRecipes |
 | `src/audio/synth.js` | voice pool, ADSR env, noise buffer, recipe player, biquad helpers | synth fns | — |
-| `src/audio/music.js` | 4-stem adaptive bed, state machine, crossfade, ducking | `MusicBed` | synth |
 
 ### src/save/
 | File | Responsibility | Exports | Deps |
