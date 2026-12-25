@@ -5,7 +5,7 @@ import { addCargo } from '../src/systems/cargo.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 import { normalizeTenderService } from '../src/features/salvageTender/model.js';
-import { DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 async function bench(options={}){
  const h=await boot({native:true,prompts:true,...options});
  h.row.owned=true;h.row.stage=2;h.row.physical.mode='secured';h.row.revision++;
@@ -22,15 +22,15 @@ test('native service deck pauses paid repair in place, keeps its exact budget an
  h.action('repair',{priority:'hull'});h.advance(.5);h.tender.inspect('service');
  const before={hull:h.player.hull,armor:h.player.armorHp,remaining:h.row.service.remaining,delivered:h.row.service.delivered,id:h.row.service.id,cargo:clone(h.state.player.cargo.items)};
  const card=deck.current;assert.ok(card.choices.length<=9);assert.ok(card.choices.some(c=>c.id==='back'));assert.ok(card.choices.some(c=>c.id==='leave'));
- assert.equal(card.onChoose('hold_service'),true);assert.equal(h.row.service.manualPaused,true);
+ assert.equal(choose(h, card, 'hold_service'),true);assert.equal(h.row.service.manualPaused,true);
  h.advance(5);assert.equal(h.player.hull,before.hull);assert.equal(h.player.armorHp,before.armor);
  assert.equal(h.row.service.remaining,before.remaining);assert.equal(h.row.service.delivered,before.delivered);
- assert.match(h.row.service.pauseReason,/Held by you/);assert.equal(card.onChoose('hold_service'),false);
+ assert.match(h.row.service.pauseReason,/Held by you/);assert.equal(choose(h, card, 'hold_service'),false);
  const heldJob=clone(h.row.service);const refused=h.action('refuel');
  assert.equal(refused.ok,false);assert.match(refused.reason,/Finish or cancel/);
  assert.deepEqual(h.row.service,heldJob);assert.deepEqual(h.state.player.cargo.items,before.cargo);
  h.tender.inspect('service');assert.match(deck.current.choices.find(c=>c.id==='hold_service').label,/Resume prepaid/);
- assert.equal(deck.current.onChoose('hold_service'),true);h.advance(3);
+ assert.equal(choose(h, deck.current, 'hold_service'),true);h.advance(3);
  assert.equal(h.row.service,null);assert.ok(Math.abs(h.player.hull+h.player.armorHp-180)<1e-6);
  assert.deepEqual(h.state.player.cargo.items,before.cargo);assert.equal(h.state.player.credits,1000);
  }finally{h.close();setPromptDeck(null);}

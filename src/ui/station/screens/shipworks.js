@@ -26,7 +26,7 @@ import { itemThumbHtml, paintOptionThumbHtml, injectItemThumbnailStyles } from '
 // Make active stay the same verbs.
 // Emits ui:buyShip / ui:setActiveShip / ui:buyModule / ui:fitModule / ui:unfitModule
 // plus the PQ-205.03 rack intents: ui:buyPayload / ui:fitPayload / ui:unfitPayload /
-// ui:sellPayload / ui:restockBombRack / ui:upgradeBombRack (the bombs system owns the writes)
+// ui:sellPayload / ui:upgradeBombRack / ui:prepareBombRack (the bombs system owns the writes)
 // and the paint-rack intent ui:setShipAppearance (the ships system owns the appearance record).
 //
 // Engineering numbers come only from presenters/engineeringPreview.js → ships.getDerivedStats.
@@ -1368,6 +1368,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   let lastGoalSig = null;
   let pendingPresetRejection = null;
   let stageShown = false;
+  // The bombs owner (simulation) holds hangar stock, prices and settlement. This screen asks by
+  // request id and hears the answer as an event; nothing comes back on the request itself.
+  let rackView = null;          // last answer: { requestId, plan, cells }
+  let rackViewRequestId = null;
+  let rackViewUnsubs = null;
+  let rackPrepBusy = false;     // one confirm at a time; a new ask would replace the quote it names
   let chooserEpoch = 0;
   let activeRig = null;
   // the part row the side plate is reading (readRow)
@@ -4525,12 +4531,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const armedCells = rack.cells.filter((c) => c && c.id && c.count > 0).length;
     const stockTotal = Object.values(rack.stock).reduce((sum, n) => sum + (Number(n) || 0), 0);
     const anyMagazine = rack.cells.some((c) => c && BOMB_DEFS[c.id]);
-    // NXB-009: the rack verb asks the owner for the real whole-rack preparation plan —
-    // owned-stock top-up AND purchasable ammunition under one atomic yard charge. The
-    // label/hint read the quoted cost, loaded units and any partial-limiting reason.
-    const prepReq = availability.outfitEnabled && ctx.bus ? { options: {}, quote: null } : null;
-    if (prepReq) ctx.bus.emit('ui:previewBombRackPreparation', prepReq);
-    const prepPlan = prepReq && prepReq.quote && prepReq.quote.plan && prepReq.quote.plan.ok === true ? prepReq.quote.plan : null;
+    // NXB-009: the rack verb reads the owner's real whole-rack preparation plan (owned-stock
+    // top-up AND purchasable ammunition under one atomic yard charge) from its last answer.
+    // Render never asks: the answer repaints this column, so asking here would not stop.
+    const prepPlan = availability.outfitEnabled && rackView?.plan.ok === true ? rackView.plan : null;
     const prepReady = !!(prepPlan && prepPlan.changed);
     // A dry magazine the yard cannot afford to touch is "need credits", not "nothing" —
     // the disabled reason stays truthful.
@@ -4660,25 +4664,62 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   // The rack lives on the bombs bag, not the hull record — the bay is one per player, shared
-  // across owned hulls (same ownership lane as selectedId before it). Reads are defensive:
-  // a pre-rack bag reads as a two-socket starter so the plate always renders honest.
+  // across owned hulls (same ownership lane as selectedId before it). The page mirrors only the
+  // fitted cells, so sockets and hangar stock come from the owner's answer (requestRackView);
+  // until it lands the plate draws the mirrored cells and offers no stock verbs.
   function bombRackModel() {
-    const rt = (ctx.state && ctx.state.bombs) || {};
-    const rack = rt.rack && typeof rt.rack === 'object' ? rt.rack : null;
-    const sockets = Math.max(1, Math.floor(Number(rack && rack.sockets)) || BOMB_RACK.socketsBase);
+    const mirrored = ctx.state?.bombs?.rack?.cells;
+    const source = rackView?.cells || (Array.isArray(mirrored) ? mirrored : []);
+    const sockets = Math.max(1, Math.floor(Number(rackView?.plan.rack?.sockets)) || source.length || BOMB_RACK.socketsBase);
     const cells = [];
-    const source = rack && Array.isArray(rack.cells) ? rack.cells : [];
     for (let i = 0; i < sockets; i++) {
       const c = source[i];
       cells.push(c && BOMB_DEFS[c.id] ? { id: c.id, count: Math.max(0, Math.floor(Number(c.count) || 0)) } : null);
     }
-    const stock = {};
-    if (rt.stock && typeof rt.stock === 'object') {
-      for (const [id, n] of Object.entries(rt.stock)) {
-        if (BOMB_DEFS[id] && Number.isFinite(Number(n)) && n > 0) stock[id] = Math.floor(Number(n));
-      }
-    }
+    const stock = { ...rackView?.plan.stock };
     return { sockets, cells, stock, credits: Math.max(0, Number(ctx.state.player && ctx.state.player.credits) || 0) };
+  }
+
+  function requestRackView() {
+    if (!ctx.bus || rackPrepBusy) return;
+    rackViewRequestId = nextLaneToken('rack');
+    ctx.bus.emit('ui:previewBombRackPreparation', { requestId: rackViewRequestId, options: {} });
+  }
+
+  function ensureRackHandlers() {
+    if (rackViewUnsubs || !ctx.bus || typeof ctx.bus.on !== 'function') return;
+    const shown = (answer) => (answer ? JSON.stringify([answer.plan, answer.cells]) : '');
+    const reask = () => { if (stageShown) requestRackView(); };
+    rackViewUnsubs = [
+      ctx.bus.on('bombs:preparationQuoted', (answer) => {
+        if (answer?.requestId !== rackViewRequestId) return;
+        const changed = shown(answer) !== shown(rackView);
+        rackView = answer;
+        if (!changed || !stageShown) return;
+        // An open module or paint chooser stays put (as in refresh); the rack chooser shows stock.
+        if (payloadSocket >= 0 && !chooserEl.hidden) renderPayloadChooser();
+        if (chooserEl.hidden || payloadSocket >= 0) renderSide();
+      }),
+      ...['bombs:rackChanged', 'bombs:stockChanged', 'credits:changed', 'dock:docked']
+        .map((name) => ctx.bus.on(name, reask)),
+    ];
+  }
+
+  // Emit a rack intent and wait for the answer carrying its request id. On one shared bus it
+  // lands during the emit; from the simulation worker it lands a message later, or not at all.
+  function askRackOwner(intent, answerName, payload) {
+    return new Promise((resolve) => {
+      let timer = null, off = null;
+      const finish = (answer) => {
+        if (timer != null) clearTimeout(timer);
+        off?.(); off = null;
+        resolve(answer);
+      };
+      off = ctx.bus.on(answerName, (answer) => { if (answer?.requestId === payload.requestId) finish(answer); });
+      if (laneCommandSink()) timer = setTimeout(() => finish(null), 5000);
+      ctx.bus.emit(intent, payload);
+      if (!laneCommandSink()) finish(null);
+    });
   }
 
   // the hull the player flies: the For Sale readings and sockets are read against it
@@ -5643,66 +5684,65 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     setTimeout(refresh, 80);
   }
 
-  // NXB-009 — one pending rack preparation per screen. The click re-quotes the owner's
-  // preview (state may have moved since render), the confirm names the exact quoted
-  // families/quantities/price/balance, and only then ui:prepareBombRack commits — the
-  // owner's quote fingerprint is still the final stale-state authority.
-  let rackPrepBusy = false;
+  // NXB-009 — one pending rack preparation per screen. The click asks the owner for a fresh
+  // quote (state may have moved since render), the confirm names the exact quoted
+  // families/quantities/price/balance, and only then ui:prepareBombRack commits that quote by
+  // its request id — the owner's quote fingerprint is still the final stale-state authority.
   async function prepareBombRack() {
     if (rackPrepBusy || isConfirmOpen() || !ctx.bus) return;
-    const req = { options: {}, quote: null };
-    ctx.bus.emit('ui:previewBombRackPreparation', req);
-    const quote = req.quote, plan = quote && quote.plan;
-    if (!plan || plan.ok !== true || !plan.changed) { setTimeout(refresh, 60); return; }
-    const stated = {
-      shipIndex: viewIdx,
-      hullDefId: (viewedShip() || {}).defId,
-      dockId: ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null,
-    };
-    const parts = Object.entries(plan.loadedUnits || {}).map(([id, n]) => `${BOMB_DEFS[id].name} ×${n}`);
-    if (plan.appliedSockets > plan.rack.sockets) parts.push(`rack socket ${plan.appliedSockets}`);
-    const remaining = Math.max(0, plan.credits - plan.totalCost);
-    const partial = plan.limitingReason === 'credits' ? ' Partial fill — magazines stay short until more credits.' : '';
     rackPrepBusy = true;
-    let ok = false;
     try {
-      ok = await confirm({
+      const requestId = nextLaneToken('rack');
+      const answer = await askRackOwner('ui:previewBombRackPreparation', 'bombs:preparationQuoted', { requestId, options: {} });
+      const plan = answer?.plan;
+      if (!plan || plan.ok !== true || !plan.changed) return;
+      const stated = {
+        shipIndex: viewIdx,
+        hullDefId: (viewedShip() || {}).defId,
+        dockId: ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null,
+      };
+      const parts = Object.entries(plan.loadedUnits || {}).map(([id, n]) => `${BOMB_DEFS[id].name} ×${n}`);
+      if (plan.appliedSockets > plan.rack.sockets) parts.push(`rack socket ${plan.appliedSockets}`);
+      const remaining = Math.max(0, plan.credits - plan.totalCost);
+      const partial = plan.limitingReason === 'credits' ? ' Partial fill — magazines stay short until more credits.' : '';
+      const ok = await confirm({
         title: 'Prepare bomb rack?',
         body: `${parts.join(' · ') || 'Reconfigure rack'}. Cost: ${fmt(plan.totalCost)} CR — balance after ${fmt(remaining)} CR.${partial}`,
         confirmLabel: 'Prepare',
         cancelLabel: 'Cancel',
         danger: isOutfittingSpendDanger(plan.totalCost, plan.credits),
       });
-    } finally { rackPrepBusy = false; }
-    if (!ok) {
-      ctx.bus.emit('audio:cue', { id: 'ui_deny' });
-      setTimeout(refresh, 60);
-      return;
+      if (!ok) {
+        ctx.bus.emit('audio:cue', { id: 'ui_deny' });
+        return;
+      }
+      const liveShip = viewedShip();
+      if (!statedHullStillViewed(
+        { shipIndex: stated.shipIndex, hullDefId: stated.hullDefId },
+        { shipIndex: viewIdx, hullDefId: liveShip && liveShip.defId, connected: el.isConnected !== false },
+      )) {
+        ctx.bus.emit('toast', { text: 'That confirmation was for a different hull. Review it and confirm again.', kind: 'error', ttl: 3 });
+        return;
+      }
+      const liveDockId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
+      if (liveDockId !== stated.dockId) {
+        ctx.bus.emit('toast', { text: 'Dock changed since the quote — review and confirm again.', kind: 'error', ttl: 3 });
+        return;
+      }
+      const settled = await askRackOwner('ui:prepareBombRack', 'bombs:preparationSettled', { requestId });
+      if (settled?.ok === true) {
+        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
+      } else {
+        ctx.bus.emit('audio:cue', { id: 'ui_deny' });
+        ctx.bus.emit('toast', { text: settled
+          ? 'The quote went stale — review the rack and prepare again.'
+          : 'Preparation could not be confirmed. Check the rack before trying again.', kind: 'error', ttl: 3 });
+      }
+    } finally {
+      rackPrepBusy = false;
+      requestRackView();
+      setTimeout(refresh, 70);
     }
-    const liveShip = viewedShip();
-    if (!statedHullStillViewed(
-      { shipIndex: stated.shipIndex, hullDefId: stated.hullDefId },
-      { shipIndex: viewIdx, hullDefId: liveShip && liveShip.defId, connected: el.isConnected !== false },
-    )) {
-      ctx.bus.emit('toast', { text: 'That confirmation was for a different hull. Review it and confirm again.', kind: 'error', ttl: 3 });
-      setTimeout(refresh, 60);
-      return;
-    }
-    const liveDockId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
-    if (liveDockId !== stated.dockId) {
-      ctx.bus.emit('toast', { text: 'Dock changed since the quote — review and confirm again.', kind: 'error', ttl: 3 });
-      setTimeout(refresh, 60);
-      return;
-    }
-    const settle = { quote };
-    ctx.bus.emit('ui:prepareBombRack', settle);
-    if (settle.result === true) {
-      ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
-    } else {
-      ctx.bus.emit('audio:cue', { id: 'ui_deny' });
-      ctx.bus.emit('toast', { text: 'The quote went stale — review the rack and prepare again.', kind: 'error', ttl: 3 });
-    }
-    setTimeout(refresh, 70);
   }
 
   // ---------- events ----------
@@ -6447,7 +6487,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       ensureAppearanceSavedHandler();
       ensurePresetRejectedHandler();
       ensureShopGoalHandler();
+      ensureRackHandlers();
       refresh();
+      requestRackView();
       if (mount) mount.setActive(true);
       powerBeam.setActive(true);
       watchStageSeat();
@@ -6458,6 +6500,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       chooserEpoch++;
       cancelFitPending();
       pendingPresetRejection = null;
+      rackView = null;   // stock and prices may change while away, or belong to another save
       clearSableDemo(); sableSelection = null;
       if (previewSettleTimer) clearTimeout(previewSettleTimer);
       previewSettleTimer = 0;
@@ -6490,6 +6533,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (seatWatchFrame) { cancelUiFrame(seatWatchFrame); seatWatchFrame = 0; }
       if (typeof rangeIntentUnsub === 'function') { try { rangeIntentUnsub(); } catch (_) {} }
       rangeIntentUnsub = null;
+      for (const off of rackViewUnsubs || []) { try { off(); } catch (_) {} }
+      rackViewUnsubs = null;
       try { powerBeam.dispose(); } catch (_) {}
       abortSaleLightRun(saleLightRun, false);
       if (mount) { try { mount.dispose(); } catch (_) {} mount = null; }

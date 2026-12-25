@@ -9,9 +9,10 @@
 //   simEmitters : files inside the worker set with bus.emit/bus.queue('type')
 //
 // A type is "main→sim required" when subscribers non-empty AND mainEmitters
-// non-empty. Dynamic-type call sites (template/variable first arg) land in
-// `dynamic` for human review — the census is explicit over literals and lists
-// every dynamic site it could not bind.
+// non-empty. Dynamic-type call sites (template/variable first arg) must be
+// listed in DYNAMIC_SITES with the types they raise. `payloadHits` holds page
+// emits that expect something a worker copy cannot give back.
+// test/main-to-sim-forward-covers-subscribers.test.mjs fails on each gap.
 
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
@@ -20,7 +21,8 @@ import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
-import { busReceiver, registeredPresentationRanges, scanLocalEventHelpers, resolveSpecifier } from './eventSurfaceScan.mjs';
+import { busReceiver, registeredPresentationRanges, scanLocalEventHelpers, scanEventPayloads,
+  resolveSpecifier } from './eventSurfaceScan.mjs';
 export { registeredPresentationRanges, scanLocalEventHelpers };
 
 const traverse = traverseModule.default || traverseModule;
@@ -276,11 +278,13 @@ workerRel.delete('src/core/wholeSimBrowserWorker.js');
 
 const types = new Map();
 const dynamicSites = [];
+const payloadCandidates = [];
+const pageHelpers = new Set(); // "worker module:export" emit helpers that page files call
 const nonBusOn = new Map(); // suspicious .on receivers for eyeball review
 
 function typeRec(t) {
   let r = types.get(t);
-  if (!r) { r = { fallbackSubscribers: new Set(), mainSubscribers: new Set(), mainEmitters: new Set(), simEmitters: new Set() }; types.set(t, r); }
+  if (!r) { r = { fallbackSubscribers: new Set(), mainSubscribers: new Set(), mainEmitters: new Set(), mainSites: new Set(), simEmitters: new Set() }; types.set(t, r); }
   return r;
 }
 
@@ -464,7 +468,7 @@ for (const file of sourceFiles) {
   const workerModule = workerRel.has(rel) && !isPresentationPath(rel);
   const ranges = presentationRanges.get(file);
   if (forwardOnly && workerSubscriptions && workerModule && !ranges) continue;
-  const hits = scanFile(file, !forwardOnly && (!workerSubscriptions || !workerModule || !!ranges));
+  const hits = scanFile(file, !forwardOnly);
   // src/main.js runs the non-worker (synchronous) boot helpers directly; on the shipped worker
   // lane it calls laneRpc instead, so its cross-module calls are not page-bus emits.
   const imports = rel === 'src/main.js' ? [] : namedImportsOf(file);
@@ -474,13 +478,15 @@ for (const file of sourceFiles) {
       const moduleRel = relative(ROOT, entry.moduleFile).replace(/\\/g, '/');
       if (!workerRel.has(moduleRel) || isPresentationPath(moduleRel)) continue;
       const types = exportedEmittingHelpers(entry.moduleFile)?.get(entry.exported);
-      if (types?.size) helperBindings.set(entry.local, types);
+      if (!types?.size) continue;
+      helperBindings.set(entry.local, types);
+      if (!workerModule) pageHelpers.add(`${moduleRel}:${entry.exported}`);
     }
     if (helperBindings.size) hits.push(...scanImportedHelperCalls(srcOf(file), helperBindings));
   }
+  if (!forwardOnly) payloadCandidates.push({ file, rel, workerModule, ranges });
   for (const hit of hits) {
     const inWorker = workerModule && !ranges?.some(([start, end]) => start <= hit.offset && hit.offset < end);
-    if (workerSubscriptions && inWorker && (hit.verb === 'on' || hit.verb === 'once')) continue;
     const busish = busReceiver(hit.recv)
       // `X._listen('type', fn)` hits carry recv '<X>._listen' — the per-system
       // bus.on wrapper verified by scanFile's LISTEN_DEF_RE check.
@@ -493,7 +499,7 @@ for (const file of sourceFiles) {
       } else { // emit | queue
         const rec = typeRec(hit.type);
         if (inWorker) rec.simEmitters.add(rel);
-        else rec.mainEmitters.add(rel);
+        else { rec.mainEmitters.add(rel); rec.mainSites.add(`${rel}:${hit.line}`); }
       }
     } else if (hit.kind === 'template' || hit.kind === 'expr') {
       dynamicSites.push({ file: rel, line: hit.line, recv: hit.recv, verb: hit.verb, arg: hit.type, side: inWorker ? 'sim' : 'main' });
@@ -509,10 +515,39 @@ for (const file of sourceFiles) {
 // Neither flag:            JSON census to stdout (scratch/analysis).
 // ============================================================================
 
-// Dynamic-type call sites the literal scan cannot bind, resolved by hand at
-// stage 9. Each entry: the resolved event type, where the emit comes from, and
-// why a literal scan missed it. Subscription discovery is the same for these
-// emitters as it is for literal calls.
+// Page emit sites whose event name is not a literal, keyed by file and expression.
+// `types` is everything the expression can be; the census counts each as a page
+// emit. An empty list is a relay whose callers are scanned, or a replay.
+const DYNAMIC_SITES = [
+  ['src/core/gameStartRecovery.js', 'intent.event', ['game:new', 'game:load']],
+  ['src/core/simLaneMain.js', 'type', []],   // worker outcome replay
+  ['src/core/simLaneMain.js', 'ev.t', []],   // worker event replay
+  ['src/ui/chart/chartScreen.js', 'verb.event', ['claim:defenseIgnore']],
+  ['src/ui/chart/chartScreen.js', 'action.event', ['nav:engageRoute', 'nav:abortRoute', 'world:requestRoute']],
+  ['src/ui/chart/chartScreen.js', 'action.event.name', ['claim:defenseIgnore']],
+  ['src/ui/comms.js', 'intentEvent', ['ui:endgameChoose', 'ui:endgameUnfiledJumpConfirm']],
+  ['src/ui/contextWheel.js', 'slice.uiEvent', ['ui:toggleCargo']],
+  ['src/ui/encounterChoicePrompt.js', 'event', ['claim:defenseGo', 'claim:defenseIgnore', 'claim:defenseDelegate']],
+  ['src/ui/ilexArkPrompt.js', '`ilexArk:${id}`', ['ilexArk:accept', 'ilexArk:deliver', 'ilexArk:finish', 'ilexArk:course']],
+  ['src/ui/physicsVenues.js', "`${kind === 'gallery' ? 'orbital-gallery' : 'kinetic-league'}:${verb}`",
+    ['orbital-gallery:retry', 'orbital-gallery:next', 'orbital-gallery:leave', 'kinetic-league:retry', 'kinetic-league:leave']],
+  ['src/ui/pilotCards.js', 'event', []],   // local emit() relay
+  ...['codex', 'help', 'mainMenu', 'newGame', 'pause', 'saveLoad', 'settings'].map(screen => [
+    `src/ui/screens/${screen}.js`, "'ui:' + method", ['ui:pushScreen', 'ui:popScreen', 'ui:replaceScreen']]),
+  ['src/ui/screens/crucibleDraft.js', 'event', ['run:draftPickRequested', 'run:draftRerollRequested',
+    'run:refitFitRequested', 'run:refitSellRequested', 'run:refitStripRequested']],
+  ['src/ui/screens/missionLog.js', 'action.event', ['cinderglassJob:action']],
+  ['src/ui/screens/shareCode.js', 'event', ['game:new', 'game:embarkSpeculation']],
+  ['src/ui/station/barContacts.js', 'event', ['ui:talkContact', 'orrinWitness:submitEvidence']],
+  ['src/ui/station/screens/shipworks.js', 'eventName', ['ui:buyModule', 'ui:fitModule', 'ui:unfitModule']],
+  ['src/ui/station/screens/shipworks.js', 'intent', []],   // askRackOwner relay
+  ['src/ui/titleEntry.js', 'name', ['game:new', 'game:load']],
+  ['src/ui/towlineTablePrompt.js', '`towlineTable:${id}`',
+    ['towlineTable:take', 'towlineTable:deliver', 'towlineTable:assist', 'towlineTable:release', 'towlineTable:course']],
+].map(([file, arg, types]) => ({ file, arg, types }));
+
+// Other emits the literal scan cannot bind, resolved by hand. Each entry: the
+// resolved event type, where the emit comes from, and why the scan missed it.
 const DYNAMIC_FORWARD = [
   { type: 'feat:earned', emitters: ['src/systems/achievements.js'], note: 'main achievement ledger emits via MASTERY_FEAT_EARNED_EVENT; sim swarmJuice presents the stamp' },
   { type: 'achievement:unlocked', emitters: ['src/systems/achievements.js'], note: 'main achievement ledger emits via ACHIEVEMENT_UNLOCKED_EVENT; sim chronicler subscribes through FACT_EVENTS' },
@@ -525,38 +560,13 @@ const DYNAMIC_FORWARD = [
   ...['industrialDisasters:command', 'industrialDisasters:requirePresentation', 'industrialDisasters:presentationReady'].map(type => ({
     type, emitters: ['src/features/industrialDisasters/workerAdapter.js'], note: 'validated industrial request port; normally uses direct laneBusEmit, bus fallback remains lane-safe',
   })),
-  ...['ilexArk:accept', 'ilexArk:deliver', 'ilexArk:finish', 'ilexArk:course'].map(type => ({
-    type, emitters: ['src/ui/ilexArkPrompt.js'], note: 'finite Ilex voyage decision adapter dynamic dispatch; subscribed by ilexArk',
-  })),
-  ...['towlineTable:take', 'towlineTable:deliver', 'towlineTable:assist', 'towlineTable:release', 'towlineTable:course'].map(type => ({
-    type, emitters: ['src/ui/towlineTablePrompt.js'], note: 'finite Towline decision adapter dynamic dispatch; subscribed by towlineTable',
-  })),
-  ...['orbital-gallery:retry', 'orbital-gallery:next', 'orbital-gallery:leave',
-    'kinetic-league:retry', 'kinetic-league:leave'].map(type => ({
-    type, emitters: ['src/ui/physicsVenues.js'], note: 'public venue instrument dynamic dispatch',
-  })),
   ...['mercyService:order', 'mercyService:tool', 'wreckCourt:action', 'spectrum:focus'].map(type => ({
     type, emitters: ['src/ui/physicalJobsPrompt.js'], note: 'public field-work decision adapter',
   })),
   { type: 'ui:buy', emitters: ['src/systems/pirates.js'], note: 'ternary emit: trade ? "ui:buy" : ...' },
   { type: 'ui:sell', emitters: ['src/systems/pirates.js'], note: 'ternary emit: trade ? ... : "ui:sell"' },
-  { type: 'ui:talkContact', emitters: ['src/systems/barContacts.js'], note: 'emit via resolved event const' },
-  { type: 'orrinWitness:submitEvidence', emitters: ['src/systems/barContacts.js'], note: 'emit via ORRIN_WITNESS_SUBMISSION_EVENT const; story.js:240 subscribes via the same const' },
-  { type: 'claim:defenseIgnore', emitters: ['src/ui/chart/chartScreen.js'], note: 'verb.event / action.event.name emit' },
-  ...['claim:defenseGo', 'claim:defenseDelegate'].map(type => ({
-    type, emitters: ['src/ui/encounterChoicePrompt.js'], note: 'defense-warning deck choice: the event name is picked by a ternary into a const, then emitted; claims.js subscribes to both',
-  })),
-  { type: 'nav:engageRoute', emitters: ['src/ui/chart/chartScreen.js'], note: 'action.event emit' },
-  { type: 'nav:abortRoute', emitters: ['src/ui/chart/chartScreen.js'], note: 'action.event emit' },
-  { type: 'ui:endgameUnfiledJumpConfirm', emitters: ['src/systems/comms.js'], note: 'intentEvent emit' },
   { type: 'signal:track', emitters: ['src/ui/signalInvestigationPrompt.js'], note: 'resolved event const' },
   { type: 'signal:investigate', emitters: ['src/ui/signalInvestigationPrompt.js'], note: 'resolved event const' },
-  // shipworks.js emits through a local `emitFitIntent(eventName, payload)`
-  // helper (`ctx.bus.emit(eventName, ...)` inside a refusal-probe wrapper) —
-  // the verb is not a bus method name so no scan pattern binds the site.
-  // Sim subscribers: onboarding.js + ships.js (literal bus.on).
-  { type: 'ui:buyModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
-  { type: 'ui:fitModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
 ];
 
 // Stage-8's hand-maintained forward set carried these on purpose: replayed
@@ -584,7 +594,10 @@ const BESPOKE_ADAPTERS = {
   'game:save': '__laneStorage: ships the whole sf.* keyspace into the worker storage shim',
 };
 
-// Census hits that must NOT cross the lane anyway. game:started is a main-side
+// Census hits that must NOT cross the lane anyway. Each row names the page files
+// reviewed as paint or local receipts: a new page emitter of one of these types
+// fails the guard until someone has decided it is not a player intent.
+// game:started is a main-side
 // lifecycle RECEIPT: the worker sim initiates its own game lifecycle (newGame
 // rpc / save cascade), and replaying the receipt double-fires ~30 sim-side
 // new-game subscribers — sectorSim._seedCurrentSector, factions/missions
@@ -598,24 +611,28 @@ const BESPOKE_ADAPTERS = {
 // post-boot 'flight' mode application emits game:started once on the worker
 // bus, whose bridge receipt fires main-side subscribers exactly once. Main's
 // emit is suppressed on the worker lane, so nothing needs forwarding here.
+const excludedRow = (emitters, why) => ({ emitters, why });
 const FORWARD_EXCLUDE = {
-  'mission:updated': 'main-side domain-mirror receipt refreshes UI after worker mission rows land; it is never a gameplay intent and must not echo back to the worker',
-  'entity:killed': 'worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker',
-  'render:canvas-replaced': 'main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane',
-  'game:started': 'lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers',
-  // The worker also produces these presentation and rumor receipts. Finding
-  // observers of those facts on the worker does not make them new intents.
-  'barkDirector:voice': 'shared bark receipt observed by the worker',
-  'comms:popup': 'shared comms presentation receipt',
-  'news:headline': 'market news republishes headlines from the simulation',
-  'uniqueWreck:rumorHeard': 'both traffic and the station bar publish wreck rumor receipts',
-  'voice:say': 'shared voice presentation request, distinct from player dismissal',
+  'mission:updated': excludedRow(['src/core/simLaneMain.js'],
+    'main-side domain-mirror receipt refreshes UI after worker mission rows land; it is never a gameplay intent and must not echo back to the worker'),
+  'entity:killed': excludedRow([],
+    'worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker'),
+  'render:canvas-replaced': excludedRow(['src/render/renderer.js'],
+    'main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane'),
+  'game:started': excludedRow(['src/main.js'],
+    'lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers'),
+  // The worker also produces these presentation receipts. Finding observers of
+  // those facts on the worker does not make them new intents.
+  'barkDirector:voice': excludedRow(['src/features/salvageOutfits/presentation.js', 'src/ui/station/stationArrival.js',
+    'src/ui/station/stationLife.js', 'src/ui/voiceArbiter.js'], 'shared bark receipt observed by the worker'),
+  'comms:popup': excludedRow(['src/ui/station/screens/bar.js'], 'shared comms presentation receipt'),
+  'news:headline': excludedRow(['src/ui/marketNews.js'], 'market news republishes headlines from the simulation'),
 };
 
 // A previously dormant subscription (e.g. the Ending Archive) can acquire
 // a real page emitter. Retain diagnostics without vetoing that new route.
 const COMPAT_KNOWN_UNFORWARDED = [
-  'comms:log', 'encounter:choiceOffered', 'ui:restockBombRack', 'ui:endgameConfirm', 'ui:heliosBay7Scan',
+  'comms:log', 'encounter:choiceOffered', 'ui:endgameConfirm', 'ui:heliosBay7Scan',
 ];
 
 // Include registered types even when all their emitters use dynamic dispatch.
@@ -624,13 +641,51 @@ for (const { type, emitters } of DYNAMIC_FORWARD) {
   for (const file of emitters) typeRec(type).mainEmitters.add(file);
 }
 
+const siteFor = (file, arg) => DYNAMIC_SITES.find(site => site.file === file && site.arg === arg);
+const seenSites = new Set();
+// Page bus emits whose name the census cannot read and nobody has listed.
+export const unlistedDynamicSites = [];
+for (const hit of dynamicSites) {
+  if (hit.side !== 'main' || (hit.verb !== 'emit' && hit.verb !== 'queue')) continue;
+  if (!busReceiver(hit.recv) && !hit.recv.startsWith('alias:')) continue;
+  const site = siteFor(hit.file, hit.arg);
+  if (!site) { unlistedDynamicSites.push(`${hit.file}:${hit.line} ${hit.recv}.${hit.verb}(${hit.arg})`); continue; }
+  seenSites.add(site);
+  for (const type of site.types) {
+    typeRec(type).mainEmitters.add(hit.file);
+    typeRec(type).mainSites.add(`${hit.file}:${hit.line}`);
+  }
+}
+export const staleDynamicSites = DYNAMIC_SITES.filter(site => !seenSites.has(site))
+  .map(site => `${site.file} (${site.arg})`);
+// Page emits (and worker-file helpers the page calls) that read a reply or carry a function.
+// Only the guard test asks: it parses every page emitter again, so generation does not pay for it.
+export function scanPagePayloads() {
+  const hits = [];
+  for (const { file, rel, workerModule, ranges } of payloadCandidates) {
+    const helper = [...pageHelpers].some(name => name.startsWith(`${rel}:`));
+    const src = srcOf(file);
+    // Parsing is the expensive part: only files with page-side emits of a second argument.
+    if ((workerModule && !ranges && !helper) || !/[.?](?:emit|queue)\b[^;]*,/.test(src)) continue;
+    for (const hit of scanEventPayloads(src, classifyArg)) {
+      const inWorker = workerModule && !ranges?.some(([start, end]) => start <= hit.offset && hit.offset < end);
+      if (inWorker && !pageHelpers.has(`${rel}:${hit.owner}`)) continue;
+      hits.push({ ...hit, file: rel, types: hit.types ?? siteFor(rel, hit.arg)?.types ?? [] });
+    }
+  }
+  return hits;
+}
+export const excludedEmitters = new Map(Object.entries(FORWARD_EXCLUDE).map(([type, row]) => [type, row.emitters]));
+
 export const rows = [];
 for (const [type, r] of types) {
   const simSubscribers = workerSubscriptions?.get(type) ?? [...r.fallbackSubscribers].sort();
   rows.push({
     type, simSubscribers,
+    staticSimSubscribers: [...r.fallbackSubscribers].sort(),
     mainSubscribers: [...r.mainSubscribers].sort(),
     mainEmitters: [...r.mainEmitters].sort(),
+    mainSites: [...r.mainSites].sort(),
     simEmitters: [...r.simEmitters].sort(),
     needsForward: simSubscribers.length > 0 && r.mainEmitters.size > 0,
   });
@@ -681,8 +736,8 @@ export function renderForwardSetModule() {
   lines.push('');
   lines.push('// Census hits deliberately NOT forwarded — see FORWARD_EXCLUDE in the');
   lines.push('// generator for the full reasons.');
-  for (const [t, reason] of Object.entries(FORWARD_EXCLUDE)) {
-    lines.push(`//   ${t} — ${reason}`);
+  for (const [t, row] of Object.entries(FORWARD_EXCLUDE)) {
+    lines.push(`//   ${t} — ${row.why}`);
   }
   lines.push('');
   lines.push('// Types covered by bespoke payload adapters rather than the generic');
@@ -735,8 +790,8 @@ function emitMarkdown(path) {
   L.push('');
   L.push('| event type | reason |');
   L.push('|---|---|');
-  for (const [t, reason] of Object.entries(FORWARD_EXCLUDE)) {
-    L.push(`| \`${t}\` | ${reason} |`);
+  for (const [t, row] of Object.entries(FORWARD_EXCLUDE)) {
+    L.push(`| \`${t}\` | ${row.why} |`);
   }
   L.push('');
   L.push('## Forwarded types (dynamic-resolved)');
@@ -747,6 +802,9 @@ function emitMarkdown(path) {
   L.push('|---|---|---|');
   for (const d of DYNAMIC_FORWARD) {
     L.push(`| \`${d.type}\` | ${d.emitters.map((f) => `\`${f}\``).join('<br>')} | ${d.note} |`);
+  }
+  for (const site of DYNAMIC_SITES) {
+    for (const type of site.types) L.push(`| \`${type}\` | \`${site.file}\` | listed page site \`${site.arg.replaceAll('|', '\\|')}\` |`);
   }
   L.push('');
   L.push('## Forwarded types (legacy, preserved from stage-8 set)');

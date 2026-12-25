@@ -30,6 +30,7 @@ import {
   barRegularStoryLine,
 } from '../barContacts.js';
 import { furnaceDetailChoices, isFurnaceDetailChoice } from '../furnaceDetailConversation.js';
+import { FENCE_SCRUB_WAITING, fenceScrubAnswerText } from '../fenceContact.js';
 import {
   heliosCampaignActionCurrent,
   heliosCampaignChoices,
@@ -180,7 +181,7 @@ function offerWord(attrs, label) {
   return `<ul class="k-words k-words--row sx-bar-offer__foot"><li><button type="button" ${stationControlAttrs('offer')} class="k-word k-word--emph k-word--primary sx-bar-offer__verb" ${attrs}>${label}</button></li></ul>`;
 }
 
-let ceresRequestSequence = 0;
+let barRequestSequence = 0;
 
 export function createBarScreen(ctx) {
   installGhostConvoyBarListener(ctx && ctx.bus, ctx && ctx.state);
@@ -202,11 +203,18 @@ export function createBarScreen(ctx) {
   let erisServedVisitId = null;
   let erisLastReply = null;
   let saidText = null;   // what the selected contact just said
-  let ceresPending = null;
-  let ceresResponse = null;
-  function clearCeresPending() {
-    if (ceresPending && !ceresResponse) saidText = null;
-    ceresPending = null; ceresResponse = null;
+  // Some choices are decided by the simulation: the ask carries a request id and the line that
+  // answers it arrives as an event, so the contact holds a waiting line until then.
+  let pendingAsk = null;   // { requestId, choiceId, contact, stationId, waiting }
+  let askAnswer = null;    // { requestId, text }
+  function clearPendingAsk() {
+    if (pendingAsk && !askAnswer) saidText = null;
+    pendingAsk = null; askAnswer = null;
+  }
+  function hearAnswer(requestId, text) {
+    askAnswer = { requestId, text };
+    saidText = text;
+    renderAll(ctx.state || {});
   }
   let furnaceSaid = false;  // saidText was minted from the quarantine slip — dies with its record
   // ORRERY (design/frontend/ORRERY.md §6 Bar): the portrait as cinema, the line typed as it is
@@ -814,7 +822,7 @@ export function createBarScreen(ctx) {
     } catch (_) { /* cosmetic */ }
   }
   function renderAll(state) {
-    if (ceresPending && (sid() !== CERES_RETURN_STATION || !state.ui?.docked)) clearCeresPending();
+    if (pendingAsk && (sid() !== pendingAsk.stationId || !state.ui?.docked)) clearPendingAsk();
     renderRail(state); renderStage(state); renderLeads(state); seatSpine();
     if (typeof requestAnimationFrame === 'function') requestUiFrame(seatSpine);
     // the hang is the tab body's scroll window: its fold and extent cursor follow every re-render's
@@ -838,7 +846,7 @@ export function createBarScreen(ctx) {
   // ---------- interactions ----------
   function selectContact(id, focus) {
     if (!id || id === selectedId) return;
-    clearCeresPending();
+    clearPendingAsk();
     clearCourierPending();
     handoffEpoch++; selectedId = id; saidText = null;
     pendingCampaignHandoff = null; campaignHandoffAnswer = false;
@@ -1102,10 +1110,14 @@ export function createBarScreen(ctx) {
     // Do not execute or commit an answer belonging to the visit that just ended.
     const handoffChoiceCurrent = () => visible && handoffEpoch === choiceEpoch
       && ctx.state === st && sid() === choiceStationId && selected(st)?.id === c.id;
-    clearCeresPending();
-    const ceresRequest = c.id === CERES_RETURN_CONTACT && sid() === CERES_RETURN_STATION
-      && choiceId.startsWith('ceres_return_') ? { requestId: `ceres-return:${++ceresRequestSequence}`, choiceId } : null;
-    if (ceresRequest) ceresPending = ceresRequest;
+    clearPendingAsk();
+    // stationContacts answers only ids it knows as its own ('ceres-return:').
+    const [prefix, waiting] = c.id === CERES_RETURN_CONTACT && sid() === CERES_RETURN_STATION
+      && choiceId.startsWith('ceres_return_') ? ['ceres-return', 'Kessler looks for the current yard slip.']
+      : c.fenceId && choiceId === 'fence_scrub' ? ['fence-scrub', FENCE_SCRUB_WAITING] : [];
+    const ask = waiting ? { requestId: `${prefix}:${++barRequestSequence}`, choiceId, contact: c,
+      stationId: sid(), waiting } : null;
+    if (ask) pendingAsk = ask;
     if (c.canonicalKey === 'eris_choir_chair' && !erisOpenAnnounced) enterErisVisit();
     if (c.canonicalKey === 'eris_choir_chair' && choiceId === 'free_drink') erisLastReply = null;
     if (ctx.bus) {
@@ -1113,7 +1125,7 @@ export function createBarScreen(ctx) {
         contactId: c.id, choiceId, stationId: sid(),
         canonicalKey: c.canonicalKey || null, trackerId: c.trackerId || null, name: c.name,
         role: c.role || null, // INF-074: lets contact memory tell barkeeps from merchants
-        ...(ceresRequest ? { requestId: ceresRequest.requestId } : {}),
+        ...(ask ? { requestId: ask.requestId } : {}),
         ...(c.canonicalKey === 'eris_choir_chair' ? {
           visitId: erisVisitId(), requestId: `eris:${erisVisitId()}:${choiceId}`,
         } : {}),
@@ -1132,8 +1144,7 @@ export function createBarScreen(ctx) {
       pinnedContact = { ...result.pinContact, pinStationId: sid() };
     }
     let answerText = (result && result.text) || 'They shrug.';
-    if (ceresRequest) answerText = ceresResponse?.requestId === ceresRequest.requestId
-      ? ceresResponse.text : 'Kessler looks for the current yard slip.';
+    if (ask) answerText = askAnswer?.requestId === ask.requestId ? askAnswer.text : ask.waiting;
     if (c.canonicalKey === 'eris_choir_chair' && erisLastReply?.visitId === erisVisitId()) {
       answerText = erisLastReply.outcome === 'settled' ? 'There’s your drink.'
         : 'The barkeep cannot pour just now. Try again shortly.';
@@ -1244,19 +1255,22 @@ export function createBarScreen(ctx) {
     renderAll(ctx.state || {});
   });
   const offCeresReceipt = ctx.bus?.on?.('comms:log', (event) => {
-    if (!visible || !ceresPending || sid() !== CERES_RETURN_STATION || !ctx.state.ui?.docked
+    if (!visible || !pendingAsk || sid() !== CERES_RETURN_STATION || !ctx.state.ui?.docked
       || selectedId !== CERES_RETURN_CONTACT || event?.source !== 'ceres_shift_return'
       || event.contactId !== CERES_RETURN_CONTACT || event.stationId !== CERES_RETURN_STATION
-      || event.requestId !== ceresPending.requestId || event.choiceId !== ceresPending.choiceId
-      || !['accepted', 'refused'].includes(event.outcome) || typeof event.text !== 'string' || ceresResponse) return;
-    ceresResponse = { requestId: event.requestId, text: event.text };
-    saidText = event.text;
-    renderAll(ctx.state || {});
+      || event.requestId !== pendingAsk.requestId || event.choiceId !== pendingAsk.choiceId
+      || !['accepted', 'refused'].includes(event.outcome) || typeof event.text !== 'string' || askAnswer) return;
+    hearAnswer(event.requestId, event.text);
   });
-  const offCeresLoad = ['save:restoring', 'save:loaded'].map((event) => {
+  const offFenceAnswer = ctx.bus?.on?.('fence:scrubAnswered', (event) => {
+    if (!visible || !pendingAsk || askAnswer || event?.requestId !== pendingAsk.requestId
+      || selectedId !== pendingAsk.contact.id) return;
+    hearAnswer(event.requestId, fenceScrubAnswerText(pendingAsk.contact, event));
+  });
+  const offAskLoad = ['save:restoring', 'save:loaded'].map((event) => {
     const handler = () => {
-      if (selectedId === CERES_RETURN_CONTACT) saidText = null;
-      clearCeresPending();
+      if (pendingAsk && selectedId === pendingAsk.contact.id) saidText = null;
+      clearPendingAsk();
     };
     ctx.bus?.on?.(event, handler);
     return () => ctx.bus?.off?.(event, handler);
@@ -1314,8 +1328,8 @@ export function createBarScreen(ctx) {
     },
     onHide() {
       visible = false;
-      if (selectedId === CERES_RETURN_CONTACT) saidText = null;
-      clearCeresPending();
+      if (pendingAsk && selectedId === pendingAsk.contact.id) saidText = null;
+      clearPendingAsk();
       clearCourierPending();
       handoffEpoch++;
       acceptedMissionId = null;
@@ -1342,14 +1356,15 @@ export function createBarScreen(ctx) {
     beat() { followDesk(ctx.state || {}); },
     dispose() {
       visible = false;
-      clearCeresPending();
+      clearPendingAsk();
       clearCourierPending();
       handoffEpoch++;
       if (typeof offCourierReceipt === 'function') offCourierReceipt();
       offCourierLifecycle.forEach((off) => off());
       offCampaignLifecycle.forEach((off) => off());
       if (typeof offCeresReceipt === 'function') offCeresReceipt();
-      offCeresLoad.forEach((off) => off());
+      if (typeof offFenceAnswer === 'function') offFenceAnswer();
+      offAskLoad.forEach((off) => off());
       offRecognition.forEach((off) => off());
       offFurnaceLifecycle.forEach((off) => off());
       if (typeof offErisReceipt === 'function') offErisReceipt();

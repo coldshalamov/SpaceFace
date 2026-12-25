@@ -318,7 +318,6 @@ export function sanitizeFenceRoute(raw) {
 
 export function sanitizeFenceRow(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const ask = src.lastAsk && typeof src.lastAsk === 'object' ? src.lastAsk : null;
   return {
     met: src.met === true,
     trust: clampTrust(src.trust),
@@ -330,7 +329,6 @@ export function sanitizeFenceRow(raw) {
     lastTipEpoch: src.lastTipEpoch == null ? null : Math.floor(finite(src.lastTipEpoch)),
     routeDone: src.routeDone === true,
     route: sanitizeFenceRoute(src.route),
-    lastAsk: ask ? { kind: text(ask.kind), ok: ask.ok === true, reason: text(ask.reason) } : null,
   };
 }
 

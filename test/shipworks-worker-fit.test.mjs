@@ -38,6 +38,11 @@ function shipworksDom() {
         if (!node.dialogParts.has(selector)) node.dialogParts.set(selector, doc.createElement('div'));
         return node.dialogParts.get(selector);
       }
+      if (node.className.split(/\s+/)[0] === 'sf-confirm') {
+        node.dialogParts ||= new Map();
+        if (!node.dialogParts.has(selector)) node.dialogParts.set(selector, doc.createElement('button'));
+        return node.dialogParts.get(selector);
+      }
       if (node.className.split(/\s+/).includes('sx-sw')) {
         if (!regions.has(selector)) regions.set(selector, doc.createElement('div'));
         return regions.get(selector);
@@ -242,6 +247,81 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
     stage.dispose(); await duringDispose; stage = null;
     assert.equal(disposingButton.disabled, false);
     assert.equal([...timers.values()].filter(t => t.ms === 5000).length, 0);
+  } finally {
+    uninstallSimCommandSink(); stage?.dispose();
+    for (const [key, value] of previous) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; }
+    host.shutdown();
+  }
+});
+
+test('Prepare quotes and settles through the worker, which owns the rack stock and the money', async () => {
+  const host = createSimHost(), main = createGameState(4242), bus = createBus();
+  const domains = new Map(Object.entries(main)), ring = createSimCommandRing(), timers = new Map();
+  const globals = ['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'];
+  const previous = new Map(globals.map(key => [key, globalThis[key]]));
+  let seq = 0, timerId = 0, stage;
+  const tick = async (commands = []) => {
+    const reply = structuredClone(await host.tick({ tick: ++seq, steps: 0, commands }));
+    for (const update of reply.domainUpdates || []) {
+      const segs = update.segs.length === 1 && update.segs[0].includes('.') ? update.segs[0].split('.') : update.segs;
+      applyDomainPathUpdate(domains, { ...update, segs }, new Set());
+      main[segs[0]] = domains.get(segs[0]);
+    }
+    for (const event of reply.events || []) bus.emit(event.t, event.p);
+    return reply;
+  };
+  // The one microtask between an answer and the screen's next step.
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  try {
+    await host.init({ profile: 'production', seed: 4242, bridgeAll: true,
+      domainMirroring: createDomainMirroringProfile('station'),
+      scenarioContract: JSON.parse(readFileSync('src/data/scenarios/47a.scenario.json', 'utf8')) });
+    const { state, registry, runtime } = host.host;
+    state.mode = 'flight'; state.ui.docked = true; state.ui.dockedStationId = 'station_forge';
+    registry.get('world').enterSector('sector_vesta_forge');
+    const player = runtime.spawn({ ...makeShipEntitySpec('ship_kestrel'), isPlayer: true }); state.playerId = player.id;
+    state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [], fittedInstances: {} }];
+    state.player.activeShipIndex = 0; state.player.credits = 50000;
+    await tick();
+    const dry = state.bombs.rack.cells.find(Boolean); dry.count = 0;
+    await tick();
+
+    const dom = shipworksDom(); globalThis.document = dom.doc;
+    dom.doc.addEventListener = () => {}; dom.doc.removeEventListener = () => {};
+    globalThis.window = { innerWidth: 1920, innerHeight: 1080, addEventListener() {}, removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+    globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+    globalThis.setTimeout = (fn, ms) => { const id = ++timerId; timers.set(id, { fn, ms }); return id; };
+    globalThis.clearTimeout = id => timers.delete(id);
+    main.ui.docked = true; main.ui.dockedStationId = 'station_forge';
+    main.render = { renderer: { getContext: () => ({ isContextLost: () => true }) } };
+    for (const name of ['ui:previewBombRackPreparation', 'ui:prepareBombRack']) {
+      bus.on(name, payload => { if (MAIN_TO_SIM_BUS_EVENTS.has(name)) ring.pushBus({ emit: name, payload }); });
+    }
+    installSimCommandSink(() => {});
+    stage = createShipStage({ state: main, bus, screenMemory: { read: (_s, _k, fallback) => fallback, set() {} } });
+    stage.onShow();
+    await tick(ring.drain());
+    const side = dom.regions.get('.sx-sw__side');
+    const label = side.innerHTML.match(/data-rack-restock[^>]*>([^<]*)</)?.[1];
+    assert.match(label || '', /^Prepare \d+ · [\d,.]+ cr$/, 'the key is priced by the worker answer');
+
+    const key = { disabled: false, closest: sel => sel === '[data-rack-restock]' ? key : null };
+    await side.fire(key);
+    await tick(ring.drain());
+    await settle();
+    const root = dom.doc.body.children.find(node => node.id === 'sf-confirm-root');
+    const dialog = root?.children[0];
+    assert.ok(dialog, 'the fresh quote opens the confirm');
+    for (const handler of dialog.querySelector('.sf-confirm__ok').listeners.click) handler({ stopPropagation() {} });
+    for (const [id, timer] of timers) if (timer.ms === 160) { timers.delete(id); timer.fn(); }
+    await settle();
+    const before = state.player.credits;
+    const settled = await tick(ring.drain());
+    assert.ok(settled.events.some(e => e.t === 'bombs:preparationSettled' && e.p.ok === true));
+    assert.ok(state.bombs.rack.cells.find(Boolean).count > 0, 'the dry magazine is loaded in the worker');
+    assert.ok(state.player.credits < before, 'and the yard charged once');
+    assert.equal([...timers.values()].filter(t => t.ms === 5000).length, 0, 'no answer is left waiting');
   } finally {
     uninstallSimCommandSink(); stage?.dispose();
     for (const [key, value] of previous) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; }

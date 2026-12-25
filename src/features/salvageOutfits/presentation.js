@@ -9,12 +9,10 @@ function listen(bus, name, handler, off) {
   off.push(typeof remove === 'function' ? remove : () => bus.off?.(name, handler));
 }
 
-export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptDeck,
-  voice = null, radioEnabled = true } = {}) {
+export function createSalvageOutfitsPresentation({ bus, deck = getPromptDeck } = {}) {
   if (!bus?.on || !bus?.emit) throw new TypeError('Salvage outfit presentation needs the event bus');
   const off = [], offers = new Map(), radios = new Map();
   const currentDeck = () => typeof deck === 'function' ? deck() : deck;
-  const currentState = () => typeof state === 'function' ? state() : state;
   let sequence = 0, destroyed = false;
   const promptId = (p) => `salvage-outfits:${p.meetingId}:${p.offerId}`;
 
@@ -68,28 +66,22 @@ export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptD
   }
 
   function radio(payload) {
-    if (destroyed || !radioEnabled || !payload?.text) return;
+    if (destroyed || !payload?.text) return;
     // Text enters the one-voice arbiter; audio waits for the same entry to actually take the floor.
     // A bounded private map is presentation state, never a saved gameplay latch.
     const id = `salvage-outfits:radio:${payload.id || ++sequence}`;
     if (radios.has(id)) return;
     if (radios.size >= 24) radios.delete(radios.keys().next().value);
     const record = { ...payload, played: false };
-    const sectorId = currentState()?.world?.currentSectorId;
     radios.set(id, record);
     const warning = payload.kind === 'warn' || payload.kind === 'warning';
     const message = {
       id, channel: warning ? 'alert' : 'bark', kind: 'encounter', ttl: warning ? 6 : 5,
       text: `${payload.sender || (payload.crewId === 'latch' ? 'Latchkey' : 'Keel Union')}: ${payload.text}`,
       resume: false,
-      valid: () => !destroyed && radios.get(id) === record
-        && (sectorId == null || currentState()?.world?.currentSectorId === sectorId),
     };
-    // The worker owns voiceArbiter. Calling its installed port keeps valid() inside that
-    // realm instead of sending a callback through the flat event bridge. The event fallback
-    // supports the ordinary same-realm bus and the isolated presentation fixture.
-    if (typeof voice?.say === 'function') voice.say(message);
-    else bus.emit('voice:say', message);
+    // The worker owns voiceArbiter, so the line is plain data. clear() withdraws it.
+    bus.emit('voice:say', message);
   }
 
   function surfaced(payload) {
@@ -105,6 +97,7 @@ export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptD
 
   function clear() {
     for (const id of offers.keys()) currentDeck()?.resolveDecision(id);
+    for (const id of radios.keys()) bus.emit('voice:cancel', { id });
     offers.clear(); radios.clear();
   }
   listen(bus, 'salvageOutfits:offer', show, off);

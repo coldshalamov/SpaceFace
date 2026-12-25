@@ -209,8 +209,8 @@ const SWEEP_BUCKET_RANK = Object.freeze({ asteroid: 3, wreck: 4, pickup: 5, payl
 //                   (payload type + loaded units, count 0 = fitted magazine run dry) or null.
 //   stock         — { payloadId: units } — hangar inventory; bought at stations, loaded
 //                   into sockets only while docked at an outfitting berth.
-// A rack cell keeps its payload id at count 0: the socket still knows its fit, so dock-side
-// restock refills the same magazines instead of re-deciding the loadout every visit.
+// A rack cell keeps its payload id at count 0: the socket still knows its fit, so a dock-side
+// preparation refills the same magazines instead of re-deciding the loadout every visit.
 function starterCells() {
   const cells = [];
   for (const id of BOMB_STARTER_KIT) cells.push({ id, count: BOMB_DEFS[id].magazine });
@@ -679,16 +679,33 @@ export const bombs = {
       this.bus.on('ui:fitPayload', rackIntent((p) => this.fitPayload(p))),
       this.bus.on('ui:unfitPayload', rackIntent((p) => this.unfitPayload(p))),
       this.bus.on('ui:sellPayload', rackIntent((p) => this.sellPayload(p))),
-      this.bus.on('ui:restockBombRack', rackIntent(() => this.restockRack())),
       this.bus.on('ui:upgradeBombRack', rackIntent(() => this.upgradeRack())),
-      // NXB-009 — the preview is a read-only quote handed back on the payload; the commit
-      // runs through the same berth gate as every other rack verb.
+      // NXB-009 — the preview is a read-only quote; the commit runs through the same berth gate
+      // as every other rack verb. A caller on this bus (ships.js, a build apply) reads p.quote and
+      // p.result back. The page cannot: the worker gets a copy, so it names its request and hears
+      // the answer as an event.
       this.bus.on('ui:previewBombRackPreparation', (p) => {
-        if (p && typeof p === 'object') p.quote = this.previewPreparation(p.options || {});
+        if (!p || typeof p !== 'object') return;
+        p.quote = this.previewPreparation(p.options || {});
+        if (typeof p.requestId !== 'string') return;
+        this._pageQuote = { requestId: p.requestId, quote: p.quote };
+        // Stock and sockets live here; the page mirrors only the fitted cells. The fitted cells
+        // ride beside the plan: nested inside it they sit too deep for the lane to carry.
+        const { rack, ...plan } = p.quote.plan;
+        this.bus.emit('bombs:preparationQuoted', {
+          requestId: p.requestId,
+          plan: rack ? { ...plan, rack: { sockets: rack.sockets } } : plan,
+          cells: rack ? rack.cells : null,
+        });
       }),
-      this.bus.on('ui:prepareBombRack', rackIntent((p) => {
-        if (p && typeof p === 'object') p.result = this.commitPreparation(p.quote) === true;
-      })),
+      this.bus.on('ui:prepareBombRack', (p) => {
+        if (!p || typeof p !== 'object') return;
+        const paged = typeof p.requestId === 'string';
+        const quote = !paged ? p.quote
+          : this._pageQuote?.requestId === p.requestId ? this._pageQuote.quote : null;
+        rackIntent(() => { p.result = this.commitPreparation(quote) === true; })(p);
+        if (paged) this.bus.emit('bombs:preparationSettled', { requestId: p.requestId, ok: p.result === true });
+      }),
     ];
   },
   destroy() {
@@ -698,6 +715,7 @@ export const bombs = {
     this._unsubs = [];
     this._ownerCooldowns?.clear();
     this._prepQuotes = null;
+    this._pageQuote = null;
     this._preparationInFlight = false;
     this.state = this.bus = this.helpers = this.registry = null;
   },
@@ -944,35 +962,6 @@ export const bombs = {
     return true;
   },
 
-  // Dock-side resupply: refill every fitted magazine from hangar stock for one flat yard
-  // fee (economy data: BOMB_RACK.restockFeeCr). A dry socket keeps its fit, so this is the
-  // whole combat-rearm loop — buy stock, dock, restock.
-  restockRack() {
-    if (this._preparationInFlight) return false;
-    const rt = ensureRuntime(this.state);
-    const needy = rt.rack.cells.filter((c) => c && (rt.stock[c.id] || 0) > 0 && c.count < BOMB_DEFS[c.id].magazine);
-    if (!needy.length) {
-      this.bus.emit('toast', { text: 'Nothing to restock — rack is full or the hangar has no matching ordnance.', kind: 'info', ttl: 1.8 });
-      return false;
-    }
-    const credits = Number(this.state.player && this.state.player.credits) || 0;
-    if (credits < BOMB_RACK.restockFeeCr) {
-      this.bus.emit('bombs:denied', { reason: 'credits', cost: BOMB_RACK.restockFeeCr });
-      this.bus.emit('toast', { text: `Restock fee is ${BOMB_RACK.restockFeeCr} cr — not enough credits.`, kind: 'info', ttl: 1.8 });
-      return false;
-    }
-    let moved = 0;
-    for (const cell of needy) {
-      const move = Math.min(BOMB_DEFS[cell.id].magazine - cell.count, rt.stock[cell.id] || 0);
-      cell.count += move;
-      rt.stock[cell.id] -= move;
-      moved += move;
-    }
-    this.bus.emit('economy:chargeCredits', { amount: BOMB_RACK.restockFeeCr, reason: 'service:ordnance_restock' });
-    this._rackChanged(`Rack restocked — ${counted(moved, 'unit', 'units')} loaded, ${BOMB_RACK.restockFeeCr} cr yard fee.`);
-    return true;
-  },
-
   upgradeRack() {
     if (this._preparationInFlight) return false;
     const rt = ensureRuntime(this.state);
@@ -1204,7 +1193,7 @@ export const bombs = {
     }
     if (cell) {
       // A dropped unit leaves the magazine. The cell keeps its payload id at 0 — the socket
-      // stays fitted, dock-side restock refills it. If the selection just ran dry the bay
+      // stays fitted, a dock-side preparation refills it. If the selection just ran dry the bay
       // auto-advances to the next loaded socket so the verb never points at an empty cell.
       cell.count = Math.max(0, cell.count - 1);
       if (cell.count === 0 && rt.selectedId === payloadId) {

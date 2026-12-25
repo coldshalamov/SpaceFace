@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createTenderPhysical } from '../src/features/salvageTender/physical.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
-import { DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 
 const ELECTRONICS='cmdty_salvage_electronics', SCRAP='cmdty_scrap_metal';
 async function locker(options={}) {
@@ -36,7 +36,7 @@ test('actual original pod patches tender with full hold, no cargo or credit tran
   const hull=h.body.hull, credits=h.state.player.credits, cargo=clone(h.state.player.cargo), m=clone(h.crate.data.cargoManifest);
   h.action('packing',{bodyId:h.crate.id,generation:h.crate.occupantGeneration,sourceId:h.crate.data.worldRecordId});
   assert.ok(deck.current.choices.length<=9);assert.ok(deck.current.choices.some(c=>c.id==='leave'));
-  assert.equal(deck.current.onChoose('pod_patch'),true);
+  assert.equal(choose(h, deck.current, 'pod_patch'),true);
   assert.equal(h.body.hull,hull+30);assert.equal(h.crate.data.cargoManifest.totalQty,m.totalQty-1);
   assert.deepEqual(h.state.player.cargo,cargo);assert.equal(h.state.player.credits,credits);
   assert.equal(h.row.physical.tender.hull,h.body.hull);h.advance(DT*3);

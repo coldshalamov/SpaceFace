@@ -13,7 +13,7 @@ import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { salvageTender } from '../src/features/salvageTender/runtime.js';
 import { createTenderPhysical } from '../src/features/salvageTender/physical.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
-import { DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 
 const ELECTRONICS='cmdty_salvage_electronics', SCRAP='cmdty_scrap_metal';
 async function locker(options={}) {
@@ -37,7 +37,7 @@ test('actual home menu packs one unsealed supply into an emptied original compar
   deck.current.onChoose('pack_initial');assert.ok(deck.current.choices.length<=9);assert.ok(deck.current.choices.some(c=>c.id==='pods'));
   const card=deck.current;card.onChoose(`deposit_${ELECTRONICS}`);
   assert.equal(h.state.player.cargo.items[ELECTRONICS],undefined);assert.equal(h.crate.data.cargoManifest.totalQty,total+1);
-  assert.equal(card.onChoose(`deposit_${ELECTRONICS}`),false);h.advance(DT*2);assert.equal(h.state.player.credits,1000);
+  assert.equal(choose(h, card, `deposit_${ELECTRONICS}`),false);h.advance(DT*2);assert.equal(h.state.player.credits,1000);
   assert.equal(h.take().ok,true);h.advance(DT*2);assert.equal(h.state.player.cargo.items[ELECTRONICS],1);
  }finally{h.close();setPromptDeck(null);}
 });

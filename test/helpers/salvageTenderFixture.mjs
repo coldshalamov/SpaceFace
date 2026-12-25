@@ -58,3 +58,12 @@ export async function boot({ native = false, credits = 1000, discover = true, sa
     },
   };
 }
+
+// The card gets no answer back: in the game the owner lives in the worker. On this one shared bus
+// the owner's verdict is still on the action it was sent, so read it there.
+export function choose(h, card, id) {
+  let sent = null;
+  const off = h.bus.on('salvageTender:action', payload => { sent = payload; });
+  try { card.onChoose(id); } finally { off(); }
+  return sent?.result?.ok === true;
+}

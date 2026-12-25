@@ -26,7 +26,7 @@ import { bindNocturneScene, createLogicalLight, unbindNocturneScene } from '../s
 import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { resolveCourseTarget, commitCoursePayload, resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
-import { SECTOR, DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { SECTOR, DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 
 function pilot(h, vx, vz = 0) {
   const e = h.player;
@@ -417,11 +417,11 @@ test('promptDeck decisions preserve revision fencing, cancellation and cleanup a
     h.tender.inspect();
     const initial = deck.current;
     assert.ok(initial.choices.some(c => c.id === 'accept'));
-    assert.equal(initial.onChoose('accept'), true);
+    assert.equal(choose(h, initial, 'accept'), true);
     assert.equal(h.row.rescueAccepted, true);
     assert.equal(h.row.owned, false);
-    assert.equal(initial.onChoose('accept'), false, 'old card closure cannot replay a choice after revision changes');
-    assert.equal(deck.current.onChoose('cancel'), true);
+    assert.equal(choose(h, initial, 'accept'), false, 'old card closure cannot replay a choice after revision changes');
+    assert.equal(choose(h, deck.current, 'cancel'), true);
     assert.equal(h.row.rescueAccepted, false);
     assert.equal(h.state.player.credits, 1000);
     assert.equal(deck.current, null);
@@ -492,7 +492,6 @@ test('tender prompt accepts a queued worker command without fabricating a reject
     assert.equal(deck.current.onChoose('accept'), true);
     assert.equal(commands.length, 1);
     assert.equal(commands[0].revision, 7);
-    assert.equal(commands[0].result, null, 'transport has not delivered an authoritative result yet');
     assert.equal(inspections.length, 0, 'no speculative rejection or duplicate inspect command');
     assert.equal(deck.current, null, 'await the next authoritative offer');
   } finally { prompt.destroy(); setPromptDeck(null); }

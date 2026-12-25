@@ -12,7 +12,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { salvageTender } from '../src/features/salvageTender/runtime.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
-import { DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 
 const ELECTRONICS='cmdty_salvage_electronics', SCRAP='cmdty_scrap_metal';
 async function locker(options={}) {
@@ -30,11 +30,11 @@ test('ordinary cargo decision takes chosen electronics with room for only one, n
  h.state.player.cargo.capVolume=cargoUnitVolume(ELECTRONICS);
  const original=clone(h.crate.data.cargoManifest);assert.equal(h.tender.inspect('cargo').ok,true);
  const card=deck.current;assert.ok(card.choices.some(c=>c.id===`take_${ELECTRONICS}`));
- assert.equal(card.onChoose(`take_${ELECTRONICS}`),true);
+ assert.equal(choose(h, card, `take_${ELECTRONICS}`),true);
  assert.equal(h.state.player.cargo.items[ELECTRONICS],1);assert.equal(h.state.player.cargo.items[SCRAP],undefined);
  assert.equal(h.crate.data.cargoManifest.totalQty,original.totalQty-1);
  assert.equal(h.crate.data.cargoManifest.lines.find(l=>l.commodityId===SCRAP).qty,6);
- assert.equal(card.onChoose(`take_${ELECTRONICS}`),false,'stale card cannot replay');
+ assert.equal(choose(h, card, `take_${ELECTRONICS}`),false,'stale card cannot replay');
  assert.equal(h.take().ok,false,'full hold leaves all other stock');
  assert.equal(h.state.player.credits,1000);assert.equal(h.row.owned,false);
  }finally{h.close();setPromptDeck(null);}

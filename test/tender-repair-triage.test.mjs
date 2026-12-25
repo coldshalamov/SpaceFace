@@ -6,7 +6,7 @@ import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 import { normalizeTenderService } from '../src/features/salvageTender/model.js';
 import { rebindTenderService } from '../src/features/salvageTender/services.js';
-import { DT, clone, boot } from './helpers/salvageTenderFixture.mjs';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 async function bench(options={}){
  const h=await boot({native:true,prompts:true,...options});
  h.row.owned=true;h.row.stage=2;h.row.physical.mode='secured';h.row.revision++;
@@ -20,14 +20,14 @@ test('actual service deck books hull-first work and redirects its prepaid remain
  const h=await bench();try{
  assert.equal(h.tender.inspect('service').ok,true);assert.ok(deck.current.choices.length<=9);
  assert.ok(deck.current.choices.some(c=>c.id==='back'));assert.ok(deck.current.choices.some(c=>c.id==='leave'));
- const stale=deck.current;assert.equal(stale.onChoose('repair_hull'),true);
+ const stale=deck.current;assert.equal(choose(h, stale, 'repair_hull'),true);
  assert.equal(h.row.service.repairPriority,'hull');assert.equal(h.state.player.cargo.items.cmdty_scrap_metal,1);
  h.advance(.5);assert.ok(h.player.hull>80);assert.equal(h.player.armorHp,80);
  const delivered=h.row.service.delivered, id=h.row.service.id;
- h.tender.inspect('service');assert.equal(deck.current.onChoose('priority_armor'),true);
+ h.tender.inspect('service');assert.equal(choose(h, deck.current, 'priority_armor'),true);
  assert.equal(h.row.service.id,id);assert.equal(h.row.service.delivered,delivered);
  assert.equal(h.state.player.cargo.items.cmdty_scrap_metal,1);
- assert.equal(stale.onChoose('repair_hull'),false);
+ assert.equal(choose(h, stale, 'repair_hull'),false);
  h.advance(3);assert.equal(h.row.service,null);
  assert.ok(h.player.armorHp>80);assert.ok(Math.abs(h.player.hull+h.player.armorHp-180)<1e-6);
  assert.equal(h.state.player.credits,1000);

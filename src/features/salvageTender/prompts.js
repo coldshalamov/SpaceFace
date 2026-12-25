@@ -27,14 +27,12 @@ export const salvageTenderPrompt = {
         const selected = offer.choices.find(c => c.id === id);
         if (!selected || selected.disabled) return false;
         deck.resolveDecision(TENDER_PROMPT_ID);
-        const payload = { action: selected.options?.action || selected.id, revision: offer.revision,
-          options: { ...(selected.options || {}) }, result: null };
-        this.bus.emit('salvageTender:action', payload);
         // Runtime revalidates range, body identity, costs and ownership at the moment of use.
-        // A stale card refreshes the same deck instead of turning into an invisible dead end.
-        // A worker bridge queues the command and cannot synchronously mutate this
-        // payload. The simulation publishes the next offer or authoritative rejection.
-        return payload.result == null || payload.result.ok === true;
+        // The command is queued to the simulation, which publishes the next offer or the
+        // authoritative rejection; nothing comes back on this request.
+        this.bus.emit('salvageTender:action', { action: selected.options?.action || selected.id,
+          revision: offer.revision, options: { ...(selected.options || {}) } });
+        return true;
       },
     };
     return deck.hasDecision?.(TENDER_PROMPT_ID) && deck.updateDecision
