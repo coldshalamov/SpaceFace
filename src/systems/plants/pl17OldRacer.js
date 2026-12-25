@@ -1,7 +1,8 @@
 // PL-17 The old racer — an unmarked light cruising the Tethys bypass. Match its speed and it
 // notices. Beat it down the leg and it flashes its lamps once and never mentions it. Ever.
 // Invariants: deterministic on state.simTime; the racer is one physical hull; there is no comms
-// line on the loss — the silence is the point, so the only cue is a lamp flash through vfx:burst.
+// line on the loss — the silence is the point, so the only cue is a lamp flash (lampsFlashing +
+// presentation:vfxCue).
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -97,12 +98,18 @@ export const pl17OldRacer = {
       this._beaten = true;
       world.pl17Beaten = true;
       // Lamps flash once. Nothing on the radio. Nothing ever.
+      racer.data.lampsFlashing = true;
       racer.data.lampFlashUntil = now + 1.2;
       racer.vel.x = -PL17_TUNING.cruiseSpeedWuS * 0.6; // peels off the way it came
       if (this.bus) {
         this.bus.emit(PL17_BEATEN_EVENT, { racerId: racer.id, t: now });
-        this.bus.emit('vfx:burst', {
-          kind: 'lamp_flash', pos: { x: racer.pos.x, z: racer.pos.z },
+        this.bus.emit('presentation:vfxCue', {
+          id: 'plants.pl17.lampFlash',
+          lane: 'plants',
+          pos: { x: racer.pos.x, z: racer.pos.z },
+          particles: 8,
+          lights: 1,
+          magnitude: 1.2,
         });
       }
     }

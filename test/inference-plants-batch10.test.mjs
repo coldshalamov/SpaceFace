@@ -232,7 +232,9 @@ test('PL-17: match speed, it paces; finish ahead and it flashes once, silent for
   tick(h.inst, h.state, 0.1);
   assert.equal(h.bus.find(PL17_BEATEN_EVENT).length, 1, 'beaten');
   assert.equal(h.state.world.pl17Beaten, true);
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'lamp_flash'), 'the lamp flash');
+  assert.equal(racer.data.lampsFlashing, true, 'farewell lamp flag set for shipEffectPools');
+  assert.ok(racer.data.lampFlashUntil > h.state.simTime, 'farewell lamp window active');
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl17.lampFlash' && e.payload.lights > 0), 'the lamp flash on live presentation:vfxCue');
   assert.equal(h.bus.find('comms:popup').length, 0, 'not one word on the radio — the silence is the plant');
   assert.equal(h.bus.find('toast').length, 0, 'not even a toast');
   h.inst.destroy();
