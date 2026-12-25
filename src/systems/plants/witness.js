@@ -1,54 +1,33 @@
-// PL-174 The witness — A civilian saw it; your description goes on the Berth Board, wrong colour, wrong tag.
-// Row (design/program/INFERENCE_PLANTS.md §H):
-//   What happens: A civilian saw it, and your description goes chalked on the Berth Board —
-//   wrong colour, wrong tag. It holds until the witness docks and corrects it
-//   What the player can do: Enjoy the wrong chalk; or be gone before they dock
+// PL-174 The witness — a civilian saw it, and the Berth Board chalks your hull in the wrong colour.
+// Row: design/program/INFERENCE_PLANTS.md §H. Its second half (the witness docks and corrects the
+// chalk) is not built: civilian witnesses run their own jobs and routes, and this plant steers nobody.
 //
 // Invariants:
 // - Deterministic: state.simTime/state.tick only; no Math.random() or Date.now();
 //   variety via hash32(seed, label, key) from src/core/rng.js.
 // - No Three.js or DOM imports.
-// - Memory bounded via WITNESS_TUNING.memoryCap with FIFO + stale eviction.
-// - NPC movement only via requestTrafficReaction/releaseTrafficReaction; this plant chalks a
-//   board and listens for a docking — it steers nobody.
-// - Cooldowns per board key. All session state lives on `this`, never module-level.
+// - Holds no session state: one incident, one chalk line.
 
 import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryTypes } from '../../core/entityQuery.js';
-import { plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
+import { plantOwnsBody, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_WITNESS_CHALK_EVENT = 'plants:witnessChalk';
-export const PLANTS_WITNESS_CORRECTED_EVENT = 'plants:witnessCorrected';
-export const PLANTS_WITNESS_FADED_EVENT = 'plants:witnessFaded';
 
 export const WITNESS_TUNING = Object.freeze({
   witnessRangeWu: 300,        // a civilian within this of the incident saw it
   boardRangeWu: 600,          // the nearest station inside this gets the chalk
-  memoryCap: 8,               // one board entry per sector; bounded anyway
 });
 
-export const WITNESS_WRONG_COLOURS = Object.freeze(['grey', 'ochre', 'pale green', 'washed blue', 'rust']);
-export const WITNESS_CHALK_LINE = 'Berth Board: chalked.';
+const WRONG_COLOURS = Object.freeze(['grey', 'ochre', 'pale green', 'washed blue', 'rust']);
 
-/**
- * Decision helper (pure): the wrong description the witness gives — wrong colour, wrong tag.
- * Deterministic from the witness id, and wrong by construction.
- */
-export function wrongDescriptionFor(witnessId, player) {
-  const colour = WITNESS_WRONG_COLOURS[hash32(String(witnessId), 'witnessColour', 'c') % WITNESS_WRONG_COLOURS.length];
-  const seed = hash32(String(witnessId), 'witnessTag', 't');
-  const trueTag = player && player.data && player.data.tag ? String(player.data.tag) : 'p1';
-  const wrongTag = `${trueTag}-${(seed % 89) + 10}`;
-  return { colour, tag: wrongTag };
-}
+export const witnessChalkLine = (colour) => `Berth Board: chalked. Your hull, it says, is ${colour}.`;
 
-/**
- * Eligibility: a civilian hull able to witness (alive, near, not the player, not hostile).
- */
-export function isWitnessCandidate(entity, state = null) {
+/** A civilian hull able to witness (alive, near, not the player, not hostile). */
+function isWitnessCandidate(entity, state) {
   if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
+  if (entity.id === state.playerId) return false;
   const data = entity.data || {};
   if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
   if (data.disabled || data.derelict) return false;
@@ -56,45 +35,12 @@ export function isWitnessCandidate(entity, state = null) {
   return true;
 }
 
-/**
- * Memory-row builder (pure): the board entry row, FIFO + stale eviction at the cap.
- */
-export function witnessRowFor(memory, key, now, cap = WITNESS_TUNING.memoryCap) {
-  if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      boardStationId: null,
-      witnessId: null,
-      colour: null,
-      tag: null,
-      corrected: false,
-      chalkedAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
-}
-
 export const witnessOps = {
-  _initWitness(ctx = {}) {
-    this._witnessMemory = new Map();
+  _initWitness() {
     if (this.bus && typeof this.bus.on === 'function' && !this._witnessInstalled) {
       this._witnessInstalled = true;
       this.bus.on('law:incidentOpened', (p) => this._onWitnessIncident(p));
-      this.bus.on('dock:range', (p) => this._onWitnessDockRange(p));
-      this.bus.on('sector:exit', () => this._onWitnessSectorExit());
     }
-  },
-
-  _witnessMemoryMap() {
-    if (!(this._witnessMemory instanceof Map)) this._witnessMemory = new Map();
-    return this._witnessMemory;
   },
 
   /** law:incidentOpened receipt ({attackerId, victimId, victimAnchor:{x,z}, ...}): a civilian saw it. */
@@ -108,11 +54,6 @@ export const witnessOps = {
       ? { x: payload.victimAnchor.x, z: payload.victimAnchor.z }
       : null;
     if (!pos) return;
-
-    const now = finite(this.state.simTime, 0);
-    const row = witnessRowFor(this._witnessMemoryMap(), 'board', now);
-    if (!row || row.corrected) return;
-    row.lastAt = now;
 
     // Nearest witnessing civilian; a tie goes to the earlier in Map order. Every ship on the floor
     // is looked at: civilians arrive after the sector's rocks and structures, far down that order.
@@ -130,10 +71,9 @@ export const witnessOps = {
     if (!witness) return;
 
     // Nearest station to chalk the Berth Board.
-    const stations = plantStations(this.state);
     let boardStation = null;
     let boardD = Infinity;
-    for (const station of stations) {
+    for (const station of plantStations(this.state)) {
       if (!station || station.alive === false || !station.pos || !plantOwnsBody(this.state, station)) continue;
       if (station.type !== 'station') continue;
       const sd = station.data || {};
@@ -146,93 +86,22 @@ export const witnessOps = {
     }
     if (!boardStation) return;
 
-    const player = this._witnessEntityById(this.state.playerId);
-    const wrong = wrongDescriptionFor(witness.id, player);
-    row.boardStationId = (boardStation.data && boardStation.data.stationId) || boardStation.id;
-    row.witnessId = witness.id;
-    row.witness = witness;
-    row.generation = witness.occupantGeneration;
-    row.colour = wrong.colour;
-    row.tag = wrong.tag;
-    row.chalkedAt = now;
-
-    const sdata = boardStation.data || (boardStation.data = {});
-    sdata.berthBoard = { colour: wrong.colour, tag: wrong.tag, corrected: false, playerId: this.state.playerId };
-
+    const stationId = (boardStation.data && boardStation.data.stationId) || boardStation.id;
+    const colour = WRONG_COLOURS[hash32(String(witness.id), 'witnessColour', 'c') % WRONG_COLOURS.length];
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit(PLANTS_WITNESS_CHALK_EVENT, {
-        stationId: row.boardStationId,
+        stationId,
         witnessId: witness.id,
-        colour: wrong.colour,
-        tag: wrong.tag,
-        t: now,
+        colour,
+        t: finite(this.state.simTime, 0),
       });
       this.bus.emit('comms:popup', {
         id: 'plants:pl174:chalk',
         sender: 'BERTH BOARD',
         category: 'traffic',
-        text: WITNESS_CHALK_LINE,
+        text: witnessChalkLine(colour),
         ttl: 5,
       });
     }
-  },
-
-  /** dock:range receipt: the witness docks and corrects the chalk. */
-  _onWitnessDockRange(payload) {
-    if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
-    if (payload.inRange !== true) return;
-    const now = finite(this.state.simTime, 0);
-    const row = this._witnessMemoryMap().get('board');
-    if (!row || row.corrected || row.witnessId == null) return;
-    if (row.witnessId !== payload.shipId) return;
-    if (row.boardStationId !== payload.stationId) return;
-    const witness = this._witnessEntityById(row.witnessId);
-    if (witness !== row.witness || witness?.occupantGeneration !== row.generation
-      || !isWitnessCandidate(witness, this.state)) return;
-    row.lastAt = now;
-
-    // Corrected: the true colour and tag go up.
-    const player = this._witnessEntityById(this.state.playerId);
-    const pdata = (player && player.data) || {};
-    row.colour = pdata.colour || row.colour;
-    row.tag = pdata.tag || row.tag;
-    row.corrected = true;
-    const station = this._witnessStationById(row.boardStationId);
-    if (station) {
-      const sdata = station.data || (station.data = {});
-      sdata.berthBoard = {
-        colour: row.colour,
-        tag: row.tag,
-        corrected: true,
-        playerId: this.state.playerId,
-      };
-    }
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit(PLANTS_WITNESS_CORRECTED_EVENT, { stationId: row.boardStationId, witnessId: row.witnessId, t: now });
-    }
-  },
-
-  /** Be gone before they dock: leaving the sector lets the wrong chalk fade uncorrected. */
-  _onWitnessSectorExit() {
-    const row = this._witnessMemoryMap().get('board');
-    if (!row || row.corrected) return;
-    const now = finite(this.state && this.state.simTime, 0);
-    this._witnessMemoryMap().delete('board');
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit(PLANTS_WITNESS_FADED_EVENT, { stationId: row.boardStationId, t: now });
-    }
-  },
-
-  _witnessEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
-  _witnessStationById(id) {
-    return id == null ? null : plantStationById(this.state, id, true);
   },
 };

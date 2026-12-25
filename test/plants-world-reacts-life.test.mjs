@@ -89,11 +89,8 @@ import {
 
 import {
   PLANTS_WITNESS_CHALK_EVENT,
-  PLANTS_WITNESS_CORRECTED_EVENT,
-  PLANTS_WITNESS_FADED_EVENT,
-  WITNESS_CHALK_LINE,
+  witnessChalkLine,
   witnessOps,
-  wrongDescriptionFor,
 } from '../src/systems/plants/witness.js';
 
 import {
@@ -561,61 +558,25 @@ test('PL-145 never yield and the strings close ranks — every crossing becomes 
 // PL-174 The witness
 // ---------------------------------------------------------------------------
 
-test('PL-174 a civilian saw it: the board chalks wrong colour, wrong tag, until the witness docks', () => {
+test('PL-174 a civilian saw it: the board chalks your hull in the wrong colour; other offenders are not chalked', () => {
   const bus = createBus();
   const chalkEvents = [];
-  const correctedEvents = [];
   bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalkEvents.push(p));
-  bus.on(PLANTS_WITNESS_CORRECTED_EVENT, (p) => correctedEvents.push(p));
   const station = makeStation('st1', { x: 0, z: 0 });
   const witness = makeShip('w1', { x: 50, z: 0, vx: 10, data: { trafficRole: 'courier' } });
-  const player = makePlayer({ data: { colour: 'crimson', tag: 'p1' } });
+  const player = makePlayer();
   const state = makeState({ simTime: 10, entities: new Map([['p1', player], ['w1', witness]]), stations: [station] });
-  const { host, popups } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
-
-  bus.emit('law:incidentOpened', { attackerId: 'p1', victimId: 'v1', victimAnchor: { x: 60, z: 0 } });
-  assert.equal(chalkEvents.length, 1, 'your description goes chalked');
-  assert.ok(popups.some((p) => p.text === WITNESS_CHALK_LINE));
-  const wrong = wrongDescriptionFor('w1', player);
-  assert.equal(station.data.berthBoard.tag, wrong.tag);
-  assert.notEqual(station.data.berthBoard.tag, 'p1', 'wrong tag');
-  assert.notEqual(station.data.berthBoard.colour, 'crimson', 'wrong colour');
-  assert.equal(station.data.berthBoard.corrected, false);
-
-  // It holds until the witness docks and corrects it.
-  bus.emit('dock:range', { stationId: 'st1', shipId: 'w1', inRange: true });
-  assert.equal(correctedEvents.length, 1, 'the witness docks and corrects it');
-  assert.equal(station.data.berthBoard.corrected, true);
-  assert.equal(station.data.berthBoard.tag, 'p1');
-  assert.equal(station.data.berthBoard.colour, 'crimson');
-});
-
-test('PL-174 be gone before they dock and the chalk fades uncorrected; other offenders are not chalked', () => {
-  const bus = createBus();
-  const chalkEvents = [];
-  const fadedEvents = [];
-  const correctedEvents = [];
-  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalkEvents.push(p));
-  bus.on(PLANTS_WITNESS_FADED_EVENT, (p) => fadedEvents.push(p));
-  bus.on(PLANTS_WITNESS_CORRECTED_EVENT, (p) => correctedEvents.push(p));
-  const station = makeStation('st1', { x: 0, z: 0 });
-  const witness = makeShip('w1', { x: 50, z: 0, vx: 10, data: { trafficRole: 'courier' } });
-  const player = makePlayer({ data: { colour: 'crimson', tag: 'p1' } });
-  const state = makeState({ simTime: 10, entities: new Map([['p1', player], ['w1', witness]]), stations: [station] });
-  const { host } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
+  const { popups } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
 
   // Someone else's incident: no chalk about you.
   bus.emit('law:incidentOpened', { attackerId: 'npc2', victimId: 'v1', victimAnchor: { x: 60, z: 0 } });
   assert.equal(chalkEvents.length, 0);
+  assert.equal(popups.length, 0);
 
   bus.emit('law:incidentOpened', { attackerId: 'p1', victimId: 'v2', victimAnchor: { x: 60, z: 0 } });
-  assert.equal(chalkEvents.length, 1);
-
-  // Be gone before they dock: the chalk fades.
-  bus.emit('sector:exit', { sectorId: 's1' });
-  assert.equal(fadedEvents.length, 1, 'the wrong chalk never corrected');
-  bus.emit('dock:range', { stationId: 'st1', shipId: 'w1', inRange: true });
-  assert.equal(correctedEvents.length, 0, 'nothing left to correct');
+  assert.equal(chalkEvents.length, 1, 'your description goes chalked');
+  assert.equal(chalkEvents[0].stationId, 'st1');
+  assert.ok(popups.some((p) => p.text === witnessChalkLine(chalkEvents[0].colour)), 'the board says the colour');
 });
 
 // ---------------------------------------------------------------------------
@@ -1790,47 +1751,27 @@ test('PL-329 wave cleanup leaves the new occupant of a retired seat id alone', t
   assert.equal(replacement.alive, true);
 });
 
-test('PL-174 route change and id reuse keep the next witness in stable Map order', t => {
+test('PL-174 two civilians at the same distance: the earlier in Map order is the witness', t => {
   const sim = createSimulation({ systems: [] });
   t.after(() => sim.dispose());
   const { state, helpers } = sim;
   const bus = createBus();
   const chalk = [];
-  const faded = [];
   bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
-  bus.on(PLANTS_WITNESS_FADED_EVENT, (p) => faded.push(p));
   state.mode = 'flight';
-  state.simTime = 10;
-  if (state.world) state.world.currentSectorId = 'sector_route_a';
   const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, hull: 100, data: {} });
   state.playerId = player.id;
-  const station = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_route' } });
+  sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_tie' } });
   const filler = sim.spawn({ type: 'asteroid', pos: { x: 900, z: 900 }, hull: 100 });
   const w1 = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
-  const w2 = sim.spawn({ type: 'ship', pos: { x: -40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  sim.spawn({ type: 'ship', pos: { x: -40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
   const host = { bus, state, helpers, ...witnessOps };
   host._initWitness();
 
   // Removing the unrelated filler swap-pops state.entityList; Map order still puts w1 first.
   helpers.removeEntity(filler.id, { immediate: true });
   bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
-  assert.equal(chalk.length, 1);
-  assert.equal(chalk[0].witnessId, w1.id, 'the earlier Map-order witness wins the tie');
-  assert.equal(chalk[0].stationId, 'st_route');
-
-  // Route change fades the chalk; a fresh occupant reuses w1's id on the next route.
-  bus.emit('sector:exit', { sectorId: 'sector_route_a' });
-  assert.equal(faded.length, 1, 'the route change fades the old chalk');
-  if (state.world) state.world.currentSectorId = 'sector_route_b';
-  state.simTime += 5;
-  helpers.removeEntity(w1.id, { immediate: true });
-  const nextWitness = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
-  assert.equal(nextWitness.id, w1.id, 'fixture exercises id reuse');
-  assert.notEqual(nextWitness, w1);
-  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 1000, victimAnchor: { x: 0, z: 0 } });
-  assert.equal(chalk.length, 2);
-  assert.equal(chalk[1].witnessId, nextWitness.id, 'the live occupant behind the reused id is the next witness');
-  assert.equal(chalk[1].stationId, 'st_route');
+  assert.deepEqual(chalk.map((c) => c.witnessId), [w1.id]);
 });
 
 test('PL-174 a crowded floor does not hide the civilian who saw it', t => {
