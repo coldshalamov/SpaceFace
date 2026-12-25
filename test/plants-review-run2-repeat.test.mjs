@@ -80,6 +80,22 @@ test('PL-367: a full hold leaves the one pod waiting', () => {
   h.plant.destroy();
 });
 
+test('PL-367: a pod the save restored is the gift: no second one, and taking it counts', () => {
+  const h = lift();
+  h.ride();
+  h.bus.emit('save:loaded', {});
+  // The save carries the pod itself and brings it back under an id this run never held.
+  const pod = { ...h.gifts()[0], id: 900, alive: true };
+  h.state.entities.set(pod.id, pod);
+  h.ride();
+  assert.equal(h.gifts().length, 1);
+  collect(h, pod, 1);
+  h.ride();
+  assert.equal(h.gifts().length, 1);
+  assert.equal(h.state.story.flags[PL_367_GIFT_TAKEN_FLAG], true);
+  h.plant.destroy();
+});
+
 test('PL-27: after a load a recycled id at the furnace is left alone, and the pile is stacked again', () => {
   const h = boot(pl27RejectedPlates, 'sector_vesta_forge', PL27_TUNING.pilePos);
   const melted = [];

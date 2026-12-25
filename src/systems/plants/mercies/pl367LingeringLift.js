@@ -142,8 +142,9 @@ export function createPl367LingeringLift() {
       const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => {
         // Held until update(): the hold answers on this same payload, and a full one takes nothing.
-        if (p && p.pickupId != null && p.pickupId === this._giftPodId
-          && p.collectorId === this.state?.playerId) this._giftClaim = p;
+        // By its stamp: a save restores the pod itself, under an id this run never held.
+        if (p && p.pickupId != null && p.collectorId === this.state?.playerId
+          && this.state?.entities?.get?.(p.pickupId)?.data?.plantsPl367Gift) this._giftClaim = p;
       });
       on('sector:exit', () => { this._settleGift(); this._despawnProps(); });
       on('save:loaded', () => { this._giftClaim = null; this._despawnProps(); });
@@ -158,6 +159,14 @@ export function createPl367LingeringLift() {
       this._giftPodId = null;
       const flags = this._flags();
       if (flags) flags[PL_367_GIFT_TAKEN_FLAG] = true;
+    },
+
+    /** A pod a save restored, still waiting at the top. */
+    _restoredGiftId() {
+      for (const e of this.state?.entities?.values?.() || []) {
+        if (e?.alive !== false && e?.data?.plantsPl367Gift) return e.id;
+      }
+      return null;
     },
 
     destroy() {
@@ -289,6 +298,7 @@ export function createPl367LingeringLift() {
         && distSq <= (LINGERING_LIFT_TUNING.rideRadiusWu * 0.6) * (LINGERING_LIFT_TUNING.rideRadiusWu * 0.6)) {
         // Board at the dock (step inside the car): it takes you up.
         this._riding = true;
+        this._giftPodId ??= this._restoredGiftId();
         this._giftAtRideStart = this._giftPodId != null; // was a gift waiting before you boarded?
         this.bus?.emit(PL_367_RIDE_EVENT, { riderId: s.playerId, pos: { x: car.pos.x, z: car.pos.z }, t: now });
       }
