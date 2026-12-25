@@ -184,7 +184,7 @@ export const HAULER_STEP_PARAMS = Object.freeze({
     factionId: 'faction_mts',
     recoveryCooldownS: 40,
     recoveryHint: 'Check both prices before you load.',
-    acceptLine: 'Buy 12 iron at Belt Outpost. Sell at Ceres Refinery. Someone’s dumping stock.',
+    acceptLine: 'Buy 12 iron at Belt Outpost, sell at Ceres. Someone’s dumping stock.',
     successLine: 'You turned a profit in a glut.',
     failLine: 'No margin left on that run.',
     recoveryLine: 'Check both prices before you load.',
