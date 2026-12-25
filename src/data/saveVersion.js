@@ -62,4 +62,6 @@
 //      existed already has it; only a New Game goes and finds it.
 // v39: player.strange says where the pilot has left each piece of strange cargo. An older save has
 //      touched none of it.
-export const CURRENT_VERSION = 39;
+// v40: player.shopGoal pins a Shipworks or Rig purchase target ({ kind, id } | null). Older saves
+//      have no pinned target yet and migrate to null.
+export const CURRENT_VERSION = 40;

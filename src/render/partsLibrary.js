@@ -100,7 +100,7 @@ import { SHIP_BY_ID } from '../data/ships.js';
 import { modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { factionBerthById } from '../data/factionBerths.js';
 import { placeDrawScaleFromRow } from '../data/modelTruthMounts.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_MASS_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { swarmRunEnemyIds } from './contentManifest.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
@@ -19057,15 +19057,13 @@ function swarmScaledDrawEntity(entity) {
 // def mass by lootTableId); live packet actors have no mass, so entity.mass is the last resort.
 // The Quiet Ghost shimmers cold on purpose and keeps its authored trim.
 const HOSTILE_TRIM_SHEET_TIER = Object.freeze({ fodder: 'light', light: 'light', medium: 'medium', heavy: 'heavy' });
-let enemyMassById = null;
 export function hostileTrimFor(entity) {
   const data = entity && entity.data;
   const sheet = data && data.swarmCharacter;
   if (sheet && sheet.silhouette === 'shimmer') return undefined;
   let tier = sheet && HOSTILE_TRIM_SHEET_TIER[sheet.tier];
   if (!tier && data && data.lootTableId) {
-    if (!enemyMassById) enemyMassById = new Map(ENEMY_TYPES.map((def) => [def.id, def.mass]));
-    const mass = enemyMassById.get(data.lootTableId);
+    const mass = ENEMY_MASS_BY_ID.get(data.lootTableId);
     if (mass != null) tier = dyingHullTier(mass, entity.radius);
   }
   if (!tier) tier = dyingHullTier(entity.mass, entity.radius);

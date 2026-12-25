@@ -137,6 +137,8 @@ const ALLOWED_PRIVATE_COPIES = new Map([
   ['systems/tacticalAI.js', 'value is normalizeCombatDoctrineId(row.combatDoctrineId)'],
   // Filtered subset (food rows only), not a whole-table column.
   ['data/discoveryPresentation.js', 'filtered subset (food)'],
+  // Filtered non-wormhole gates and combined gate/station mouth coords (a5d5090f9b), not a sectors.js column.
+  ['data/strangeCargo.js', 'filtered non-wormhole gates and combined gate/station mouth coordinates'],
   // The shared builder itself.
   ['data/rowIndex.js', 'the builder'],
 ]);

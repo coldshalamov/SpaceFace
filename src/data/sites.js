@@ -637,26 +637,41 @@ export function classifySiteSpecialization(site) {
 export const SITE_MACHINE_BY_ID = new Map(SITE_MACHINES.map((m) => [m.id, m]));
 export const SITE_RECIPE_BY_ID = new Map(SITE_RECIPES.map((r) => [r.id, r]));
 // One material bill per product across the site, hold and outpost consumers.
+// Keep the first (primary) recipe per output good so alternate-feedstock recipes
+// (e.g. sr_melt_scrap -> cmdty_refined_metals) do not overwrite the canonical bill.
 // Machine cadence and work durations remain owned by each production system.
-export const MATERIAL_RECIPE_BY_GOOD = Object.freeze(Object.fromEntries(SITE_RECIPES
-  .filter(recipe => Object.keys(recipe.output).length === 1)
-  .map(recipe => [Object.keys(recipe.output)[0], Object.freeze({ id: recipe.id, name: recipe.name,
-    inputs: Object.freeze({ ...recipe.inputs }), output: Object.freeze({ ...recipe.output }) })])));
+export const MATERIAL_RECIPE_BY_GOOD = Object.freeze((() => {
+  const byGood = {};
+  for (const recipe of SITE_RECIPES) {
+    const outputs = Object.keys(recipe.output);
+    if (outputs.length !== 1) continue;
+    const good = outputs[0];
+    if (good in byGood) continue;
+    byGood[good] = Object.freeze({
+      id: recipe.id,
+      name: recipe.name,
+      inputs: Object.freeze({ ...recipe.inputs }),
+      output: Object.freeze({ ...recipe.output }),
+    });
+  }
+  return byGood;
+})());
 
 // AL-LG-13/14 (build map row 402): the ONE refinery recipe book. A claim Industrial Refinery
 // runs the same continuous recipes a site sm_refinery runs, never its own private map. Copper is
 // metal feedstock here; circuitry needs a fabricator (sr_fab_circuitry). The copper smelt lives
 // only in this table so SITE_RECIPES (planner, census, margin checks) is unchanged.
 // Table order IS the pick order: multi-input recipes first so a partner ore is not starved.
-const CLAIM_REFINERY_SITE_IDS = ['sr_blend_alloys', 'sr_synthesize_fuel', 'sr_smelt_iron', 'sr_fuse_silica'];
+const CLAIM_REFINERY_SITE_IDS = ['sr_blend_alloys', 'sr_synthesize_fuel', 'sr_smelt_iron', 'sr_melt_scrap', 'sr_fuse_silica'];
+const IRON_SMELT_RECIPE = SITE_RECIPE_BY_ID.get('sr_smelt_iron');
 export const CLAIM_REFINERY_RECIPES = Object.freeze([
   ...CLAIM_REFINERY_SITE_IDS.map((id) => {
     const r = SITE_RECIPE_BY_ID.get(id);
     return Object.freeze({ id: r.id, name: r.name, inputs: Object.freeze({ ...r.inputs }), output: Object.freeze({ ...r.output }) });
   }),
   Object.freeze({ id: 'claim_smelt_copper', name: 'Smelt Copper',
-    inputs: Object.freeze({ cmdty_ore_copper: MATERIAL_RECIPE_BY_GOOD.cmdty_refined_metals.inputs.cmdty_ore_iron }),
-    output: MATERIAL_RECIPE_BY_GOOD.cmdty_refined_metals.output }),
+    inputs: Object.freeze({ cmdty_ore_copper: IRON_SMELT_RECIPE.inputs.cmdty_ore_iron }),
+    output: Object.freeze({ ...IRON_SMELT_RECIPE.output }) }),
 ]);
 export const CLAIM_REFINERY_INPUT_IDS = Object.freeze(
   [...new Set(CLAIM_REFINERY_RECIPES.flatMap((r) => Object.keys(r.inputs)))].sort());

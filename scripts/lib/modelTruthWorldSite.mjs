@@ -230,7 +230,9 @@ export async function measureWorldSiteAssetChain(root, row, measurement = author
   const artifacts = [];
   let sourceCertificate = null;
   for (const [kind, file, bytes] of [['source', release.source, source], ['release', release.release, released], ['package', packagedPath, packaged]]) {
-    const doc = await io.readBinary(new Uint8Array(bytes));
+    // Read from the on-disk path so packaged GLBs with externalized shared textures
+    // (../_shared/images/<sha256>.ktx2) resolve instead of throwing in binaryToJSON().
+    const doc = await io.read(resolve(root, file));
     await doc.transform(dequantize());
     const extras = doc.getRoot().getAsset().extras, certificate = extras?.ceresSecondMeasure;
     const passages = verifyWorldSiteCertificate(certificate, measurement, authorHash, extras?.spacefaceAsset);
