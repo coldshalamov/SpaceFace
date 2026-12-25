@@ -1,3 +1,5 @@
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
+import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
@@ -192,7 +194,14 @@ test('the worker flight deck shows one refusal and sends its voice back to the a
   const observers = ids.map(id => registry.get(id));
   const spoken = [];
   const denied = [];
-  bus.on('voice:say', line => spoken.push(line));
+  const sim = context('worker');
+  sim.state.mode = 'flight';
+  const arbiter = { ...voiceArbiter };
+  arbiter.init(sim);
+  sim.bus.on('voice:surface', line => spoken.push(line));
+  for (const name of ['dock:denied', 'voice:say']) {
+    if (MAIN_TO_SIM_BUS_EVENTS.has(name)) bus.on(name, payload => sim.bus.emit(name, payload));
+  }
   bus.on('dock:denied', receipt => denied.push(receipt));
   try {
     for (const observer of observers) observer.init(ctx);
@@ -201,6 +210,8 @@ test('the worker flight deck shows one refusal and sends its voice back to the a
     bus.emit('dock:attempt', attempt);
     assert.equal(denied.length, 1);
     assert.equal(state.ui.dockDeny.reason, 'private');
+    assert.equal(arbiter.queue.size, 1);
+    arbiter.update(1 / 60);
     assert.deepEqual(spoken.map(s => s.text), [state.ui.dockDeny.text]);
     bus.emit('cargo:changed', {});
     assert.ok(state.ui.cargoConscience);

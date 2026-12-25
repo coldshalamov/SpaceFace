@@ -1,3 +1,4 @@
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dockDenyReason, stationMinRepFor } from '../src/data/dockDeny.js';
@@ -106,7 +107,7 @@ test('live grudge remains the refusal instead of promising reputation alone open
 
 test('actual banner forwards the same requirement to UI, denial event and comms, debounces and stays quiet after access opens', () => {
   const state = stateAt(0);
-  const listeners = new Map(), events = [], speech = [];
+  const listeners = new Map(), events = [];
   const bus = {
     on(name, fn) { const set = listeners.get(name) || new Set(); set.add(fn); listeners.set(name, set); },
     off(name, fn) { listeners.get(name)?.delete(fn); },
@@ -116,19 +117,22 @@ test('actual banner forwards the same requirement to UI, denial event and comms,
     },
   };
   const banner = { ...dockDenyBanner };
-  banner.init({ state, bus, helpers: { voice: { say: (line) => speech.push(line) } } });
+  const arbiter = { ...voiceArbiter };
+  arbiter.init({ state, bus });
+  banner.init({ state, bus });
   try {
     bus.emit('dock:attempt', { stationId: ID });
     assert.equal(state.ui.dockDeny.text, TEXT);
     assert.deepEqual(events.filter(e => e.name === 'dock:denied').map(e => e.payload),
-      [{ stationId: ID, reason: 'hostile_rep', text: TEXT, remedy: 'Raise The Quiet standing to 1 (you are at 0).' }]);
-    assert.deepEqual(speech, [{ channel: 'comms', text: TEXT, kind: 'dockDeny', factionId: 'faction_quiet' }]);
+      [{ stationId: ID, reason: 'hostile_rep', text: TEXT, factionId: 'faction_quiet', remedy: 'Raise The Quiet standing to 1 (you are at 0).' }]);
+    assert.deepEqual(arbiter.queue.pending.map(({ channel, text, kind }) => ({ channel, text, kind })),
+      [{ channel: 'comms', text: TEXT, kind: 'dockDeny' }]);
     bus.emit('dock:docked', { stationId: ID });
-    assert.equal(speech.length, 1);
+    assert.equal(arbiter.queue.size, 1);
     state.simTime += 3;
     state.factions.faction_quiet.rep = 1;
     bus.emit('dock:attempt', { stationId: ID });
-    assert.equal(speech.length, 1);
+    assert.equal(arbiter.queue.size, 1);
     assert.equal(events.filter(e => e.name === 'dock:denied').length, 1);
     assert.equal(events.filter(e => e.name === 'toast').length, 0);
   } finally { banner.destroy(); }

@@ -474,6 +474,11 @@ export const voiceArbiter = {
       };
     }
     this.bus.on('voice:say', say);
+    // The debounced refusal crosses from the flight deck. Page voice:say does not.
+    this._dockDenyUnsub?.();
+    this._dockDenyUnsub = this.bus.on('dock:denied', p => {
+      if (p?.text) say({ channel: 'comms', text: p.text, kind: 'dockDeny', factionId: p.factionId });
+    });
     // Main-thread retractions (survivalHud on the default worker lane) cross the lane as an intent;
     // drop the line here so it releases the floor instead of blocking later lines until its ttl.
     this._voiceCancelUnsub = this.bus.on('voice:cancel', (p) => {
@@ -533,6 +538,8 @@ export const voiceArbiter = {
 
   /** Registry teardown: release the listeners this owner installed. */
   destroy() {
+    this._dockDenyUnsub?.();
+    this._dockDenyUnsub = null;
     this._maeraReleaseListeners();
     if (this._voiceCancelUnsub) {
       this._voiceCancelUnsub();
