@@ -14,7 +14,7 @@ const { COLS, ROWS } = DRILL_CONST;
 const SEED = 4242;
 const RUMBLE_S = 8;
 const FRACTURE_S = 12;
-const GROAN = 'Refinery beside Refinery — the ceiling is groaning.';
+const GROAN = 'Smelter beside Smelter — the ceiling is groaning.';
 const FELL = 'A ceiling slab fell and blocked the bore.';
 const RUMBLE_CUE = 'presentation.mining.fracture_warning';
 const BREAK_CUE = 'presentation.mining.fracture_break';
@@ -117,10 +117,12 @@ function assertPlain(text) {
 }
 
 // Open bay: two refineries share a row, nothing solid between them.
-// Headroom above them is the bore. The ceiling is the rock on the row above that.
+// Headroom above them is the bore. The ceiling is the rock on the row above that. The floor is
+// cut away too: basalt on three sides would seat a heavy machine and hold the roof.
 const OPEN_CELLS = [
   [13, 6], [14, 6], [15, 6], [16, 6],
   [13, 5], [14, 5], [15, 5], [16, 5],
+  [13, 7], [14, 7], [15, 7], [16, 7],
 ];
 
 function buildOpen(h, heavyId) {
@@ -132,6 +134,8 @@ function buildOpen(h, heavyId) {
   // The seeded geology is irrelevant: this is the fixed bay the schedule is about.
   h.state.drill.field[14][4] = ROCK();
   h.state.drill.field[15][4] = ROCK();
+  // Second one: a new open hall overheats and welds its radiator vane. The heavies run from the next.
+  tick(h);
   return h.sys.getSite(h.state.entities.get(SEED).data.siteId);
 }
 
