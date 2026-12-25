@@ -84,6 +84,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'industrialDisasters:command',
   'industrialDisasters:presentationReady',
   'industrialDisasters:requirePresentation',
+  'jobs13:borrowed:payDebt',
   'jobs13:fiveMinutesLate:hireTug',
   'jobs13:freeLunch:useSiding',
   'jobs13:secondOwner:buyParts',

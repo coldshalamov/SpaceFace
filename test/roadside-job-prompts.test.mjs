@@ -105,6 +105,6 @@ test('the kid gets the lamps, and leaving takes the card down', () => {
 });
 
 test('every answer crosses to the simulation worker', () => {
-  for (const event of ['jobs13:vanesHull:claimSeat', 'jobs13:freeLunch:useSiding', 'jobs13:fiveMinutesLate:hireTug',
+  for (const event of ['jobs13:borrowed:payDebt', 'jobs13:vanesHull:claimSeat', 'jobs13:freeLunch:useSiding', 'jobs13:fiveMinutesLate:hireTug',
     'jobs13:secondOwner:buyParts', 'plants:pl87:applaud']) assert.ok(MAIN_TO_SIM_BUS_EVENTS.has(event), event);
 });

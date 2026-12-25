@@ -7,6 +7,7 @@
 // single-writer credits/heat, no job required.
 
 import { distXZDefaulted } from '../../core/math.js';
+import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 
 export const J13_BORROWED_SETTLED = 'jobs13:borrowed:settled';
 
@@ -53,9 +54,11 @@ export const jobBorrowedAccordingToYou = {
   _payDebt() {
     const state = this.state;
     if (!state || this._done || !this._spawned || this._lineCut) return;
+    if (shortOfCredits(this, state, J13_BORROWED_TUNING.debtCr)) return;
     state.world.cradleReturned = true;
     state.world.tolliverRemembers = 'paid';
     this._done = true;
+    holdPlantOffer(this, 'borrowed', false);
     if (this.bus) {
       this.bus.emit('economy:chargeCredits', { amount: J13_BORROWED_TUNING.debtCr, reason: 'jobs13_borrowed_debt', label: 'ITEMISED DEBT' });
       this.bus.emit(J13_BORROWED_SETTLED, { method: 'paid', t: Number(state.simTime) || 0 });
@@ -125,6 +128,11 @@ export const jobBorrowedAccordingToYou = {
       }
     }
 
+    holdPlantOffer(this, 'borrowed', !this._lineCut && distXZDefaulted(player.pos, cradle.pos) <= 320, {
+      sender: 'MR. TOLLIVER', headline: 'ITEMISED DEBT', detail: 'Pay the family’s balance and the cradle goes back.',
+      choices: [{ id: 'payDebt', label: `PAY THE DEBT · ${T.debtCr} CR` }, { id: 'leave', label: 'LEAVE IT', cancel: true }],
+    });
+
     if (!this._lineCut) {
       // Tolliver tows the cradle away from the crescent, toward the Tower lane.
       if (tug && tug.alive !== false && tug.pos) {
@@ -149,6 +157,7 @@ export const jobBorrowedAccordingToYou = {
       // Untouched, the cradle rides into the Tower lane and is impounded.
       if (distXZDefaulted(cradle.pos, T.towerLane) <= T.towerLaneRadiusWu * 0.4) {
         this._done = true;
+        holdPlantOffer(this, 'borrowed', false);
         if (this.bus) {
           this.bus.emit(J13_BORROWED_SETTLED, { method: 'impounded', t: now });
           this.bus.emit('toast', { text: 'The cradle crosses into the Tower lane. Impounded.', kind: 'warn', ttl: 4 });
@@ -194,6 +203,7 @@ export const jobBorrowedAccordingToYou = {
   },
 
   destroy() {
+    holdPlantOffer(this, 'borrowed', false);
     if (Array.isArray(this._unsubs)) {
       for (const off of this._unsubs) { try { if (typeof off === 'function') off(); } catch (_) {} }
     }
