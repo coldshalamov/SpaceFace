@@ -135,14 +135,19 @@ test('both new stamps bind to real fight zones in sectors that are not Ceres', (
   }
   assert.equal(seenSectors.size, 2, 'the two new stamps must live in two different sectors');
 
-  // The Sker wick binds the gate-camp zone beside the real Pallas Drift gate.
-  // 0289e5032d ([FND:SIM-GATES-COME-CLOSER]) moved that gate from (2274,-3411) to
-  // (640,-950), so the old "nearer the gate than the zone centre" rim check no
-  // longer describes the stamp's siting; zone/sector binding above still holds.
+  // The Sker wick is a gate-mouth fuse: it stands on the gate side of the camp and
+  // its open mouth (local -ix) looks at the Pallas Drift gate, wherever that moves.
   const sker = specById(SKER_GATEMOUTH_WICK_ID);
   const skerSector = sectorById(sker.sectorId);
   const gate = (skerSector.gates || []).find((g) => g.to === 'sector_pallas_drift');
   assert.ok(gate && gate.pos, 'Sker Haven has no Pallas Drift gate');
+  const camp = zoneForSpec(sker);
+  assert.ok(Math.hypot(sker.origin.x - gate.pos.x, sker.origin.z - gate.pos.z)
+    < Math.hypot(camp.center.x - gate.pos.x, camp.center.z - gate.pos.z),
+  'the wick must stand between the gate and the camp');
+  const toGate = Math.atan2(gate.pos.z - sker.origin.z, gate.pos.x - sker.origin.x);
+  const mouthFaces = (sker.heading || 0) + Math.PI;
+  assert.ok(Math.cos(toGate - mouthFaces) > Math.cos(Math.PI / 4), 'the mouth must face its gate');
 
   // The Vesta pocket stands on the wreck drift: its zone IS the dead freighter.
   const vesta = specById(VESTA_FREIGHTER_POCKET_ID);
@@ -197,16 +202,17 @@ test('the Sker stamp is a six-crystal fuse with a banked jaw mouth, not a field'
   assert.ok(diamonds.every((b) => b.iz === 0), 'fuse diamonds must share one row');
   assert.deepEqual(diamonds.map((b) => b.ix).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
 
-  // Heading 90° lays the fuse on world +z: the mouth faces -z back at the gate.
+  // Rays trace in world headings; spec.heading is local +ix, down the fuse.
+  const along = specById(SKER_GATEMOUTH_WICK_ID).heading || 0;
   const mouth = indexOfCell(bodies, 0, 0);
-  const next = traceOpticRay(bodies, mouth, Math.PI / 2);
+  const next = traceOpticRay(bodies, mouth, along);
   assert.ok(next >= 0 && bodies[next].material === 'diamond' && bodies[next].ix === 1,
     'mouth splinter must walk the fuse');
-  assert.equal(traceOpticRay(bodies, mouth, (3 * Math.PI) / 2), -1,
+  assert.equal(traceOpticRay(bodies, mouth, along + Math.PI), -1,
     'the gateward heading must leave the lattice — that is the mouth');
 
   // The bank mouth: both rear diagonals land on jaw mirrors at ix=-2.
-  for (const h of [(5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
+  for (const h of [along + (3 * Math.PI) / 4, along + (5 * Math.PI) / 4]) {
     const hit = traceOpticRay(bodies, mouth, h);
     assert.ok(hit >= 0 && bodies[hit].material === 'metal' && bodies[hit].ix === -2,
       `mouth rear diagonal ${h} must bank on a jaw`);
@@ -214,13 +220,15 @@ test('the Sker stamp is a six-crystal fuse with a banked jaw mouth, not a field'
 
   // The far tip dies into a stone end wall, and every walled diamond is closed.
   const tip = indexOfCell(bodies, 5, 0);
-  const cap = traceOpticRay(bodies, tip, Math.PI / 2);
+  const cap = traceOpticRay(bodies, tip, along);
   assert.ok(cap >= 0 && bodies[cap].material === 'stone' && bodies[cap].ix === 6,
     'the fuse tip needs its end wall');
+  const turns = Math.round(along / (Math.PI / 4));
   for (const body of diamonds) {
     for (let step = 0; step < HEADINGS.length; step++) {
       const hit = traceOpticRay(bodies, bodies.indexOf(body), HEADINGS[step]);
-      if (body.ix === 0 && step >= 5) continue; // mouth rear fan: jaws + open gate lane
+      const local = (step - turns + HEADINGS.length) % HEADINGS.length;
+      if (body.ix === 0 && local >= 3 && local <= 5) continue; // mouth rear fan: jaws + open gate lane
       assert.ok(hit >= 0, `fuse diamond ${body.ix} leaks on heading ${step}`);
       assert.notEqual(bodies[hit].material, 'metal', `fuse diamond ${body.ix} ray ${step} hits metal`);
     }
@@ -266,7 +274,7 @@ test('the Vesta stamp is a walled pocket whose only breach is one door on a sent
 
   // The door axis itself ends on the lone sentry metal outside the ring.
   const doorDiamond = indexOfCell(bodies, 2, 2);
-  const sentry = traceOpticRay(bodies, doorDiamond, (3 * Math.PI) / 4);
+  const sentry = traceOpticRay(bodies, doorDiamond, (spec.heading || 0) + Math.PI / 2); // local +iz
   assert.ok(sentry >= 0 && bodies[sentry].material === 'metal'
     && bodies[sentry].ix === 2 && bodies[sentry].iz === 4,
     'a bolt out the door must bank on the sentry metal');

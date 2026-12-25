@@ -87,13 +87,12 @@ export function ceresPrismGalleryCells() {
 // and a wreck drift. Every spec carries the zone it was authored against.
 
 export const SKER_GATEMOUTH_WICK_ID = OPTIC_SITE_IDS.SKER_GATEMOUTH_WICK;
-// Far rim of zone_sker_gatecamp. It was sited on the gate side; the Pallas Drift gate has since
-// moved in to (640,-950), so the camp now lies between them and the mouth no longer faces it.
-export const SKER_GATEMOUTH_WICK_ORIGIN = Object.freeze({ x: 1730, z: -1630 });
+// Gate side of zone_sker_gatecamp, the mouth looking straight back at the Pallas Drift gate.
+export const SKER_GATEMOUTH_WICK_ORIGIN = Object.freeze({ x: 1560, z: -950 });
 
 /**
  * Reach Gate-Camp, Sker Haven — a gate-mouth fuse, not a gallery. Six diamonds
- * run in a line (heading 90° lays +ix on +z, so the mouth at ix=0 faces -z).
+ * run in a line (heading 0° lays +ix on +x, so the mouth at ix=0 faces -x, toward the gate).
  * A bolt fired along the line enters the mouth and walks the whole fuse; the far tip dies into a stone
  * end wall instead of a field. Two jaw mirrors sit exactly on the mouth's rear
  * diagonals, so the mouth's own rear splinters bank back off the jaws.
@@ -112,15 +111,16 @@ export function skerGatemouthWickCells() {
 }
 
 export const VESTA_FREIGHTER_POCKET_ID = OPTIC_SITE_IDS.VESTA_FREIGHTER_POCKET;
-// Inside zone_vesta_derelict, just off the Dead Freighter hulk toward the Forge.
-export const VESTA_FREIGHTER_POCKET_ORIGIN = Object.freeze({ x: 768, z: -1340 });
+// On the western edge of zone_vesta_derelict, off the Dead Freighter hulk and beside — not across —
+// the run a ship takes coming out of the Helios gate.
+export const VESTA_FREIGHTER_POCKET_ORIGIN = Object.freeze({ x: 530, z: -1450 });
 
 /**
  * Dead Freighter Drift, Vesta Forge — a wreck-site pocket. A closed stone ring
- * holds a 2×2 diamond field beside the hulk; one door cell opens the +iz wall,
- * and a lone sentry metal sits on the door axis outside the ring. Heading 45°
- * swings the door onto the northeast Forge approach so a bolt through the door
- * lights the pocket, while a splinter escaping the door banks off the sentry.
+ * holds a 2×2 diamond field near the hulk; one door cell opens the +iz wall,
+ * and a lone sentry metal sits on the door axis outside the ring. Heading 135°
+ * turns the door away from the hulk: a bolt through the door lights the pocket,
+ * while a splinter escaping the door banks off the sentry.
  * No fuse — this is a closed field with a mouth, the mirror of Ceres.
  */
 export function vestaFreighterPocketCells() {
@@ -132,9 +132,9 @@ export function vestaFreighterPocketCells() {
 }
 
 export const IO_BOLTHOLE_ID = OPTIC_SITE_IDS.IO_BOLTHOLE;
-// North lee of the Cruiser Graveyard hulk, zone_io_derelict — the shelter stands
-// where the Vigilant's escorts died covering the lane, door facing the wreck.
-export const IO_BOLTHOLE_ORIGIN = Object.freeze({ x: -1420, z: -700 });
+// Lee of the Cruiser Graveyard hulk, zone_io_derelict, on the side away from the Pallas Drift
+// gate — the shelter stands where the Vigilant's escorts died covering the lane, door facing the wreck.
+export const IO_BOLTHOLE_ORIGIN = Object.freeze({ x: -1263, z: -763 });
 
 /**
  * Cruiser Graveyard, Io Reach — the bolthole. A survivor's box: a stone ring
@@ -289,6 +289,9 @@ export function opticStructureBounds(bodies) {
 // Each spec binds one recipe to a place pilots already fight: `sectorId` is what
 // world.js reads to stamp the lattice; `zoneId` names the authored fight zone the
 // stamp was built for (zone record in sectorZones.js / authoredPlaces.js).
+// Gates: no body stands within OPTIC_SCATTER_ANCHOR_CLEARANCE of one (the seeded lattices' own
+// rule), and none within 100 WU of the straight run a ship takes on coming out of it. Moving a
+// gate means re-siting here; test/optic-more-stamps.test.mjs holds both for every row.
 export const OPTIC_STRUCTURES = Object.freeze([
   Object.freeze({
     id: CERES_PRISM_GALLERY_ID,
@@ -303,7 +306,7 @@ export const OPTIC_STRUCTURES = Object.freeze([
     sectorId: 'sector_sker_haven',
     zoneId: 'zone_sker_gatecamp',
     origin: SKER_GATEMOUTH_WICK_ORIGIN,
-    heading: Math.PI / 2,
+    heading: 0,
     cells: skerGatemouthWickCells,
   }),
   Object.freeze({
@@ -311,7 +314,7 @@ export const OPTIC_STRUCTURES = Object.freeze([
     sectorId: 'sector_vesta_forge',
     zoneId: 'zone_vesta_derelict',
     origin: VESTA_FREIGHTER_POCKET_ORIGIN,
-    heading: Math.PI / 4,
+    heading: (3 * Math.PI) / 4,
     cells: vestaFreighterPocketCells,
   }),
   Object.freeze({
@@ -319,7 +322,7 @@ export const OPTIC_STRUCTURES = Object.freeze([
     sectorId: 'sector_io_reach',
     zoneId: 'zone_io_derelict',
     origin: IO_BOLTHOLE_ORIGIN,
-    heading: 0,
+    heading: -Math.PI / 4,
     cells: ioBoltholeCells,
   }),
   Object.freeze({
