@@ -122,11 +122,7 @@ test('a Tab after the hand-off is a fresh pick from the pointer, not the hand-of
   assert.equal(s.player.targetId, 12, 'the Tab starts from the pointer, not the hand-off cycle');
 });
 
-test('a still pointer: the first Tab after the hand-off takes the top threat, then walks', () => {
-  // Since 57c791c94c ("Cycle visible threats with Tab...") a fresh Tab takes the
-  // top of the threat order even when the hand-off already selected it; only
-  // Shift-Tab steps off the current body on a fresh press. The press after
-  // that walks the frozen cycle.
+test('a still pointer: the first Tab after the hand-off moves on to the next hostile', () => {
   const dead = ship(10, 100, 0);
   const a = ship(11, 140, 60);
   const b = ship(12, 200, 80);
@@ -138,12 +134,25 @@ test('a still pointer: the first Tab after the hand-off takes the top threat, th
   s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
   s.tick += 1; s.simTime += 1 / 60;
   tickSelection(s);
-  assert.equal(s.player.targetId, 11, 'the fresh Tab re-takes the top threat A');
+  assert.equal(s.player.targetId, 12, 'the first press steps off A to B instead of re-picking A');
   assert.equal(s.player.targetKind, 'hostile');
   s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
   s.tick += 1; s.simTime += 1 / 60;
   tickSelection(s);
-  assert.equal(s.player.targetId, 12, 'the next press walks the frozen list to B');
+  assert.equal(s.player.targetId, 13, 'the next press keeps walking the frozen list');
+});
+
+test('a lock the pilot pressed for is kept when a later fresh Tab ranks it top again', () => {
+  const a = ship(11, 140, 60);
+  const b = ship(12, 200, 80);
+  const aim = { x: 150, z: 40 };
+  const s = world([a, b], { aim, lock: null, kind: null });
+  s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
+  tickSelection(s);
+  assert.equal(s.player.targetId, 11);
+  s.tick += 600; s.simTime += 10; // the walk window is long closed
+  tickSelection(s);
+  assert.equal(s.player.targetId, 11, 'still the pilot\'s lock, top of the order');
 });
 
 test('a cold Tab with nothing locked still picks the hostile nearest the pointer', () => {
