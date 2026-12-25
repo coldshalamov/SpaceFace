@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "99b3535eedb3803af2af6271c54d575d03d3be41d03383c9164ef033aab0473b",
+  "inventoryDigest": "85e5aa4cab798782eb5bcf721bf72fc7375a73d50c25b1aa685240bc8748a14e",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -11815,7 +11815,6 @@
     "loc.src.systems.crew.field.label.e476b5359075": "Not yet",
     "loc.src.systems.crew.field.name.ea7731ad90ec": "crew",
     "loc.src.systems.crew.field.text.002b6abf8c74": "Short {short} cr. I can wait — this once.",
-    "loc.src.systems.crew.field.text.08fdf3369b9d": "{fee} cr to sign, and I do not barter the asking. Come back with it.",
     "loc.src.systems.crew.field.text.1451e9fee388": "{injured_name} did not walk off the wreck.",
     "loc.src.systems.crew.field.text.24573d188086": "Back on my feet. Point us somewhere.",
     "loc.src.systems.crew.field.text.28862235028a": "The tab moved while you thought — {owed} cr now.",
