@@ -41,7 +41,7 @@ function startWorker(host, physicsModules, WorkerImpl = PhysicsWorker) {
     channel.onError(reject);
     channel.onMessage(msg => {
       if (msg.kind === 'error') reject(new Error(msg.message));
-      if (msg.kind === 'ready') resolve(msg);
+      if (msg.kind === 'ready') resolve({ ...msg, channel });
     });
   });
 }
@@ -52,7 +52,7 @@ test('successive browser lanes clone one compile per asset and start with fresh 
   const host = new SimWorkerHost();
   t.after(() => host.dispose());
   const first = await startWorker(host, compilePhysicsModules(source));
-  const old = host.current.raw;
+  const old = first.channel.raw; // start() stages the lane; nothing is current until a press adopts it
   host.dispose();
   await old.terminate();
   const second = await startWorker(host, compilePhysicsModules(source));
