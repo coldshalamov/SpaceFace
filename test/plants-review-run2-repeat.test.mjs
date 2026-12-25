@@ -10,6 +10,13 @@ import {
   createPl367LingeringLift, liftPositions, LINGERING_LIFT_TUNING, PL_367_GIFT_TAKEN_FLAG,
 } from '../src/systems/plants/mercies/pl367LingeringLift.js';
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function boot(plant, sectorId, at) {
   const bus = createBus();
   const spawned = [];
@@ -32,7 +39,7 @@ function boot(plant, sectorId, at) {
   const run = (seconds) => {
     for (let t = 0; t < seconds; t += 0.25) { state.simTime += 0.25; plant.update(0.25, state); }
   };
-  return { bus, state, player, spawned, run };
+  return { bus, state, player, spawned, run, helpers };
 }
 
 function lift() {
@@ -83,7 +90,7 @@ test('PL-367: a full hold leaves the one pod waiting', () => {
 test('PL-367: a pod the save restored is the gift: no second one, and taking it counts', () => {
   const h = lift();
   h.ride();
-  h.bus.emit('save:loaded', {});
+  startOver(h.plant, h);
   // The save carries the pod itself and brings it back under an id this run never held.
   const pod = { ...h.gifts()[0], id: 900, alive: true };
   h.state.entities.set(pod.id, pod);
@@ -109,7 +116,7 @@ test('PL-27: after a load a recycled id at the furnace is left alone, and the pi
   h.run(1);
   assert.equal(h.state.entities.get(oldId).alive, true);
 
-  h.bus.emit('save:loaded', {});
+  startOver(pl27RejectedPlates, h);
   h.run(1);
   assert.equal(h.state.entities.get(oldId).alive, true);
   assert.equal(melted.length, 0);

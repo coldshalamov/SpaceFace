@@ -114,19 +114,10 @@ export function createPl270StashedMedal() {
       this._nextLuckAt = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnMedal());
-      on('save:loaded', () => this._despawnMedal());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnMedal();
-      this._aboard = false;
-      this._carriedAnnounced = false;
-      this._nextLuckAt = -Infinity;
-    },
-
-    _hardReset() {
       this._despawnMedal();
       this._aboard = false;
       this._carriedAnnounced = false;

@@ -246,13 +246,4 @@ export const sameTimeTomorrowPlant = {
     if (appt) this._memory.set('appointment', appt);
     if (this.bus) this.bus.emit(SAME_TIME_TOMORROW_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
   },
-
-  // Cross-game hygiene: a save load or a new game is a new world — the appointment dies.
-  _resetAll(reason) {
-    const enc = this._memory ? this._memory.get('crossing') : null;
-    if (enc) releaseTrafficReaction(this, this._entity(enc.strangerId));
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(SAME_TIME_TOMORROW_EVENT, { kind: 'reset', reason, t: this._now() });
-  },
 };

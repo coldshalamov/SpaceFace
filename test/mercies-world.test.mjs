@@ -105,6 +105,13 @@ import {
 
 let idSeq = 1;
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function makeWorld(opts = {}) {
   const state = createGameState('mercies-world');
   state.mode = 'flight';
@@ -377,7 +384,7 @@ test('PL-258 wrong choice: try to latch them — gone between one ping and the n
 });
 
 test('PL-258 a new game wipes the grudge: the tow-along can fall in again', () => {
-  const { state, rec, bus } = boot(pl258TowAlong, {
+  const { state, rec, bus, helpers } = boot(pl258TowAlong, {
     state: { simTime: 10 }, player: { hull: 30, hullMax: 100 }, playerVel: { x: 10, z: 0 },
   });
   fixtureStation(state, 'st1', { x: 500, z: 0 });
@@ -389,7 +396,7 @@ test('PL-258 a new game wipes the grudge: the tow-along can fall in again', () =
   assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_GONE_EVENT).length === 1, 'the grudge rides');
   // A new game: simTime restarts near 0, entity ids restart at 1 — and the grudge row
   // (until ~now + 1800 s) must NOT cover the whole fresh early game.
-  bus.emit('game:newGame', {});
+  startOver(pl258TowAlong, { state, bus, helpers });
   state.simTime = 5;
   sweep(pl258TowAlong, state, 3, 1);
   const again = lastSpawn(rec, (e) => e.data && e.data.plantsPl258Hauler === true);
@@ -1187,7 +1194,7 @@ test('PL-358 wrong choice: haggle them down — journeymen set prices', () => {
 });
 
 test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run', () => {
-  const { state, rec, bus } = boot(pl358ApprenticesReturn, { state: { world: { currentSectorId: 'sector_helios_prime' } } });
+  const { state, rec, bus, helpers } = boot(pl358ApprenticesReturn, { state: { world: { currentSectorId: 'sector_helios_prime' } } });
   state.world.currentSectorId = 'sector_helios_prime';
   // Run 1: decent at Helios, the apprentice returns, haggled away — the journeymen lockout lives.
   const stranger = makeNpc(state, 'npc1', { x: 40, z: 0 }, { data: { trafficRole: 'hauler' } });
@@ -1209,7 +1216,7 @@ test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run'
   assert.ok(pl358ApprenticesReturn._journeymanUntil > state.simTime, 'the journeymen lockout is live');
 
   // A NEW game: the table clock restarts near zero; the ledger cannot survive it.
-  bus.emit('game:new', {});
+  startOver(pl358ApprenticesReturn, { state, bus, helpers });
   assert.equal(pl358ApprenticesReturn._decentAt, null, 'no stale decency across a new game');
   assert.equal(pl358ApprenticesReturn._journeymanUntil, -Infinity, 'no stale journeymen lockout');
   assert.equal(pl358ApprenticesReturn._tow, null, 'no stale tow view');

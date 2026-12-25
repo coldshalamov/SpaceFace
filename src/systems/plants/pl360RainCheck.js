@@ -19,7 +19,6 @@
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns owned.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { findStationsInSight } from '../applausePlant.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -53,10 +52,6 @@ export function createPl360RainCheck() {
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
-      this._pl360TowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'pl360', () => this._memory);
     },
 

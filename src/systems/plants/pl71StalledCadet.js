@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL71_COUNT_EVENT = 'plants:pl71:count';
 export const PL71_SAVED_EVENT = 'plants:pl71:saved';
@@ -47,6 +48,7 @@ export const pl71StalledCadet = {
     const slot = { x: T.anchor.x + T.slotOffset.x, z: T.anchor.z + T.slotOffset.z };
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -92,7 +94,7 @@ export const pl71StalledCadet = {
         && String(att.targetId) === String(cadet.id) && String(att.ownerId) === String(state.playerId));
     const inSlot = Math.hypot(cadet.pos.x - slot.x, cadet.pos.z - slot.z) <= T.slotRangeWu;
     if (inSlot && (latched || cadet.data.playerNudged === true)) {
-      this._resolved = true;
+      this._resolved = keep(this);
       if (this.bus) {
         this.bus.emit(PL71_SAVED_EVENT, { cadetId: cadet.id, count: this._count, t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl71_cadet_saved', label: 'BAIG' });

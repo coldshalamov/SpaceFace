@@ -27,8 +27,6 @@ export const PL23_TUNING = Object.freeze({
 const PL23_SECTOR = 'sector_tethys_junction';
 // The shutter is authored sector-local; live positions are galactic-global.
 const SHUTTER = Object.freeze(sectorLocalToGlobalForSector(PL23_TUNING.shutterPos, PL23_SECTOR));
-// A new or loaded world has discarded the queue, so its latches go with it.
-const WORLD_REPLACED = Object.freeze(['game:new', 'game:newGame', 'save:loaded']);
 
 export const pl23AnselsQueue = {
   modes: ['flight'],
@@ -42,10 +40,6 @@ export const pl23AnselsQueue = {
     this.helpers = ctx.helpers || {};
     this._reset();
     this._unsubs = [];
-    for (const event of WORLD_REPLACED) {
-      const off = this.bus?.on?.(event, () => this._reset());
-      if (typeof off === 'function') this._unsubs.push(off);
-    }
   },
 
   _reset() {

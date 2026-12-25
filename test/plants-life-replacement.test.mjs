@@ -60,11 +60,12 @@ test('the live plant hub reopens a new world, restores the clerk and never remov
   assert.equal(saved.flags.plantsPl280ClosedForGood, true);
   const before = scatters;
   replace({ flags: {} }, first.id);
-  bus.emit('game:newGame', {});
+  hub.newGame();
   const fresh = step();
   assert.equal(state.entities.get(first.id)?.type, 'asteroid');
   assert.equal(fresh.data.lampsFlashing, true);
   assert.equal(scatters, before + 1, 'the new crew does not inherit the old crew cooldown');
+  bus.emit('save:restoring', {}); // the old world is still here, as in a real load
   replace(saved, fresh.id);
   bus.emit('save:loaded', {});
   const restored = step();

@@ -116,9 +116,6 @@ export function createPl246WallTime() {
       this._playerParkedCycle = null;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetVisit());
-      on('save:loaded', () => this._resetVisit());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

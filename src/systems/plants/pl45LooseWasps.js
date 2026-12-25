@@ -4,6 +4,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL45_SPILL_EVENT = 'plants:pl45:pitDoorOpen';
 export const PL45_CLEARED_EVENT = 'plants:pl45:cleared';
@@ -40,6 +41,7 @@ export const pl45LooseWasps = {
     const T = PL45_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -82,7 +84,7 @@ export const pl45LooseWasps = {
       return w && w.alive !== false;
     });
     if (this._waspIds.length >= T.waspCount && remaining.length === 0) {
-      this._cleared = true;
+      this._cleared = keep(this);
       if (this.bus) {
         this.bus.emit(PL45_CLEARED_EVENT, { t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl45_lane_cleanup', label: 'LANE CLEANUP' });

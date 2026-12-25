@@ -120,9 +120,12 @@ test('each active flight plant runs once per stride with conserved dt; Swarm sta
   const swarm = rt._plantsByDoor.swarm;
   const runs = new Map();
   const originals = new Map();
+  const spy = (plant) => {
+    plant.update = (dt) => { const r = runs.get(plant) || { n: 0, dt: 0 }; r.n++; r.dt += dt; runs.set(plant, r); };
+  };
   for (const plant of new Set([...flight, ...swarm])) {
     originals.set(plant, plant.update);
-    plant.update = (dt) => { const r = runs.get(plant) || { n: 0, dt: 0 }; r.n++; r.dt += dt; runs.set(plant, r); };
+    spy(plant);
   }
   try {
     const phases = flight.map((p, i) => flightPlantPhase(p, i));
@@ -148,8 +151,9 @@ test('each active flight plant runs once per stride with conserved dt; Swarm sta
     assert.ok(owedAfterJump.every((v) => v <= DT * 1.0000001 + 1e-12), 'a sector change restarts the owed time');
     state.tick++;
     rt.update(DT, state);
-    bus.emit('save:loaded', {});
-    assert.ok(Array.from(rt._flightPhaseAccumDt).every((v) => v === 0), 'save:loaded zeroes the owed time');
+    bus.emit('save:restoring', {});
+    assert.ok(Array.from(rt._flightPhaseAccumDt).every((v) => v === 0), 'a load zeroes the owed time');
+    for (const plant of originals.keys()) spy(plant); // the load booted every moment afresh
     state.tick -= 500;
     rt.update(DT, state);
     assert.ok(Array.from(rt._flightPhaseAccumDt).every((v) => v <= DT * 1.0000001 + 1e-12), 'a rewound clock restarts it');

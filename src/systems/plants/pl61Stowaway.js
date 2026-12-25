@@ -60,8 +60,6 @@ export const pl61Stowaway = {
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => this._clearAll());
     on('run:waveCleared', () => this._clearAll());
-    on('game:new', () => this._clearAll());
-    on('save:loaded', () => this._clearAll());
   },
 
   // The adoption-scan latch: what the last settled scan saw. A scan over an unchanged freight

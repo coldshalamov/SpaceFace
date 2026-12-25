@@ -147,8 +147,6 @@ export function createPl367LingeringLift() {
           && this.state?.entities?.get?.(p.pickupId)?.data?.plantsPl367Gift) this._giftClaim = p;
       });
       on('sector:exit', () => { this._settleGift(); this._despawnProps(); });
-      on('save:loaded', () => { this._giftClaim = null; this._despawnProps(); });
-      on('game:newGame', () => this._hardReset());
     },
 
     /** The gift taken is the stash spent, for good: the flag rides the save. */
@@ -173,15 +171,6 @@ export function createPl367LingeringLift() {
       encounter.unsubscribeSafely(this);
       this._giftClaim = null;
       this._despawnProps();
-      this._riding = false;
-      this._carveStartAt = null;
-      this._giftAtRideStart = false;
-    },
-
-    _hardReset() {
-      this._giftClaim = null;
-      this._despawnProps();
-      this._progress = 0;
       this._riding = false;
       this._carveStartAt = null;
       this._giftAtRideStart = false;

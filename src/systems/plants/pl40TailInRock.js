@@ -28,17 +28,6 @@ export const pl40TailInRock = {
     this._freed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded world has discarded the wedge, so its latches go with it. Whether
-    // this pilot was already paid is read from the save (story.flags.plantsPl40Freed).
-    const startOver = () => {
-      this._spawned = false;
-      this._rockId = null;
-      this._tailId = null;
-      this._freed = false;
-    };
-    on('game:new', startOver);
-    on('game:newGame', startOver);
-    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
   },

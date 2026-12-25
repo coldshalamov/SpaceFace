@@ -38,7 +38,6 @@ export const TWICE_TUNING = Object.freeze({
   memoryCap: 6,             // who answers, mapped (bounded ledger)
 });
 
-
 /** Pure: is Lark mid-pass (lights-off) at `simTime`? */
 export function larkLightsOff(simTime, periodS = TWICE_TUNING.larkPeriodS, windowS = TWICE_TUNING.passWindowS) {
   const t = Number.isFinite(simTime) ? simTime : 0;
@@ -78,12 +77,6 @@ export const twicePlant = {
     const on = encounter.listen(this);
     on('combat:fire', (p) => this._onShot(p));
     on('sector:exit', () => this._cleanup());
-    // game:newGame: the old session's entities are already gone, so _cleanup's removals
-    // no-op and only the stale ids/ledgers drop — a stale _larkId must not survive into
-    // the new run or _paceLark drags a reused live id-holder down her lane. _lastAttempt
-    // is an absolute stamp the cooldown gate reads; rewound clocks would block attempts
-    // until it caught up.
-    on('game:newGame', () => { this._cleanup(); this._lastAttempt = 0; });
   },
 
   update(dt) {

@@ -20,8 +20,6 @@ export const PL47_TUNING = Object.freeze({
 
 // The convoy lane is authored sector-local; live positions are galactic-global.
 const ANCHOR = Object.freeze(sectorLocalToGlobalForSector(PL47_TUNING.anchor, 'sector_vesta_forge'));
-// A new or loaded world has discarded the convoy, so its latches go with it.
-const WORLD_REPLACED = Object.freeze(['game:new', 'game:newGame', 'save:loaded']);
 
 export const pl47HotContainer = {
   modes: ['flight'],
@@ -41,7 +39,6 @@ export const pl47HotContainer = {
       if (targetId != null && targetId === this._hotId && actorId != null
         && this.state && String(actorId) === String(this.state.playerId) && this._hot(this.state)) this._disturb();
     });
-    for (const event of WORLD_REPLACED) on(event, () => this._reset());
   },
 
   _reset() {

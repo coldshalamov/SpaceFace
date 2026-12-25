@@ -1796,6 +1796,43 @@ export const traffic = {
     return { ok: true, relinquished: true, jobId: jobId || null };
   },
 
+  // The moments traffic hosts (systems/plants). Setting them up again drops what they held and keeps
+  // the listeners they already have, so New Game and a load each call this once.
+  _initMoments(ctx) {
+    // PL-101..PL-256: world-reacts moments.
+    this._initBusDoesntMove(ctx);
+    this._initDoorstop(ctx);
+    this._initDucklings(ctx);
+    this._initFarBerth(ctx);
+    this._initFreightManners(ctx);
+    this._initKnownByName(ctx);
+    this._initLitter(ctx);
+    this._initMistaken(ctx);
+    this._initOneYank(ctx);
+    this._initOrphanWreck(ctx);
+    this._initPaperTrail(ctx);
+    this._initPerspective(ctx);
+    this._initRedAtHome(ctx);
+    this._initSweepingLine(ctx);
+    this._initOtherName(ctx);
+    this._initTwoNames(ctx);
+    this._initWitness(ctx);
+    this._initWrongWay(ctx);
+    this._initYourBerth(ctx);
+    // PL-257..PL-373: small-mercies moments.
+    this._initGutterRun(ctx);
+    this._initLesson(ctx);
+    this._initUmbrella(ctx);
+    this._initSpareKit(ctx);
+    this._initWake(ctx);
+    this._initScramblePlant(ctx);
+  },
+
+  newGame() {
+    trafficCausalChainOps.newGame.call(this);
+    this._initMoments();
+  },
+
   destroy() {
     this._captainMemory?.destroy();
     this._coldburnRey?.destroy();
@@ -1869,33 +1906,7 @@ export const traffic = {
     this._initTailgater(ctx);
     this._initRubberneckers(ctx);
     this._initNearMissPlant(ctx);
-// PL-101..PL-256: world-reacts plants install their listeners once, guarded internally.
-    this._initBusDoesntMove(ctx);
-    this._initDoorstop(ctx);
-    this._initDucklings(ctx);
-    this._initFarBerth(ctx);
-    this._initFreightManners(ctx);
-    this._initKnownByName(ctx);
-    this._initLitter(ctx);
-    this._initMistaken(ctx);
-    this._initOneYank(ctx);
-    this._initOrphanWreck(ctx);
-    this._initPaperTrail(ctx);
-    this._initPerspective(ctx);
-    this._initRedAtHome(ctx);
-    this._initSweepingLine(ctx);
-    this._initOtherName(ctx);
-    this._initTwoNames(ctx);
-    this._initWitness(ctx);
-    this._initWrongWay(ctx);
-    this._initYourBerth(ctx);
-// PL-257..PL-373: small-mercies plants, same guarded-listener pattern.
-    this._initGutterRun(ctx);
-    this._initLesson(ctx);
-    this._initUmbrella(ctx);
-    this._initSpareKit(ctx);
-    this._initWake(ctx);
-    this._initScramblePlant(ctx);
+    this._initMoments(ctx);
 
     this._unsubs.push(this.bus.on('sector:enter', (p) => this._onSectorEnter(p)));
     this._unsubs.push(this.bus.on('endgame:chosen', () => this._materializeEndingWorldPresence()));
@@ -1969,6 +1980,7 @@ export const traffic = {
     this._unsubs.push(this.bus.on('combat:fire', (p) => this._onCombatFire(p || {})));
     this._unsubs.push(this.bus.on('law:incidentOpened', (p) => this._onLawIncidentOpened(p || {})));
     this._unsubs.push(this.bus.on('save:restoring', () => {
+      this._initMoments();
       this._trafficRadioNextAt = Object.create(null);
       this._trafficRadioSeq = 0;
       captureCeresWorkfleetHardware(this);clearCeresWorkfleetControls(this.state);

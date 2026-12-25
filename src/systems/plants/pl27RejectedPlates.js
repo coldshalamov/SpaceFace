@@ -30,9 +30,6 @@ export const pl27RejectedPlates = {
     this._plateIds = [];
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded game recycles ids: the pile is stacked again, the old numbers forgotten.
-    const restack = () => { this._spawned = false; this._plateIds = []; };
-    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, restack);
   },
 
   update(dt, state) {

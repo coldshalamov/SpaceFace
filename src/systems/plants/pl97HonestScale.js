@@ -64,8 +64,6 @@ export const pl97HonestScale = {
     this._read = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // Once per game: another game or a loaded one has not been weighed yet.
-    for (const name of ['game:new', 'game:newGame', 'save:loaded']) on(name, () => { this._read = false; });
   },
 
   update(dt, state) {

@@ -2,6 +2,7 @@
 // Shoo them off and it lights. Or bring a spare out and let them keep the warmth.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL81_SHOOED_EVENT = 'plants:pl81:shooed';
 export const PL81_SPARE_EVENT = 'plants:pl81:spareTowed';
@@ -43,6 +44,7 @@ export const pl81WarmBuoy = {
     const T = PL81_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.buoyPos.x, player.pos.z - T.buoyPos.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -100,7 +102,7 @@ export const pl81WarmBuoy = {
       if (spareNearGap) {
         // The spare is a stationary mass: if it is in the gap, somebody physically hauled it here.
         {
-          this._resolved = true;
+          this._resolved = keep(this);
           spare.data.lit = true;
           if (this.bus) {
             this.bus.emit(PL81_SPARE_EVENT, { spareId: spare.id, t: now });

@@ -122,7 +122,6 @@ export const someonesCoursePlant = {
         this.bus.on('entity:destroyed', (p) => this._onSwingAnchorDestroyed(p)),
         this.bus.on('sector:enter', () => this._swingReset()),
         this.bus.on('sector:exit', () => this._swingReset()),
-        this.bus.on('save:loaded', () => this._swingReset()),
       ];
     }
   },

@@ -35,17 +35,6 @@ export const pl75SnaggedTender = {
     this._hardYank = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded world has discarded the tender, so its latches go with it. Whether
-    // this pilot was already paid is read from the save (story.flags.plantsPl75Freed).
-    const startOver = () => {
-      this._spawned = false;
-      this._tenderId = null;
-      this._resolved = false;
-      this._hardYank = false;
-    };
-    on('game:new', startOver);
-    on('game:newGame', startOver);
-    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;

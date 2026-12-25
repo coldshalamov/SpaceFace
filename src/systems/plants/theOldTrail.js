@@ -33,7 +33,6 @@ export const OLD_TRAIL_TUNING = Object.freeze({
   memoryCap: 16,            // all trail props this module may hold
 });
 
-
 /** Pure: the seeded trail line: marker positions off the anchor. */
 export function trailLine(anchorPos, seed, sectorId, count = OLD_TRAIL_TUNING.markers, legWu = OLD_TRAIL_TUNING.legWu) {
   const h = Number.isFinite(hash32(seed, sectorId, 'pl169-heading')) ? hash32(seed, sectorId, 'pl169-heading') : 0;
@@ -76,10 +75,6 @@ export const theOldTrailPlant = {
     const on = lifecycle.listen(this);
     on('massline:throw', (p) => this._onThrow(p));
     on('sector:exit', () => this._resetVisit());
-    // game:newGame: no sector:exit fires at the boot boundary, so the trail's markers,
-    // rest lamp and progress flags would survive into the new game — the trail and lamp
-    // never respawn and _followedThrough stamps lamps on a live reused id-holder.
-    on('game:newGame', () => this._resetVisit());
   },
 
   update(dt) {

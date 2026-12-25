@@ -61,10 +61,6 @@ export function beginTraffic(plant, ctx) {
     else if (plant._resetSector) plant._resetSector();
     else plant._reset('sector_exit');
   });
-  const reset = (reason) => plant._resetAll ? plant._resetAll(reason) : plant._reset(reason);
-  on('save:loaded', () => reset('save_loaded'));
-  on('game:new', () => reset('game_new'));
-  on('game:newGame', () => reset('game_new_game'));
   return on;
 }
 
@@ -169,6 +165,28 @@ export function spatialCue(id, pos, gain = 0.8, rate = 1) {
 export function storyFlags() {
   const flags = this.state?.story?.flags;
   return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
+}
+
+// The one place a moment keeps what must outlive a load: the save's story flags. New Game clears
+// them with the story and an older save brings back its own. The default key says "settled".
+export function keep(plant, key = `${plant.name}Done`, value = true) {
+  const story = (plant.state.story ||= {});
+  (story.flags ||= {})[key] = value;
+  return value;
+}
+
+export function kept(plant, key = `${plant.name}Done`) {
+  return plant.state?.story?.flags?.[key];
+}
+
+// A claim moment follows the newest rock the pilot holds. The saved claims already say which, so
+// the moment keeps no copy and a save written before today brings it back too.
+export function claimedRock(plant) {
+  const body = plant.state?.claims?.bodies?.at(-1);
+  const x = Number(body?.x ?? body?.pos?.x);
+  const z = Number(body?.z ?? body?.pos?.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  return { bodyId: body.id ?? null, sectorId: body.sectorId ?? null, x, z, at: Number(body.claimedAt) || 0 };
 }
 
 export function sweepExpired(now) {
@@ -342,18 +360,12 @@ export function bindLocalVisit(plant) {
   on('sector:exit', (p = {}) => {
     if (!p.sectorId || p.sectorId === plant.sectors[0]) leave();
   });
-  on('save:loaded', leave);
-  on('game:newGame', leave);
 }
 
-export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {}) {
+export function bindVisit(plant) {
   const on = listenIfPresent(plant);
-  const options = keepBodies ? { removeEntities: false } : undefined;
-  const reset = () => { plant._visiting = false; plant._resetSession(options); };
   on('sector:exit', () => { plant._visiting = false; plant._drop(); });
-  on('save:loaded', resetOnLoad ? reset : () => { plant._visiting = false; plant._drop(options); });
-  on('game:new', reset);
-  on('game:newGame', reset);
+  on('save:loaded', () => plant._resetSession()); // reads back what this save already settled
   if (plant._onImpact) on('physics:impact', (payload = {}) => {
     if (plant.sectors.includes(plant.state?.world?.currentSectorId)) plant._onImpact(payload);
   });

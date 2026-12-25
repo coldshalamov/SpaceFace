@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL42_TOLLIVER_EVENT = 'plants:pl42:helpedTolliver';
 export const PL42_PILOT_EVENT = 'plants:pl42:helpedPilot';
@@ -39,18 +40,6 @@ export const pl42TolliverTow = {
     const on = lifecycle.listen(this);
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
-    // A new or loaded game recycles ids: the ones held here would name other bodies. Loading is
-    // not a way to be paid twice, so only another game opens a resolved tow again.
-    const forget = () => {
-      this._spawned = this._resolved;
-      this._tolliverId = null;
-      this._towedId = null;
-      this._startPos = null;
-    };
-    on('save:loaded', forget);
-    for (const event of ['game:new', 'game:newGame']) {
-      on(event, () => { this._resolved = false; forget(); });
-    }
   },
 
   update(dt, state) {
@@ -63,6 +52,7 @@ export const pl42TolliverTow = {
     const T = PL42_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -112,7 +102,7 @@ export const pl42TolliverTow = {
     const lateral = Math.abs(sep.z);
     const playerNear = Math.hypot(player.pos.x - towed.pos.x, player.pos.z - towed.pos.z) <= 160;
     if (playerNear && lateral >= T.freeDistanceWu) {
-      this._resolved = true;
+      this._resolved = keep(this);
       if (this.bus) {
         this.bus.emit(PL42_PILOT_EVENT, { towedId: towed.id, t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl42_freed_pilot', label: 'GRATEFUL PILOT' });
@@ -123,7 +113,7 @@ export const pl42TolliverTow = {
 
     // Helped Tolliver: ship pushed well dockward of where the tow started.
     if (playerNear && sep.x >= T.helpPushDistanceWu) {
-      this._resolved = true;
+      this._resolved = keep(this);
       if (this.bus) {
         this.bus.emit(PL42_TOLLIVER_EVENT, { towedId: towed.id, t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl42_helped_tolliver', label: 'TOLLIVER' });

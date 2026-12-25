@@ -73,9 +73,6 @@ export function createPl155FairTrade() {
       this._returns = new Map();    // podId -> returnAt
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

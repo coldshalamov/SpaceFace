@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL38_ROPE_CUT_EVENT = 'plants:pl38:ropeCut';
 export const PL38_THIRD_ROPE_EVENT = 'plants:pl38:thirdRope';
@@ -39,17 +40,6 @@ export const pl38TugOfWar = {
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
     on('physics:impact', (p) => this._onImpact(p));
-    // A new or loaded game recycles ids: the ones held here would name other bodies.
-    const forget = () => {
-      this._spawned = false;
-      this._crateId = null;
-      this._pirateIds = [];
-      this._ropeCut = false;
-      this._thirdRopeLatchPos = null;
-    };
-    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, forget);
-    // Loading is not a way to be paid twice: only another game opens the payout again.
-    for (const event of ['game:new', 'game:newGame']) on(event, () => { this._rewarded = false; });
   },
 
   update(dt, state) {
@@ -62,6 +52,7 @@ export const pl38TugOfWar = {
     const T = PL38_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -122,7 +113,7 @@ export const pl38TugOfWar = {
       }
       const hauled = Math.hypot(crate.pos.x - this._thirdRopeLatchPos.x, crate.pos.z - this._thirdRopeLatchPos.z);
       if (hauled >= T.custodyDistanceWu) {
-        this._rewarded = true;
+        this._rewarded = keep(this);
         if (this.bus) {
           this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl38_third_rope', label: 'CONTESTED CRATE' });
           this.bus.emit('toast', { text: 'Third rope wins. The crate is yours.', kind: 'good', ttl: 3.2 });

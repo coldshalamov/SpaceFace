@@ -85,18 +85,11 @@ export function createPl372WreckersCourtesy() {
       on('claim:raidRepelled', (p = {}) => this._onRaidRepelled(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => { /* the window keeps its clock across sector lines */ });
-      on('save:loaded', () => this._shipId = null); // physical ship is session truth
-      on('game:newGame', () => this._hardReset());
+      on('save:loaded', () => { this._claim = encounter.claimedRock(this); });
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._removeOwned();
-      this._claim = null;
-      this._lastCourtesyAt = -Infinity;
-    },
-
-    _hardReset() {
       this._removeOwned();
       this._claim = null;
       this._lastCourtesyAt = -Infinity;

@@ -145,8 +145,6 @@ export function createPl364KindnessLedger() {
         on(type, (p = {}) => this._onKindness(kind, p));
       }
       on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
@@ -154,13 +152,6 @@ export function createPl364KindnessLedger() {
       this._despawnProps();
       this._book = [];
       this._forged = 0;
-    },
-
-    _hardReset() {
-      this._despawnProps();
-      this._book = [];
-      this._forged = 0;
-      this._lastPayoutAt = null;
     },
 
     _flags: encounter.storyFlags,

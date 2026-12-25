@@ -48,9 +48,6 @@ export function createPl260FiftiethVisit() {
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('physics:impact', (p = {}) => this._onImpact(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyContext,

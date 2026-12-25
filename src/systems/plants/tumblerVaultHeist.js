@@ -54,7 +54,7 @@ export const tumblerVaultHeistPlant = {
     this._clampIds = [];
     this._sentryIds = [];
     this._prototypeId = null;
-    this._clampsPulled = 0;
+    this._pulled = new Set();
     this._unsealed = false;
     this._alerted = false;
     this._claimed = false;
@@ -89,18 +89,15 @@ export const tumblerVaultHeistPlant = {
   },
 
   _pullClamp(index, how) {
-    const world = this.state.world;
-    const key = `_clampPulled${index}`;
-    if (world[key] === true) return;
-    world[key] = true;
-    this._clampsPulled += 1;
+    if (this._pulled.has(index)) return;
+    this._pulled.add(index);
     const clamp = this._clampIds[index] != null && this.state.entities.get(this._clampIds[index]);
     if (clamp && clamp.data) {
       clamp.data.bolted = false;
       clamp.data.tumblerVaultClampFree = true;
     }
     if (this.bus) {
-      this.bus.emit('tumblerVault:clampPulled', { clampIndex: index, how, count: this._clampsPulled, t: Number(this.state.simTime) || 0 });
+      this.bus.emit('tumblerVault:clampPulled', { clampIndex: index, how, count: this._pulled.size, t: Number(this.state.simTime) || 0 });
       if (clamp && clamp.pos) {
         this.bus.emit('presentation:vfxCue', { id: 'plants.tumbler.clampSnap', lane: 'plants',
           pos: { x: clamp.pos.x, z: clamp.pos.z }, color: '#cfe8ff', particles: 8, lights: 1, magnitude: 1 });
@@ -110,7 +107,7 @@ export const tumblerVaultHeistPlant = {
     // Snapping a clamp without stealth wakes the sentries.
     const player = this.state.entities.get(this.state.playerId);
     if (!this._alerted && player && !playerStealthy(this.state, player)) this._alertSentries();
-    if (this._clampsPulled >= 2 && !this._unsealed) this._unseal();
+    if (this._pulled.size >= 2 && !this._unsealed) this._unseal();
   },
 
   _alertSentries() {
@@ -238,8 +235,7 @@ export const tumblerVaultHeistPlant = {
 
     // Clamp yaw: a latched clamp dragged 70+ off the vault anchor breaks free.
     for (let i = 0; i < this._clampIds.length; i += 1) {
-      const key = `_clampPulled${i}`;
-      if (world[key] === true) continue;
+      if (this._pulled.has(i)) continue;
       const clamp = this._clampIds[i] != null && state.entities.get(this._clampIds[i]);
       if (!clamp || clamp.alive === false || !clamp.pos) continue;
       const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
@@ -273,7 +269,7 @@ export const tumblerVaultHeistPlant = {
     this._clampIds = [];
     this._sentryIds = [];
     this._prototypeId = null;
-    this._clampsPulled = 0;
+    this._pulled = new Set();
     this._unsealed = false;
     this._alerted = false;
     this._claimed = false;

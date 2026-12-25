@@ -85,9 +85,6 @@ export function createPl104Inventory() {
       this._chalkedThisSession = false;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._leave());
-      on('save:loaded', () => this._leave());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

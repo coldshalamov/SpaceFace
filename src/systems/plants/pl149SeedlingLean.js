@@ -73,8 +73,6 @@ export function createPl149SeedlingLean() {
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('sector:exit', () => { this._followHoldS = 0; });
       on('save:loaded', () => this._resync());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -104,6 +102,7 @@ export function createPl149SeedlingLean() {
       this._seedlingId = null;
       this._followHoldS = 0;
       this._followedThisSeedling = false;
+      this._claim = encounter.claimedRock(this);
     },
 
     _player(state) {

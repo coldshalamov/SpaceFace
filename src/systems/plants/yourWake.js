@@ -93,8 +93,6 @@ export const yourWakePlant = {
     if (this.bus && typeof this.bus.on === 'function') {
       this._wakeOff = [
         this.bus.on('sector:exit', () => this._wakeReset()),
-        this.bus.on('save:loaded', () => this._wakeReset()),
-        this.bus.on('game:newGame', () => this._wakeReset()),
       ];
     }
   },

@@ -19,6 +19,7 @@
 
 import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
+import * as lifecycle from '../plantLifecycle.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantMapOrder } from '../plantEntityViews.js';
@@ -81,9 +82,7 @@ export const deadLanePlant = {
   modes: ['flight'],
   name: 'plantsPl197',
   init(ctx) {
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers;
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._deadLaneMemory = new Map();
     this._deadLaneTowMemory = new Map();
     this._deadLaneBeacons = new Map(); // beaconId -> true while dark
@@ -92,13 +91,9 @@ export const deadLanePlant = {
     this._deadLaneThanksUntil = -Infinity;
     this._deadLaneCursor = 0;
     this._beaconScratch = [];
-    if (this.bus && typeof this.bus.on === 'function') {
-      this._deadLaneOff = [
-        this.bus.on('sector:enter', () => this._deadLaneReset()),
-        this.bus.on('sector:exit', () => this._deadLaneReset()),
-        this.bus.on('save:loaded', () => this._deadLaneReset()),
-      ];
-    }
+    const on = lifecycle.listenIfPresent(this);
+    on('sector:enter', () => this._deadLaneReset());
+    on('sector:exit', () => this._deadLaneReset());
     attachTowWatch(this, 'deadLane', () => this._deadLaneTowMemory);
   },
 
@@ -259,11 +254,6 @@ export const deadLanePlant = {
   },
 
   destroy() {
-    if (this._deadLaneOff) {
-      for (const off of this._deadLaneOff) {
-        if (typeof off === 'function') off();
-      }
-      this._deadLaneOff = null;
-    }
+    lifecycle.unsubscribe(this);
   },
 };

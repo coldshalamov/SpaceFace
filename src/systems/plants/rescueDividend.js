@@ -102,13 +102,9 @@ export const rescueDividendPlant = {
     const on = encounter.listen(this);
     on('sector:enter', (p) => this._onSectorEnter(p));
     on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
     on('massline:releaseValidated', (p) => this._onRelease(p));
     on('entity:killed', (p) => this._onKilled(p));
-    this._rescueDividendTowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
     attachTowWatch(this, 'rescueDividend', () => this._rescueTowMemory);
   },
 

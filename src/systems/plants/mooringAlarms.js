@@ -92,7 +92,6 @@ export const mooringAlarmsPlant = {
     if (this.bus && typeof this.bus.on === 'function') {
       this._mooringOff = [
         this.bus.on('sector:exit', () => this._mooringReset()),
-        this.bus.on('save:loaded', () => this._mooringReset()),
       ];
     }
   },

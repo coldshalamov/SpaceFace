@@ -19,7 +19,6 @@
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns owned.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 export const PLANTS_PILE_EVENT = 'plants:pl262:pile';
 export const PLANTS_GOSSIP_EVENT = 'plants:pl262:gossip';
 
@@ -50,9 +49,6 @@ export function createPl262GatheredPile() {
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy() {

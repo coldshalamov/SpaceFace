@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL72_RETURNED_EVENT = 'plants:pl72:returned';
 
@@ -40,6 +41,7 @@ export const pl72RangeDrone = {
     const T = PL72_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -64,7 +66,7 @@ export const pl72RangeDrone = {
         && String(att.targetId) === String(drone.id) && String(att.ownerId) === String(state.playerId));
     const nearRail = Math.hypot(drone.pos.x - T.anchor.x, drone.pos.z - T.anchor.z) <= T.railRangeWu;
     if (nearRail && (latched || drone.data.playerTouched === true)) {
-      this._returned = true;
+      this._returned = keep(this);
       drone.vel.x = 0; drone.vel.z = 0;
       drone.data.scanLabel = 'RANGE DRONE';
       if (this.bus) {

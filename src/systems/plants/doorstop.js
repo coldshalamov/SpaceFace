@@ -113,7 +113,6 @@ export const doorstopOps = {
       this.bus.on('dock:range', (p) => this._onDoorstopDockRange(p));
       this.bus.on('physics:impact', (p) => this._onDoorstopImpact(p));
       this.bus.on('sector:exit', () => this._doorstopCleanup());
-      this.bus.on('save:loaded', () => this._doorstopCleanup());
     }
   },
 

@@ -6,6 +6,13 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { pl42TolliverTow, PL42_TUNING } from '../src/systems/plants/pl42TolliverTow.js';
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function boot() {
   const bus = createBus();
   const grants = [];
@@ -29,7 +36,7 @@ function boot() {
     for (let t = 0; t < seconds; t += 0.25) { state.simTime += 0.25; pl42TolliverTow.update(0.25, state); }
   };
   const towed = () => [...state.entities.values()].filter((e) => e.data.pl42TowedShip).at(-1);
-  return { bus, state, player, grants, run, towed };
+  return { bus, state, player, grants, run, towed, helpers };
 }
 
 // Puts an unrelated hull on a recycled id, far enough sideways to look "pulled free".
@@ -40,12 +47,12 @@ function recycle(h, id) {
   return { stranger, pos };
 }
 
-for (const event of ['save:loaded', 'game:new', 'game:newGame']) {
-  test(`PL-42: after ${event} a recycled id is neither pushed nor paid for, and the tow is set again`, () => {
+for (const boundary of ['a load', 'New Game']) {
+  test(`PL-42: after ${boundary} a recycled id is neither pushed nor paid for, and the tow is set again`, () => {
     const h = boot();
     h.run(1);
     const oldId = h.towed().id;
-    h.bus.emit(event, {});
+    startOver(pl42TolliverTow, h);
     h.state.entities.delete(oldId);
     const { stranger, pos } = recycle(h, oldId);
     h.run(2);
@@ -80,10 +87,11 @@ test('PL-42: loading does not pay a resolved tow again; a new game does', () => 
   };
   resolve();
   assert.equal(h.grants.length, 1);
-  h.bus.emit('save:loaded', {});
+  startOver(pl42TolliverTow, h);
   resolve();
   assert.equal(h.grants.length, 1);
-  h.bus.emit('game:new', {});
+  delete h.state.story; // New Game starts the story over
+  startOver(pl42TolliverTow, h);
   resolve();
   assert.equal(h.grants.length, 2);
   pl42TolliverTow.destroy();

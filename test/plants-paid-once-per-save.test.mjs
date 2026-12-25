@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { pl40TailInRock, PL40_TUNING } from '../src/systems/plants/pl40TailInRock.js';
 import { pl75SnaggedTender, PL75_TUNING } from '../src/systems/plants/pl75SnaggedTender.js';
 import { pl97HonestScale, PL97_READ_EVENT, PL97_TUNING } from '../src/systems/plants/pl97HonestScale.js';
+import { bindPlants } from '../src/runtime/plantRuntime.js';
 import { plantLogBus } from './helpers/eventBuses.mjs';
 
 // A fresh plant over a fresh world, as after a restart: only `story` comes from the save.
@@ -25,8 +26,9 @@ function boot(plant, sectorId, at, story) {
   const player = add({ id: 1, type: 'ship', pos: at });
   const bus = plantLogBus();
   const inst = Object.create(plant);
-  inst.init({ state, bus, helpers: { spawnEntity: (spec) => add({ ...spec, id: nextId++ }) } });
-  return { state, bus, inst, player, tick: () => inst.update(1 / 60, state) };
+  const hub = bindPlants({ 1: inst });
+  hub.init({ state, bus, helpers: { spawnEntity: (spec) => add({ ...spec, id: nextId++ }) } });
+  return { state, bus, hub, player, tick: () => inst.update(1 / 60, state) };
 }
 
 const grants = (h) => h.bus.find('economy:grantCredits').length;
@@ -64,6 +66,7 @@ for (const [name, plant, sectorId, anchor, free] of [
     assert.equal(grants(continued), 0, 'Continue after a restart does not pay again');
 
     // Loading the earlier save in the same session takes the credits back, so the scene returns.
+    first.bus.emit('save:restoring', {});
     first.state.story = before;
     first.state.entityList.length = 0;
     for (const id of [...first.state.entities.keys()]) if (id !== 1) first.state.entities.delete(id);
@@ -71,8 +74,8 @@ for (const [name, plant, sectorId, anchor, free] of [
     first.bus.emit('save:loaded', {});
     free(first);
     assert.equal(grants(first), 2);
-    first.inst.destroy();
-    continued.inst.destroy();
+    first.hub.destroy();
+    continued.hub.destroy();
   });
 }
 
@@ -83,10 +86,10 @@ test('PL-97: another game or a loaded one gets its own reading from the Scale', 
   h.tick();
   h.tick();
   assert.equal(reads(), 1);
-  for (const [i, door] of ['game:new', 'game:newGame', 'save:loaded'].entries()) {
-    h.bus.emit(door, {});
+  for (const [i, replaceWorld] of [() => h.hub.newGame(), () => h.bus.emit('save:restoring', {})].entries()) {
+    replaceWorld();
     h.tick();
-    assert.equal(reads(), i + 2, door);
+    assert.equal(reads(), i + 2);
   }
-  h.inst.destroy();
+  h.hub.destroy();
 });

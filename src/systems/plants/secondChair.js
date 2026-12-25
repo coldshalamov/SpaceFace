@@ -91,8 +91,6 @@ export function createSecondChair() {
       this._sitS = 0;
       this._satDays = new Map();   // day -> true, bounded rolling ledger
       this._lastServedAt = null;
-      // The empty-for-good receipt is flag-borne: it survives sector exits and saves.
-      this._goneForGood = !!(this.state?.story?.flags?.plantsPl277ChairGone);
       encounter.bindVisit(this);
     },
 
@@ -119,7 +117,6 @@ export function createSecondChair() {
     },
 
     _now: encounter.simulationTime,
-    _flags: encounter.storyFlags,
     _popup: encounter.longTrafficPopup,
     _cue: encounter.playCue,
     _emit: encounter.emitEvent,
@@ -151,7 +148,7 @@ export function createSecondChair() {
         });
         this._windowId = win && win.id != null ? win.id : null;
       }
-      if (this._chairId == null && !this._goneForGood) {
+      if (this._chairId == null && !encounter.kept(this, 'plantsPl277ChairGone')) {
         const chair = spawn({
           type: 'beacon',
           pos: { x: row.chair.x, z: row.chair.z },
@@ -227,10 +224,8 @@ export function createSecondChair() {
       this._satDays.set(day, true);
 
       // Hogging: too many distinct days inside the rolling window — the rule unbends.
-      if (this._hogCount(day) > t.hogDays && !this._goneForGood) {
-        this._goneForGood = true;
-        const flags = this._flags();
-        if (flags) flags.plantsPl277ChairGone = true;
+      if (this._hogCount(day) > t.hogDays && !encounter.kept(this, 'plantsPl277ChairGone')) {
+        encounter.keep(this, 'plantsPl277ChairGone');
         this.helpers?.removeEntity?.(this._chairId);
         this._chairId = null;
         this._cue('ui_deny', 0.5);

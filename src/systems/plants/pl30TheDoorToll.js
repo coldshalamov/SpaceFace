@@ -38,8 +38,6 @@ function hasVaneMark(state) {
 const PL30_SECTOR = 'sector_sker_haven';
 // The Door's berth is authored sector-local; live positions are galactic-global.
 const ANCHOR = Object.freeze(sectorLocalToGlobalForSector(PL30_TUNING.anchor, PL30_SECTOR));
-// A new or loaded world has discarded the Door, so its latches go with it.
-const WORLD_REPLACED = Object.freeze(['game:new', 'game:newGame', 'save:loaded']);
 
 export const pl30TheDoorToll = {
   modes: ['flight'],
@@ -55,7 +53,6 @@ export const pl30TheDoorToll = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on(PL30_PAY_EVENT, () => this._payToll());
-    for (const event of WORLD_REPLACED) on(event, () => this._reset());
     on('physics:impact', (p) => this._onImpact(p));
   },
 

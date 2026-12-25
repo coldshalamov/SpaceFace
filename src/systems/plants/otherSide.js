@@ -135,7 +135,6 @@ export const otherSidePlant = {
         }),
         this.bus.on('massline:releaseValidated', (p) => towRelease(this._otherSideTowMemory, p?.entityId)),
         this.bus.on('sector:exit', () => this._otherSideReset()),
-        this.bus.on('save:loaded', () => this._otherSideReset()),
       ];
     }
   },

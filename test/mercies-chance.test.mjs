@@ -120,6 +120,12 @@ function makePlayer(state, pos = { x: 0, z: 0 }, vel = { x: 0, z: 0 }, extra = {
   return player;
 }
 
+// What the moment host does to a moment on New Game and on a load (test/plants-restart-owner).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function makeHarness(state) {
   const rec = { spawns: [], removes: [], voice: [], events: [] };
   const bus = createBus();
@@ -1121,8 +1127,8 @@ test('PL-296 and PL-304 read the live gate census only on their one-second check
 // embargoes, locks, ledgers) ride across sector changes by design — but they must NOT ride
 // across save:loaded or a new game. These regressions pin that for three representative rows.
 
-test('session reset: save:loaded wipes the rescue pool books — crossed-off hulls are welcomed and numbers restart (PL-299)', () => {
-  const { state, player, rec, bus } = pl299Setup();
+test('session reset: a restart wipes the rescue pool books — crossed-off hulls are welcomed and numbers restart (PL-299)', () => {
+  const { state, player, rec, bus, helpers } = pl299Setup();
   const stranger = spawnedBy(rec, 'pl299', 'disabled_stranger')[0];
   assert.ok(stranger);
   // Establish the ledger row and the crossed-off stamp.
@@ -1134,8 +1140,8 @@ test('session reset: save:loaded wipes the rescue pool books — crossed-off hul
   bus.emit('tether:snapCatch', { targetId: stranger.id });
   bus.emit('tether:snapCatch', { targetId: stranger.id });
   assert.equal(eventsOf(rec, RESCUE_DIVIDEND_EVENT, 'crossed_off').length, 1, 'the pool closes the books on this hull');
-  // save:loaded: the session boundary wipes ledger and stamp alike.
-  bus.emit('save:loaded', {});
+  // A load: the moment host starts it over, which wipes ledger and stamp alike.
+  startOver(rescueDividendPlant, { state, bus, helpers });
   // The grudge no longer blocks: the next sector entry welcomes the hull again.
   enterSector(bus);
   assert.equal(eventsOf(rec, RESCUE_DIVIDEND_EVENT, 'pool_refuses').length, 0, 'no refusal after the reset');
@@ -1149,7 +1155,7 @@ test('session reset: save:loaded wipes the rescue pool books — crossed-off hul
   assert.equal(delivered2[1].payload.rescueNo, 4001, 'the rescue number restarted: the ledger was wiped');
 });
 
-test('session reset: save:loaded lifts the crane grudge — the next gantry angles over again (PL-298)', () => {
+test('session reset: a restart lifts the crane grudge — the next gantry angles over again (PL-298)', () => {
   const { state, player, rec, bus, helpers } = pl298Setup();
   sweep(umbrellaCranePlant, state, 2, 1);
   const gantry1 = rec.spawns.find((e) => e.data && e.data.storyPropKind === 'crane_gantry');
@@ -1166,8 +1172,8 @@ test('session reset: save:loaded lifts the crane grudge — the next gantry angl
   sweep(umbrellaCranePlant, state, 2, 1);
   const gantry2 = rec.spawns.filter((e) => e.data && e.data.storyPropKind === 'crane_gantry').pop();
   assert.equal(gantry2.data.angleAway, true, 'the grudge angles the crane away');
-  // save:loaded: the session boundary forgets the complaint.
-  bus.emit('save:loaded', {});
+  // A load: the moment host starts it over, which forgets the complaint.
+  startOver(umbrellaCranePlant, { state, bus, helpers });
   player.pos = { x: 2600, z: 0 };
   sweep(umbrellaCranePlant, state, 2, 1);
   player.pos = { x: 0, z: 0 };
@@ -1180,8 +1186,8 @@ test('session reset: save:loaded lifts the crane grudge — the next gantry angl
   assert.equal(eventsOf(rec, UMBRELLA_CRANE_EVENT, 'angled_over').length, 2, 'the fresh meeting angles over');
 });
 
-test('session reset: save:loaded drops a carried word — no relay at the bar, and a fresh word can be handed (PL-302)', () => {
-  const { state, player, rec, bus } = pl302Setup('carrier');
+test('session reset: a restart drops a carried word — no relay at the bar, and a fresh word can be handed (PL-302)', () => {
+  const { state, player, rec, bus, helpers } = pl302Setup('carrier');
   const hauler1 = spawnedBy(rec, 'pl302', 'hauler')[0];
   assert.ok(hauler1);
   // Establish the carried word.
@@ -1189,8 +1195,8 @@ test('session reset: save:loaded drops a carried word — no relay at the bar, a
   sweep(carriedWordPlant, state, 1);
   bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1, holdRemaining: 0 });
   assert.equal(eventsOf(rec, CARRIED_WORD_EVENT, 'word_taken').length, 1, "the word is in the hauler's hold");
-  // save:loaded: the session boundary drops the word.
-  bus.emit('save:loaded', {});
+  // A load: the moment host starts it over, which drops the word.
+  startOver(carriedWordPlant, { state, bus, helpers });
   state.world.currentSectorId = 's2';
   enterSector(bus, 's2');
   bus.emit('dock:range', { stationId: 'bar1', shipId: player.id, inRange: true });

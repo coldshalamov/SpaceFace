@@ -52,7 +52,6 @@ export const oneShotShortPlant = {
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('run:waveCleared', (p) => this._onWaveCleared(p));
     on('run:ended', () => this._reset('run_ended'));
-    on('save:loaded', () => this._reset('save_loaded'));
   },
 
   update: encounter.eventOnly,

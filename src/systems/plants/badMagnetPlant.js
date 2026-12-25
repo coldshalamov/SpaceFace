@@ -14,7 +14,6 @@
 // - One pull receipt per magnet drop collected; bounded Maps (memoryCap).
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { plantMapOrder } from '../plantEntityViews.js';
 
@@ -64,7 +63,6 @@ export const badMagnetPlant = {
     const on = encounter.listen(this);
     on('swarm:dropCollected', (p) => this._onDropCollected(p));
     on('run:ended', () => this._reset());
-    on('save:loaded', () => this._reset());
   },
 
   update: encounter.eventOnly,

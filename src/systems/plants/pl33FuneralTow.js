@@ -40,15 +40,6 @@ export const pl33FuneralTow = {
     this._crossingDone = false;
     this._dimHoldS = 0;
     this._unsubs = [];
-    // A new or loaded game recycles ids: the ones held here would name other bodies.
-    const forget = () => {
-      this._spawned = false;
-      this._towId = null;
-      this._crossing = false;
-      this._crossingDone = false;
-      this._dimHoldS = 0;
-    };
-    for (const event of ['game:new', 'game:newGame', 'save:loaded']) lifecycle.listenIfPresent(this)(event, forget);
   },
 
   update(dt, state) {

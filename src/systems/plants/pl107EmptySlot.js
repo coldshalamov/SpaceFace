@@ -73,8 +73,6 @@ export function createPl107EmptySlot() {
       this._lastRightOfWay = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,

@@ -4,6 +4,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL24_BOX_CLAIMED_EVENT = 'plants:pl24:boxClaimed';
 export const PL24_DOOR_SHUT_EVENT = 'plants:pl24:doorShut';
@@ -52,6 +53,7 @@ export const pl24LeakingContainer = {
     const T = PL24_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.spawnPos.x, player.pos.z - T.spawnPos.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -119,7 +121,7 @@ export const pl24LeakingContainer = {
     if (String(otherId) !== String(s.playerId)) return;
     const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL24_TUNING.shutMinClosingWuS) return;
-    this._doorShut = true;
+    this._doorShut = keep(this);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const container = s.entities && s.entities.get(this._containerId);
     if (container && container.data) container.data.doorShut = true;

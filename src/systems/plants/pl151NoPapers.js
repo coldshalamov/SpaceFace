@@ -66,9 +66,11 @@ export function createPl151NoPapers() {
         }
       });
       on('sector:exit', () => this._closeWindow(false));
-      on('save:loaded', () => this._closeWindow(false));
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      // The works is whatever the saved claims already have built.
+      on('save:loaded', () => {
+        this._modulesBuilt = (this.state.claims?.bodies || []).reduce((n, b) => n + (b.modules?.length || 0), 0);
+        if (this._modulesBuilt) this._nextHailAt = this._now() + NO_PAPERS_TUNING.firstHailDelayS;
+      });
     },
 
     destroy: encounter.destroySession,

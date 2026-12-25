@@ -83,7 +83,6 @@ export function createPl370HousewarmingPart() {
       on('economy:chargeCredits', (p = {}) => this._onFeeReceipt(p));
       on('entity:killed', (p = {}) => this._onPartDestroyed(p));
       on('save:loaded', () => this._resyncFromFlags());
-      on('game:newGame', () => this._hardReset());
       this._resyncFromFlags();
     },
 
@@ -104,13 +103,8 @@ export function createPl370HousewarmingPart() {
       this._partId = null;
     },
 
-    _hardReset() {
-      this._removeOwned();
-      this._claim = null;
-      this._keptAt = null;
-    },
-
     _resyncFromFlags() {
+      this._claim = encounter.claimedRock(this);
       // The physical part does not survive a load; the durable facts do.
       this._partId = null;
       const flags = this._flags();

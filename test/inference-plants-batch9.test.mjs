@@ -18,6 +18,13 @@ import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.
 import { createFreightLaneDirector, FREIGHT_FIRST_DEPART_S, FREIGHT_PERIOD_S } from '../src/systems/freightLane.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null, registryGet = null } = {}) {
   const state = {
     simTime: 0, mode, playerId: 1,
@@ -400,12 +407,12 @@ test('PL-07: holding the bus on the Line inside the window stops the report', ()
 });
 
 test('PL-07: an open report does not follow the pilot into another game', () => {
-  for (const door of ['game:new', 'game:newGame', 'save:loaded']) {
+  for (const door of ['New Game', 'a load']) {
     const h = boot(pl07Witness, { sectorId: 'sector_ceres_belt' });
     h.helpers.spawnEntity({ type: 'ship', pos: { x: 300, z: 0 }, data: { transitBus: true } });
     commitCrime(h);
     assert.equal(h.bus.find(PL07_WITNESSED_EVENT).length, 1);
-    h.bus.emit(door, {});
+    startOver(h.inst, { state: h.state, bus: h.bus, helpers: h.helpers, registry: { get: () => null } });
     tick(h.inst, h.state, 19);
     assert.equal(h.bus.find(PL07_REPORTED_EVENT).length, 0, door);
     h.inst.destroy();

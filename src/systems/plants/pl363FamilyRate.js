@@ -71,9 +71,6 @@ export function createPl363FamilyRate() {
       on('ship:berthSwitching', () => this._onHullChange());
       on('ship:controlTransferred', () => this._onHullChange());
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._hardReset());
-      on('game:new', () => this._hardReset());
-      on('game:newGame', () => this._hardReset());
     },
 
     _onHullChange() {
@@ -90,11 +87,6 @@ export function createPl363FamilyRate() {
       this._familySince = null;
       this._visitStation = null;
       this._visitGifted = false;
-    },
-
-    _hardReset() {
-      this._reset();
-      this._farmedUntil = -Infinity;
     },
 
     _now: encounter.simulationTime,

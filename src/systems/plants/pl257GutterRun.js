@@ -69,18 +69,16 @@ export const gutterRunOps = {
     this._gutterRun = null;               // { hullId, since }
     this._gutterDebrisTick = -1;
     this._gutterDebrisNear = 0;
+    this._gutterLampAt = null;
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._gutterListening === (this._unsubs ||= [])) return;
+    this._gutterListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._gutterUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._gutterUnsubs = this._gutterUnsubs || [];
     on('pickup:collected', (p) => this._onGutterPickup(p || {}));
     on('sector:exit', () => this._resetGutter());
-    on('save:loaded', () => this._resetGutter());
-    on('game:new', () => this._resetGutter());
-    on('game:newGame', () => this._resetGutter());
   },
 
   _resetGutter() {

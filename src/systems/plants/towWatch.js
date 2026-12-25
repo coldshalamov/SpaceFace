@@ -70,19 +70,24 @@ export function towTargetIdOf(state, memory, now) {
 
 /**
  * Install the two real tow-event listeners on a plant host (`this` carries bus/state plus a
- * `<prefix>Memory` Map factory). Idempotent via a `_<prefix>TowInstalled` flag.
+ * `<prefix>Memory` Map factory). Once per unsubscribe list: a host that released its listeners
+ * gets them again, and one that only reset its memory keeps the pair it has.
  */
 export function attachTowWatch(host, prefix, memoryMapFn) {
-  if (!host || !host.bus || typeof host.bus.on !== 'function') return false;
+  if (!host || !host.bus || typeof host.bus.on !== 'function') return [];
   const flag = `_${prefix}TowInstalled`;
-  if (host[flag]) return false;
-  host[flag] = true;
-  host.bus.on('tether:snapCatch', (p) => {
-    if (!host.state || (host.state.mode && host.state.mode !== 'flight')) return;
-    towLatch(memoryMapFn.call(host), p, finite(host.state.simTime, 0));
-  });
-  host.bus.on('massline:releaseValidated', (p) => {
-    towRelease(memoryMapFn.call(host), p && p.entityId);
-  });
-  return true;
+  const list = host._unsubs || host.bus;
+  if (host[flag] === list) return [];
+  host[flag] = list;
+  const offs = [
+    host.bus.on('tether:snapCatch', (p) => {
+      if (!host.state || (host.state.mode && host.state.mode !== 'flight')) return;
+      towLatch(memoryMapFn.call(host), p, finite(host.state.simTime, 0));
+    }),
+    host.bus.on('massline:releaseValidated', (p) => {
+      towRelease(memoryMapFn.call(host), p && p.entityId);
+    }),
+  ].filter((off) => typeof off === 'function');
+  host._unsubs?.push(...offs);
+  return offs;
 }

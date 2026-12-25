@@ -81,7 +81,6 @@ export const otherNameOps = {
       this.bus.on('dock:range', (p) => this._onOtherNameDockRange(p));
       this.bus.on('entity:killed', (p) => this._onOtherNameDeed(p));
       this.bus.on('sector:exit', () => this._otherNameCleanup());
-      this.bus.on('save:loaded', () => this._otherNameCleanup());
     }
   },
 

@@ -68,12 +68,12 @@ export const wakeOps = {
     this._wakeRun = null;            // { haulerId, until, lastAt }
     this._wakeBoostAt = -Infinity;
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._wakeListening === (this._unsubs ||= [])) return;
+    this._wakeListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._wakeUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._wakeUnsubs = this._wakeUnsubs || [];
     on('ship:boostStart', (p = {}) => {
       const state = this.state;
       if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -81,9 +81,6 @@ export const wakeOps = {
       this._wakeBoostAt = finite(state.simTime, 0);
     });
     on('sector:exit', () => this._resetWake());
-    on('save:loaded', () => this._resetWake());
-    on('game:new', () => this._resetWake());
-    on('game:newGame', () => this._resetWake());
   },
 
   _resetWake() {

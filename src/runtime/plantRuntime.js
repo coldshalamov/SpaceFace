@@ -34,12 +34,9 @@ export async function loadPlants(door) {
 
 const CHILD_OWNERS = new WeakMap();
 const ownsContext = (runtime) => Object.hasOwn(runtime, '_ctx') && runtime._ctx != null;
-const RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded', 'save:restoring', 'sector:exit', 'run:ended']);
-// World-replacement receipts arrive after the outgoing entity table has already been discarded.
-// Plant vignettes still hold bare numeric ids from that table; deleting through them there can
-// kill a restored persistent actor that recycled the id. The hub suppresses removal only while
-// those reset listeners run — sector teardown and ordinary despawns still clean their own bodies.
-const WORLD_REPLACEMENT_RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded']);
+// Every door hears these. New Game (newGame()) and a load (save:restoring) restart each moment
+// here, so no moment listens for either to forget what it held.
+const RESET_EVENTS = new Set(['save:loaded', 'sector:exit', 'run:ended']);
 
 export function plantDoorOf(plant) {
   const modes = plant && plant.modes;
@@ -123,9 +120,13 @@ export const plantLifecycle = {
   init(ctx) {
     if (ownsContext(this)) return;
     this._ctx = ctx;
-    this._boundPlants = [];
-    this._roadside = [];
     this._plantsByDoor = { flight: [], swarm: [] };
+    this._boundPlants = [];
+    this._owned = [];
+    this._restarting = false;
+    // Ahead of every moment's own listeners: the old world is still here, so no id has been reused,
+    // and what a moment arms while the saved sector is rebuilt is kept.
+    this._offRestore = ctx.bus.on('save:restoring', () => this._startOver());
     // Multiplexed door-aware event hub: all 300+ plants share ONE ctx.bus subscription per
     // event name instead of ~90 individual closures on physics:impact and ~60 on entity:killed.
     // On emit, the racing-corridor check and active door ('swarm' vs 'flight') run once, and
@@ -148,17 +149,7 @@ export const plantLifecycle = {
       let channel = eventHub.get(event);
       if (channel) return channel;
       channel = { all: [], swarm: [], flight: [], off: null };
-      const replacingWorld = WORLD_REPLACEMENT_RESET_EVENTS.has(event);
       const dispatcher = (payload, evName) => {
-        // Reset listeners all live on the shared channel. Suppress removal once
-        // for the entire dispatch, including nested reset callbacks.
-        if (replacingWorld) {
-          const previous = this._suppressPlantEntityRemoval;
-          this._suppressPlantEntityRemoval = true;
-          try { invokeList(channel.all, payload, evName); }
-          finally { this._suppressPlantEntityRemoval = previous; }
-          return;
-        }
         if (channel.all.length > 0) invokeList(channel.all, payload, evName);
         if ((!channel.flight.length && !channel.swarm.length) || isRacingCorridorSession(ctx.state)) return;
         const doorList = liveDoorFor(ctx.state) === 'swarm' ? channel.swarm : channel.flight;
@@ -172,7 +163,8 @@ export const plantLifecycle = {
     const removeFromBucket = (event, channel, bucket, record) => {
       const idx = bucket.indexOf(record);
       if (idx >= 0) bucket.splice(idx, 1);
-      if (channel.all.length === 0 && channel.swarm.length === 0 && channel.flight.length === 0) {
+      // A restart empties and refills a channel; keeping it keeps its place on the bus.
+      if (!this._restarting && channel.all.length === 0 && channel.swarm.length === 0 && channel.flight.length === 0) {
         if (typeof channel.off === 'function') channel.off();
         eventHub.delete(event);
       }
@@ -218,10 +210,12 @@ export const plantLifecycle = {
         };
       }
       const plantContext = { ...ctx, bus: makePlantBus(door, plant.name || 'plant'), helpers: plantHelpers };
+      // The moment as it stood before its first boot: what a restart puts back.
+      const pristine = { ...plant };
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
-        if (roadside) this._roadside.push({ plant, plantContext, bodies: roadside });
+        this._owned.push({ plant, plantContext, pristine, bodies: roadside });
         if (typeof plant.update === 'function') {
           if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
           if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
@@ -240,14 +234,14 @@ export const plantLifecycle = {
     this._flightPhaseAccumDt = new Float64Array(FLIGHT_PLANT_STRIDE);
     this._flightLast = { world: null, sector: undefined, tick: -1 };
     this._flightTickFallback = 0;
-    const resetFlightClock = () => {
-      if (this._flightPhaseAccumDt) this._flightPhaseAccumDt.fill(0);
-      if (this._flightLast) this._flightLast.tick = -1;
-    };
-    this._flightResetOffs = [...RESET_EVENTS].map((event) => ctx.bus.on(event, () => {
-      resetFlightClock();
-      this._rearmRoadside(!WORLD_REPLACEMENT_RESET_EVENTS.has(event) && event !== 'save:restoring');
+    // Leaving the sector or ending a run clears a half-done roadside job off its mark.
+    this._flightResetOffs = ['sector:exit', 'run:ended'].map((event) => ctx.bus.on(event, () => {
+      this._resetFlightClock();
+      this._rearmRoadside();
     }));
+  },
+  newGame() {
+    this._startOver();
   },
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
@@ -297,19 +291,46 @@ export const plantLifecycle = {
     }
     if (phases) this._flightPhaseAccumDt[slot] = 0;
   },
-  // A roadside job left half done, or left behind by a load, waits at its mark again. Its bodies go with
-  // the sector; a replaced world already dropped them, and their ids may belong to somebody else by now.
-  _rearmRoadside(clearBodies) {
-    for (const { plant, plantContext, bodies } of this._roadside) {
-      if (!bodies.length) continue;
-      if (clearBodies) {
-        for (const body of bodies) {
-          if (this._ctx.state.entities?.get(body.id) === body) this._ctx.helpers.removeEntity?.(body.id);
-        }
-      }
-      bodies.length = 0;
-      safeRun(plant.name, () => plant.init(plantContext));
+  // Nothing a moment held in memory belongs to the world that is arriving. What must outlive that
+  // is in the save (plantSupport keep/kept, or the roadside jobs' world facts).
+  _startOver() {
+    if (!ownsContext(this)) return;
+    const suppressed = this._suppressPlantEntityRemoval;
+    this._suppressPlantEntityRemoval = true; // the old world's ids may already name other bodies
+    try {
+      const world = this._ctx.state.world;
+      for (const key in world) if (/^pl\d/.test(key)) delete world[key];
+      for (const owned of this._owned) this._restart(owned);
+    } finally {
+      this._suppressPlantEntityRemoval = suppressed;
     }
+    this._resetFlightClock();
+  },
+  // Put a moment back exactly as it stood before its first boot.
+  _retire({ plant, pristine, bodies }) {
+    safeRun(plant.name, () => plant.destroy?.());
+    for (const key of Object.keys(plant)) if (!(key in pristine)) delete plant[key];
+    Object.assign(plant, pristine);
+    if (bodies) bodies.length = 0;
+  },
+  _restart(owned) {
+    this._restarting = true;
+    this._retire(owned);
+    safeRun(owned.plant.name, () => owned.plant.init(owned.plantContext));
+    this._restarting = false;
+  },
+  _rearmRoadside() {
+    for (const owned of this._owned) {
+      if (!owned.bodies?.length) continue;
+      for (const body of owned.bodies) {
+        if (this._ctx.state.entities?.get(body.id) === body) this._ctx.helpers.removeEntity?.(body.id);
+      }
+      this._restart(owned);
+    }
+  },
+  _resetFlightClock() {
+    if (this._flightPhaseAccumDt) this._flightPhaseAccumDt.fill(0);
+    if (this._flightLast) this._flightLast.tick = -1;
   },
   _advanceFlightClock(dt, state, world, sectorId) {
     const STRIDE = FLIGHT_PLANT_STRIDE;
@@ -343,13 +364,15 @@ export const plantLifecycle = {
       for (const off of this._flightResetOffs) if (typeof off === 'function') off();
       this._flightResetOffs = null;
     }
+    this._offRestore?.();
+    this._offRestore = null;
     this._flightPhaseAccumDt = null;
     this._flightLast = null;
     this._flightPhases = null;
-    for (const plant of this._boundPlants) {
-      if (CHILD_OWNERS.get(plant) !== this) continue;
-      if (typeof plant.destroy === 'function') safeRun(plant.name, () => plant.destroy());
-      CHILD_OWNERS.delete(plant);
+    for (const owned of this._owned) {
+      if (CHILD_OWNERS.get(owned.plant) !== this) continue;
+      this._retire(owned);
+      CHILD_OWNERS.delete(owned.plant);
     }
     if (this._eventHub) {
       for (const channel of this._eventHub.values()) {
@@ -359,7 +382,7 @@ export const plantLifecycle = {
       this._eventHub = null;
     }
     this._boundPlants = [];
-    this._roadside = [];
+    this._owned = [];
     this._initBoundPlants = null;
     this._plantsByDoor = null;
     this._sectorLists = null;

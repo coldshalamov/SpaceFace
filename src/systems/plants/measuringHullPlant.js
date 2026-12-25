@@ -226,12 +226,4 @@ export const measuringHullPlant = {
     if (bolt) this._memory.set('bolt', bolt);
     if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
   },
-
-  // Cross-game hygiene: a save load or a new game is a new world — the bolt stamp dies with
-  // it (the world's hulls are rebuilt; there is nothing left to release).
-  _resetAll(reason) {
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason, t: this._now() });
-  },
 };

@@ -108,7 +108,6 @@ export const oneYankOps = {
       this._oneYankInstalled = true;
       this.bus.on('physics:impact', (p) => this._onOneYankImpact(p));
       this.bus.on('sector:exit', () => this._oneYankReset());
-      this.bus.on('save:loaded', () => this._oneYankReset());
     }
   },
 

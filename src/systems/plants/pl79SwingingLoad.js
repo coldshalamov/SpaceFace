@@ -2,6 +2,7 @@
 // swing. Time the gap, or put a Line on it and take the swing out of it.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL79_TIMED_EVENT = 'plants:pl79:timedPass';
 export const PL79_CAUGHT_EVENT = 'plants:pl79:caught';
@@ -47,6 +48,7 @@ export const pl79SwingingLoad = {
     const T = PL79_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -70,7 +72,7 @@ export const pl79SwingingLoad = {
       this._swingAmp = Math.max(0, this._swingAmp - 60 * dt);
       this._catchHoldS += dt;
       if (this._catchHoldS >= T.catchHoldS && this._swingAmp <= 20) {
-        this._caught = true;
+        this._caught = keep(this);
         load.data.steadied = true;
         if (this.bus) {
           this.bus.emit(PL79_CAUGHT_EVENT, { loadId: load.id, t: now });

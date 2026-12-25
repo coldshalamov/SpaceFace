@@ -22,7 +22,14 @@ export const ROADSIDE_JOBS = Object.freeze([
   row('heistVanesOwnHull', 'sector_sker_haven', -1380, 1260, "Vane's own hull", 14000, 'vaneStance'),
 ]);
 
-const FACTS = Object.freeze(ROADSIDE_JOBS.flatMap(job => job.done));
+// What other moments leave on the world and must not lose: debts, marks, counts and one-time doings.
+const MOMENT_FACTS = ['chartPencilMarks', 'junoJobTogether', 'junoRivalLastHail', 'pl07PendingFine',
+  'pl100SeedlingPlanted', 'pl13PatternKnown', 'pl16Found', 'pl16KesslerTold', 'pl17Beaten', 'pl19HiddenMouthLit', 'pl19MainCracked', 'pl19TwinCracked',
+  'pl20GotThereFirst', 'pl25Headcount', 'pl27NextPourBonus', 'pl31FormationAccepted', 'pl32BestDistanceWu',
+  'pl33Disrespected', 'pl33Respected', 'pl34LitWindows', 'pl74ThirdColourStripe', 'pl76KeeperNod',
+  'pl82OdaApproved', 'pl84HelpedBySector', 'pl87SawTrick', 'pl92CleanPass', 'pl97TobiasSilentCheck',
+  'pl98MirrorSeen', 'tolliverRemembers', 'tumblerTownNoticed', 'tumblerVaultClaimed'];
+const FACTS = Object.freeze([...ROADSIDE_JOBS.flatMap(job => job.done), ...MOMENT_FACTS]);
 export const ROADSIDE_PLANTS = new Set(ROADSIDE_JOBS.map(job => job.plant));
 
 // The clinic light has other colours; only green means the crate got home.
@@ -37,17 +44,17 @@ export function roadsideLead(state) {
   return { id, title, payCr, x: at.x, z: at.z };
 }
 
-/** What a save keeps: the spent facts and nothing else. Null while every job is open. */
+/** The one place world facts from moments are saved: the set ones and nothing else. Null while there are none. */
 export function saveRoadside(world) {
   const kept = {};
-  for (const fact of FACTS) if (spent(world, fact)) kept[fact] = world[fact];
+  for (const fact of FACTS) if (spent(world, fact)) kept[fact] = structuredClone(world[fact]);
   return Object.keys(kept).length ? kept : null;
 }
 
 export function restoreRoadside(world, kept) {
   for (const fact of FACTS) {
     const value = kept?.[fact];
-    if (value === true || typeof value === 'string') world[fact] = value;
+    if (value) world[fact] = structuredClone(value);
     else delete world[fact];
   }
 }

@@ -68,9 +68,6 @@ export function createPl245TheBellsHush() {
       const on = encounter.listenIfPresent(this);
       on('combat:fire', (p = {}) => this._onFire(p));
       on('sector:exit', () => this._resetVisit());
-      on('save:loaded', () => this._resetVisit());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

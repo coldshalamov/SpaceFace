@@ -163,7 +163,6 @@ export const farBerthOps = {
     if (this.bus && typeof this.bus.on === 'function' && !this._farBerthInstalled) {
       this._farBerthInstalled = true;
       this.bus.on('sector:exit', () => this._farBerthCleanup());
-      this.bus.on('save:loaded', () => this._farBerthCleanup());
     }
   },
 

@@ -60,18 +60,18 @@ export function createPl205TheLitHull() {
       this._movedThisVisit = false;
       this._inVisit = false;
       this._darkUntil = null;
-      encounter.bindVisit(this, { keepBodies: true });
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
 
-    _resetSession(opts) {
-      this._drop(opts);
+    _resetSession() {
+      this._drop();
     },
 
-    _drop(opts) {
+    _drop() {
       const rm = this.helpers?.removeEntity;
-      if (opts?.removeEntities !== false && typeof rm === 'function') {
+      if (typeof rm === 'function') {
         if (this._hullId != null) rm(this._hullId);
       }
       this._hullId = null;

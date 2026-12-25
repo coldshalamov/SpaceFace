@@ -95,7 +95,7 @@ export function createFarePool() {
       this._forgot = false;
       this._rescueDone = false;
       // A loaded game re-reads the save's covered / forgotten flags.
-      const on = encounter.bindVisit(this, { resetOnLoad: true });
+      const on = encounter.bindVisit(this);
       on('tether:attached', (p = {}) => this._onTether(p));
       on('tether:broken', (p = {}) => this._onTetherBroken(p));
       on('player:death', (p = {}) => this._onPlayerDeath(p));

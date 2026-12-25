@@ -103,8 +103,6 @@ export const snaggedPodPlant = {
         this.bus.on('pickup:collected', (p) => this._onSnaggedPickup(p)),
         this.bus.on('entity:destroyed', (p) => this._onSnaggedDestroyed(p)),
         this.bus.on('sector:exit', () => this._snaggedReset()),
-        this.bus.on('save:loaded', () => this._snaggedReset()),
-        this.bus.on('game:newGame', () => this._snaggedReset()),
       ];
     }
   },

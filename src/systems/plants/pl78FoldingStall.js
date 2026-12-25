@@ -2,6 +2,7 @@
 // Your hull in the doorway buys them the seconds to back out.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL78_HELD_EVENT = 'plants:pl78:heldOpen';
 export const PL78_FOLDED_EVENT = 'plants:pl78:foldedShut';
@@ -44,6 +45,7 @@ export const pl78FoldingStall = {
     const T = PL78_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -74,7 +76,7 @@ export const pl78FoldingStall = {
     else this._holdS = 0;
 
     if (this._holdS >= T.holdRequiredS) {
-      this._resolved = true;
+      this._resolved = keep(this);
       // The customer backs clear while you hold it.
       if (customer.pos) { customer.pos.x -= 120; }
       if (customer.data) customer.data.backedClear = true;

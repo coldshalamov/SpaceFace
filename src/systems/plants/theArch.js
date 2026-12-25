@@ -34,7 +34,6 @@ export const ARCH_TUNING = Object.freeze({
   memoryCap: 4,               // crossing receipts
 });
 
-
 /** Pure: exhale is the first half of the seeded breath cycle. */
 export function exhaleOpen(simTime, phase, periodS = ARCH_TUNING.breathPeriodS) {
   const t = Number.isFinite(simTime) ? simTime : 0;
@@ -85,10 +84,6 @@ export const theArchPlant = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
-    // game:newGame: the old session's mouths are already gone, so _cleanup's removals
-    // no-op and they respawn fresh; _lastCross is an absolute stamp _cleanup never
-    // touches — a stale one would block threading early in the new run.
-    on('game:newGame', () => { this._cleanup(); this._lastCross = 0; });
   },
 
   update(dt) {

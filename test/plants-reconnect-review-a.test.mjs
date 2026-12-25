@@ -14,6 +14,13 @@ import { pl33FuneralTow, PL33_TUNING } from '../src/systems/plants/pl33FuneralTo
 import { pl38TugOfWar, PL38_TUNING } from '../src/systems/plants/pl38TugOfWar.js';
 import { ruthsKnockPlant, RUTHS_TUNING, PLANTS_RUTHS_KNOCK_EVENT } from '../src/systems/plants/ruthsKnock.js';
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function boot(plant, sectorId, at) {
   const bus = createBus();
   const seen = new Map();
@@ -57,7 +64,7 @@ test('PL-363: selling a parked hull is not changing hulls, and a lockout does no
   assert.equal(farmed.length, 0);
   h.bus.emit('ship:berthSwitching', { fromId: 1 });
   assert.equal(farmed.length, 1, 'a real berth swap still counts');
-  h.bus.emit('save:loaded', {});
+  startOver(plant, h);
   assert.equal(plant._farmedUntil, -Infinity);
   plant.destroy();
 });
@@ -113,8 +120,8 @@ test('PL-87: a new or loaded game does not inherit the kid', () => {
   h.bus.emit('entity:killed', { id: 99, killerId: 1, cause: 'massline_whip' });
   h.run(1);
   assert.equal(tried.length, 1);
-  h.bus.emit('save:loaded', {});
   const stranger = { id: pl87Copycat._kidId ?? 100, alive: true, pos: { x: 0, z: 0 }, data: {} };
+  startOver(pl87Copycat, h);
   h.state.entities.set(stranger.id, stranger);
   h.state.world.currentSectorId = 'sector_vesta_forge';
   h.run(1);
@@ -134,7 +141,7 @@ for (const [label, plant, sectorId, at, idField] of [
     h.run(1);
     const oldId = plant[idField];
     assert.ok(oldId != null, 'spawned');
-    h.bus.emit('save:loaded', {});
+    startOver(plant, h);
     const stranger = { id: oldId, type: 'station', alive: true, pos: { x: at.x + 5, z: at.z + 5 }, vel: { x: 0, z: 0 }, data: {} };
     h.state.entities.set(oldId, stranger);
     h.run(3);
@@ -168,11 +175,12 @@ test('PL-14: a delivered pod pays once, loading does not seed another', () => {
   h.player.pos.x = pod.pos.x; h.player.pos.z = pod.pos.z;
   h.run(1);
   assert.equal(paid.length, 1);
-  h.bus.emit('save:loaded', {});
+  startOver(pl14DoNotTilt, h);
   h.state.world.currentSectorId = PL14_TUNING.homeSectorId;
   h.run(1);
   assert.equal(pl14DoNotTilt._podId, null);
-  h.bus.emit('game:newGame', {});
+  h.state.story = { flags: {} }; // New Game starts the story over
+  startOver(pl14DoNotTilt, h);
   h.run(1);
   assert.ok(pl14DoNotTilt._podId != null, 'another game gets its pod');
   pl14DoNotTilt.destroy();

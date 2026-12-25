@@ -2,6 +2,7 @@
 // for them on a technicality.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL41_CHALLENGED_EVENT = 'plants:pl41:challenged';
 export const PL41_PLAYER_WON_EVENT = 'plants:pl41:playerWon';
@@ -47,6 +48,7 @@ export const pl41GateRacer = {
     const beacon = { x: T.anchor.x + T.legLengthWu, z: T.anchor.z };
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -93,7 +95,7 @@ export const pl41GateRacer = {
     const racerThere = Math.hypot(racer.pos.x - beacon.x, racer.pos.z - beacon.z) <= T.beaconRangeWu;
     const playerThere = Math.hypot(player.pos.x - beacon.x, player.pos.z - beacon.z) <= T.beaconRangeWu;
     if (playerThere && !racerThere) {
-      this._decided = true;
+      this._decided = keep(this);
       if (this.bus) {
         this.bus.emit(PL41_PLAYER_WON_EVENT, { t: now });
         this.bus.emit('economy:grantCredits', { amount: T.rewardCr, reason: 'pl41_race_won', label: 'BEACON RACE' });

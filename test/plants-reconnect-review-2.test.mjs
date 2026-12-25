@@ -1,4 +1,5 @@
 // Faults found once reconnected plant moments could fire: state that outlived its world.
+import { bindPlants } from '../src/runtime/plantRuntime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -7,6 +8,13 @@ import { pl75SnaggedTender, PL75_TUNING } from '../src/systems/plants/pl75Snagge
 import { pl40TailInRock, PL40_TUNING } from '../src/systems/plants/pl40TailInRock.js';
 import { pl68Leftovers } from '../src/systems/plants/pl68Leftovers.js';
 import { jobBorrowedAccordingToYou, J13_BORROWED_TUNING } from '../src/systems/plants/jobBorrowedAccordingToYou.js';
+
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
 
 function boot() {
   const bus = createBus();
@@ -23,10 +31,11 @@ function boot() {
   return { bus, state, add, helpers: { spawnEntity: add } };
 }
 
-for (const reset of ['game:new', 'game:newGame', 'save:loaded']) {
-  test(`PL-86 forgets its list and Tolliver on ${reset}`, () => {
+for (const [boundary, cross] of [['New Game', (h, hub) => hub.newGame()], ['a load', (h) => h.bus.emit('save:restoring', {})]]) {
+  test(`PL-86 forgets its list and Tolliver on ${boundary}`, () => {
     const h = boot();
-    pl86Itemised.init(h);
+    const hub = bindPlants({ 1: pl86Itemised });
+    hub.init(h);
     const arrived = [];
     h.bus.on(PL86_ARRIVED_EVENT, (p) => arrived.push(p));
     for (let i = 0; i < 3; i++) h.bus.emit('entity:killed', { id: 900 + i, killerId: 1, parked: true });
@@ -34,7 +43,7 @@ for (const reset of ['game:new', 'game:newGame', 'save:loaded']) {
     assert.equal(arrived.length, 1);
     const tolliverId = pl86Itemised._tolliverId;
 
-    h.bus.emit(reset, {});
+    cross(h, hub);
     assert.equal(h.state.world.pl86ParkedWrecked | 0, 0);
     // Another body now answers to Tolliver's old id: it must not be steered.
     const stranger = { id: tolliverId, alive: true, data: {}, pos: { x: 600, z: 0 }, vel: { x: 0, z: 0 } };
@@ -43,7 +52,7 @@ for (const reset of ['game:new', 'game:newGame', 'save:loaded']) {
     assert.deepEqual(stranger.vel, { x: 0, z: 0 });
     h.bus.emit('dock:docked', { shipId: 1 });
     assert.equal(stranger.alive, true);
-    pl86Itemised.destroy();
+    hub.destroy();
   });
 }
 
@@ -81,7 +90,7 @@ for (const [name, plant, sectorId, anchor, idKey] of [
     h.bus.emit('tether:releaseRated', { targetId: oldId, sourceId: 1, playerSpeed: 90 });
     plant.update(0.2, h.state);
     assert.deepEqual(stranger.vel, { x: 4, z: 0 });
-    h.bus.emit('save:loaded', {});
+    startOver(plant, h);
     plant.update(0.2, h.state);
     assert.notEqual(plant[idKey], oldId);
     plant.destroy();

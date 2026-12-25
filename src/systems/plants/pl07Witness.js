@@ -60,7 +60,7 @@ export const pl07Witness = {
     on('heat:changed', (p) => this._onHeat(p));
     on('dock:docked', () => this._settleFine());
     // An open report belongs to the game and the sector it was witnessed in.
-    for (const name of ['sector:exit', 'game:new', 'game:newGame', 'save:loaded']) {
+    for (const name of ['sector:exit']) {
       on(name, () => { this._pending = null; });
     }
   },

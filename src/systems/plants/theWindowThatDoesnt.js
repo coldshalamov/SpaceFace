@@ -32,7 +32,6 @@ export const DARK_WINDOW_TUNING = Object.freeze({
   memoryCap: 8,             // the row, plus slack
 });
 
-
 /** Pure: which relief run is this? */
 export function reliefIndex(simTime, periodS = DARK_WINDOW_TUNING.reliefPeriodS) {
   const t = Number.isFinite(simTime) ? simTime : 0;
@@ -70,10 +69,6 @@ export const theWindowThatDoesntPlant = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('sector:exit', () => { this._lookDone = false; this._lookLitUntil = 0; });
-    // game:newGame: the window row's ids survive every sector:exit by design, so without
-    // this drop the row never respawns in the new game and _lightNext stamps lamps/pads
-    // on live entities holding reused ids. The removals no-op — entities are already gone.
-    on('game:newGame', () => { this._despawnOwned(); this._lookDone = false; this._lookLitUntil = 0; });
   },
 
   update(dt) {

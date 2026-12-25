@@ -38,7 +38,6 @@ import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
 export { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt };
 
-
 export const RADIO_TUNING = Object.freeze({
   townsForTheLine: 5,
   racesForTheLine: 3,
@@ -92,7 +91,6 @@ export const radioObserverPlant = {
     on('dock:docked', (p = {}) => this._onDocked(p));
     on('sector:exit', () => { this._bellId = null; this._nextBellScanAtS = -Infinity; });
     on('plants:pl245:ring', (p = {}) => this._onCeresBellRing(p));
-    on('game:newGame', () => this._hardReset());
   },
 
   destroy() {

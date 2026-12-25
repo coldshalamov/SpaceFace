@@ -112,19 +112,10 @@ export function createPl365LampGarden() {
       const on = encounter.listenIfPresent(this);
       on('entity:killed', (p = {}) => this._onRockDestroyed(p));
       on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnProps();
-      this._sitStartAt = null;
-      this._lastSatAt = -Infinity;
-      this._dimAnnounced = false;
-    },
-
-    _hardReset() {
       this._despawnProps();
       this._sitStartAt = null;
       this._lastSatAt = -Infinity;

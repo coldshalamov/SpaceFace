@@ -3,6 +3,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL90_CLEARED_EVENT = 'plants:pl90:cleared';
 
@@ -52,6 +53,7 @@ export const pl90WrongTurn = {
     const T = PL90_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -94,7 +96,7 @@ export const pl90WrongTurn = {
     const swung = this._tailHome ? Math.hypot(tailX - this._tailHome.x, tailZ - this._tailHome.z) : 0;
     const moved = this._tailHome ? Math.hypot(hauler.pos.x - T.anchor.x, hauler.pos.z - T.anchor.z) : 0;
     if (swung >= T.tailSwingWu || moved >= T.tailSwingWu) {
-      this._cleared = true;
+      this._cleared = keep(this);
       hauler.data.wedged = false;
       if (this.bus) {
         this.bus.emit(PL90_CLEARED_EVENT, { t: now });

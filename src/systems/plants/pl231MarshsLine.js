@@ -85,9 +85,6 @@ export function createPl231MarshsLine() {
       on('tether:broken', (p = {}) => this._onReleased(p));
       on('tether:released', (p = {}) => this._onReleased(p));
       on('sector:exit', () => this._resetVisit());
-      on('save:loaded', () => this._resetVisit());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

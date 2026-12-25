@@ -7,6 +7,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL19_RUNG_EVENT = 'plants:pl19:twinBellRung';
 export const PL19_LIT_EVENT = 'plants:pl19:hiddenMouthLit';
@@ -38,16 +39,6 @@ export const pl19BellsTwin = {
     // The main Bell's ring: pl245TheBellsHush emits plants:pl245:ring on the shift clock.
     on('plants:pl245:ring', () => { this._mainRungAt = this._now(); });
     on('physics:impact', (p) => this._onImpact(p));
-    // A new or loaded world has discarded both props: a recycled id is not the bell or the cache.
-    const startOver = () => {
-      this._bellId = null;
-      this._cacheId = null;
-      this._twinRungAt = -Infinity;
-      this._mainRungAt = -Infinity;
-    };
-    on('game:new', startOver);
-    on('game:newGame', startOver);
-    on('save:loaded', startOver);
   },
 
   _now() {
@@ -87,7 +78,7 @@ export const pl19BellsTwin = {
     }
 
     // The hidden cache inside the lit mouth.
-    if (world.pl19HiddenMouthLit === true && world.pl19CacheClaimed !== true) {
+    if (world.pl19HiddenMouthLit === true && !kept(this)) {
       let cache = this._cacheId != null && state.entities.get(this._cacheId);
       if ((!cache || cache.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
         cache = this.helpers.spawnEntity({
@@ -101,7 +92,7 @@ export const pl19BellsTwin = {
       }
       if (cache && cache.pos
         && Math.hypot(player.pos.x - cache.pos.x, player.pos.z - cache.pos.z) <= PL19_TUNING.cacheRangeWu) {
-        world.pl19CacheClaimed = true;
+        keep(this);
         cache.alive = false;
         if (this.bus) {
           this.bus.emit('entity:retired', { id: cache.id, cause: 'plants:pl19:claimed', t: now });

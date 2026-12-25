@@ -232,14 +232,4 @@ export const stillEvenPlant = {
     }
     if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
   },
-
-  // Cross-game hygiene: a save load or a new game is a new world — her ledger dies with it.
-  _resetAll(reason) {
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason, t: this._now() });
-  },
 };

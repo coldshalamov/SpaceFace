@@ -130,12 +130,12 @@ export const busDoesntMoveOps = {
     this._busShiftEndsAt = -Infinity;
     this._busRespawnAt = -Infinity;
     this._busWpIndex = 0;
+    this._busStopsCache = null;
     if (this.bus && typeof this.bus.on === 'function' && !this._busInstalled) {
       this._busInstalled = true;
       this.bus.on('physics:impact', (p) => this._onBusImpact(p));
       this.bus.on('pickup:collected', (p) => this._onBusPickup(p));
       this.bus.on('sector:exit', () => this._busLoopReset());
-      this.bus.on('save:loaded', () => this._busLoopReset());
     }
   },
 

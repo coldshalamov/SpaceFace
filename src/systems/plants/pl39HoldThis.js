@@ -2,6 +2,7 @@
 // smuggler flings a pod right across your bow. Keep it, hand it over, or return to sender.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL39_TOSSED_EVENT = 'plants:pl39:tossed';
 export const PL39_KEPT_EVENT = 'plants:pl39:kept';
@@ -52,6 +53,7 @@ export const pl39HoldThis = {
     const T = PL39_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -129,7 +131,7 @@ export const pl39HoldThis = {
     // Handed over: brought to the patrol.
     if (patrol && patrol.alive !== false && patrol.pos
       && Math.hypot(pod.pos.x - patrol.pos.x, pod.pos.z - patrol.pos.z) <= T.handoverRangeWu) {
-      this._resolved = true;
+      this._resolved = keep(this);
       pod.alive = false;
       if (this.bus) {
         this.bus.emit('entity:retired', { id: pod.id, cause: 'plants:pl39:handedOver', t: now });
@@ -145,7 +147,7 @@ export const pl39HoldThis = {
       const distPatrol = Math.hypot(pod.pos.x - patrol.pos.x, pod.pos.z - patrol.pos.z);
       const playerNearPod = Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= 130;
       if (distPatrol >= T.keepDistanceWu && playerNearPod) {
-        this._resolved = true;
+        this._resolved = keep(this);
         pod.alive = false;
         if (this.bus) {
           this.bus.emit('entity:retired', { id: pod.id, cause: 'plants:pl39:kept', t: now });

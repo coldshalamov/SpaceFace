@@ -67,14 +67,6 @@ export const pl09RecoveryTug = {
     on('tether:broken', (p) => this._onLineEvent(p, 'broken'));
     on('sector:exit', () => this._releaseLease('sector_exit'));
     on('run:ended', () => this._releaseLease('run_ended'));
-    // The tug's memory belongs to one campaign. A New Game replaces the world and rewinds the
-    // clock; npcJobsRuntime.newGame has already dropped every lease by the time this fires, so
-    // the stale lease is cleared here rather than released.
-    on('game:newGame', () => {
-      this._lease = null;
-      this._resolved.clear();
-      this._nextScanAt = -Infinity;
-    });
   },
 
   _npcJobs() {

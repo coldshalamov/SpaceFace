@@ -70,7 +70,6 @@ export const outriderPlant = {
     const on = encounter.listen(this);
     on('sector:enter', (p) => this._onSectorEnter(p));
     on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
   },
 
   update(dt) {

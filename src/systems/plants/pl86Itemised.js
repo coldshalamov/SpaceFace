@@ -68,16 +68,6 @@ export const pl86Itemised = {
     this._resolved = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded game starts the list over: Tolliver's ship id may belong to somebody else now.
-    const startOver = () => {
-      this._active = false;
-      this._tolliverId = null;
-      this._resolved = false;
-      if (this.state?.world?.pl86ParkedWrecked) this.state.world.pl86ParkedWrecked = 0;
-    };
-    on('game:new', startOver);
-    on('game:newGame', startOver);
-    on('save:loaded', startOver);
     on('entity:killed', (p) => {
       const state = this.state;
       if (!state || this._resolved) return;

@@ -71,9 +71,6 @@ export function createPl195FixedX() {
       this._lastLookAt = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._wasLooking = false; });
-      on('save:loaded', () => { this._wasLooking = false; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

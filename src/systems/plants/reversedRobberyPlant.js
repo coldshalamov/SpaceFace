@@ -13,7 +13,6 @@
 // - Bounded Maps (memoryCap); one spill per run; the gate mouth is a real gate solid's position.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { queryLane } from '../../core/entityQuery.js';
@@ -84,7 +83,6 @@ export const reversedRobberyPlant = {
     const on = encounter.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
     on('run:ended', () => this._reset('run_ended'));
-    on('save:loaded', () => this._reset('save_loaded'));
   },
 
   update: encounter.eventOnly,

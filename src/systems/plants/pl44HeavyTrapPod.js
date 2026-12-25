@@ -2,6 +2,7 @@
 // pod, and two raiders waiting behind a rock. The tell is physical. So is the answer.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL44_REVERSED_EVENT = 'plants:pl44:trapReversed';
 export const PL44_SPRUNG_EVENT = 'plants:pl44:ambushSprung';
@@ -43,6 +44,7 @@ export const pl44HeavyTrapPod = {
     const T = PL44_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -82,7 +84,7 @@ export const pl44HeavyTrapPod = {
       for (const raider of raiders) {
         if (!raider.pos) continue;
         if (Math.hypot(pod.pos.x - raider.pos.x, pod.pos.z - raider.pos.z) <= T.throwHitRangeWu) {
-          this._resolved = true;
+          this._resolved = keep(this);
           raider.hull = 0;
           raider.alive = false;
           if (this.bus) {

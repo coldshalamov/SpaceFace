@@ -3,6 +3,7 @@
 // zips into its bay like it was never lost.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL50_FOLLOWING_EVENT = 'plants:pl50:following';
 export const PL50_HOME_EVENT = 'plants:pl50:returnedHome';
@@ -50,6 +51,7 @@ export const pl50LostDrone = {
     const T = PL50_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (sectorId !== 'sector_ceres_belt') return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
@@ -101,7 +103,7 @@ export const pl50LostDrone = {
       // Home is the owner dock in Vesta.
       if (Math.hypot(drone.pos.x - T.ownerDockPos.x, drone.pos.z - T.ownerDockPos.z) <= T.homeRangeWu
         && dist <= T.handoffRangeWu) {
-        this._home = true;
+        this._home = keep(this);
         drone.alive = false;
         if (this.bus) {
           this.bus.emit('entity:retired', { id: drone.id, cause: 'plants:pl50:home', t: now });

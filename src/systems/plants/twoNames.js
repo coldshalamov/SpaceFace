@@ -89,7 +89,6 @@ export const twoNamesOps = {
       this.bus.on('entity:killed', (p) => this._onTwoNamesDeed(p));
       this.bus.on('dock:range', (p) => this._onTwoNamesDockRange(p));
       this.bus.on('sector:exit', () => this._twoNamesCleanup());
-      this.bus.on('save:loaded', () => this._twoNamesCleanup());
     }
   },
 

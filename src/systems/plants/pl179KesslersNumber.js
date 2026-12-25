@@ -73,8 +73,6 @@ export function createPl179KesslersNumber() {
       this._lastExtraNightKey = null;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._restSince = null; });
-      on('save:loaded', () => { this._restSince = null; });
-      on('game:newGame', () => { this._restSince = null; this._lastReadNightKey = null; });
     },
 
     destroy() {

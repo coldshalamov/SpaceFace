@@ -203,6 +203,15 @@ import {
 // PL-121 Your berth
 // ---------------------------------------------------------------------------
 
+// New Game as the hosts do it: traffic sets a mixin up again, and the moment host tears a moment
+// down and boots it (test/plants-restart-owner drives the real paths).
+function newGame(host) {
+  if (host._initOrphanWreck) return host._initOrphanWreck();
+  const ctx = { bus: host.bus, state: host.state, helpers: host.helpers };
+  host.destroy();
+  host.init(ctx);
+}
+
 test('PL-121 dock in the same berth five times running and the dockhand chalks your tag', () => {
   const bus = createBus();
   const chalkEvents = [];
@@ -1135,7 +1144,7 @@ test('PL-198 a new game clears the stale session row and sector stamp; the wreck
   // and a stale stamp would gate the spawn until the old clock caught up.
   state.entities.delete(oldWreckId);
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   assert.equal(host._orphanRow, null, 'the stale row dropped with the session');
   assert.equal(host._orphanSectorEnteredAt, -1, 'the stale sector stamp dropped with the session');
 
@@ -1192,7 +1201,7 @@ test('PL-165 a new game drops the run\u2019s stale ids and day receipts; the fir
   // New game: the boot clears entities and rewinds the clock, then emits the boundary.
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._skiffId, null, 'the stale skiff id dropped');
   assert.deepEqual(host._plateIds, [], 'the stale plate ids dropped');
@@ -1239,7 +1248,7 @@ test('PL-166 a new game drops the tow\u2019s stale ids, nod stamp and receipts; 
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._ownedIds.size, 0, 'the stale ownership ledger dropped');
   assert.equal(host._towId, null, 'the stale tow id dropped');
@@ -1290,7 +1299,7 @@ test('PL-142 a new game drops Lark\u2019s stale ids and attempt stamp; rapid sho
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._larkId, null, 'the stale Lark id dropped');
   assert.equal(host._answererId, null, 'the stale answerer id dropped');
@@ -1349,7 +1358,7 @@ test('PL-118 a new game drops the built line and the pass ledger; the buoy line 
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.equal(host._propsBuilt, false, 'the built flag dropped — the line respawns');
@@ -1403,7 +1412,7 @@ test('PL-167 a new game drops the mouths and the cross stamp; threading is avail
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._portId, null, 'the stale port mouth id dropped');
   assert.equal(host._starId, null, 'the stale starboard mouth id dropped');
@@ -1457,7 +1466,7 @@ test('PL-170 a new game drops the window row; the row respawns and Wick\u2019s l
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.deepEqual(host._windowIds, [], 'the stale row dropped');
@@ -1517,7 +1526,7 @@ test('PL-120 a new game drops the lamp ledger and the arc; Senna hangs a fresh r
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.equal(host._ownedIds.size, 0, 'the stale lamp ledger dropped');
@@ -1560,7 +1569,7 @@ test('PL-141 a new game drops the stale rock ids and beam stamps; a fresh crossi
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._sabineId, null, 'the stale Sabine id dropped');
   assert.equal(host._markId, null, 'the stale mark id dropped');
@@ -1623,7 +1632,7 @@ test('PL-138 a new game drops the winch ids, the quiet gate and the hail memory;
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const cuesAtBoundary = cues.length;
   assert.equal(host._colmId, null, 'the stale winch id dropped');
@@ -1678,7 +1687,7 @@ test('PL-169 a new game drops the trail, the rest lamp and the progress flags; t
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.deepEqual(host._markerIds, [], 'the stale trail dropped');
@@ -1721,7 +1730,7 @@ test('PL-140 a new game clears the cooldown ledger; collect keys judge on the fr
 
   // New game: simTime back near zero — `now - last` would go negative and block.
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   assert.equal(host._cooldowns.size, 0, 'the stale cooldown ledger dropped');
 
   // The fresh run pays on its first collect — no negative-delta gate stays stuck.

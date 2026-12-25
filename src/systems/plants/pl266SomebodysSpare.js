@@ -58,12 +58,12 @@ export const spareKitOps = {
     this._kitGrudgeUntil = -Infinity;
     this._kitMemory = new Map();     // minerId -> last kit simTime
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._kitListening === (this._unsubs ||= [])) return;
+    this._kitListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._kitUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._kitUnsubs = this._kitUnsubs || [];
     on('entity:killed', (p = {}) => {
       const state = this.state;
       if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -78,9 +78,6 @@ export const spareKitOps = {
     });
     on('pickup:collected', (p = {}) => this._onKitPickup(p));
     on('sector:exit', () => this._resetKit());
-    on('save:loaded', () => this._resetKit());
-    on('game:new', () => this._resetKit());
-    on('game:newGame', () => this._resetKit());
   },
 
   _resetKit() {

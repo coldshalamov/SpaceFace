@@ -16,7 +16,6 @@
 //   game:new / game:newGame; destroy() unsubscribes + despawns owned props.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -65,9 +64,6 @@ export function createPl356ParadeBerth() {
       on('sector:enter', (p = {}) => this._onEnter(p));
       on('sector:exit', (p = {}) => this._onExit(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyContext,

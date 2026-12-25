@@ -36,7 +36,6 @@ export const RUTHS_TUNING = Object.freeze({
   memoryCap: 12,            // wreck ledger entries
 });
 
-
 /** Pure: is `pos` in the garden's reach of `gardenPos`? */
 export function inGarden(pos, gardenPos, rangeWu = RUTHS_TUNING.gardenRangeWu) {
   if (!pos || !gardenPos) return false;
@@ -62,7 +61,7 @@ export const ruthsKnockPlant = {
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('massline:throw', (p) => this._onThrow(p));
-    for (const event of ['sector:exit', 'game:new', 'game:newGame', 'save:loaded']) {
+    for (const event of ['sector:exit']) {
       on(event, () => { this._knocks = new Map(); this._heldOnce = new Set(); });
     }
   },

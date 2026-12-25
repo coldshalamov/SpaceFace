@@ -50,9 +50,6 @@ export const pl32MailbagChutes = {
     const on = lifecycle.listen(this);
     on('massline:releaseValidated', (p) => this._onReleaseValidated(p));
     on('sector:exit', () => this._reset());
-    on('save:loaded', () => this._reset());
-    on('game:new', () => this._reset());
-    on('game:newGame', () => this._reset());
   },
 
   _reset() {

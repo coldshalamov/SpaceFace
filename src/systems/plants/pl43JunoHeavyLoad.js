@@ -3,6 +3,7 @@
 // Walk away and she manages it herself, and the whole dock hears how.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL43_SPLIT_EVENT = 'plants:pl43:helpedAndSplit';
 export const PL43_SOLO_EVENT = 'plants:pl43:managedAlone';
@@ -49,6 +50,7 @@ export const pl43JunoHeavyLoad = {
     const T = PL43_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -87,7 +89,7 @@ export const pl43JunoHeavyLoad = {
     if (this._latchPos && (latched || distPlayer <= 150)) {
       const hauled = Math.hypot(load.pos.x - this._latchPos.x, load.pos.z - this._latchPos.z);
       if (hauled >= T.haulDistanceWu) {
-        this._resolved = true;
+        this._resolved = keep(this);
         const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
         world.junoJobTogether = true; // PL-20: the scorch marks update.
         if (this.bus) {

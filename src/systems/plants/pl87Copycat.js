@@ -75,16 +75,6 @@ export const pl87Copycat = {
     });
     on('plants:pl87:applaud', tryApplaud);
     // The kid belongs to the run that saw the trick: another run's ids name other ships.
-    const forget = () => {
-      this._kidId = null;
-      this._phase = 'idle';
-      this._sawAt = -1;
-      this._sawSector = null;
-      this._applauded = false;
-    };
-    on('game:new', forget);
-    on('game:newGame', forget);
-    on('save:loaded', forget);
   },
 
   update(dt, state) {

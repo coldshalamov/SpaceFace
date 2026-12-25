@@ -97,8 +97,6 @@ export function createPl105Standoff() {
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,

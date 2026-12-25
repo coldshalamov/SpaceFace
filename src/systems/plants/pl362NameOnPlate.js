@@ -19,7 +19,6 @@
 //   game:new / game:newGame; destroy() unsubscribes.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -60,10 +59,6 @@ export function createPl362NameOnPlate() {
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('entity:killed', (p = {}) => this._onKilled(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._hardReset());
-      this._pl362TowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'pl362', () => this._memory);
     },
 
@@ -73,12 +68,6 @@ export function createPl362NameOnPlate() {
       if (this._memory) this._memory.clear();
       this._tow = null;
       if (this._greeted) this._greeted.clear();
-    },
-
-    _hardReset() {
-      this._reset();
-      if (this._marks) this._marks.clear();
-      if (this._fraud) this._fraud.clear();
     },
 
     _now: encounter.simulationTime,

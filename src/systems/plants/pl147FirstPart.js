@@ -73,9 +73,7 @@ export function createPl147FirstPart() {
       on('claim:moduleBuilt', (p = {}) => this._onModuleBuilt(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => { this._pendingAt = null; });
-      on('save:loaded', () => { this._partIds.clear(); this._pendingAt = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      on('save:loaded', () => { this._yard = encounter.claimedRock(this); });
     },
 
     destroy: encounter.destroySession,

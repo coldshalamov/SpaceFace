@@ -58,12 +58,12 @@ export const umbrellaOps = {
     this._umbrellaDeny = new Map();     // stationId -> denyUntil
     this._umbrellaBoostAt = -Infinity;
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._umbrellaListening === (this._unsubs ||= [])) return;
+    this._umbrellaListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._umbrellaUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._umbrellaUnsubs = this._umbrellaUnsubs || [];
     on('ship:boostStart', (p = {}) => {
       const state = this.state;
       if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -71,9 +71,6 @@ export const umbrellaOps = {
       this._umbrellaBoostAt = finite(state.simTime, 0);
     });
     on('sector:exit', () => this._resetUmbrella());
-    on('save:loaded', () => this._resetUmbrella());
-    on('game:new', () => this._resetUmbrella());
-    on('game:newGame', () => this._resetUmbrella());
   },
 
   _resetUmbrella() {

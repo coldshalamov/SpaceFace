@@ -2,6 +2,7 @@
 // Hold it through the turn and you get tipped in whatever already fell off.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL37_HAILED_EVENT = 'plants:pl37:hailed';
 export const PL37_HELPED_EVENT = 'plants:pl37:helped';
@@ -48,6 +49,7 @@ export const pl37SlippingLoad = {
     const T = PL37_TUNING;
 
     if (!this._spawned) {
+      if (kept(this)) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -90,7 +92,7 @@ export const pl37SlippingLoad = {
     else this._holdS = 0;
 
     if (this._holdS >= T.holdRequiredS) {
-      this._helped = true;
+      this._helped = keep(this);
       load.data.heldThroughTurn = true;
       if (load.vel) { load.vel.z = 0; }
       if (this.bus) {

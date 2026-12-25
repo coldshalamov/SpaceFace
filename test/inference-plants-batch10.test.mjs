@@ -105,7 +105,7 @@ test('PL-13: the Orcus beacon encodes the Sedna coordinate and the cache pays on
   const grant = h2.bus.find('economy:grantCredits');
   assert.equal(grant.length, 1, 'paid once');
   assert.equal(grant[0].payload.amount, 1800);
-  assert.equal(h2.state.world.pl13CacheClaimed, true);
+  assert.equal(h2.state.story.flags.plants13Done, true);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'Sedna cache opened — a second beacon blinks deeper out.'));
   h2.inst.destroy();
 });
@@ -308,7 +308,7 @@ test('PL-19: both bells inside 5 s light the hidden mouth and its cache pays onc
   const grants = h.bus.find('economy:grantCredits');
   assert.equal(grants.length, 1);
   assert.equal(grants[0].payload.amount, 2000);
-  assert.equal(h.state.world.pl19CacheClaimed, true);
+  assert.equal(h.state.story.flags.plants19Done, true);
   h.inst.destroy();
 });
 

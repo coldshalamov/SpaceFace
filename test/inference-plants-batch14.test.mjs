@@ -1,4 +1,5 @@
 // Batch 14 plants: PL-84..92 world-reacts-2 + PL-93/95..100 secrets-2 — every outcome branch.
+import { bindPlants } from '../src/runtime/plantRuntime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
@@ -381,19 +382,22 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
 });
 
 test('PL-92: the next game gets its own clean hour and its own wave', () => {
-  for (const door of ['game:new', 'game:newGame', 'save:loaded']) {
+  for (const door of ['New Game', 'a load']) {
     const h = boot(pl92Clean, 'sector_ceres_belt');
+    const hub = bindPlants({ 1: h.inst });
+    hub.init({ state: h.state, bus: h.bus, helpers: h.helpers });
     parkAtARealGate(h);
     h.state.world.pl92CleanSeconds = 3599;
     tick(h.inst, h.state, 2);
     assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1);
-    h.bus.emit(door, {});
+    if (door === 'New Game') hub.newGame(); // the moment host, as New Game and a load drive it
+    else h.bus.emit('save:restoring', {});
     tick(h.inst, h.state, 2);
     assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1, `${door}: the hour does not carry over`);
     h.state.world.pl92CleanSeconds = 3599;
     tick(h.inst, h.state, 2);
     assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 2, `${door}: a fresh clean hour waves again`);
-    h.inst.destroy();
+    hub.destroy();
   }
 });
 

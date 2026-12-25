@@ -7,6 +7,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL14_TILTED_EVENT = 'plants:pl14:tilted';
 export const PL14_BELL_EVENT = 'plants:pl14:bellRang';
@@ -45,17 +46,6 @@ export const pl14DoNotTilt = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
-    // A new or loaded game recycles ids: the ones held here would name other bodies.
-    const forget = () => {
-      this._podId = null;
-      this._lastSector = null;
-      // A pod already delivered this game is not seeded again by loading: it pays once.
-      this._seeded = this._delivered;
-    };
-    for (const event of ['game:new', 'game:newGame', 'save:loaded']) on(event, forget);
-    for (const event of ['game:new', 'game:newGame']) {
-      on(event, () => { this._delivered = false; this._seeded = false; });
-    }
     on('tether:whipImpact', (p) => {
       const s = this.state;
       if (!s || !p) return;
@@ -82,7 +72,7 @@ export const pl14DoNotTilt = {
 
     // Seeded once at home. Never re-seeded from nothing anywhere else — if it is gone, it is gone.
     let pod = this._podId != null ? state.entities.get(this._podId) : null;
-    if ((!pod || pod.alive === false) && sectorId === PL14_TUNING.homeSectorId && !this._seeded) {
+    if ((!pod || pod.alive === false) && sectorId === PL14_TUNING.homeSectorId && !this._seeded && !kept(this)) {
       if (typeof this.helpers?.spawnEntity === 'function') {
         pod = this.helpers.spawnEntity({
           type: 'debris', mass: 30, radius: 9, collides: true,
@@ -112,6 +102,7 @@ export const pl14DoNotTilt = {
       this._delivered = true;
       const knocks = pod.data.knockCount | 0;
       if (knocks === 0) {
+        keep(this);
         if (this.bus) {
           this.bus.emit(PL14_BELL_EVENT, { podId: pod.id, t: now });
           this.bus.emit('audio:cue', {

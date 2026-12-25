@@ -95,8 +95,6 @@ export const pl173HesperLight = {
     on('sector:exit', (pp = {}) => {
       if (!pp.sectorId || pp.sectorId === HESPER_LIGHT_TUNING.sectorId) this._despawnAll();
     });
-    on('save:loaded', () => this._despawnAll());
-    on('game:newGame', () => this._despawnAll());
   },
 
   destroy: encounter.destroyAndDespawn,

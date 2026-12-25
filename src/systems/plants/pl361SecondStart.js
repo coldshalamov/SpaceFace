@@ -50,9 +50,6 @@ export function createPl361SecondStart() {
       const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy: encounter.destroyContext,
@@ -61,12 +58,6 @@ export function createPl361SecondStart() {
       this._despawnKit();
       this._lastDock = null;
       this._wasBankrupt = false;
-    },
-
-    _hardReset() {
-      this._reset();
-      this._takenEver = false;
-      this._bankruptAt = -Infinity;
     },
 
     _despawnKit() {

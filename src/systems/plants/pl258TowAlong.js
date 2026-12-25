@@ -85,12 +85,6 @@ export function createPl258TowAlong() {
         if (p && p.inRange) this._onBerthLights();
       });
       on('sector:exit', () => this._resetEscort());
-      on('save:loaded', () => this._resetEscort());
-      // A new game resets simTime to 0: the grudge row would otherwise cover the whole early
-      // game, so the memory is wiped with the session here (sector:exit / save:loaded keep it).
-      on('game:new', () => this._resetEscort(true));
-      on('game:newGame', () => this._resetEscort(true));
-      this._towAlongTowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'towAlong', () => this._memory);
     },
 
