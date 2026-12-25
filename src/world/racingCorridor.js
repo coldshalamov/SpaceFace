@@ -271,15 +271,19 @@ export function racingCorridorSceneryShift(state, sectorId, pos, radius = 0, sea
   return { x: moved.x - pos.x, z: moved.z - pos.z };
 }
 
-/** A temporary circuit keeps its line clear: a loose solid one-off that blocks the hull path sits
- * beside it. Any other keeps its seat (the rope lines are tuned around where they stand). */
+/** A temporary circuit keeps its line clear: a loose solid one-off that blocks the hull path moves
+ * just off it, on the side it already sits. Any other keeps its seat (rope lines are tuned around
+ * where they stand, and a long move drops it into them). */
 export function racingOneOffSeat(state, sectorId, pos, oneOff) {
-  const plan = sessions.get(state)?.plans.get(sectorId);
-  const reach = oneOff.radius + (plan?.layout.hullRadiusWU || 0);
-  if (!oneOff.physicalBody || !plan
-    || plan.keepouts.every(({ a, b }) => closestOnSegment(pos, a, b).distance >= reach)) return pos;
-  const shift = racingCorridorSceneryShift(state, sectorId, pos, oneOff.radius, `oneoff:${oneOff.id}`);
-  return shift ? { x: pos.x + shift.x, z: pos.z + shift.z } : pos;
+  const session = sessions.get(state);
+  const plan = session?.plans.get(sectorId);
+  if (!oneOff.physicalBody || !plan || registeredSectors.get(state.world?.sectors?.[sectorId]) !== session) return pos;
+  const reach = oneOff.radius + plan.layout.hullRadiusWU;
+  const near = plan.keepouts.map(({ a, b }) => closestOnSegment(pos, a, b))
+    .reduce((best, p) => (p.distance < best.distance ? p : best));
+  if (near.distance >= reach || !near.distance) return pos;
+  const out = (reach + 8) / near.distance;
+  return { x: near.x + (pos.x - near.x) * out, z: near.z + (pos.z - near.z) * out };
 }
 
 /** Solid table props also use this membrane; kit/aftermath rows bypass the field arranger. */
