@@ -23,6 +23,7 @@ import { hash32 } from '../src/core/rng.js';
 import {
   makeShip, makePlayer, makeStation, makeBeacon, makeCargo, makeState, makeHost,
 } from './helpers/plantsWorldFixtures.mjs';
+import { boot as bootLaw } from './helpers/lawAssaultScenario.mjs';
 
 import {
   PLANTS_FAR_BERTH_CUT_EVENT,
@@ -1772,6 +1773,26 @@ test('PL-174 two civilians at the same distance: the earlier in Map order is the
   helpers.removeEntity(filler.id, { immediate: true });
   bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
   assert.deepEqual(chalk.map((c) => c.witnessId), [w1.id]);
+});
+
+test('PL-174 the incident the law really opens is chalked: it carries no anchor yet', t => {
+  const { sim, state, bus, station, player } = bootLaw();
+  t.after(() => sim.dispose());
+  const opened = [];
+  const chalk = [];
+  bus.on('law:incidentOpened', (p) => opened.push(p));
+  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
+  const civilian = sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_scn', hull: 500, radius: 10, mass: 60,
+    pos: { x: station.pos.x + 220, z: station.pos.z + 60 }, data: { trafficRole: 'courier' },
+  });
+  const host = { bus, state, helpers: sim.helpers, ...witnessOps };
+  host._initWitness();
+
+  bus.emit('combat:damage', { attackerId: player.id, targetId: civilian.id, applied: 8, amount: 8, kind: 'energy' });
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].victimAnchor, null);
+  assert.deepEqual(chalk.map((c) => c.witnessId), [civilian.id]);
 });
 
 test('PL-174 a crowded floor does not hide the civilian who saw it', t => {

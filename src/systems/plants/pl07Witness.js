@@ -59,7 +59,10 @@ export const pl07Witness = {
     const on = lifecycle.listen(this);
     on('heat:changed', (p) => this._onHeat(p));
     on('dock:docked', () => this._settleFine());
-    on('sector:exit', () => { this._pending = null; });
+    // An open report belongs to the game and the sector it was witnessed in.
+    for (const name of ['sector:exit', 'game:new', 'game:newGame', 'save:loaded']) {
+      on(name, () => { this._pending = null; });
+    }
   },
 
   _findBus(state) {
@@ -103,7 +106,8 @@ export const pl07Witness = {
     if (!state || !this._pending) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const bus = state.entities && state.entities.get(this._pending.busId);
-    if (!bus || bus.alive === false) {
+    // Ids are recycled: a retired bus's id may now name another body.
+    if (!isBennysBus(bus)) {
       // No bus, no story — the window closes itself.
       this._pending = null;
       this.bus.emit(PL07_STOPPED_EVENT, { reason: 'bus_gone', t: now });

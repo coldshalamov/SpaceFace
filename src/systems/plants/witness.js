@@ -43,16 +43,15 @@ export const witnessOps = {
     }
   },
 
-  /** law:incidentOpened receipt ({attackerId, victimId, victimAnchor:{x,z}, ...}): a civilian saw it. */
+  /** law:incidentOpened receipt ({attackerId, victimId, victimAnchor, ...}): a civilian saw it. */
   _onWitnessIncident(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
-    // Only incidents attributed to the player get chalked; the position is the receipt's
-    // victimAnchor (lawSecurity's publicIncident shape) — there is no pos field.
+    // Only incidents attributed to the player get chalked.
     if (payload.attackerId !== this.state.playerId) return;
-    const pos = payload.victimAnchor && Number.isFinite(payload.victimAnchor.x)
-      && Number.isFinite(payload.victimAnchor.z)
-      ? { x: payload.victimAnchor.x, z: payload.victimAnchor.z }
-      : null;
+    // An incident opens while its victim is alive: victimAnchor is still null then (it marks
+    // the wreck later), so the place is the victim's own.
+    const at = payload.victimAnchor || this.state.entities?.get?.(payload.victimId)?.pos;
+    const pos = at && Number.isFinite(at.x) && Number.isFinite(at.z) ? { x: at.x, z: at.z } : null;
     if (!pos) return;
 
     // Nearest witnessing civilian; a tie goes to the earlier in Map order. Every ship on the floor

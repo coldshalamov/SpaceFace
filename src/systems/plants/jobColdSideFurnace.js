@@ -92,7 +92,8 @@ export const jobColdSideFurnace = {
 
     if (this._done) return;
     const patch = this._patchId != null && state.entities.get(this._patchId);
-    if (!patch || patch.alive === false || !patch.pos) return;
+    // Ids are recycled: once the plate is retired its id may name a body this job must not move.
+    if (!patch || patch.alive === false || !patch.pos || patch.data?.jobTrenchPatch !== true) return;
     if (!patch.vel) patch.vel = { x: 0, z: 0 };
     if (patch.data && patch.data.pinned === true) this._pinned = true;
 

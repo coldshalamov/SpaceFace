@@ -15,11 +15,12 @@ export const PL100_TUNING = Object.freeze({
   yardRangeWu: 320,
 });
 
-function nearPlayerClaim(state, pos, rangeWu) {
+function nearPlayerClaim(state, pos, rangeWu, sectorId) {
   const bodies = state.claims && state.claims.bodies;
   if (!Array.isArray(bodies)) return false;
   for (const body of bodies) {
-    if (!body) continue;
+    // A claim's coordinates mean nothing outside the sector it was made in.
+    if (!body || (body.sectorId && body.sectorId !== sectorId)) continue;
     const x = Number(body.x ?? (body.pos && body.pos.x));
     const z = Number(body.z ?? (body.pos && body.pos.z));
     if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
@@ -68,7 +69,8 @@ export const pl100TheSeedling = {
 
     if (this._planted) return;
     const pod = this._podId != null && state.entities.get(this._podId);
-    if (!pod || pod.alive === false || !pod.pos) return;
+    // Ids are recycled: only the stencilled pod itself may take root and be retired.
+    if (!pod || pod.alive === false || !pod.pos || pod.data?.pl100Seedling !== true) return;
 
     // The gate handoff: hauled across a sector line while close aboard.
     if (sectorId && sectorId !== T.homeSector) {
@@ -78,7 +80,7 @@ export const pl100TheSeedling = {
     if (!this._crossed) return;
 
     // Home: within reach of a claimed yard body (owned by claims.js in state.claims.bodies).
-    if (!nearPlayerClaim(state, pod.pos, T.yardRangeWu)) return;
+    if (!nearPlayerClaim(state, pod.pos, T.yardRangeWu, sectorId)) return;
 
     this._planted = true;
     pod.alive = false;

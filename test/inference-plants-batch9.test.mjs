@@ -399,6 +399,19 @@ test('PL-07: holding the bus on the Line inside the window stops the report', ()
   h.inst.destroy();
 });
 
+test('PL-07: an open report does not follow the pilot into another game', () => {
+  for (const door of ['game:new', 'game:newGame', 'save:loaded']) {
+    const h = boot(pl07Witness, { sectorId: 'sector_ceres_belt' });
+    h.helpers.spawnEntity({ type: 'ship', pos: { x: 300, z: 0 }, data: { transitBus: true } });
+    commitCrime(h);
+    assert.equal(h.bus.find(PL07_WITNESSED_EVENT).length, 1);
+    h.bus.emit(door, {});
+    tick(h.inst, h.state, 19);
+    assert.equal(h.bus.find(PL07_REPORTED_EVENT).length, 0, door);
+    h.inst.destroy();
+  }
+});
+
 test('PL-07: no bus in range means no witness', () => {
   const h = boot(pl07Witness, { sectorId: 'sector_ceres_belt' });
   commitCrime(h);
