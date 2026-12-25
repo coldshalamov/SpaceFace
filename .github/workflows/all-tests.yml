@@ -47,6 +47,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check architecture limits
+        if: matrix.shard == 1
+        run: node scripts/engine/check-arch.mjs --export-commit="$GITHUB_SHA"
+
       - name: Install the browser some tests drive
         run: npx playwright install --with-deps chromium
 

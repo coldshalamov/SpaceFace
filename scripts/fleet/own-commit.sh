@@ -212,6 +212,9 @@ for try in 1 2 3 4 5 6 7 8; do
   wait $RT || { sleep 2; continue; }
   GIT_INDEX_FILE="$IDX" git update-index --add -z --index-info < "$TMPD/entries" || { sleep 2; continue; }
   TREE=$(GIT_INDEX_FILE="$IDX" git write-tree --missing-ok) || { sleep 2; continue; }
+  if [ -f scripts/engine/check-arch.mjs ]; then
+    GIT_INDEX_FILE="$IDX" node scripts/engine/check-arch.mjs --index --base="$OLD" || exit 1
+  fi
   NEW=$(git commit-tree "$TREE" -p "$OLD" -m "$MSG") || { sleep 2; continue; }
   if git update-ref -m "own-commit" HEAD "$NEW" "$OLD" 2>/dev/null; then
     # bring the real index to the new HEAD for these paths only; the working tree is untouched
