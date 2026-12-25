@@ -1688,7 +1688,7 @@ test('preflight same-sector cancellation returns cleanly without stale finalizer
 test('survival preflight prefix error keeps original error and performs current-owner cleanup once', async () => {
   const f = preflightFixture();
   const error = new Error('controlled-prefix-failure');
-  f.values.bindEnvironmentToStandardMaterialsSteps = function* () { throw error; };
+  f.values.resumeAuthoredUpgradeQueueAfterOpening = () => { throw error; };
   await assert.rejects(f.preflight(), actual => actual === error);
   assert.deepEqual(f.marks, ['hold'], 'survival retains its existing unfrozen publication policy');
   assert.equal(f.state.render.liveSectorGpuAdmission, false);

@@ -40,6 +40,29 @@ const near = (actual, expected, label) => {
 const parents = doc => new Map(doc.nodes.flatMap(node => (node.children || []).map(index => [doc.nodes[index].name, node.name])));
 const triangles = (doc, node) => (doc.meshes[node.mesh]?.primitives || [])
   .reduce((sum, primitive) => sum + doc.accessors[primitive.indices ?? primitive.attributes.POSITION].count / 3, 0);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+// Render packages drop triangles with no area once positions are quantized (4552a476f2), by this
+// same exact test. Count those in the release stream, so nothing with area can go missing.
+async function flatFaces(path) {
+  await MeshoptDecoder.ready;
+  const document = await io.read(resolve(root, path));
+  const counts = new Map();
+  for (const node of document.getRoot().listNodes()) {
+    const mesh = node.getMesh() || node.listChildren()[0]?.getMesh();
+    if (!mesh) continue;
+    let flat = 0;
+    for (const primitive of mesh.listPrimitives()) {
+      const at = primitive.getAttribute('POSITION').getArray(), index = primitive.getIndices().getArray();
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => index[i + k] * 3);
+        const u = [0, 1, 2].map(k => at[b + k] - at[a + k]), v = [0, 1, 2].map(k => at[c + k] - at[a + k]);
+        if (u[1] * v[2] === u[2] * v[1] && u[2] * v[0] === u[0] * v[2] && u[0] * v[1] === u[1] * v[0]) flat++;
+      }
+    }
+    counts.set(node.getName(), flat);
+  }
+  return counts;
+}
 // The compiler may keep a semantic carrier and put its drawable in an
 // identity-transform child. Require exactly that shape; never count a random descendant.
 function drawable(graph, node, label) {
@@ -54,7 +77,7 @@ function drawable(graph, node, label) {
 }
 
 for (const [part, key] of parts) {
-  test(`${key}: registered source, compressed release and compiled graph keep exact identity and anatomy`, () => {
+  test(`${key}: registered source, compressed release and compiled graph keep exact identity and anatomy`, async () => {
     const asset = contract.assets[part];
     const sourcePath = `assets/ships/parts/${asset.file}`;
     const releasePath = `assets/ships/release/parts/${asset.file}`;
@@ -80,10 +103,15 @@ for (const [part, key] of parts) {
 
     const source = readGlbJson(bytes(sourcePath));
     const certificate = source.asset.extras.ceresWorkfleet;
-    assert.equal(certificate.geometryContractSha256, digest(bytes('src/data/ceresWorkfleet.js')));
+    // The built hull is the hull physics collides with. Compare the numbers: the certificate's
+    // file hash of the contract moves with any rewording of it, with no dimension changed.
+    assert.deepEqual(certificate.collision.boxes.map(box => [box.name, ...box.centerWU, ...box.sizeWU]),
+      (asset.states?.open ?? asset).boxes.map(box => [box.id, ...vector(box.center), ...vector(box.size)]),
+      'certificate boxes are the contract colliders');
     assert.equal(certificate.sourceScale, 2);
     const sourceParents = parents(source);
     const sourceNodes = new Map(source.nodes.map(node => [node.name, node]));
+    const collapsed = await flatFaces(releasePath);
     for (const path of [releasePath, `${pilot.outputDir}/render.glb`]) {
       const graph = readGlbJson(bytes(path));
       assert.deepEqual(graph.asset.extras.ceresWorkfleet, certificate, 'Full geometry certificate survives compression and compilation');
@@ -94,7 +122,8 @@ for (const [part, key] of parts) {
         const target = targetNodes.get(name);
         assert.ok(target, `${path}: ${name} survives`);
         assert.equal(targetParents.get(name), sourceParents.get(name), `${name}: parent survives`);
-        if (node.mesh !== undefined) assert.equal(triangles(graph, drawable(graph,target,name)), triangles(source, node), `${name}: no downstream simplification`);
+        const dropped = path === releasePath ? 0 : collapsed.get(name) || 0;
+        if (node.mesh !== undefined) assert.equal(triangles(graph, drawable(graph,target,name)), triangles(source, node) - dropped, `${name}: no downstream simplification`);
         if (/^(MOTION_|SOCKET_|SF_)/.test(name)) {
           near(target.translation || [0, 0, 0], node.translation || [0, 0, 0], `${name}: translation`);
           near(target.rotation || [0, 0, 0, 1], node.rotation || [0, 0, 0, 1], `${name}: rotation`);
@@ -219,7 +248,6 @@ for (const [part, key] of parts.filter(([part]) => part !== 'cradle')) {
 
 test('compressed production geometry retains every native solid and both passive-stop faces at each LOD', async () => {
   await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   for (const [part, key] of parts) {
     const asset = contract.assets[part];
     const pilot = pilots.pilots.find(row => row.key === key);
