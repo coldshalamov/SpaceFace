@@ -137,6 +137,11 @@ function repIntentSum(h, reason, factionId) {
     .reduce((sum, e) => sum + (e.p.delta || 0), 0);
 }
 
+/** What the courier desk itself has wired; the wider world can pay bounties and loot meanwhile. */
+const receiptPayCr = (h) => h.events
+  .filter((e) => e.name === 'economy:grantCredits' && e.p.reason === 'the_blackout_courier:receipt')
+  .reduce((sum, e) => sum + e.p.amount, 0);
+
 /** Resulting player truth: credits and standing as the owning systems actually hold them. */
 function snapshot(h) {
   const reps = {};
@@ -211,9 +216,11 @@ function kernelLineOnCourier(h) {
 function fireLatchInput(h) {
   h.state.input.tetherMode = 'nearest';
   h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
-  h.host.step(2);
+  // The press lasts one tick, as the input owner writes it; a second tick would read as F again
+  // and take the line back off.
+  h.host.step(1);
   h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
-  h.host.step(2);
+  h.host.step(3);
 }
 
 function latchCourierViaInput(h) {
@@ -269,7 +276,7 @@ function towBackAndAssertDelivered(h, before) {
   assert.equal(att.targetId, h.w.courierId, 'the live attachment holds the courier');
   h.host.step(30);
   assert.deepEqual(outcomes(h), [], 'the latch alone delivers nothing');
-  assert.equal(snapshot(h).credits, before.credits, 'the latch alone wires no pay');
+  assert.equal(receiptPayCr(h), 0, 'the latch alone wires no pay');
 
   haulTowardBeacon(h);
   h.host.step(60);
@@ -277,8 +284,9 @@ function towBackAndAssertDelivered(h, before) {
     `the courier body was towed back to the beacon (${Math.round(dist(courier.pos, h.w.startPoint))} WU)`);
   assert.deepEqual(outcomes(h), ['delivered']);
   const after = snapshot(h);
-  assert.equal(after.credits, before.credits + BLACKOUT_COURIER.payCr,
+  assert.equal(receiptPayCr(h), BLACKOUT_COURIER.payCr,
     'the desk wired the receipt pay once, on the delivered body');
+  assert.ok(after.credits >= before.credits + BLACKOUT_COURIER.payCr, 'and the pilot holds it');
   assert.equal(repIntentSum(h, 'the_blackout_courier_delivered', 'faction_mts'),
     BLACKOUT_COURIER.repDeliveredMts, 'the desk intent written on delivery');
   assert.equal(repIntentSum(h, 'the_blackout_courier_delivered', 'faction_dmc'),
@@ -509,20 +517,23 @@ test('shortcut: cutting the gap and waiting at the merge catches her where the w
     while (stepped < 30000 && !h.w.caught && outcomes(h).length === 0) {
       player.pos = { ...merge };
       player.vel = { x: 0, z: 0 };
-      h.host.step(10);
-      stepped += 10;
+      // One tick at a time: she drifts on after the cut-off, so read her where the block caught her.
+      h.host.step(1);
+      stepped += 1;
     }
-    assert.ok(dist(courier.pos, startPos) > 400,
-      `she flew the wide bend to the merge (${Math.round(dist(courier.pos, startPos))} WU)`);
+    // A hull far from the pilot is folded away and rebuilt on approach: read the one on screen.
+    const hull = h.ent(h.w.courierId);
+    assert.ok(dist(hull.pos, startPos) > 400,
+      `she flew the wide bend to the merge (${Math.round(dist(hull.pos, startPos))} WU)`);
     assert.ok(h.w.maxFleeWu >= BLACKOUT_COURIER.minFleeWu,
       `her untethered flee was banked (${Math.round(h.w.maxFleeWu)} WU)`);
     assert.equal(h.w.caught, true, 'the stationed player cut her off at the merge');
     assert.equal(h.w.caughtRoute, 'shortcut', 'caught by the shortcut, not the tail');
-    assert.ok(dist(courier.pos, merge) <= BLACKOUT_COURIER.interceptWu,
+    assert.ok(dist(hull.pos, merge) <= BLACKOUT_COURIER.interceptWu,
       'her body is at the merge where the block was');
-    assert.match(courier.data.scanLabel, /CUT OFF AT THE SHORTCUT MERGE/);
+    assert.match(hull.data.scanLabel, /CUT OFF AT THE SHORTCUT MERGE/);
     assert.deepEqual(outcomes(h), [], 'the cut-off alone resolves nothing');
-    assert.equal(snapshot(h).credits, before.credits, 'the cut-off alone pays nothing');
+    assert.equal(receiptPayCr(h), 0, 'the cut-off alone pays nothing');
 
     towBackAndAssertDelivered(h, before);
   } finally { h.host.dispose(); }
@@ -577,11 +588,11 @@ test('long tow: a tow still running past the blackout deadline is not lost, and 
 
     // Hold station on the tow, on the line, well past the original deadline.
     const player = playerEnt(h);
+    player.vel = { x: 0, z: 0 };
     let held = 0;
     while (h.state.simTime < originalDeadline + 30 && held < 60000) {
+      // The pilot sits on the line and lets it be; re-placing the ship each step drags the pair away.
       if (!kernelLineOnCourier(h)) latchCourierViaInput(h);
-      player.pos = { x: courier.pos.x + 70, z: courier.pos.z };
-      player.vel = { x: courier.vel.x || 0, z: courier.vel.z || 0 };
       h.host.step(10);
       held += 10;
     }
