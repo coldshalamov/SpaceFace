@@ -9,6 +9,7 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { HAUL } from '../src/data/haul.js';
 import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
 // Just too slow for a wall to knock a ship off the haul.
@@ -359,4 +360,14 @@ test('the crane\'s billet goes with its round, on the Rope or not', async t => {
   h.bus.emit('run:waveCleared', { wave: 11 });
   h.step(2);
   assert.deepEqual([billet.alive, billets().length, state.player.tether.active], [false, 0, false]);
+});
+
+test('round one stands with every shop jaw live and the spilled crate on the floor', async t => {
+  const h = await boot(t);
+  const { toyIds } = h.runtime.getSystem('survivalArena').diagnostics();
+  assert.equal(FOUNDRY_SHOP_PRESS_IDS.length, 20);
+  // A jaw the room does not carry still clamps on screen and crushes nothing.
+  assert.deepEqual(toyIds.filter(id => id.startsWith('foundry_shop_press_ram_')).sort(),
+    FOUNDRY_SHOP_PRESS_IDS.map(id => 'foundry_shop_press_ram_' + id).sort());
+  assert.ok(h.crate, 'the crate the first lesson ropes');
 });

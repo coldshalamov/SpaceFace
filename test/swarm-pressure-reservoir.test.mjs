@@ -182,6 +182,7 @@ for (const seed of SEEDS) {
       tick(h, 1);
     }
     tick(h, 480);
+    assert.deepEqual([h.state.run.wave, h.state.run.phase], [3, 'active'], 'the walk reached round three');
     const before = liveHostiles(h).length;
     assert.ok(before >= SWARM_CLEAR_KILLS + 3, `round three is a swarm (${before})`);
 

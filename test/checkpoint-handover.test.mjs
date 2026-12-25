@@ -68,6 +68,7 @@ test('a queued pre-handover checkpoint cannot overwrite the new run exit save', 
   const oldCampaign = instance._campaignId;
   const keepBytes = await h.stored(oldCampaign, 'keep');
   assert.equal(instance.requestAutosave('handover', { force: true }), true);
+  assert.equal(queue.length, 1, 'the checkpoint really is waiting');
 
   bus.emit('game:new', {});
   bus.emit('game:newGame', {});
@@ -83,6 +84,18 @@ test('a queued pre-handover checkpoint cannot overwrite the new run exit save', 
   assert.equal(await h.stored(newCampaign, 'auto'), autoBytes, 'stale checkpoint kept its hands off the exit save');
   assert.deepEqual(await h.slots(oldCampaign), ['keep'], 'and wrote nothing into the old run');
   assert.equal(await h.stored(oldCampaign, 'keep'), keepBytes);
+});
+
+// The control for the case above: the same wait with no handover does write.
+test('a queued checkpoint with no handover reaches the auto slot', async t => {
+  const h = await harness(t);
+  const { instance, queue } = h;
+  await h.write('keep', { reason: 'seed' });
+  assert.equal(instance.requestAutosave('handover', { force: true }), true);
+  // Capture and write are two hops; the bound stops a calm-gate retry from looping here.
+  for (let hop = 0; hop < 4 && queue.length; hop++) for (const run of queue.splice(0)) await run();
+  assert.equal(queue.length, 0, 'the checkpoint finishes without retrying');
+  assert.deepEqual(await h.slots(instance._campaignId), ['auto', 'keep']);
 });
 
 // Writes and reads share one queue in the order they were pressed, so a write accepted before Load

@@ -232,6 +232,21 @@ test('the ring gate passes a stone shadow — the bolt dies in the wall before i
   assertRingAllows(state, shooter, target, 'the wall stone is the first thing on the lane');
 });
 
+// The control: the cases above end in a held shot, so this one shows the same hostile can fire here.
+test('the same hostile fires with the gallery beside it and nothing on the lane', () => {
+  const state = flightState();
+  const { entities, mouth } = gallery();
+  const shooter = ship(10, 1, mouth.pos.x - 70, mouth.pos.z - 400, combatAI());
+  const target = ship(20, 0, mouth.pos.x + 400, mouth.pos.z - 400, null);
+  state.playerId = target.id;
+  install(state, [shooter, target, ...entities]);
+
+  applyAIFiringIntent(firingDecision(shooter.id, target.id), state);
+
+  assert.equal(shooter.data.intent.fire, true);
+  assert.equal(shooter.data.intent.fireBlockReason, null);
+});
+
 test('the gate replays the real cascade — the fuse chain can still reach a hull off the first ring', () => {
   const { entities, mouth, wick1 } = gallery();
   // Sanity on the authored grammar the gate consumes: mouth heading 0 hits the next wick

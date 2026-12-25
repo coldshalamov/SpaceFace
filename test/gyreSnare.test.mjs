@@ -2590,7 +2590,7 @@ test('save:loaded mid-launch retires the beam but the ball keeps its deadline an
 
 test('docking with the ball held lets it go, so undocking throws nothing', async () => {
   const t = await bootPhysics();
-  rock(t.sim, T.mawDist, 0);
+  const ball = rock(t.sim, T.mawDist, 0);
   hold(t);
   for (let i = 0; i < 10; i++) { t.state.input.actions.gyreSnare = true; t.sim.step(); }
   assert.equal(t.sys._rt.phase, 'holding');
@@ -2601,6 +2601,8 @@ test('docking with the ball held lets it go, so undocking throws nothing', async
   t.state.input.actions.gyreSnare = false;
   t.sim.step();
   assert.equal(t.sys._rt.phase, 'off', 'no bowl on the way out of the station');
+  assert.equal(ball.alive, true, 'the ball is set down, not spent');
+  assert.equal(ball.data.gyreLaunched, undefined, 'and never marked thrown');
   t.cleanup();
 });
 

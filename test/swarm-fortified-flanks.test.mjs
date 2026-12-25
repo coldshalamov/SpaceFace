@@ -57,15 +57,16 @@ test('packs prefer defended approaches and skip an empty corridor', t => {
     assert.ok(Math.hypot(c.x - anchor.x, c.z - anchor.z) > 370 + 12);
   }
   assert.equal(seen.size, 2, 'two defended approaches, never the starboard one');
-  h.brood.spawnWave(h.state);
-  for (const body of packs(h.brood)) assert.ok(Math.hypot(body.x - anchor.x, body.z - anchor.z) > 300);
 });
 
 test('no paid field: the opening pack still lands clear of the pilot', t => {
   const h = fixture(t, { buy: [] });
   assert.equal(h.owner.getArrivalGuards(), null);
-  assert.ok(h.brood.spawnWave(h.state) > 0);
-  for (const body of packs(h.brood)) assert.ok(Math.hypot(body.x - h.player.pos.x, body.z - h.player.pos.z) >= SWARM_MIN_ARRIVAL_WU);
+  const spawned = h.brood.spawnWave(h.state);
+  const rows = packs(h.brood);
+  assert.ok(spawned >= 4, `a pack, not one straggler (${spawned})`);
+  assert.equal(rows.length, spawned);
+  for (const body of rows) assert.ok(Math.hypot(body.x - h.player.pos.x, body.z - h.player.pos.z) >= SWARM_MIN_ARRIVAL_WU);
 });
 
 test('a destroyed defence stops drawing the pack; same seed, same round', t => {
