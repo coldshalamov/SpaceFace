@@ -5,20 +5,17 @@
 // asset-gated flight path, and proves the setup panel keeps its actions visible while only its
 // content body scrolls at the supported desktop viewports.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { createServer as createNetServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Serves the save drawer as the launchers do. Without it the title cannot list saves, so the Adventure
+// door asks which campaign instead of opening New Game.
+import { startBenchServer } from './lib/benchServer.mjs';
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 
-const require = createRequire(import.meta.url);
-const { createGameServer } = require('./lib/gameServer.cjs');
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PLAYER_STORE_DIR = mkdtempSync(join(tmpdir(), 'sf-new-game-layout-'));
 const OUT_DIR = join(ROOT, '.devshots', 'alpha', 'm1-new-game-layout');
 const ARGUMENTS = new Set(process.argv.slice(2));
 const FORCE_RECORD_RED = ARGUMENTS.has('--force-record-red');
@@ -56,7 +53,7 @@ let browser = null;
 const results = [];
 
 try {
-  server = await startFreshServer();
+  server = await startBenchServer();
   browser = await chromium.launch({ headless: HEADLESS });
 
   for (const viewport of VIEWPORTS) {
@@ -146,8 +143,7 @@ try {
   }
 } finally {
   if (browser) await browser.close().catch(() => {});
-  if (server && server.kill) await server.kill().catch(() => {});
-  try { rmSync(PLAYER_STORE_DIR, { recursive: true, force: true }); } catch (_) {}
+  await server?.close().catch(() => {});
 }
 
 const failures = results.flatMap((result) => result.errors.map((message) => ({
@@ -473,48 +469,6 @@ async function waitForBootOverlayGone(page) {
     const style = getComputedStyle(overlay);
     return style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) <= 0.01;
   }, null, { timeout: 20000 }).catch(() => {});
-}
-
-async function startFreshServer() {
-  const port = await findFreePort(8160);
-  const baseUrl = `http://127.0.0.1:${port}/`;
-  const gameServer = createGameServer({ root: ROOT, async: true, playerStoreDir: PLAYER_STORE_DIR });
-  await new Promise((resolve, reject) => {
-    const onError = (error) => {
-      gameServer.off('listening', onListening);
-      reject(error);
-    };
-    const onListening = () => {
-      gameServer.off('error', onError);
-      resolve();
-    };
-    gameServer.once('error', onError);
-    gameServer.once('listening', onListening);
-    gameServer.listen(port, '127.0.0.1');
-  });
-  return {
-    baseUrl,
-    kill: () => new Promise((resolve, reject) => {
-      if (!gameServer.listening) { resolve(); return; }
-      gameServer.close((error) => error ? reject(error) : resolve());
-    }),
-  };
-}
-
-async function findFreePort(start) {
-  for (let port = start; port < start + 100; port++) {
-    if (await isPortFree(port)) return port;
-  }
-  throw new Error('no free port found for New Game layout check');
-}
-
-function isPortFree(port) {
-  return new Promise((resolve) => {
-    const probe = createNetServer();
-    probe.once('error', () => resolve(false));
-    probe.once('listening', () => probe.close(() => resolve(true)));
-    probe.listen(port, '127.0.0.1');
-  });
 }
 
 function assertRedArtifactsWritable() {

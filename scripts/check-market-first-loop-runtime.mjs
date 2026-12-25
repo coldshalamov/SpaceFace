@@ -108,7 +108,7 @@ try {
   assert.ok(seeded && seeded.cmdtyId, 'probe should find a live commodity to seed route intel');
 
   // re-render market so routes pick up the seeded intel
-  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="factions"]');
+  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="bar"]');
   await domClick(page, '[data-screen="station"] .sx-dock [data-nav="market"]');
   await page.waitForTimeout(200);
 

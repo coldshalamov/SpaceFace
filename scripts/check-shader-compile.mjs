@@ -30,8 +30,11 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+// Serves the save drawer as the launchers do. Without it the title cannot list saves, so the Adventure
+// door asks which campaign instead of opening New Game.
+import { startBenchServer } from './lib/benchServer.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { createPhaseClock, raceStartupFailure, startupFailureFromConsole } from './lib/shaderCompileBoot.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -58,7 +61,7 @@ let context = null;
 let exitCode = 0;
 
 try {
-  server = await acquireVisualProbeServer({ root: ROOT });
+  server = await startBenchServer();
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch({
     headless: true,
@@ -288,7 +291,7 @@ try {
 } finally {
   await context?.close().catch(() => {});
   await browser?.close().catch(() => {});
-  await server?.release?.().catch(() => {});
+  await server?.close().catch(() => {});
 }
 
 process.exit(exitCode);
@@ -301,10 +304,9 @@ async function bootToFlight(page) {
   const splash = page.locator('#cinematic-splash');
   if (await splash.isVisible().catch(() => false)) await page.keyboard.press('Space');
   await page.locator('[data-screen="mainMenu"]').waitFor({ state: 'visible', timeout: 60_000 });
-  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click();
-  await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
+  await pressNewGame(page);
   phaseClock.mark('menu-to-new-game');
-  await page.getByRole('button', { name: 'Launch', exact: true }).click();
+  await page.locator('.sf-ng-launch').click();
   // Gate on flight mode only. This check is about pipeline integrity, so it must NOT depend on
   // authored-asset readiness — see the D11 predicate correction in
   // scripts/lib/professionalTravelPublicRoute.mjs for why an asset-readiness condition does not
