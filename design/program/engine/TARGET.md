@@ -142,8 +142,10 @@ with no new layer beside it. For rocks, `drawn` already exists as `readAsteroidD
 | `load(asset, {blocking}) -> record` | One record per asset, shared by all callers | `admitAuthoredAssetTask`, `createAssetResidencyRegistry` |
 | `add(base, life, {cast, receive, order}) -> handle` | One drawn part of a record, a generated recipe or an effect's own mesh. `life` is a token the core only compares | `instanceLayer/`, `partsLibrary.js` |
 | `pose(handle, matrix)` | Move it | same |
-| `look(handle, row)` | The per-instance row `writeSurface` packs today (`instanceAppearance.js`). Never makes a material | same |
-| `drawn(handle, out) -> boolean` | Is it on screen, and with which matrix | same |
+| `look(handle, row)` | The per-instance numbers: the row `writeSurface` packs for hulls and crowd parts, three in `instanceColor` for rocks. Never makes a material | same |
+| `show(handle, on)` | Hide a part and bring it back without freeing it | same |
+| `drawn(handle, out) -> boolean` | Is it on screen, and with which geometry and matrix. A detail switch can change the geometry | same |
+| `parts(life, visit)` | Every handle of one body, for a pass that redraws it with no ray | same |
 | `hit(handle, ray, out) -> boolean` | Nearest drawn surface: point, normal, geometry and the matrix on screen, so a mark can lie on its triangles | same |
 | `remove(handle)` | The one way to free. Safe twice. Shared data drops by count | same |
 
@@ -153,11 +155,19 @@ What the calls must carry:
 
 - **Moving parts.** A handle is one rigid part; the loader refuses skins and morphs. Motion code
   keeps the joints and calls `pose` for each part that moved. Sockets stay record data.
-- **Paint and damage.** The row holds paint colour, roughness, metalness, emissive, environment
-  strength, accent, wear, lamp phase, flash colour, frost, rim, seam and strike. `writeSurface`
-  reads the paint values from a source material; they become row numbers, so no material exists
-  only to carry them. A part that borrows a private material to flash (`hullHitFlash.js`) gets a
-  row before it moves over.
+- **Paint and damage.** The hull and crowd row holds paint colour, roughness, metalness, emissive,
+  environment strength, accent, wear, lamp phase, flash colour, frost, rim, seam and strike.
+  `writeSurface` reads the paint values from a source material; they become row numbers, so no
+  material exists only to carry them. A part that borrows a private material to flash
+  (`hullHitFlash.js`) gets a row before it moves over. The pool owns the packing. Rocks never
+  get that row (`fittingSurface` refuses them): rim, flash and frost are three numbers in
+  `instanceColor` (`plowRim.js`), and pulsing pickups put their glow there too.
+- **Whole bodies.** The slow-time mask (`compositeSlowTime.js`), the hover rim
+  (`objectHoverFeedback.js`), frost (`statusMatterVfx.js`) and scorch marks (`contactMarks.js`)
+  read every part's geometry and drawn matrix. They use `parts` and `drawn`, not a child walk.
+- **Hidden parts.** `hlod.js` drops fine detail at range through `poolLeafVisible`; that is `show`.
+- **Textures.** Flipbook sprites, `vfx.js`, painted planets, deep sky plates and stage decks bind
+  a texture before it decodes, so a texture record carries its `THREE.Texture` from the request.
 - **Glass.** Transparent draws are never pooled: one draw each, sorted, with the order set at
   `add`. The rock pool already refuses them.
 - **Shadows.** Cast and receive belong to a mesh in three.js, so they are part of the pool key.
@@ -210,13 +220,19 @@ The only answer about a whole picture is the requirement verdict: `pending`, `re
 `retry` or `back`. Launch and Continue block on it. A sector jump asks in the background
 and draws nothing unready. Do not add another flag. Slices retire `picture.ready`,
 `picture.prepared`, `census.requiredPackageAdmission`, `sessionLiveSectorCookedId` and
-`_firstPresentGpuReady`, and fold `pipelinesPending`, `geometryPending` and
-`RESIDENCY_HELD` into one core hide flag.
+`_firstPresentGpuReady`. Some steer live branches: `picture.prepared` gates mesh streaming, so
+it moves onto the verdict, and `sessionLiveSectorCookedId` picks the keep-GPU route, so it
+becomes the sector lease (slice 6).
+
+`pipelinesPending`, `geometryPending` and `RESIDENCY_HELD` become one core-owned hold that
+counts and keeps each reason. Compile holds are ref-counted (`createAppearanceHolds`), a
+residency hold restores the visibility it found, and late uploads and late compiles are
+reported apart.
 
 ### 5.4 Master materials
 
 Families follow `sharedMaterialRoles.js` and the baked table
-(`flightPrograms.generated.js`, 57 programs of `FLIGHT_PROGRAM_BUDGET` 64):
+(`flightPrograms.generated.js`, 61 programs of `FLIGHT_PROGRAM_BUDGET` 64, so three free):
 
 - Painted (hull, station): `illustrated*`, `body*`, `steel`, `tool`, `diffuse`.
 - Rock: `triplanar*` and the common-rock geology patch.
@@ -231,6 +247,10 @@ A new look is a texture or number on a family. A new program is a `programTable.
 Every slice deletes its old path as it lands, lowers net lines, adds no draw calls or
 programs, matches stills recorded before it and shows any new look in motion. Speed claims
 need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish their work.
+
+Before deleting a symbol, `git grep` it in `src`, `scripts` and `test`: the program bake
+(`scripts/engine/flight-programs.mjs`) and the probes import render modules directly. After
+adding or removing a module, rebuild the startup graph (`node scripts/gen-game-graph-waves.mjs`).
 
 1. **Rocks**, in two landings.
    **1a** deletes the unreachable rock surface family (`rockFamilyLibrary.js`, its load,
@@ -252,16 +272,30 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
 3. **One free path.** Move `disposeDetachedObject` out of `partsLibrary.js`; delete the
    eight `dispose*Visual` walkers in `characters/`. Keep Rubric's skin release.
 4. **Rocks under one owner.** `add` and `remove` replace the four
-   `registerAsteroidBaseLeaf` sites, `rekeyAsteroidInstanceEntity` and reads of
-   `asteroidInstanceAdopted` outside the pool. Upload proof moves to the core's `WeakMap`.
-   Needs 1a, 1b and 3.
-5. **One seal and publish.** `prepareExactPicture` and `prepareMobileOpeningFirstPicture`
-   (the desktop Adventure path despite its name) become one; Swarm stops sealing twice; the
-   three hide flags become one. Needs a real launch of each door before and after.
+   `registerAsteroidBaseLeaf` sites in `src/render` and `rekeyAsteroidInstanceEntity`. The
+   program bake and `scripts/lib/renderProbes.mjs` register rocks too, so they change in the
+   same commit. `asteroidInstanceAdopted` is not only a rock flag: `bodyArchetypes.js` writes
+   it on pooled pickup and hardware leaves, which `readAsteroidDraw` does not know. So `drawn`
+   answers for crowd leaves too, then `bodyArchetypes.js` stops writing the flag and the reads
+   outside the pools go. Geometry and instance upload proof (`spacefaceGpuResident`,
+   `spacefaceGeometryResident`, the `__sfInstanceResident*` fields) moves to the core's
+   `WeakMap`. Needs 1a, 1b and 3.
+5. **One seal and publish.** `prepareMobileOpeningFirstPicture` (the desktop Adventure path
+   despite its name) repeats `prepareExactPicture`. After 2, `waitForOpeningFirstPicture` is
+   the only caller of `prepareLiveSectorBeforeFlight`, so the sector body never seals and the
+   outer wait seals once. The nested function, `exactOpeningReceipts`, `deferPublication` and
+   `nestedUnderOuterWait` go; its graphics health check moves to the one seal. Swarm seals twice because its body calls
+   `prepareOpeningFirstPicture` and returns no receipt; that call also attaches the pools its
+   later sweep compiles, so move the sweep after the one seal or keep only the attach. The
+   three hide flags become one hold (5.3). Needs 2, and a real launch of each door before and
+   after.
 6. **One sector preparation body**, blocking or background, with one owner of sector leases
    (LOAD-34 is nearest). Replaces the three bodies in `prepareLiveSectorBeforeFlight` and the
-   copy in `sectorArrival.js`. First check at runtime that page-side arrival providers ever
-   run; the simulation is in the worker, so they may be dead.
+   copy in `sectorArrival.js`. Page-side arrival providers never run: every
+   `sectorCookProviders` registration is in `src/systems/` and `presentationRegistry.js` loads
+   none of those systems, so delete the provider loops and the `!laneCommandSink()` rock
+   promotion. Keep the rest of `createSectorEnterMaterializer`: a hard jump runs it for its
+   mesh teardown and builds, GPU cook and pool seal.
 7. **Warm-up from the program table only.** Delete the stand-in groups
    (`createCanonicalShaderWarmupGroup`, `createLateCombatPipelineWarmupGroup`,
    `addOpticCellPipelineWarmup`, `addCommonRockPipelineWarmup`,
@@ -272,8 +306,9 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
    `addCommonRockPipelineWarmup` returns a mesh.
 
    The other stand-ins in `precompile.js` all go too. Decided 2026-12-25 by compiling each one
-   headless against the 57 declared programs. That shows program links only, so the fight above
-   still judges uploads and held draws.
+   headless against the declared programs. That shows program links only, so the fight above
+   still judges uploads and held draws. The programs they lacked landed in 5d1b29b8fb (table 61
+   of 64), and `test/flight-program-table.test.mjs` fails if one of those would link late.
    - **Delete, already in the table:** weapon projectiles; beams; authored opaque; the bomb
      and action meshes; ship aux (the shield bubble); late world's wormhole (with
      `retainedWormholePipeline` and its use in `flightCook.js`) and 47A spindle.
@@ -281,25 +316,36 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
      sheen, iridescence, anisotropy, clearcoat or specular maps and object-space normals. No
      code sets any of these on a material, and of 1,577 ship, place, works and VFX model files
      none the game loads carries them.
-   - **Delete after rows:** the VFX salvo. The meshes of `createEmergentPrimitivePools` and
-     `EmergentPayloadPresentation` are first made in flight and need five programs the table
-     lacks. Its plain plow-rim specimen needs no row, since real rimmed rocks are in the table.
-     The gas, density and plume-noise waits beside the salvo serve only it.
-   - **Delete after rows:** the Adventure title probes (`precompileAdventureOpeningPipelines`).
-     Only `GatePortal` and `GateLens` are missing from the table. The probes also vouch for
-     hulls to the lean in-flight check (`feedManifestProofFromPrecompile`), so move that proof
-     to the table link first.
-   - With `SF_OpticFacet_Dead_v1` from the optic cell above, that is eight programs for seven
-     free slots (`FLIGHT_PROGRAM_BUDGET` 64), so at least one must share an effect family. The
-     canonical group's batched program needs no row: every live `BatchedMesh` draws a surface
-     lease's material.
-   - Then `precompileGlobalPipelines` and `titlePipelineWarm.js` go. Keep the mesh builders
-     that `scripts/engine/flight-programs.mjs` bakes rows from.
-8. **One texture cache.** Keep `textureBank.js`; delete the second sharing table and
-   `dispose` wrapper in `imageSourceDedupe.js`; loose loads go through `load`. Needs 2.
-9. **One material lease.** The caches in `visualResources.js`, `partsLibrary.js`,
-   `visualOverrides.js` and `arenaFinish.js` become `createSurfaceMaterialLease`; the
-   after-load key repair (`canonicalizeObjectSurfaceProgramKeys`) goes. Needs 7.
-10. **Hull part pools**, last. Delete `allocateInstance`, `createInstanceChunk`,
-    `releaseInstanceSlot` and `retireInstancePoolIfEmpty` once the crowd ranges seat every
-    hull. Needs 3 and 4.
+   - **Delete, rows landed:** the VFX salvo and the gas and density waits beside it. Keep
+     `createVfxPrecompileSalvo`, which the bake draws rows from. Its plain plow-rim specimen
+     needs no row, since real rimmed rocks are in the table.
+   - **Delete, rows landed:** the Adventure title probes
+     (`precompileAdventureOpeningPipelines`). They also vouch for hulls to the lean in-flight
+     check (`feedManifestProofFromPrecompile`), so move that proof to the table link first.
+   - Then `precompileGlobalPipelines` and `titlePipelineWarm.js` go. The canonical group's
+     batched program needs no row: every live `BatchedMesh` draws a surface lease's material.
+     Keep the mesh builders the bake uses; `precompile.js` also keeps the runtime helpers the
+     renderer imports from it.
+8. **One texture cache.** Keep `textureBank.js`. The bank still reads the sharing table in
+   `imageSourceDedupe.js` (`sharedImageSourceEntry`) and hears of disposals through its
+   `dispose` wrapper (`setImageBankApi`), and GLB decoding shares through the same table
+   (`assetLoader.js`, `embeddedKtx2Textures.js`, `renderPackageLoader.js`). Move the table and
+   disposal tracking into the bank, then delete the wrapper; loose loads go through `load`.
+   Needs 2.
+9. **One material lease.** `createSurfaceMaterialLease` is for pooled carriers: it wraps the
+   source in a shader that reads per-instance numbers, and `supportsSurface` keeps out glass,
+   `polygonOffset` trims, physical and unlit materials. So the material caches in
+   `visualResources.js`, `partsLibrary.js`, `visualOverrides.js` and `arenaFinish.js` become one
+   descriptor-keyed cache for directly drawn materials in `materials/registry.js`, not tied to
+   a scene (ship previews are other scenes). The lease stays for pools and the geometry caches
+   stay. The key repair (`canonicalizeObjectSurfaceProgramKeys`) then goes: set the key where a
+   material is decoded, made or cloned (`materialClone.js` already does), and drop the bake's
+   call in the same commit. Needs 7.
+10. **Hull part pools**, last. The crowd ranges refuse much that `allocateInstance` seats:
+    stations (`crowdBodyType`), kit-part proxies, packaged pooled leaves, and fan, turret,
+    decal, plume and animated parts; they have no `spacefacePoolStatus` lamp colour either.
+    Seat these first (drawing them one by one would add draw calls) and move frost off
+    `visitAuthoredInstancePoolOwnerSlots` onto `parts`. Then delete `allocateInstance`,
+    `createInstanceChunk`, `releaseInstanceSlot`, `retireInstancePoolIfEmpty` and the pool
+    probes (`authoredInstancePoolProbes.js`). `standInBatch.js` marks proxies too, so their
+    readers stay. Needs 3 and 4.
