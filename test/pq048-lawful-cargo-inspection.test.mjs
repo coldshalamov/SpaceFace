@@ -172,9 +172,9 @@ test('a spoof the patrol sees through is said out loud', () => {
   fixture.state.player.lawfulInspection.active.spoofChance = 1e-9;
   fixture.bus.emit('lawfulInspection:choose', { caseId: active.id, choice: 'spoof', source: 'test' });
   assert.deepEqual(toasts.filter((t) => /forged manifest detected/.test(t.text)).map((t) => t.kind), ['warn']);
-  // The weir reads a hold in passing and has no card at all.
+  // A weir read is reported by the scan's own clear, waived or seizure notice.
   fixture.bus.emit('law:voice', { id: 'law:weir-read:helios_weir', text: 'CUSTOMS CORRIDOR: manifest read.' });
-  assert.equal(toasts.at(-1).text, 'CUSTOMS CORRIDOR: manifest read.');
+  assert.equal(toasts.some((t) => /CUSTOMS CORRIDOR/.test(t.text)), false);
   // Lines a card already shows stay on the card.
   fixture.bus.emit('law:voice', { id: 'lawful-inspection:bribed:x', text: 'Move along.' });
   assert.equal(toasts.some((t) => t.text === 'Move along.'), false);
