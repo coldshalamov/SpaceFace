@@ -4354,8 +4354,7 @@
   "design": "Move scalar helpers and omitted-life handling to renderTable with explicit stride. Switch presentationWorld, renderer, pose recorder, tools and imports together. Delete PSE1 codec selection while preserving the committed picture host and all groups. Leave input and outcome receipts on their ordered channels.",
   "deletes": [
     "src/core/simPoseTable.js",
-    "src/render/renderer.js:getActivePoseFeed",
-    "src/core/wholeSimBrowserWorker.js:poseWriter"
+    "src/render/renderer.js:getActivePoseFeed"
   ],
   "check": "Check all live imports resolve and a held frame retains the exact admitted pair through a delayed publication.",
   "dependsOn": [
@@ -4385,7 +4384,8 @@
     "2026-12-16: links that existed only because two rows edit the same file were removed; the picker file lock serialises them.",
     "DRAW-7 deletes feedFromPoseTable.js, the last tool importer of the PSE1 pose table, first. The TIME-21 link was only the shared poseAgeRecorder.js, now serialised by file.",
     "Lands after the STRUCT-20 renderer.js carve (shadow policy and Foundry set move first).",
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-8-HOME, LIFE-8-RETIRE (7 src files plus the graph; the readers and the writer can move separately because simPoseTable.js can re-export the moved names for one step. All twelve dependencies have landed. LIFE-8-HOME touches 5 src files because simPoseTable.js only gains one-line re-exports; LIFE-8-RETIRE edits 2 src files by hand, deletes simPoseTable.js and regenerates the 2 graph files)."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-8-HOME, LIFE-8-RETIRE (7 src files plus the graph; the readers and the writer can move separately because simPoseTable.js can re-export the moved names for one step. All twelve dependencies have landed. LIFE-8-HOME touches 5 src files because simPoseTable.js only gains one-line re-exports; LIFE-8-RETIRE edits 2 src files by hand, deletes simPoseTable.js and regenerates the 2 graph files).",
+    "2026-12-25: removed src/core/wholeSimBrowserWorker.js:poseWriter from deletes (already removed by b9a3e974da); simPoseTable.js and renderer.js:getActivePoseFeed still survive."
   ],
   "verify": {
     "ok": true,
@@ -9826,7 +9826,8 @@
   "wave": 20,
   "plannedWave": 20,
   "leadNotes": [
-    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-W2-INIT, LIFE-W2-WORKER (10 src files, but the boot gate it asks for already exists (main.js:217-229 throws BootCapabilityError from readBootCapability before player state), so main.js, bootCapability.js and runtimeWorkerUrls.js need no edit; the real work is choosing shared-only at init, then deleting the worker and lane transfer paths)."
+    "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): split into LIFE-W2-INIT, LIFE-W2-WORKER (10 src files, but the boot gate it asks for already exists (main.js:217-229 throws BootCapabilityError from readBootCapability before player state), so main.js, bootCapability.js and runtimeWorkerUrls.js need no edit; the real work is choosing shared-only at init, then deleting the worker and lane transfer paths).",
+    "2026-12-25: all 8 listed deletions were landed by b9a3e974da (One transport for flight data: the render table and the event ring); closed on the board."
   ],
   "verify": {
     "ok": true,
@@ -33068,15 +33069,15 @@
       "design": "simLaneMain.js: import RENDER_POSE_ROW_STRIDE, applyPosePlayerScalars and setActiveRenderFeed from ./renderTable.js instead of simPoseTable.js (:44-49); delete poseReader = createPoseTableReader() (:789) and every codec choice that falls back to it: (rosterFromTable ? renderTableReader : poseReader) at :888-889, :1485 and :3832 always read renderTableReader. wholeSimBrowserWorker.js: delete the createPoseTableWriter import (:24) and the PSE1 fallback writer at :1603-1604; delete the poseWriter variable (:42): in transfer-roster mode it only ever aliased renderTableWriter (:230, :273, :285, :1603), so the transfer pump (:73-83), the write at :313 and poseTableOwnsTransforms at :746 use renderTableWriter directly (guarded by transferRoster where they were). git rm src/core/simPoseTable.js; regenerate the graph with node scripts/gen-game-graph-waves.mjs; drop 'simPoseTable' from the snapshot-publication seeds in scripts/engine/inventory.mjs:199, its row in scripts/lib/wallTimeGuard.mjs:64 and its entry in scripts/engine/ratchets.json:1043. Preserve the committed picture host and all render-table groups (beams, tether, projectiles). Update the two tests to drive the render-table path and add one case: a delayed publication keeps the exact admitted pair. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/core/simLaneMain.js,src/core/wholeSimBrowserWorker.js,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js -- node --test test/pose-table-combat-coverage.test.mjs test/live-pose-publication.test.mjs test/worker-delayed-consumer.test.mjs. node scripts/gen-game-graph-waves.mjs --check passes; the Grep tool finds no simPoseTable, PSE1 or createPoseTableWriter under src/.",
       "deletes": [
-        "src/core/simPoseTable.js",
-        "src/core/wholeSimBrowserWorker.js:poseWriter"
+        "src/core/simPoseTable.js"
       ],
       "firmness": "direct",
       "tagAliases": [
         "FND:LIFE-8-RETIRE"
       ],
       "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
+        "2026-12-25: removed src/core/wholeSimBrowserWorker.js:poseWriter from deletes (already removed by b9a3e974da); src/core/simPoseTable.js still survives."
       ],
       "outcome": "A held frame (pause, focus loss, a delayed worker publication) keeps showing exactly the pair of ticks the lane admitted; there is one picture codec instead of two."
     },
@@ -33299,7 +33300,8 @@
         "FND:LIFE-W2-INIT"
       ],
       "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
+        "2026-12-25: sabExplicit and spillOnly were removed by b9a3e974da (One transport for flight data: the render table and the event ring). Note: main.js already gates missing SharedArrayBuffer with BootCapabilityError before buildSimInitParts runs; buildSimInitParts itself does not throw."
       ],
       "outcome": "Every player launch runs on the one shared transport; a browser without isolation, shared memory or WebGL2 gets the existing plain recovery panel before anything loads."
     },
@@ -33347,7 +33349,8 @@
         "FND:LIFE-W2-WORKER"
       ],
       "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
+        "2026-12-25: all 6 listed worker/lane transfer symbols were removed by b9a3e974da (One transport for flight data: the render table and the event ring)."
       ],
       "outcome": "Nothing visible changes: the second, unused player roster path is gone, so input through ring wrap, spill and a delayed outcome acknowledgement runs on one path."
     },
