@@ -17,7 +17,9 @@ import { getLoadSession } from '../src/core/loadSession.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { laneRpc, laneSetMode } from '../src/core/simLaneCommands.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { playerFlightFitKey } from '../src/runtime/adventurePlayerPictureRecipe.js';
 import { SimWorkerHost, resolveWorkerIntent } from '../src/runtime/simWorkerChannel.js';
+import { playerFlightPackageBlocker } from '../src/render/flightReadySet.js';
 import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { authoredCriticalVisualReadiness, isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
 import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
@@ -87,6 +89,12 @@ function coveredRenderer(state, builds) {
         const root = new THREE.Group();
         root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
         root.userData.authoredAssetState = 'authored';
+        if (entity.isPlayer === true) {
+          // The assembler stamps the pilot's hull with the fit it was built for; the gate re-reads it.
+          root.userData.loadoutFingerprint = 'stand-in';
+          root.userData.playerFlightPackage = { fingerprint: 'stand-in', sockets: [],
+            metadata: { fitKey: playerFlightFitKey(entity), required: [] } };
+        }
         builds.push({ id: entity.id, entity, root });
         return root;
       },
@@ -175,7 +183,13 @@ async function continueUnderCover(host, order) {
     const actor = representativeActorForId(state, state.playerId);
     // Identity checks stay assert.ok: a failed assert.equal would print the whole scene graph.
     assert.ok(openingAuthoredRoot(owner, pilot) === root, `${order}: the loading gate finds the built hull`);
-    assert.equal(authoredCriticalVisualReadiness(state).playerStatus, 'authored', `${order}: the pilot is not "missing"`);
+    const readiness = authoredCriticalVisualReadiness(state);
+    assert.equal(readiness.playerStatus, 'authored', `${order}: the pilot is not "missing"`);
+    // One hull has to fit both readers: the gate asks the restored pilot, the GPU admission asks the packet
+    // actor. A mismatch on either side waits on a refit that nothing does.
+    assert.deepEqual(readiness.flightReadyBlockers.map(row => row.metadata?.failedKey || row.role), [],
+      `${order}: nothing holds the launch`);
+    assert.equal(playerFlightPackageBlocker(actor, root), null, `${order}: the hull fits the presented pilot`);
     // The GPU admission that follows accepts a ship only when the presented owner carries its root.
     assert.ok(actor.mesh === root && actor.view?.root === root, `${order}: the packet actor carries the hull`);
     assert.ok(root.parent === owner.scene, `${order}: the hull is in the scene`);
