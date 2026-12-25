@@ -186,6 +186,18 @@ test('PL-75: gentle pull frees intact and pays; hard yank tears the growth', () 
   assert.equal(h2.bus.find(PL75_TORN_EVENT).length, 1, 'torn free the ugly way');
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === "Tender's loose, along with half of what it was pruning."));
   h2.inst.destroy();
+
+  // Razor release classification tears the growth even at modest player speed.
+  const h3 = boot(pl75SnaggedTender, 'sector_charon_expanse');
+  h3.player.pos.x = T75.anchor.x + 100; h3.player.pos.z = T75.anchor.z;
+  tick(h3.inst, h3.state, 0.2);
+  const tender3 = h3.state.entityList.find((e) => e.data.pl75Tender);
+  latch(h3.state, tender3.id);
+  h3.bus.emit('tether:releaseRated', { targetId: tender3.id, sourceId: h3.state.playerId, playerSpeed: 20, classification: 'razor', deliberate: true });
+  tender3.pos.x = T75.anchor.x + 90;
+  tick(h3.inst, h3.state, 0.2);
+  assert.equal(h3.bus.find(PL75_TORN_EVENT).length, 1, 'razor classification counts as hard yank');
+  h3.inst.destroy();
 });
 
 test('PL-76: riding one full beam turn flashes twice; falling out resets', () => {

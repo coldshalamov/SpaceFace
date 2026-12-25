@@ -38,9 +38,15 @@ export const pl75SnaggedTender = {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
       if (targetId !== this._tenderId) return;
-      // Live release receipts carry playerSpeed / tangentialSpeed and the cadence rating.
-      const speed = Number(p.playerSpeed ?? p.tangentialSpeed ?? p.speed ?? p.releaseSpeed) || 0;
-      if (speed > PL75_TUNING.hardYankSpeedWuS || p.crushing === true || p.rating === 'crushing') this._hardYank = true;
+      // Live release receipts carry playerSpeed / tangentialSpeed and classification ('razor'|'clean'|'good'|'messy').
+      const speed = Math.max(
+        Math.abs(Number(p.playerSpeed) || 0),
+        Math.abs(Number(p.tangentialSpeed) || 0),
+        Math.abs(Number(p.speed) || 0),
+        Math.abs(Number(p.releaseSpeed) || 0),
+      );
+      if (speed > PL75_TUNING.hardYankSpeedWuS || p.classification === 'razor'
+        || p.crushing === true || p.rating === 'crushing') this._hardYank = true;
     });
     on('tether:whipImpact', (p) => {
       if (!p || this._tenderId == null) return;
