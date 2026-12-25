@@ -131,9 +131,9 @@ ${LIST} {
 ${LIST} > li { margin:0 !important; padding:0 !important; list-style:none; position:static !important; min-width:0; width:auto !important; max-width:none !important; }
 ${LIST} > li[hidden], ${LAB} > li[hidden], ${LAB}[hidden] { display:none !important; }
 ${LIST} > li.of-title-door { flex:1 1 calc(50% - 6px) !important; }
-/* the doors rise off the row until their words end at the wall's foot: the row's top (the stage foot, its
-   44px and the 12px gap) less the wall's foot */
-${LIFT} { margin-bottom:max(0px, calc(50vh - ${STAGE_FOOT} - 56px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
+/* the doors rise off the row until their words end 22px over the wall's foot: the row's top (the stage foot,
+   its 44px and the 12px gap) less the wall's foot. The 22px keeps the pitch line off the hull's nose. */
+${LIFT} { margin-bottom:max(0px, calc(50vh - ${STAGE_FOOT} - 34px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
 ${LIST} > li.of-title-door.is-swarm { order:0; }
 ${LIST} > li.of-title-door.is-adventure { order:1; }
 ${ROW_LI} { order:2; flex:0 0 auto !important; }
@@ -252,6 +252,9 @@ ${ADVENTURE_LINE} { max-width:${adventureLine(24)}; }
    door never changes height when it fills in. */
 ${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
 ${LIST} > li.is-swarm > button.of-door > .of-door__status { font:800 13px/16px ${STENCIL}; letter-spacing:.04em; }
+/* On the desk it hangs straight under the threshold, over the door's name: the parked hull climbs away to the
+   right, so a door's lowest row is where its nose lies and the save line printed there could not be read. */
+${DESK} > li.of-title-door > button.of-door > .of-door__status { order:0; margin:-8px 0 2px; }
 /* the verb the door takes: the press is the door itself on a pointer screen; the phone's row doors show it */
 ${DOOR} > .of-door__go { order:5; display:none; }
 /* awake — the pointer moves focus, so exactly one door is ever lit: its threshold lights up, the inner
