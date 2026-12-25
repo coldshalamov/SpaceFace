@@ -140,9 +140,9 @@ with no new layer beside it. For rocks, `drawn` already exists as `readAsteroidD
 | Call | Meaning | Owner |
 |---|---|---|
 | `load(asset, {blocking}) -> record` | One record per asset, shared by all callers | `admitAuthoredAssetTask`, `createAssetResidencyRegistry` |
-| `add(base, life, {cast, receive, order}) -> handle` | One drawn part of a record or generated recipe. `life` is a token the core only compares | `instanceLayer/`, `partsLibrary.js` |
+| `add(base, life, {cast, receive, order}) -> handle` | One drawn part of a record, a generated recipe or an effect's own mesh. `life` is a token the core only compares | `instanceLayer/`, `partsLibrary.js` |
 | `pose(handle, matrix)` | Move it | same |
-| `look(handle, row)` | The per-instance row `writeSurface` packs today (`instanceAppearance.js`): flash colour, frost, rim, wear, lamp phase, accent, seam, strike. Never makes a material | same |
+| `look(handle, row)` | The per-instance row `writeSurface` packs today (`instanceAppearance.js`). Never makes a material | same |
 | `drawn(handle, out) -> boolean` | Is it on screen, and with which matrix | same |
 | `hit(handle, ray, out) -> boolean` | Nearest drawn surface: point, normal, geometry and the matrix on screen, so a mark can lie on its triangles | same |
 | `remove(handle)` | The one way to free. Safe twice. Shared data drops by count | same |
@@ -153,16 +153,20 @@ What the calls must carry:
 
 - **Moving parts.** A handle is one rigid part; the loader refuses skins and morphs. Motion code
   keeps the joints and calls `pose` for each part that moved. Sockets stay record data.
-- **Flash.** A part that now borrows a private material to flash (`hullHitFlash.js`) gets a row
-  before it moves over.
+- **Paint and damage.** The row holds paint colour, roughness, metalness, emissive, environment
+  strength, accent, wear, lamp phase, flash colour, frost, rim, seam and strike. `writeSurface`
+  reads the paint values from a source material; they become row numbers, so no material exists
+  only to carry them. A part that borrows a private material to flash (`hullHitFlash.js`) gets a
+  row before it moves over.
 - **Glass.** Transparent draws are never pooled: one draw each, sorted, with the order set at
   `add`. The rock pool already refuses them.
 - **Shadows.** Cast and receive belong to a mesh in three.js, so they are part of the pool key.
-  The core marks the shadow map dirty on add, pose and remove.
+  The core reports caster changes; the existing bounded cadence decides when to redraw the map,
+  never once per pose (`_syncAsteroidInstanceSubmission` says why).
 - **Lost context.** Handles survive. `drawn` is false until the record is ready again, and the
   core rewrites the instance rows.
-- **Effects** that rewrite their own buffers (particles, ribbons, beams, contact marks, sky) are
-  not instances. They register a mesh with the core once and keep writing their buffers.
+- **Effects** that rewrite their own buffers (particles, ribbons, beams, contact marks, sky)
+  `add` their mesh once, keep writing its buffers and `remove` it.
 
 ### 5.2 What only the core may do
 
@@ -237,8 +241,9 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
    `prepareLiveSectorBeforeFlight` and `main.js` passes no `waitForGpuResources`: the Swarm
    `else` branch in `waitForOpeningFirstPicture` with `waitForOpeningGpuResources`,
    `settleOpeningCompositionTail` and `liveSceneCook.js` (keep `render.cookLiveSceneGpu`,
-   which is `flightCook.cook`); `settleRequiredPackageAdmission`, its pass-through in
-   `main.js` and the pending branch in `newGameStartTransition.js`;
+   which is `flightCook.cook`); `settleRequiredPackageAdmission`, the pending branch in
+   `newGameStartTransition.js` and the two options `main.js` feeds it
+   (`readPackageAdmission`, `awaitSettledPackageAdmission`);
    `commitRequiredPackageAdmission`; the `!required` branches of `openingGpuResources.js`;
    `createRevealAdmission`; `materialLibrary.js` with its import and
    `configureMaterialLibrary` call in `visualFactory.js`. Keep classify and remember package
