@@ -6,6 +6,8 @@
 // impulse + hull-impact event — never a silent hull write.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { isIronMawEntity } from '../../data/ironMawIdentity.js';
+import { scalarHitToDamagePacket } from '../../combat/damage.js';
 export const PL68_SNAPPED_EVENT = 'plants:pl68:snapped';
 
 export const PL68_TUNING = Object.freeze({
@@ -21,6 +23,7 @@ export const PL68_TUNING = Object.freeze({
 });
 
 function isIronMaw(entity) {
+  if (isIronMawEntity(entity)) return true;
   if (!entity || !entity.data) return false;
   const d = entity.data;
   const ids = [d.defId, d.enemyTypeId, d.capitalBossId, d.lootTableId]
@@ -106,13 +109,20 @@ export const pl68Leftovers = {
     let damaged = false;
     if (typeof this.helpers?.routeCombatDamage === 'function') {
       try {
-        this.helpers.routeCombatDamage({
-          targetId: target.id,
-          amount: PL68_TUNING.snapDamage,
-          cause: 'plants:pl68:jaw',
-          sourceEntityId: jaw.id,
+        const packet = scalarHitToDamagePacket({
+          damage: PL68_TUNING.snapDamage,
+          damageType: 'kinetic',
+          pos: target.pos || jaw.pos,
+          source: { kind: 'plants:pl68:jaw', entityId: jaw.id },
         });
-        damaged = true;
+        packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
+        const result = this.helpers.routeCombatDamage({
+          attackerId: jaw.id,
+          targetId: target.id,
+          packet,
+          origin: { kind: 'collision', id: jaw.id, cause: 'plants:pl68:jaw' },
+        });
+        damaged = result !== false && result?.ok !== false;
       } catch (_) { damaged = false; }
     }
     if (!damaged && this.bus) {
@@ -129,6 +139,7 @@ export const pl68Leftovers = {
     this.bus.emit(PL68_SNAPPED_EVENT, {
       jawId: jaw.id, targetId: target.id, snap: this._snaps, t: now,
     });
+    this.bus.emit('audio:cue', { id: 'confirm', position: jaw.pos, gain: 0.8, rate: 0.6 });
     this.bus.emit('vfx:burst', { kind: 'jaw_snap', pos: { x: jaw.pos.x, z: jaw.pos.z } });
     this.bus.emit('audio:sfx', { id: 'iron_jaw_snap' });
     if (this._snaps >= PL68_TUNING.maxSnaps && jaw.data) {

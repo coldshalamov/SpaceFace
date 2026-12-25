@@ -276,6 +276,29 @@ test('PL-68: slow or friendly bodies never trip the jaw', () => {
   h.inst.destroy();
 });
 
+test('PL-68: live Iron Maw identity stamps spawn the jaw and route a real damage packet', () => {
+  for (const data of [{ capitalBodyId: 'iron_maw' }, { capitalBossEncounterId: 'capital_boss_hulk' }]) {
+    const h = boot(pl68Leftovers, { run: swarmRun() });
+    const routed = [];
+    h.helpers.routeCombatDamage = (req) => { routed.push(req); return { ok: true }; };
+    const maw = h.helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 40, z: -20 }, data });
+    h.bus.emit('entity:killed', { id: maw.id });
+    const jaw = h.state.entityList.find((e) => e.data && e.data.pl68IronMawJaw);
+    assert.ok(jaw, `jaw spawns for ${Object.keys(data)[0]}`);
+    const enemy = h.helpers.spawnEntity({
+      type: 'ship', team: 2, pos: { x: 45, z: -20 }, vel: { x: 25, z: 0 }, hull: 200, hullMax: 200,
+    });
+    tick(h.inst, h.state, 0.1);
+    assert.equal(routed.length, 1, 'routes damage through helpers.routeCombatDamage');
+    assert.equal(routed[0].attackerId, jaw.id);
+    assert.equal(routed[0].targetId, enemy.id);
+    assert.equal(routed[0].packet?.channels?.kinetic, 85);
+    assert.equal(routed[0].origin?.kind, 'collision');
+    assert.ok(h.bus.find('audio:cue').length >= 1, 'live audio:cue emitted');
+    h.inst.destroy();
+  }
+});
+
 // ─── PL-70 Had enough ───
 test('PL-70: the last wounded small hull flees, escapes through the gate, and the wave is not stuck', () => {
   const h = boot(pl70HadEnough, { run: swarmRun() });
