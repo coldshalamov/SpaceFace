@@ -1566,6 +1566,43 @@ test('PL-363 farm bite: the berth office gives nothing while the name is farmed'
   assert.ok(commsOf(rec, 'Family means the name. It rides one hull.').length === 1);
 });
 
+test('PL-363 live berth ship swap (same entity ref via ship:berthSwitching and defId) triggers farm bite', () => {
+  const { state, rec, bus, player } = boot(pl363FamilyRate, { player: { data: { defId: 'ship_kestrel' } } });
+  state.player.activeShipIndex = 0;
+  const st1 = fixtureStation(state, 'st1', { x: 0, z: 0 });
+  fixtureStation(state, 'st2', { x: 400, z: 0 });
+  fixtureStation(state, 'st3', { x: 800, z: 0 });
+  bus.emit('dock:range', { stationId: 'st1', shipId: state.playerId, inRange: true });
+  bus.emit('dock:range', { stationId: 'st2', shipId: state.playerId, inRange: true });
+  bus.emit('dock:range', { stationId: 'st3', shipId: state.playerId, inRange: true });
+  sweep(pl363FamilyRate, state, FAMILY_TUNING.laneTenureS + 1, 1);
+  bus.emit('dock:range', { stationId: 'st1', shipId: state.playerId, inRange: true });
+  assert.ok(st1.data[PL_363_FAMILY_STAMP] > state.simTime, 'earned on kestrel');
+
+  // ships.js:switchShip mutates the same entity in place while docked and emits ship:berthSwitching.
+  state.mode = 'docked';
+  bus.emit('ship:berthSwitching', { fromId: state.playerId, fromVesselId: null, toVesselId: null });
+  player.data.defId = 'ship_mule';
+  state.player.activeShipIndex = 1;
+  assert.equal(eventsOf(rec, PLANTS_FARMED_EVENT).length, 1, 'ship:berthSwitching voids the rate');
+  assert.equal(st1.data[PL_363_FAMILY_STAMP], -Infinity, 'lane rate voided on berth swap');
+
+  // Even without the berth event, mutating defId on the same entity ref is caught on update.
+  const h2 = boot(pl363FamilyRate, { player: { data: { defId: 'ship_kestrel' } } });
+  h2.state.player.activeShipIndex = 0;
+  const s2 = fixtureStation(h2.state, 'st1', { x: 0, z: 0 });
+  fixtureStation(h2.state, 'st2', { x: 400, z: 0 });
+  fixtureStation(h2.state, 'st3', { x: 800, z: 0 });
+  h2.bus.emit('dock:range', { stationId: 'st1', shipId: h2.state.playerId, inRange: true });
+  h2.bus.emit('dock:range', { stationId: 'st2', shipId: h2.state.playerId, inRange: true });
+  h2.bus.emit('dock:range', { stationId: 'st3', shipId: h2.state.playerId, inRange: true });
+  sweep(pl363FamilyRate, h2.state, FAMILY_TUNING.laneTenureS + 1, 1);
+  h2.player.data.defId = 'ship_atlas';
+  sweep(pl363FamilyRate, h2.state, 1, 1);
+  assert.equal(eventsOf(h2.rec, PLANTS_FARMED_EVENT).length, 1, 'in-place defId change triggers farm bite');
+  assert.ok(s2.data[PL_363_FARMED_STAMP] > h2.state.simTime);
+});
+
 // ---------------------------------------------------------------- cooldown / cap / cleanup
 
 test('PL-260 cap: the chalk count is bounded and arrivals only count the player', () => {
