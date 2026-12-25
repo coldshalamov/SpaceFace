@@ -10,6 +10,7 @@ import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { createPostEndingContinuity, normalizePostEndingContinuity } from '../src/story/endings/resolve.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function setup(t) {
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -23,6 +24,7 @@ function setup(t) {
   } });
   const sim = createSimulation({ seed: 47, systems: [cargo, economy, factions, missions, postEndingReplay, world, save] });
   t.after(() => {
+    sim.registry.get('save').destroy(); // stops the waiting autosave, which would hold the run open
     sim.dispose();
     if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
     else delete globalThis.localStorage;
@@ -103,12 +105,14 @@ for (const [first, second] of [['station_dione', 'station_veil'], ['station_veil
       assert.equal(state.missions.postEndingReplay.fingerprint, offers(id)[0].cause.fingerprint);
       assert.equal(state.missions.postEndingReplay.branchId, null);
     }
+    // The save owner writes real campaign files; Continue reads them back.
     const saver = sim.registry.get('save');
-    assert.ok(saver.save('quick'));
+    saver.helpers.saveFileStore = (await campaignStore(t)).store;
+    assert.equal(await saver.saveAsync('quick'), true);
     // Prove actual restoration, not untouched live data. No progress is fabricated.
     state.missions.boards = {};
     state.missions.postEndingReplay.status = 'ready';
-    await saver.load('quick');
+    assert.equal(await saver.load('quick'), true);
     assert.ok(events.some(e => e.name === 'save:loaded'));
     assert.equal(state.missions.postEndingReplay.status, 'offered');
     assert.equal(offers(first).length, 1);

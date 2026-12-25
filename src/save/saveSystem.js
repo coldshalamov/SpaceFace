@@ -4612,6 +4612,7 @@ export const save = {
     const pendingSuperseded = this._pendingRunTransitionSuperseded;
     this._takePendingRunTransition();
     if (pendingSuperseded) pendingSuperseded();
+    this._autosavePending = null; // its retry timer checks this and stops
     this._cancelSaveRequests();
     this._cancelCeresAttachmentRestore();
     this._cancelCeresEntityReferenceRestore();

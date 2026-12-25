@@ -204,7 +204,8 @@ export const postEndingReplay = {
   init(ctx) {
     this.state = ctx.state;
     this.bus = ctx.bus || null;
-    this.missions = ctx.registry?.get?.('missions') || null;
+    this.registry = ctx.registry || null;
+    this.missions = this.registry?.get?.('missions') || null;
     this._offering = false;
     this._unsubs = [];
     this._pending = new Map();
@@ -348,7 +349,7 @@ export const postEndingReplay = {
     const offer = buildPostEndingReplayOffer(this.state, candidate.branch?.id || null);
     if (!offer || offer.stationId !== stationId) return null;
     if (preview && (offer.id === run.offerId || typeof this.missions?.pruneBoardOffers !== 'function'
-      || this.missions.state !== this.state || this.missions.bus !== this.bus
+      || this.missions.state !== this.state || this.missions !== this.registry?.get?.('missions')
       || activeHasMission(this.state, null, run.fingerprint))) return null;
     // Retire before reboarding: two simultaneous rows cannot share the run's singleton
     // fingerprint. The missions owner alone edits boards. Its synchronous updated event
