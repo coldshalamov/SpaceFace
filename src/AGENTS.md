@@ -14,5 +14,5 @@ page per system, and `docs/COMMON_BUGS.md` covers recurring traps.
 - `src/save/` owns the save envelope. `src/observability/` is shipped diagnostics.
 - `src/testing/` is offline only and never in the player bundle: `lab/` runs deterministic scenarios, `bots/` holds route bots.
 
-Credits, cargo, wanted heat, reputation and derived ship stats each have one writer in `src/systems/`. `src/core/flightDynamics.js` is a support
-helper; the live flight owner is `src/systems/flightV3.js`.
+Credits, cargo, wanted heat, reputation and derived ship stats each have one writer in `src/systems/`. Player flight is owned by `src/systems/flightV3.js`
+(propulsion catalog); tactical NPC flight reads `src/core/flightDynamics.js` profiles via `aiPorts`. The two are tuned separately.

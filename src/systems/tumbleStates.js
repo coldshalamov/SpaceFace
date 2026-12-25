@@ -611,7 +611,7 @@ export const tumbleStates = {
     const kin = resolveTumbleKinematicsConfig(victim, state);
     const body = ensurePhysicsBodySpec(victim);
     const inertia = Math.max(0.1, Number.isFinite(body?.inertiaY)
-      ? body.inertiaY : finite(resolveFlightProfile(victim, state).inertia, 1));
+      ? body.inertiaY : 1);
     // The gun port applies its point impulse directly to the body. Shunts
     // enqueue their own torque. Neither should receive a second kick here.
     const ownsYaw = input.provenance?.tag === 'inertial_shunt'
@@ -1345,13 +1345,12 @@ function tumbleControl(kind) {
 }
 
 function recoveryControl(entity, dt, kind) {
-  const profile = resolveFlightProfile(entity);
   const propulsion = resolvePropulsionProfile(entity);
   const body = ensurePhysicsBodySpec(entity);
-  const inertia = Math.max(0.1, finite(body && body.inertiaY, finite(profile.inertia, 1)));
+  const inertia = Math.max(0.1, finite(body && body.inertiaY, 1));
   const authority = measureThrusterAuthority(entity);
   const yaw = clampNumber(finite(authority && authority.yaw, 1), 0, 1);
-  const maxAlpha = positive(propulsion && propulsion.yawBrake, finite(profile.angularBrake, 8)) * Math.max(0.05, yaw);
+  const maxAlpha = positive(propulsion && propulsion.yawBrake, finite((entity.flightModel || entity.data?.derived?.flightModel)?.angularBrake, 8)) * Math.max(0.05, yaw);
   const rec = entity && entity.data && entity.data.tumbleRecover;
   const angVel = finite(entity.angVel, 0);
   let alpha;

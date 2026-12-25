@@ -1,8 +1,8 @@
 // Resolves authored flight profiles (mode + class tuning) for a ship entity.
 //
-// Not the live flight owner: player and NPC flight are owned by src/systems/flightV3.js with
-// helpers in src/core/flight/. This module only resolves the profile numbers those systems
-// (and the AI ports) read; it does not step flight.
+// Player flight steps in flightV3.js from the propulsion catalog; tactical NPC flight
+// sizes forces from profiles resolved here (aiPorts, capital/transit servos, convoy read).
+// Tuned separately on purpose: these numbers move tactical NPCs, not the player ship.
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
 
 export const FLIGHT_MODES = Object.freeze(['assisted', 'drift', 'newtonian']);
