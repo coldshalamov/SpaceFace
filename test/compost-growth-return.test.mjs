@@ -70,7 +70,7 @@ test('resupply and new-load conversation reads kept feed, then real growth; no e
  const h=fixture();try{partial(h);addCargo(h.state,'cmdty_silicate',1);ironFace(h);h.state.simTime+=9;
  const before=JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data});h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_resupply');assert.match(h.events.at(-1).text,/8.8t stays with the garden.*Journal/);assert.equal(JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data}),before);
  h.state.story.flags=JSON.parse(JSON.stringify(h.state.story.flags));h.state.simTime+=9;h.tick();assert.equal(h.events.filter(e=>e.id==='compost_arrival_resupply').length,1);
- const load=h.pod(2);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/1.6t new feed.*can make the first growth/);assert.equal(h.garden.data.gardenStage,1);
+ const load=h.pod(2);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/1.6t new feed on your Rope.*can make the first growth/);assert.equal(h.garden.data.gardenStage,1);
  h.state.simTime+=9;load.pos={...h.garden.pos};h.owner.update(1/60,h.state);assert.equal(h.garden.data.gardenStage,2);assert.ok(Math.abs(h.garden.data.compostFedMass-10.4)<1e-8);assert.equal(h.events.at(-1).id,'compost_arrival_growth');assert.equal(h.events.filter(e=>e.credit).length,0);
  }finally{h.close();}
 });

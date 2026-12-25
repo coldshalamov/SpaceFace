@@ -54,7 +54,7 @@ test('ring follows actual load radius and edible cargo mass, with no solid or te
  const firstRadius=m.data.ringRadius;load.radius+=5;h.tick();const replacement=h.owner._compostArrivalMark;assert.notEqual(replacement,m);assert.equal(h.state.entities.has(m.id),false);
  assert.equal(h.admitted[1].visual.getObjectByName('circuit-zone').geometry.parameters.outerRadius,firstRadius+5);
  h.tick();assert.equal(h.owner._compostArrivalMark,replacement);assert.equal(h.admitted.length,2);
- h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_load');assert.match(h.events.at(-1).text,/Keep the Line attached.*Dump Chute instead/);
+ h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_load');assert.match(h.events.at(-1).text,/Keep the Rope attached.*Dump Chute takes it instead/);
  h.state.player.tether.active=false;h.tick();assert.equal(h.owner._compostArrivalMark,null);assert.equal(h.state.entities.has(m.id),false);
  }finally{h.close();}
 });
