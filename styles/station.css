@@ -13,14 +13,11 @@
 .sxb-berth__plate { left: 0; width: 100%; pointer-events: none; }
 
 .sxb-berth__name { max-width: none; white-space: normal; overflow-wrap: break-word; }
-.sxb-berth__name .sxb-berth__word { display: inline-block; }
 .sxb-berth__ident { margin: 0; }
 .sxb-berth__news { margin: calc(12px * var(--k-s)) 0 0; max-width: var(--k-measure); }
 .sxb-berth--clear { padding-right: 0; }
 .sxb-handoff { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--k-s)) calc(12px * var(--k-s)); margin-top: calc(16px * var(--k-s)); }
 .sxb-handoff[hidden] { display: none; }
-.sxb-handoff__k { margin-right: calc(8px * var(--k-s)); }
-.sxb-hstep__n { color: var(--k-bone-38); }
 
 .sxb-crown { width: calc(340px * var(--k-s)); text-align: left; }
 .sxb-crown .k-hero { align-items: flex-end; text-align: right; }
@@ -81,7 +78,6 @@
 /* ───────────── shared by the destination panels ───────────── */
 
 /* A stage's title-like block keeps the corner column (credits + vitals) clear. */
-.sx-clear-corner { padding-right: calc(420px * var(--k-s)); }
 .k-panel > .k-hang > * + * { margin-top: calc(16px * var(--k-s)); }
 .k-panel > .k-stage > * + * { margin-top: calc(16px * var(--k-s)); }
 .sx-muted { color: var(--k-bone-38); }
@@ -315,7 +311,6 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw__name { margin: 0; max-width: 14ch; }
 .sx-sw__condition { display: inline-flex; gap: 0.5em; }
 .sx-sw__conditionPct { color: var(--k-bone-38); }
-.sx-sw__condition--worn .sx-sw__conditionVerb, .sx-sw__condition--strained .sx-sw__conditionVerb { color: var(--k-bad); }
 .sx-sw__blurb { margin: calc(12px * var(--k-s)) 0 0; }
 
 /* The corner: six compact static rows, the value at emphasis, a ghost value at 38 % beside it. */
@@ -328,7 +323,6 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw--flight .sx-sw__gauges { top: 0; }
 .sx-sw__gauges .k-row { min-height: calc(var(--k-row) * 0.8); }
 .sx-sw__gauges .k-row:focus-visible { outline: none; box-shadow: none; }
-.sx-sw-gauge__v { display: inline-flex; gap: 0.5em; align-items: baseline; }
 .sx-sw-ghost { font-size: var(--dp-fs-data); }
 .sx-sw-ghost[hidden] { display: none; }
 
@@ -430,8 +424,6 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw-hero .k-hero__w { color: var(--k-bone-38); }
 .sx-sw-hero:hover .k-hero__w, .sx-sw-hero:focus-visible .k-hero__w, .sx-sw-hero.is-selected .k-hero__w { color: var(--k-signal); }
 .sx-sw-hero:focus-visible { outline: none; }
-.sx-sw-power__state--you .k-hero__n { color: var(--k-good); }
-.sx-sw-power__state--foe .k-hero__n { color: var(--k-bad); }
 /* The verbs are pinned to the foot of the main column by shipworks.js (dressApron) — a footer row
    under the stats scroll, always on the glass without covering any stat row. */
 .sx-sw-verbs { margin-left: auto; align-self: flex-end; gap: calc(24px * var(--k-s)); }
@@ -440,12 +432,9 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw-band { margin-top: calc(16px * var(--k-s)); max-width: var(--k-measure); }
 .sx-sw-band__label { margin: 0 0 calc(8px * var(--k-s)); }
 .sx-sw-band__meta { margin: 0 0 calc(8px * var(--k-s)); }
-.sx-sw-bars { --k-row-cols: minmax(0, 1fr) auto auto; }
 .sx-sw-bar__track { width: calc(160px * var(--k-s)); }
 .sx-sw-band[aria-live] p.sx-sw-ghost { margin: calc(8px * var(--k-s)) 0 0; }
 .sx-sw-chiprow { gap: calc(24px * var(--k-s)); }
-.sx-sw-chip--goal, .sx-sw-chip--next { color: var(--k-bone-38); }
-.sx-sw-chip--alert .sx-sw-chip__verb, .sx-sw-chip--danger .sx-sw-chip__verb { color: var(--k-bad); }
 .sx-sw-presetrow { gap: calc(24px * var(--k-s)); }
 .sx-sw-preset.is-dim { color: var(--k-bone-38); }
 .sx-sw-preset.is-selected .sx-sw-preset__label { color: var(--k-signal); }
@@ -586,7 +575,6 @@ button.sx-sw-row { width: 100%; background: none; border-left: 0; border-right: 
   background: none;
 }
 #screens .sx-berth .sxb-berth--clear { padding-right: 0; }
-#screens .sx-berth .of-port-mark,
 #screens .sx-berth .sxb-berth__lamp {
   position: absolute;
   left: 0;
@@ -958,7 +946,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth #sx-panel > .k-panel > .k-stage {
   background: none;
 }
-#screens .sx-berth :is(.sx-clear-corner,.sx-mkt__quote,.sx-ct__dossier,.sx-fab,.sx-fac-overview,.sx-ledger .st-ledger-detail,.sx-ledger__read) { padding-right: 0; }
+#screens .sx-berth :is(.sx-mkt__quote,.sx-ct__dossier,.sx-fab,.sx-fac-overview,.sx-ledger .st-ledger-detail,.sx-ledger__read) { padding-right: 0; }
 
 /* Destination keys along the bottom edge — not a Facilities website rail. */
 #screens .sx-berth .sxb-ops {
@@ -980,14 +968,6 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   background: none;
   border: 0;
   overflow: visible;
-}
-#screens .sx-berth .of-rail-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
 }
 #screens .sx-berth .sx-dock__group--nav {
   display: flex;
@@ -2243,7 +2223,6 @@ html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save:di
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw__stats { min-height: 190px !important; padding-top: 12px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-presetdrawer { margin-bottom: 50px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw:not(.orr-sw--jig) .sx-sw__stage { flex-basis: 180px !important; min-height: 180px !important; }
-  html body #screens > .sx-berth.orr-station .k-panel.sx-sw:not(.orr-sw--jig) .sx-sw-bars { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 0 20px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw:not(.orr-sw--jig) .sx-sw-verbs {
     position: sticky !important; bottom: 0 !important; z-index: 3 !important; padding: 9px 0 !important; margin-top: 6px !important;
     background: linear-gradient(0deg, rgb(236 230 216 / .14), rgb(236 230 216 / .14)) 0 0 / 100% 1px no-repeat,
@@ -2253,17 +2232,13 @@ html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save:di
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-band { margin-top: 6px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-bar { padding: 2px 0 !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-hero { padding-bottom: 3px !important; }
-  html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-band--handling > .sx-sw-band__label { display: none !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-hero[data-band='handling'] .k-hero__n { font-size: 28px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-band--presets > .sx-sw-band__label { display: none !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-bands { gap: 3px 14px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-hero .k-hero__w { margin-top: 2px !important; }
-  html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-band--handling { margin-top: 2px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw-hero .k-hero__n { font-size: 18px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw-hero[data-band='handling'] .k-hero__n { font-size: 26px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw__stats { top: 112px !important; max-height: calc(100% - 118px) !important; }
-  /* the jig's narrow rail folds the three handling scales two-up so Brake stands with Inertia */
-  html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw-bars { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 0 12px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw-bar { grid-template-columns: 40px minmax(0, 1fr) auto !important; column-gap: 6px !important; }
   html body #screens > .sx-berth.orr-station .k-panel.sx-sw.orr-sw--jig .sx-sw-bar .k-row__name { font-size: 12px !important; white-space: nowrap !important; }
 }
@@ -2323,7 +2298,6 @@ html body #screens #sf-ship .sx-sw__stats .k-caps { font-size: 12px; }
   html body #screens #sf-ship .sx-sw-hero { padding: 4px 10px 6px; min-width: 0; }
   html body #screens #sf-ship .sx-sw-hero .k-hero__n { font-size: 30px; white-space: nowrap; }
   html body #screens #sf-ship .sx-sw-hero .k-hero__w { white-space: nowrap; }
-  html body #screens #sf-ship .sx-sw-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
   html body #screens #sf-ship .sx-sw-band { margin-top: 10px; }
   html body #screens #sf-ship .sx-sw-band--presets { margin-top: 8px; }
   html body #screens #sf-ship .sx-sw__stats { margin-top: 10px; }
@@ -2376,7 +2350,6 @@ html body #screens #sf-ship .sx-sw__stats .k-caps { font-size: 12px; }
   html:not([data-sf-mobile="1"]) body #screens #sf-ship .sx-sw__stats { margin-top: 4px; }
   html:not([data-sf-mobile="1"]) body #screens #sf-ship .sx-sw-band__meta { display: none; }
   html:not([data-sf-mobile="1"]) body #screens #sf-ship .sx-sw-hero .k-hero__n { font-size: 20px; }
-  html:not([data-sf-mobile="1"]) body #screens #sf-ship .sx-sw-bars { gap: 0 16px; }
 }
 @media (min-width: 901px) and (max-width: 1240px) and (min-height: 461px) and (max-height: 720px) {
   html:not([data-sf-mobile="1"]) body #screens #sf-ship.dp-frame { padding: 24px 32px; }
