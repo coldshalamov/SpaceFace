@@ -50,15 +50,24 @@ export const SEAT_SALT = 'plantsPl287Seat';
 export const SERVED_LINE = 'Your line first.';
 export const FULLPRICE_LINE = 'Full price, then. You know which seat.';
 
+/** Docking ring radius for the market seats (mirrors stationVisit plants). */
+export function marketRingRadiusFor(station, t = CHALK_SEAT_TUNING) {
+  const base = Number.isFinite(station?.data?.dockRadius) && station.data.dockRadius > 0
+    ? station.data.dockRadius
+    : (station?.size === 'L' ? 90 : station?.size === 'S' ? 60 : 72);
+  return base * t.ringRadiusMult;
+}
+
 /** Seat positions along the market ring bearing (pure; index 0 = the chalked seat). */
-export function seatsFor(origin, t = CHALK_SEAT_TUNING) {
+export function seatsFor(origin, t = CHALK_SEAT_TUNING, ringRadiusWu = 0) {
   const a = (hash32(SEAT_SALT, t.stationId) % 6283) / 1000;
   const dir = { x: Math.cos(a), z: Math.sin(a) };
   const seats = [];
   for (let i = 0; i < t.seatCount; i += 1) {
+    const along = ringRadiusWu + i * t.seatSpacingWu;
     seats.push({
-      x: origin.x + dir.x * (i * t.seatSpacingWu),
-      z: origin.z + dir.z * (i * t.seatSpacingWu),
+      x: origin.x + dir.x * along,
+      z: origin.z + dir.z * along,
       reserved: i === t.reservedIndex,
     });
   }
@@ -118,7 +127,7 @@ export function createChalkSeat() {
     _ensureSeats(station, day) {
       const spawn = this.helpers?.spawnEntity;
       if (typeof spawn !== 'function') return;
-      const seats = seatsFor(station.pos, CHALK_SEAT_TUNING);
+      const seats = seatsFor(station.pos, CHALK_SEAT_TUNING, marketRingRadiusFor(station, CHALK_SEAT_TUNING));
       if (this._seatIds.length !== seats.length) {
         for (let i = 0; i < seats.length; i += 1) {
           const seat = spawn({
@@ -129,6 +138,8 @@ export function createChalkSeat() {
             mass: 1e6,
             hull: 1,
             hullMax: 1,
+            collides: false,
+            physicsBody: false,
             homeSectorId: CHALK_SEAT_TUNING.sectorId,
             data: {
               parentType: 'story_prop',
@@ -162,7 +173,7 @@ export function createChalkSeat() {
       const player = s.entities?.get ? s.entities.get(s.playerId) : null;
       if (!player?.pos) return;
 
-      const seats = seatsFor(station.pos, t);
+      const seats = seatsFor(station.pos, t, marketRingRadiusFor(station, t));
       const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);
 
       // Which seat, if any, are we sitting on?
