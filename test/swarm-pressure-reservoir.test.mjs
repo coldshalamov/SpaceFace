@@ -170,12 +170,20 @@ for (const seed of SEEDS) {
   test(`seed ${seed}: a ≥3-kill clear buys ≥4 s of thinner air, then a telegraphed group`, () => {
     const h = boot(seed);
     beginSwarm(h, seed);
-    // 559cfa2235: round one opens with three Wasps alone; the other seven stay owed to the
-    // opening beat. Those owed bodies are exactly what the breath holds back — clearing the
-    // visible three is the ≥3-kill clear, and the reservoir telegraphs before they land.
-    tick(h, 40);
+    // c3c3a7900e: round one's owed pack follows a second and a half in whatever the pilot does, and
+    // a5cd5c4779 sends round two in whole packs, so the breath is measured on round three.
+    for (let i = 0; i < 12000 && !(h.state.run.wave === 3 && h.state.run.phase === 'active'); i++) {
+      if (i % 40 === 0 && h.state.run.phase === 'active') killOne(h);
+      if (h.state.run.phase === 'draft') {
+        h.bus.emit('run:draftResolved', {});
+        h.bus.emit('run:breathEndRequested', { later: true });
+        h.bus.emit('run:breathEndRequested', {});
+      }
+      tick(h, 1);
+    }
+    tick(h, 480);
     const before = liveHostiles(h).length;
-    assert.ok(before >= 3, `wave opened with a swarm (${before})`);
+    assert.ok(before >= SWARM_CLEAR_KILLS + 3, `round three is a swarm (${before})`);
 
     let killed = 0;
     for (let i = 0; i < SWARM_CLEAR_KILLS; i++) {
