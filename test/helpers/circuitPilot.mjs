@@ -9,6 +9,7 @@ import { economy } from '../../src/systems/economy.js';
 import { save } from '../../src/save/saveSystem.js';
 import { scanner } from '../../src/systems/scanner.js';
 import { tetherGameplay } from '../../src/systems/tetherGameplay.js';
+import { world } from '../../src/systems/world.js';
 import { getCombatKernel } from '../../src/combat/kernel.js';
 import { createCounterweightCircuitSystem } from '../../src/features/counterweightCircuit/runtime.js';
 import { venueAnchorGlobal } from '../../src/features/counterweightCircuit/physical.js';
@@ -41,10 +42,14 @@ export async function fixture({ seed = 8206, playerX = 40, withSave = false } = 
   const kernel = getCombatKernel(owner.ctx);
   const offers = [];
   sim.bus.on('counterweightCircuit:offer', (o) => offers.push(o));
+  // The game keeps the solver's origin near the pilot. Without this the venue sits 20 km out,
+  // where float32 poses round slow drift away and a load cannot settle.
+  const rebase = () => world._tickFrameOrigin.call({ bus: sim.bus }, s);
   function tick(count = 1, control = null) {
     for (let i = 0; i < count; i++) {
       s.tick++; s.simTime = s.tick * DT;
       if (control) control();
+      rebase();
       native.update(DT, s);
       sim.registry.get('combat').update(DT, s);
       sim.registry.get('collisionConsequences').update(DT, s);
@@ -52,6 +57,7 @@ export async function fixture({ seed = 8206, playerX = 40, withSave = false } = 
       owner.update(DT, s);
     }
   }
+  rebase();
   await native.prepareBackend(s);
   native.update(DT, s);
   tick(3);

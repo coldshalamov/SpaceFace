@@ -5201,8 +5201,9 @@ export const save = {
     const merged = {};
     try {
       if (profile.achievements != null) {
-        const bag = saveAchievementBag(parseAchievementBag(profile.achievements), this._profile);
-        if (bag) merged.achievements = Object.keys(bag.unlocked || {}).length;
+        const incoming = parseAchievementBag(profile.achievements);
+        // The notice says what the file brought, not what the profile now holds.
+        if (saveAchievementBag(incoming, this._profile)) merged.achievements = Object.keys(incoming.unlocked).length;
       }
     } catch (err) { /* the bag forfeits; the world load continues */ }
     try {

@@ -7,6 +7,7 @@ import { writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from
 import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { world } from '../src/systems/world.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { COUNTERWEIGHT_EVENT_BY_ID as EVENTS, VENUE_SECTOR_ID } from '../src/features/counterweightCircuit/definition.js';
 import { createCircuitPhysical, makeCohortSpec, venueGlobalPos, fittedManifest } from '../src/features/counterweightCircuit/physical.js';
@@ -28,10 +29,14 @@ async function fixture(event='soft_berth', playerLocal={x:255,z:0}, def=EVENTS[e
   s.playerId=p.id;
   const owner=sim.registry.get('circuitPhysicalProbe'),physical=owner.physical;
   const native=sim.registry.get('physics');
+  // The game keeps the solver's origin near the pilot; 20 km out, float32 poses round slow drift away.
+  const rebase=()=>world._tickFrameOrigin.call({bus:sim.bus},s);
+  rebase();
   await native.prepareBackend(s);
   const tick=(control=null)=>{
     s.tick++;s.simTime=s.tick*DT;
     if(control)control();
+    rebase();
     native.update(DT,s);
     sim.registry.get('combat').update(DT,s);
     sim.registry.get('collisionConsequences').update(DT,s);

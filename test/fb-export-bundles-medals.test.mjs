@@ -67,6 +67,12 @@ function makeEnvelope({ slot = 'quick', savedAt = '2026-09-28T00:00:00.000Z', pl
     },
     missions: { active: [], completed: [] },
     settings: { gameplay: {}, video: {}, audio: {}, controls: {} },
+    // LIFE-15 (d895f56d6a) sections are validated on load: a current-version envelope
+    // without runIds now rejects as invalid_runIds.
+    runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+    // The barkDirector section validates as null (no serialize owner in this fixture)
+    // or the ledger shape; a missing key rejects as invalid_barkDirector.
+    barkDirector: null,
   };
   return {
     fmt: 'spaceface-save',
@@ -105,6 +111,10 @@ function installHarness(storage) {
     rollbackInProgress: save._rollbackInProgress,
     restoreSequence: save._restoreSequence,
     requestSaveWorker: save._requestSaveWorker,
+    profile: save._profile,
+    campaignRequest: save._campaignRequest,
+    campaignId: save._campaignId,
+    saveAsync: save.saveAsync,
   };
   const events = [];
   globalThis.localStorage = storage;
@@ -135,6 +145,22 @@ function installHarness(storage) {
   // seam on the chunked drive so the restore receipt assertions hold.
   save._restoreAsync = async (data, slot) => { restored.push({ data, slot }); return { restored: true, slot }; };
 
+  // SAVE-S2 (f736857731) + the async export lane (10cd72d658): slots live in campaign
+  // storage behind _campaignRequest, and the profile side bags ride this._profile.
+  // Serve both from the memory storage: list reads empty, export/read return the
+  // stored envelope text for the addressed slot, writes are accepted and dropped
+  // (the harness asserts on the restore seam, not campaign files).
+  save._profile = storage;
+  save._campaignId = 'test-campaign';
+  save._campaignRequest = async (payload) => {
+    if (payload.op === 'list') return {};
+    if (payload.op === 'export' || payload.op === 'read') {
+      return { ok: true, text: storage.getItem(`sf.save.${payload.slot}`) };
+    }
+    return { ok: true };
+  };
+  save.saveAsync = async () => true;
+
   // The async (gzip) import lane runs the real worker protocol in-process.
   globalThis.Worker = class {};
   let requestId = 0;
@@ -160,6 +186,10 @@ function installHarness(storage) {
       save._rollbackInProgress = original.rollbackInProgress;
       save._restoreSequence = original.restoreSequence;
       save._requestSaveWorker = original.requestSaveWorker;
+      save._profile = original.profile;
+      save._campaignId = original.campaignId;
+      save._campaignRequest = original.campaignRequest;
+      save.saveAsync = original.saveAsync;
       if (previousStorage === undefined) delete globalThis.localStorage;
       else globalThis.localStorage = previousStorage;
       if (previousWorker === undefined) delete globalThis.Worker;
@@ -303,7 +333,7 @@ test('export bundles both profile side bags and import restores them after wipin
     const bag = seedAchievementBag(storage);
     const { profile, key } = seedCrucibleProfile(storage);
 
-    const exported = save.exportSlot('quick');
+    const exported = await save.exportSlotAsync('quick');
     assert.equal(typeof exported, 'string');
     const bundle = JSON.parse(exported);
     assert.equal(bundle.fmt, 'spaceface-save');
@@ -351,7 +381,7 @@ test('import merges additively — counters max, unlocks union, a best is never 
     storage.setItem('sf.save.quick', JSON.stringify(makeEnvelope({ slot: 'quick' })));
     seedAchievementBag(storage, TWENTY_MEDALS);
     const { profile } = seedCrucibleProfile(storage);
-    const exported = save.exportSlot('quick');
+    const exported = await save.exportSlotAsync('quick');
 
     // The destination machine already owns a richer ledger: a higher counter, one extra medal,
     // a stronger crucible record under the same rules key, and a history row the file lacks.
@@ -375,6 +405,7 @@ test('import merges additively — counters max, unlocks union, a best is never 
     assert.equal(await save.importString(exported, '3'), true);
 
     const mergedBag = parseAchievementBag(storage.getItem(ACHIEVEMENTS_STORAGE_KEY));
+    assert.equal(h.events.find((event) => event.name === 'save:profile-imported').payload.achievements, 20);
     assert.equal(mergedBag.counters.kills, 99, 'the higher stored counter wins');
     assert.equal(Object.keys(mergedBag.unlocked).length, 20, 'twenty file medals + zero new — stored set is a subset');
     for (const id of TWENTY_MEDALS) assert.ok(mergedBag.unlocked[id], `medal ${id} survived the merge`);
@@ -403,7 +434,26 @@ test('import merges additively — counters max, unlocks union, a best is never 
   } finally { h.restore(); }
 });
 
-test('an import without a destination lands in the first empty numbered slot, never quick', async () => {
+test('a file with no medals claims none, and the medals already held stay', async () => {
+  const storage = memoryStorage();
+  const h = installHarness(storage);
+  try {
+    storage.setItem('sf.save.quick', JSON.stringify(makeEnvelope({ slot: 'quick' })));
+    seedAchievementBag(storage, []);
+    const exported = await save.exportSlotAsync('quick');
+    seedAchievementBag(storage, TWENTY_MEDALS);
+
+    assert.equal(await save.importString(exported, '3'), true);
+    const notice = h.events.find((event) => event.name === 'save:profile-imported');
+    assert.equal(notice.payload.achievements, 0);
+    assert.equal(Object.keys(parseAchievementBag(storage.getItem(ACHIEVEMENTS_STORAGE_KEY)).unlocked).length, 20);
+  } finally { h.restore(); }
+});
+
+test('an import without a destination gets its own campaign folder, never quick', async () => {
+  // SAVE-S2 (f736857731, "campaigns separate"): importString mints a fresh campaignId
+  // per import and defaults the file slot to '1' inside that folder — the old
+  // first-empty-numbered-slot walk is gone, and quick is never the silent answer.
   const storage = memoryStorage();
   const h = installHarness(storage);
   try {
@@ -411,22 +461,25 @@ test('an import without a destination lands in the first empty numbered slot, ne
     storage.setItem('sf.save.quick', quickRaw);
     storage.setItem('sf.save.1', JSON.stringify(makeEnvelope({ slot: '1' })));
     seedAchievementBag(storage, TWENTY_MEDALS.slice(0, 3));
-    const exported = save.exportSlot('quick');
+    const exported = await save.exportSlotAsync('quick');
 
-    assert.equal(await save.importString(exported), true, 'no slot given — first empty slot is 2');
-    assert.equal(h.restored[0].slot, '2');
+    assert.equal(await save.importString(exported), true, 'no slot given — fresh campaign folder, slot 1');
+    assert.equal(h.restored[0].slot, '1');
     assert.equal(storage.getItem('sf.save.quick'), quickRaw, 'quick was never the silent answer');
+    const firstCampaign = save._campaignId;
+    assert.notEqual(firstCampaign, 'test-campaign');
 
-    // Slot 2 remains free in storage (imports restore live state, they do not write slots), so a
-    // second silent import also lands at 2 — the rule is about the world destination, not files.
+    // Imports restore live state into a fresh campaign folder, so a second silent
+    // import again lands at slot 1.
     assert.equal(await save.importString(exported), true);
-    assert.equal(h.restored[1].slot, '2');
+    assert.equal(h.restored[1].slot, '1', 'each silent import again lands at slot 1 of its own folder');
+    assert.notEqual(save._campaignId, firstCampaign, 'the second import did not reuse the first folder');
 
-    // With 1 and 2 marked occupied the default walks to 3; a recovery-only slot also counts.
+    // Occupied numbered slots and recovery files do not steer a silent import.
     storage.setItem('sf.save.2', JSON.stringify(makeEnvelope({ slot: '2' })));
     storage.setItem('sf.recovery.3', JSON.stringify(makeEnvelope({ slot: '3' })));
     assert.equal(await save.importString(exported), true);
-    assert.equal(h.restored[2].slot, '4');
+    assert.equal(h.restored[2].slot, '1');
     assert.equal(storage.getItem('sf.save.quick'), quickRaw);
   } finally { h.restore(); }
 });
@@ -470,7 +523,7 @@ test('a rejected envelope never touches the side bags', async () => {
     const envelope = makeEnvelope({ slot: 'quick' });
     storage.setItem('sf.save.quick', JSON.stringify(envelope));
     seedAchievementBag(storage, TWENTY_MEDALS.slice(0, 2));
-    const exported = save.exportSlot('quick');
+    const exported = await save.exportSlotAsync('quick');
 
     // Corrupt the envelope while keeping the profile section: validation must abort before
     // any bag merge runs.

@@ -5065,10 +5065,15 @@ function assignWorldSiteRoute(chosen, hook, rootWorldRecordId, root) {
 
 // The order is fixed for one hook batch. Roles and claims stay live so the first
 // assignment removes that carrier from consideration for every subsequent hook.
+// A working hull is never a carrier. Continue strips every hull's jobId and npcJobs re-links it
+// only after these hooks run, so the restored job ledger is asked too. A hull that took a site
+// hook there was no longer routine traffic, was pinned exact and jumped ahead on load.
 function sortedHookCarriers(state) {
   const rows = [];
   for (const rec of state.traffic.freighters) {
     const entity = rec && liveEntity(state, rec.id);
+    const recordId = entity?.data?.worldRecordId;
+    if (recordId && state.npcJobs?.byId?.[`job:${recordId}`]) continue;
     if (entity) rows.push({ rec, entity, key: stableTrafficKey(entity) });
   }
   return rows.sort((a, b) => a.key.localeCompare(b.key));
