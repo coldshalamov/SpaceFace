@@ -17,7 +17,6 @@ import { KESSLER_SCALE } from '../data/kessler.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { kesslerPodEligible, kesslerReadCheck, kesslerPlateRead, kesslerTrueRead, kesslerVarianceSeen } from '../characters/kesslerRules.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 
 // — Paired readings (B1 "the board flips to a different number while you watch") —
 // The scale owns one bounded fact in story.flags: { version: 1, first, second } where each
@@ -93,13 +92,7 @@ export function createKesslerScale() {
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._sync();
-      });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
+      on('sector:enter', () => this._sync());
       on('save:loaded', () => this._sync());
       on('game:newGame', () => this._sync());
       on('entity:spawned', (p) => this._noteDeckPod(p?.entity));
@@ -109,18 +102,6 @@ export function createKesslerScale() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
       this._settlingPods?.clear();
       this._weighed?.clear();

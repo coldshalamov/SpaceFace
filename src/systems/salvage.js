@@ -17,7 +17,6 @@
 // zoneId, …)); NEVER Math.random. The per-zone hash stream is independent of live state.world.rng
 // draw-order, so interleaving with other sector:enter consumers can't shift our rolls.
 
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
@@ -145,31 +144,17 @@ export const salvage = {
     }
 
     // On sector entry, (re)plan salvage for this sector's derelict fields.
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-    // drains the same plan under its slice clock in listener order.
     this.bus.on('sector:enter', (p) => {
       // A tail-sliced emit's payload can outlive the enter that minted it: entering B
       // while A's tail drains would replan A's sector on the live world and filter
-      // state.salvage.points to the dead sector. Synthetic payloads (tests, census)
-      // carry no epoch and always run.
+      // state.salvage.points to the dead sector. Synthetic payloads (tests) carry no
+      // epoch and always run.
       if (p && p.enterEpoch != null && this.state && this.state.world
           && this.state.world.enterSerial != null
           && p.enterEpoch !== this.state.world.enterSerial) return;
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
       this._planForSector(p && p.sectorId);
     });
 
-    // Census mount (vesper pattern): register a cook provider so derelict salvage points
-    // plan inside the renderer's deterministic sector census (jump + opening) instead of
-    // relying on this listener's emit position. _planForSector's plannedSectorId guard
-    // makes the emit listener's own call a no-op — ordering insurance, not a second plan.
-    if (this.helpers) {
-      this._cookProvider = (sector) => this._planForSectorSteps((sector && sector.id)
-        || (this.state && this.state.world && this.state.world.currentSectorId));
-      (this.helpers.sectorCookProviders
-        || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
-    }
     this.bus.on('aftermathWreck:recorded', (p) => this._onPlayerWreckMarker(p));
     this.bus.on('aftermathWreck:spawned', (p) => this._onPlayerWreckSpawned(p));
     // Scanning a communicator is an alternate trigger to reaching it (scan:completed carries a target).
@@ -587,8 +572,6 @@ export const salvage = {
   // PLACEMENT (deterministic, on sector entry)
   // =====================================================================================
   _planForSector(sectorId) {
-    // Sync lane (emit listener): drain the chunked steps inline — the census drive
-    // holds the same generator across its slices.
     for (const _ of this._planForSectorSteps(sectorId)) { /* inline */ }
   },
 

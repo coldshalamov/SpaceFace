@@ -8,7 +8,6 @@
 // claims only ore/cargo/module kinds). The flag lives in state.story.flags, which the save
 // envelope serializes wholesale — no subsystem payload, no schema bump.
 import { deepFreeze } from '../data/encounters/catalog.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 
 export const WEX_TICKET = deepFreeze({
   flagId: 'wex_ticket_found',
@@ -45,23 +44,15 @@ export function createWexTicket() {
   return {
     name: 'wexTicket',
     init(ctx) {
-      // Re-init on the singleton must retire the old listener set and cook provider first,
-      // like every other one-off owner (morrow/docket/ravel) — never stack a second provider.
+      // Re-init on the singleton must retire the old listener set first, like every other one-off
+      // owner (morrow/docket/ravel) — never stack a second listener.
       this.destroy();
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this._unsubs = [];
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      // The world entity map is still being swapped during sector:enter — the spawn defers into
-      // the cook's FIFO and materializes once the sector is actually mounted.
-      on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._sync();
-      });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
+      on('sector:enter', () => this._sync());
       on('save:loaded', () => this._sync());
       on('game:newGame', () => this._sync());
       on('pickup:collected', (p) => this._collected(p));
@@ -70,20 +61,6 @@ export function createWexTicket() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      // A deferred-enter entry queued for this provider must not call back into a retired
-      // system — same purge ravel/docket run before nulling the arm.
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flag() {

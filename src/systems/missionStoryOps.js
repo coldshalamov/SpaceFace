@@ -21,7 +21,7 @@ import { trackedOpeningTicket } from '../onboarding/rescueOpening.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { proxyOuterRadiusWu, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { makeEnemySpawnSpec } from './combat.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexVersion, isLivingWorldActor } from '../world/livingWorldViews.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -1449,10 +1449,6 @@ export const missionStoryOps = {
   },
 
   _onSectorEnter(p) {
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-    // drains this same body under its slice clock in listener order.
-    if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-    // Sync lane (emit listener, tests): drain the chunked steps inline.
     for (const _ of this._onSectorEnterSteps(p)) { /* inline */ }
   },
 
@@ -1609,7 +1605,7 @@ export const missionStoryOps = {
           && prev.sig === passKey.sig && prev.version === passKey.version) {
         return;
       }
-      // Not stored yet: a superseded cook pass (iterator.return mid-loop) must not leave a
+      // Not stored yet: a pass that stops early must not leave a
       // key that reads like a completed pass — the next invocation would skip on the stale
       // latch while missions this pass never reached stay unevaluated.
     }

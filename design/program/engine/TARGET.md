@@ -298,11 +298,13 @@ adding or removing a module, rebuild the startup graph (`node scripts/gen-game-g
    one hold (5.3). Needs 2, and a real launch of each door before and after.
 6. **One sector preparation body**, blocking or background, with one owner of sector leases
    (LOAD-34 is nearest). Replaces the three bodies in `prepareLiveSectorBeforeFlight` and the
-   copy in `sectorArrival.js`. Page-side arrival providers never run: every
-   `sectorCookProviders` registration is in `src/systems/` and `presentationRegistry.js` loads
-   none of those systems, so delete the provider loops, the deferred queue they drain and the
-   `!laneCommandSink()` rock promotion (the worker still uses `sectorEnterDefer.js`). Keep the rest of `createSectorEnterMaterializer`: a hard jump runs it for its
-   mesh teardown and builds, GPU cook and pool seal.
+   copy in `sectorArrival.js`. Arrival providers never run: no system registers
+   `sectorCookProviders` or defers its `sector:enter` spawn any more, so delete the provider
+   loops, the deferred queue they drain, its producer `deferSectorEnterMaterialization`, the
+   arm in `world.js` that asks `sectorEnterCookWillRun`, and the `!laneCommandSink()` rock
+   promotion (the worker still reads `deferredEnterNow` and `deferredEnterTick` from
+   `sectorEnterDefer.js`). Keep the rest of `createSectorEnterMaterializer`: a hard jump runs
+   it for its mesh teardown and builds, GPU cook and pool seal.
 7. **Warm-up from the program table only.** Delete the stand-in groups
    (`createCanonicalShaderWarmupGroup`, `createLateCombatPipelineWarmupGroup`,
    `addOpticCellPipelineWarmup`, `addCommonRockPipelineWarmup`,

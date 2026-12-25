@@ -33,7 +33,6 @@ function fixture() {
   const helpers = {
     spawnEntity(spec) { const e = { id: 900 + state.entityList.length, alive: true, ...spec }; state.entityList.push(e); state.entities.set(e.id, e); return e; },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createTare();
   sys.init({ state, bus, helpers });

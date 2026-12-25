@@ -219,7 +219,7 @@ test('the wrong-leg call needs an opened manifest and a listener in earshot',()=
  f.player.pos.x=e.pos.x+10000;f.state.simTime+=10;f.step();
  assert.equal(voices(f).filter(k=>k==='wrongway').length,1,'out of earshot it does not nag');
 });
-test('destroy unregisters the census cook provider',()=>{
- const f=fixture();const providers=f.helpers.sectorCookProviders;
- assert.equal(providers.length,1);f.system.destroy();assert.equal(providers.length,0);
+test('destroy unsubscribes: a later sector entry mints nothing',()=>{
+ const f=fixture();f.system.destroy();f.bus.emit('sector:enter',{});
+ assert.equal(f.state.entityList.filter(e=>e.alive&&e.data?.docket).length,0);
 });

@@ -12,7 +12,7 @@ import { salvagePoolForWreck } from '../data/salvageLegality.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { normalizeRunShareWreck, runShareWreckId } from '../core/runShareCode.js';
 import { blackBoxRecording } from '../sim/blackBoxTape.js';
@@ -538,15 +538,6 @@ export const uniqueWrecks = {
     this._listen('save:loaded', () => this._onSaveLoaded());
     this._listen('save:restoring', () => this._clearRuntime());
     this._listen('sector:enter', (payload) => this._onSectorEnter(payload));
-    // Census arm: unique-wreck registration lands inside the sector cook deterministically.
-    // The cook drives the chunked twin across its slice clock; the emit listener drains the
-    // same steps synchronously, so both paths mint the identical field.
-    this._cookProvider = (sector) => this._onSectorEnterSteps({
-      sectorId: (sector && sector.id)
-        || (this.state && this.state.world && this.state.world.currentSectorId),
-    });
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
     this._listen('dock:docked', (payload) => this._onDocked(payload));
     for (const [channelId, event] of Object.entries(RUMOR_EVENT_BY_CHANNEL)) {
       this._listen(event, (payload) => this._onNativeRumor(channelId, payload));
@@ -1028,10 +1019,6 @@ export const uniqueWrecks = {
   },
 
   _onSectorEnter(payload) {
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-    // drains this same body under its slice clock in listener order.
-    if (deferSectorEnterMaterialization(this.state, payload, this._cookProvider)) return;
-    // Sync lane (emit listener, tests): drain the chunked steps inline.
     for (const _ of this._onSectorEnterSteps(payload)) { /* inline */ }
   },
 
@@ -1433,8 +1420,7 @@ export const uniqueWrecks = {
     for (const _ of this._syncSectorSteps(sectorId)) { /* inline */ }
   },
 
-  // Chunked cook-provider twin: one materialize per yield so the sliced census can
-  // interleave presentation between wrecks; _materialize self-dedupes via _findLive.
+  // _materialize self-dedupes via _findLive.
   *_syncSectorSteps(sectorId) {
     if (!sectorId) return;
     const own = this._ensureState();

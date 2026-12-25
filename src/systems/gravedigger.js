@@ -52,7 +52,7 @@ import {
   gravediggerCompostable, gravediggerSteerDeltaV, gravediggerDriftHome,
   gravediggerGardenOwed,
 } from '../characters/gravediggerRules.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { isPlainObject } from '../core/jsonTree.js';
@@ -424,14 +424,10 @@ export function createGravedigger() {
       const seam = () => {
         this._announced = false; this._grudgeBarked = false;
       };
-      on('sector:enter', (p) => {
+      on('sector:enter', () => {
         seam();
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       on('save:loaded', () => { seam(); this._sync(); });
       // The fresh run gets a fresh story bag: the ledger key is absent there,
       // so the next ensure seeds the new run's book fresh — the old run's
@@ -446,18 +442,6 @@ export function createGravedigger() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flags() {
@@ -1101,7 +1085,7 @@ export function createGravedigger() {
         this.helpers.spawnEntity(
           gravediggerGardenSpec(bed, bed.serial, this._graveFor(g, bed.serial)));
       }
-      const now = numberOr(deferredEnterNow(state)); // this pass can run inside the deferred enter provider
+      const now = numberOr(deferredEnterNow(state));
       for (const v of [...g.vigils]) {
         if (!this._vigilOpen(v) || v.state === 'posted') continue;
         if (!this._vigilEnt(state, v)) {
@@ -1133,8 +1117,6 @@ export function createGravedigger() {
     _parkOpenWork() {
       const state = this.state;
       const g = ensureGravediggerLedger(state);
-      // This pass can run inside the deferred enter provider: durable stamps
-      // pin to the enter's clock, same as every other deferred materializer.
       const now = numberOr(deferredEnterNow(state));
       // A copy: _lapseClaim's gc splices closed rows off this same array.
       for (const claim of [...g.claims]) {

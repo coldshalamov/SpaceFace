@@ -69,7 +69,6 @@ export {
   OVERCLOCK_BEAM_RANGE_MULT, OVERCLOCK_PROJECTILE_SPEED_MULT,
 } from '../combat/tetherFireControl.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queryStepStrikeCandidates } from '../core/spatialQuery.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { physicalBodyCollisionRadius } from '../world/asteroidField.js';
@@ -819,15 +818,7 @@ export const weapons = {
         this.bus.emit('weapons:inertialShunt', applied);
       }
     });
-    on('sector:enter', (p) => {
-      if (!this._isCurrentSectorEnter(p)) return;
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the
-      // entity-list walks below otherwise run atomic inside the presented
-      // transition frame's emit tail. The deferred drain steps the legs under
-      // its slice clock in listener order.
-      if (deferSectorEnterMaterialization(this.state, p, () => this._onSectorEnterSteps(p))) return;
-      this._onSectorEnter(p);
-    });
+    on('sector:enter', (p) => this._onSectorEnter(p));
     this._playerIncomingLock = false;
     this._opticSpent = new Set();
     on('game:new', () => { this._playerIncomingLock = false; this._opticSpent = collectOpticSpentIds(this.state); this._weaponsQuiet = null; });
@@ -856,21 +847,6 @@ export const weapons = {
     this._opticSpent = collectOpticSpentIds(this.state);
     // Review fix: a boundary transition can land a fresh version lineage under a
     // latched membership — drop the quiet latch so the first tick re-evaluates.
-    this._weaponsQuiet = null;
-  },
-
-  *_onSectorEnterSteps(payload) {
-    if (!this._isCurrentSectorEnter(payload)) return;
-    handlePayloadSectorTransition(this.state, this.helpers, payload);
-    yield;
-    if (!this._isCurrentSectorEnter(payload)) return;
-    clearAllMomentumSinkPlants(this.state);
-    yield;
-    if (!this._isCurrentSectorEnter(payload)) return;
-    if (this._shuntCooldown) this._shuntCooldown.clear();
-    if (this._opticFamilies) this._opticFamilies.clear();
-    this._opticProjectileOwners = null;
-    this._opticSpent = collectOpticSpentIds(this.state);
     this._weaponsQuiet = null;
   },
 

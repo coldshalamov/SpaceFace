@@ -1,7 +1,6 @@
 import { createLatchArrivalVerifier } from '../core/latchNineArrivalEvidence.js';
 import { createLatchTenderOwner } from './latchNineTender.js';
 import { LATCH_NINE_RELEASE_PROMOTED } from '../data/latchNine.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { stepLatchPropulsion, forgetLatchPropulsion } from './latchNinePropulsion.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 // SF20-01 normal-route observer. Presentation is admitted only for the accepted authored
@@ -50,9 +49,6 @@ export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePres
       this._service = createLatchNineService();
       this._arrivalVerifier=createLatchArrivalVerifier(this.state);
       this._tenderOwner = createLatchTenderOwner(ctx,{ promoted, destroyed: () => this._service.destroyed });
-      this._cookProvider=()=>this._tenderOwner?.sync();
-      (ctx.helpers.sectorCookProviders||(ctx.helpers.sectorCookProviders=[])).push(this._cookProvider);
-      this.helpers=ctx.helpers;
       this._unsubs = [];
       this._departing = false;
       this._tender = null;
@@ -93,7 +89,7 @@ export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePres
         if (payload?.enterEpoch != null && this.state.world?.enterSerial != null
           && payload.enterEpoch !== this.state.world.enterSerial) return;
         this._departing = false;this._tenderOwner.departing=false;
-        if(!deferSectorEnterMaterialization(this.state,payload,this._cookProvider))this._tenderOwner.sync();
+        this._tenderOwner.sync();
         this._service.invalidate(); this._sync();
       });
       on('save:loaded', () => { this._tenderOwner.departing=false;this._tenderOwner.sync();this._departing = false; this._service.invalidate(); this._sync(); });
@@ -164,7 +160,6 @@ export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePres
     destroy() {
       this._arrivalVerifier?.reset();
       this._tenderOwner?.destroy();this._tenderOwner=null;
-      const providers=this.helpers?.sectorCookProviders,index=providers?.indexOf(this._cookProvider);if(index>=0)providers.splice(index,1);this._cookProvider=null;
       if (this._tender) forgetLatchPropulsion(this._tender);
       for (const off of this._unsubs || []) off();
       this._unsubs = [];

@@ -12,7 +12,7 @@ function fixture(outcome='a') {
  const player={id:1,occupantGeneration:1,alive:true,pos:{x:POST.x+100,z:POST.z},vel:{x:0,z:0}};
  const state={mode:'flight',ui:{},run:{kind:'adventure'},world:{currentSectorId:BELLHOP.sectorId},story:{flags:{}},encounterDirector:{stats:{livedSeen:{scene_struck_bell:outcome}}},simTime:0,tick:1,playerId:1,entityList:[player],entities:new Map([[1,player]])};
  let id=10;
- const helpers={spawnEntity(spec){const e={...spec,id:id++,occupantGeneration:id+100,alive:true};state.entityList.push(e);state.entities.set(e.id,e);return e;},removeEntity(id){state.entities.get(id).alive=false;},sectorCookProviders:[]};
+ const helpers={spawnEntity(spec){const e={...spec,id:id++,occupantGeneration:id+100,alive:true};state.entityList.push(e);state.entities.set(e.id,e);return e;},removeEntity(id){state.entities.get(id).alive=false;}};
  const system=createBellhop();system.init({state,bus,helpers});
  return {state,bus,popups,grants,system,player,robot:state.entityList.find(e=>e.data?.bellhop)};
 }

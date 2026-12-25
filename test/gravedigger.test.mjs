@@ -40,7 +40,6 @@ function fixture({ sector = 'sector_eunomia_gulf', runKind = 'adventure' } = {})
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createGravedigger();
   sys.init({ state, bus, helpers });
@@ -364,16 +363,14 @@ test('pure rules: gates honest, steer math, owed-bed ledger', () => {
   assert.equal(gravediggerGardenOwed([{ x: 1, z: 2, serial: 3 }], new Set([3])).length, 0);
 });
 
-test('destroy + re-init: provider and every owned hull clean', () => {
-  const { state, helpers, sys } = fixture();
+test('destroy + re-init: listeners and every owned hull clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   flags(state).gravedigger_gardens = [{ x: 1, z: 1, serial: 1 }];
   sys.update(0.5, state);
-  assert.equal(helpers.sectorCookProviders.length, 1);
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, 0);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter(
     (e) => e.alive && (e.data?.gravedigger || e.data?.gravediggerGarden)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
-  assert.equal(helpers.sectorCookProviders.length, 1);
   assert.ok(robot(state));
 });

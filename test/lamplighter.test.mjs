@@ -35,7 +35,6 @@ function fixture({ sector = 'sector_sedna_dark', runKind = 'adventure' } = {}) {
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createLamplighter();
   sys.init({ state, bus, helpers });
@@ -236,12 +235,11 @@ test('pure rules: armable gate, stock owed, the slot mask, drift home', () => {
   assert.ok(dv.x < 0 && Math.abs(dv.z) < 1e-9);
 });
 
-test('destroy + re-init: provider and owned hulls clean', () => {
-  const { state, helpers, sys } = fixture();
+test('destroy + re-init: listeners and owned hulls clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.update(0.5, state);
-  const before = helpers.sectorCookProviders.length;
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, before - 1);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter((e) => e.alive && (e.data?.lamplighter || e.data?.lamplighterDead || e.data?.lamplighterLamp)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.lamplighter).length, 1);

@@ -81,7 +81,6 @@ function fixture({ sector = 'sector_eunomia_gulf', runKind = 'adventure', regist
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createGravedigger();
   sys.init({ state, bus, helpers, registry });
@@ -826,17 +825,16 @@ test('hostile scalars heal to the book\'s bounds on read', () => {
   assert.equal(gravediggerStanding(f.state).id, 'sexton');
 });
 
-test('destroy + re-init leaves the book, the providers, and every owned hull clean', () => {
+test('destroy + re-init leaves the book, the listeners, and every owned hull clean', () => {
   const f = fixture();
   const { mourner: m } = vigilToHolding(f);
   assert.ok(m.alive);
   f.sys.destroy();
-  assert.equal(f.helpers.sectorCookProviders.length, 0);
+  f.bus.emit('sector:enter', {});
   assert.equal(f.state.entityList.filter((e) => e.alive && (
     e.data?.gravedigger || e.data?.gravediggerGarden || e.data?.gravediggerMourner
   )).length, 0, 'robot, beds, and kin all stood down');
   f.sys.init({ state: f.state, bus: createBus(), helpers: f.helpers });
-  assert.equal(f.helpers.sectorCookProviders.length, 1);
   assert.ok(robot(f.state));
   // Re-init created no free progress on the ledger.
   assert.equal(granted(f.grants, 'gravedigger:').length, 0);

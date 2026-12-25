@@ -8,7 +8,6 @@ import {weapons} from '../src/systems/weapons.js';
 import {save} from '../src/save/saveSystem.js';
 import {world} from '../src/systems/world.js';
 import {spawnPayloadEntity,handlePayloadSectorTransition} from '../src/combat/industrialBeam.js';
-import {drainDeferredEnterMaterializers} from '../src/core/sectorEnterDefer.js';
 // A fresh run on this hand-built fixture: a new world bag at a newer enter epoch,
 // the same two writes the production boot makes before systems reset. Entities and
 // the occupant-generation counter stay put, as they do across a boot.
@@ -84,12 +83,6 @@ for(const patch of [null,{}, {enterEpoch:'1',payloadGenerationCutoff:2},{enterEp
 });
 for(const generation of [undefined,'1',0,NaN])test(`unprovable occupant identity survives scoped cleanup ${String(generation)}`,()=>{
  const f=fixture();try{const e=f.spawn(),p=boundary(f);e.occupantGeneration=generation;assert.equal(handlePayloadSectorTransition(f.state,f.helpers,p),0);assert.equal(f.state.entities.get(e.id),e);}finally{f.close();}
-});
-test('deferred production provider forwards cutoff and preserves post-emit arrivals',()=>{
- const f=fixture();try{const old=f.spawn(),p=boundary(f);f.state.mode='flight';f.state.render.sectorEnterCookWillRun=()=>true;f.bus.emit('sector:enter',p);const next=f.spawn();assert.equal(old.alive,true);assert.ok(f.state.render.deferredEnterMaterializers.length);drainDeferredEnterMaterializers(f.state,{});assert.equal(old.alive,false);assert.equal(f.state.entities.get(next.id),next);}finally{f.close();}
-});
-for(const steps of [1,2])test(`partial weapons iterator stops when epoch changes after yield ${steps}`,()=>{
- const f=fixture();try{f.spawn();const p=boundary(f);f.owner._shuntCooldown=new Map([['sentinel',1]]);const gen=f.owner._onSectorEnterSteps(p);for(let i=0;i<steps;i++)assert.equal(gen.next().done,false);boundary(f);assert.equal(gen.next().done,true);assert.equal(f.owner._shuntCooldown.get('sentinel'),1);}finally{f.close();}
 });
 
 for(const reset of ['new-game','restore-session'])test(`real ${reset} epoch boundary rejects pending sliced cleanup`,()=>{

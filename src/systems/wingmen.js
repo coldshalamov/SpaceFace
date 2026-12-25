@@ -15,7 +15,7 @@
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { makeShipEntitySpec } from './ships.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
-import { deferSectorEnterMaterialization, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterTick } from '../core/sectorEnterDefer.js';
 import {
   WING_ORDER,
   WING_ORDER_LIMITS,
@@ -137,18 +137,7 @@ export const wingmen = {
     this.bus.on('entity:killed', (p) => this._onWingmanEntityKilled(p));
     // Spawn wingmen when the player enters a sector (world emits sector:enter on entry).
     // _spawnWingmen skips fleet entries that already have a live _liveId (continuous handoff).
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census drains
-    // the same clear+spawn under its slice clock in listener order.
-    this.bus.on('sector:enter', (p) => {
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-      this._wingmenQuiet = null; this._spawnWingmen();
-    });
-    // Census arm: the same re-fire as a sector cook provider so wingmen spawn inside the
-    // deterministic composition census, not wherever listener registration order puts them.
-    this._cookProvider = () => {
-      if (this._spawnWingmenSteps) { this._wingmenQuiet = null; return this._spawnWingmenSteps(); }
-    };
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = [])).push(this._cookProvider);
+    this.bus.on('sector:enter', () => { this._wingmenQuiet = null; this._spawnWingmen(); });
     // Canonical seam is sector:exit (world never emits sector:leave). Continuous free-flight
     // membership preserves live wingmen; hard jump/load boundaries despawn and re-spawn on enter.
     this.bus.on('sector:exit', (p) => {

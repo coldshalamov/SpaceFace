@@ -24,7 +24,6 @@ import { techDisplayName } from '../data/tech.js';
 import { SECTORS, SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
@@ -581,19 +580,8 @@ export const automation = {
     bus.on('sector:enter', (p) => {
       this._onContinuousDroneMembership(p);
       if (this._saveRestoring) return;
-      // Live GPU + flight + hard enter: the presence sync defers into the cook's FIFO —
-      // the census drains the same call under its slice clock in listener order.
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
       this._syncOutpostPresence(this.state.automation);
     });
-    // Census arm: outpost presence materialization lands inside the sector cook
-    // deterministically (continuous-membership adoption stays on the bus payload).
-    this._cookProvider = () => {
-      if (this._saveRestoring) return;
-      return this._syncOutpostPresenceSteps(this.state.automation);
-    };
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
 
     // Tech can raise the drone tier cap → just affects gating/cap; nothing to do eagerly.
   },

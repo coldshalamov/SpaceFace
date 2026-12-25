@@ -8,7 +8,6 @@ import {
   hullEnvelopeWu,
 } from '../data/collisionProxyManifests.js';
 import { makeShipEntitySpec } from './ships.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { numberOr } from '../core/math.js';
@@ -220,7 +219,6 @@ export const varianceAdjustmentBerth = {
       if (payload?.sectorId && payload.sectorId !== VA.sectorId) return;
       this._pending = sceneActive(this.state);
       if (!this._pending) return;
-      if (deferSectorEnterMaterialization(this.state, payload, this._cookProvider)) return;
       this._reconcile();
     });
     on('sector:exit', (payload) => {
@@ -270,11 +268,6 @@ export const varianceAdjustmentBerth = {
       if ((clearedCandidate || (this._waitingForBudget && budgetAvailable))
         && sceneActive(this.state)) this._reconcile();
     });
-    this._cookProvider = () => {
-      if (this._pending && sceneActive(this.state) && !this._restoring) this._reconcile();
-    };
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
     if (this._pending && !this._restoring) this._reconcile();
   },
 
@@ -454,17 +447,6 @@ export const varianceAdjustmentBerth = {
   },
 
   destroy() {
-    const providers = this.helpers?.sectorCookProviders;
-    if (Array.isArray(providers)) {
-      const index = providers.indexOf(this._cookProvider);
-      if (index >= 0) providers.splice(index, 1);
-    }
-    const queue = this.state?.render?.deferredEnterMaterializers;
-    if (Array.isArray(queue)) {
-      for (let i = queue.length - 1; i >= 0; i -= 1) {
-        if (queue[i]?.provider === this._cookProvider) queue.splice(i, 1);
-      }
-    }
     this._removeOwned();
     this.helpers?.spawnBudget?.release?.(VA.worldRecordId);
     for (const off of this._unsubs || []) off?.();
@@ -473,7 +455,6 @@ export const varianceAdjustmentBerth = {
     this._ownedRefs = new WeakSet();
     this._blockedCandidates = [];
     this._waitingForBudget = false;
-    this._cookProvider = null;
   },
 };
 

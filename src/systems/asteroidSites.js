@@ -72,7 +72,7 @@ import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { asteroidMass } from '../data/sectorPhysical.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
-import { deferSectorEnterMaterialization, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { presentationOwnerAdmissionForWorldRecord } from '../core/presentationAdmission.js';
 import { WORLD_SITE_MANIFESTS, worldSiteManifestById } from '../data/worldSiteManifests.js';
 import {
@@ -1076,22 +1076,17 @@ export const asteroidSites = {
       const { sectorId, enterEpoch } = p;
       // A tail-drained emit carries the epoch of the enter that minted it: a replayed
       // payload whose enterEpoch no longer matches the world's serial is stale — syncing
-      // its sites mints home-keyed bodies nothing removes. Synthetic payloads (tests, the
-      // census cook) carry no epoch and always run.
+      // its sites mints home-keyed bodies nothing removes. Synthetic payloads (tests) carry no
+      // epoch and always run.
       const staleEnter = enterEpoch != null && !!state.world
         && state.world.enterSerial != null && enterEpoch !== state.world.enterSerial;
       // Arm the sweep after the guard — a stale payload must not mutate live state at all.
       if (!staleEnter) this._repairSweepWanted = true;
-      // Live GPU + flight + hard enter: defer the materialization pair into the cook's
-      // FIFO (the provider's steps twin covers both sync + repair) — the census drains
-      // them under its slice clock in listener order.
-      if (!this._worldRestoreActive && !staleEnter
-          && deferSectorEnterMaterialization(state, p, this._enterCookProvider)) return;
       // Save restore clears the old entities, enters the saved sector, and only then calls this
       // owner's deserialize. Never rematerialize the pre-load record in that ordering window.
       if (!this._worldRestoreActive && !staleEnter) this._syncWorldSites(sectorId);
       // The 1s accumulator deferral exists to amortize per-frame cost, but an anchored rock
-      // that died since the last visit belongs inside the enter census window — the respawn
+      // that died since the last visit respawns right at entry — the respawn
       // is idempotent, so the accumulator's later pass is a no-op rescan. A stale payload
       // pays nothing: its sweep would only re-scan the live sector and emit inside the
       // presented frame.
@@ -1130,19 +1125,6 @@ export const asteroidSites = {
     this.bus.on('save:error', () => { this._worldRestoreActive = false; });
     this.bus.on('physics:impact', (payload = {}) => this._onWorldSiteImpact(payload));
 
-    // Census mount (vesper pattern): register a cook provider so anchored-site rows
-    // materialize inside the renderer's deterministic sector census (jump + opening)
-    // instead of relying on this listener's emit position. syncWorldSiteMaterialization
-    // dedupes by world record, so the emit listener's own call later in the slice is a
-    // no-op — the provider is ordering insurance, not a second spawn path.
-    if (this.ctx && this.ctx.helpers) {
-      this._enterCookProvider = (sector) => this._enterCookSteps(sector);
-      (this.ctx.helpers.sectorCookProviders
-        || (this.ctx.helpers.sectorCookProviders = []))
-        // Chunked cook provider: the census drives the steps across its slice clock; the
-        // emit listener drains the same steps synchronously.
-        .push(this._enterCookProvider);
-    }
     this.bus.on('combat:damage', (payload = {}) => {
       this._captureRadiatorDamage(this.state.entities.get(payload.targetId));
     });
@@ -3518,12 +3500,6 @@ export const asteroidSites = {
       }
       yield;
     }
-  },
-
-  // Cook-provider twin: the sliced census drives one site/anchor per slice boundary.
-  *_enterCookSteps(sector) {
-    if (!this._worldRestoreActive) yield* this._syncWorldSitesSteps(sector && sector.id);
-    if (!this._worldRestoreActive) yield* this._repairAnchorsSteps();
   },
 
   /**

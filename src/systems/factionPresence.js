@@ -6,7 +6,7 @@
 import { hash32 } from '../core/rng.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
@@ -503,13 +503,7 @@ export const factionPresence = {
     this._watchedHulkByBerth = {};
     ensureOwnState(this.state);
     this._unsub = [
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains this same body under its slice clock in listener order.
-      this.bus.on('sector:enter', (payload) => {
-        if (deferSectorEnterMaterialization(this.state, payload, this._cookProvider)) return;
-        // Sync lane (emit listener): drain the chunked steps inline.
-        for (const _ of this._onSectorEnterSteps(payload || {})) { /* inline */ }
-      }),
+      this.bus.on('sector:enter', (payload) => this._onSectorEnter(payload || {})),
       this.bus.on('sector:exit', (payload) => this._onSectorExit(payload || {})),
       this.bus.on('dock:docked', (payload) => this._onDocked(payload || {})),
       this.bus.on('dock:undocked', () => this._leaveBerth()),
@@ -540,14 +534,6 @@ export const factionPresence = {
       this.bus.on('combat:kill', (payload) => this._onCombatKill(payload || {})),
       this.bus.on('faction:repChanged', (payload) => this._onRepChanged(payload || {})),
     ];
-    // Census arm: faction-presence materialization lands inside the sector cook
-    // deterministically (the handler falls back to world.currentSectorId itself).
-    this._cookProvider = (sector) => {
-      if (!this._unsub || !this._unsub.length) return null;
-      return this._onSectorEnterSteps({ sectorId: (sector && sector.id) || undefined });
-    };
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
   },
 
   newGame() {
@@ -670,14 +656,13 @@ export const factionPresence = {
     for (const _ of this._onSectorEnterSteps(payload)) { /* inline */ }
   },
 
-  // Chunked cook-provider twin: one presence per yield so the sliced census interleaves
-  // presentation between hulls; own.active dedupe makes a superseded cook's re-run safe.
+  // own.active dedupes, so entering the same sector twice mints nothing new.
   *_onSectorEnterSteps(payload) {
     const state = this.state;
     if (isRacingCorridorSession(state)) return;
     // Faction presence is Adventure content. A Swarm arena borrows an Adventure sector's id, so
-    // without this the sector's patrols and convoys are planned into the fight: on entry, from
-    // the cook provider, and again on every loss recorded there (_onLossRecorded re-plans). The
+    // without this the sector's patrols and convoys are planned into the fight: on entry, and
+    // again on every loss recorded there (_onLossRecorded re-plans). The
     // run clears Adventure combatants at loadout (world._clearAdventureCombatantsForRun) and this
     // system's update is flight-only, so such a ship is neither driven nor in the run's prepared
     // hulls: it composes mid-fight and appears late. Same door rule as traffic.

@@ -17,7 +17,7 @@ export function createRubricFixture(memory, options = {}) {
   const state = { tick: 0, simTime: 0, mode: 'flight', timeScale: 1, run: { kind: 'adventure' }, rubric: memory,
     meta: { seed: 424242 }, world: { currentSectorId: C.sectorId, frameOrigin: { ...O }, frameOriginSeq: 1 }, render: {},
     entities: new Map(), entityList: [], player: { credits: 333, cargo: { items: {} }, tether: {} } };
-  const helpers = { sectorCookProviders: [],
+  const helpers = {
     spawnEntity(spec) {
       const e = makeEntity({ ...spec, id: ++nextId }); stampOccupantGeneration(state, e);
       state.entities.set(e.id, e); state.entityList.push(e);

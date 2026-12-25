@@ -59,7 +59,6 @@ function makeWorld(sectorId) {
       return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   return { bus, popups, grants, player, state, helpers };
 }

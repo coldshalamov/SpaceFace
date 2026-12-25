@@ -296,7 +296,7 @@ import { compactKillCausality, killCauseFamily } from '../combat/killCausality.j
 import { customsWeirForSector } from '../world/customsWeir.js';
 import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { hash32 } from '../core/rng.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { effectiveDangerTierFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for mission risk
@@ -1351,16 +1351,6 @@ export const missions = {
       if (p?.section !== 'gameplay' || p.key !== 'racingGhost') return;
       for (const m of this.state.missions.active || []) if (m.params?.racingContractId) m.params.raceGhostEnabled = p.value !== false;
     }));
-    // Census arm: mission-target spawns land inside the sector cook deterministically. The
-    // cook drives the chunked twin across its slice clock; the emit listener drains the same
-    // steps synchronously, so both paths mint the identical cohort.
-    this._cookProvider = (sector) => this._onSectorEnterSteps({
-      sectorId: (sector && sector.id)
-        || (this.state && this.state.world && this.state.world.currentSectorId),
-    });
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
-
     // ── WF-08 claim-stake salvage: the contested wreck's own listeners. Every row below is a
     // strict no-op unless an active contract owns the touched entity, so ordinary wrecks,
     // ambient salvor claims, and authored sites never see these paths. ────────────────────────

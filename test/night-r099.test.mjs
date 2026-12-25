@@ -52,7 +52,6 @@ function fixture() {
       removals.push({ id, opts });
       const e = state.entities.get(id); if (e) e.alive = false;
     },
-    sectorCookProviders: [],
   };
   const sys = createTallyho();
   sys.init({ state, bus, helpers });

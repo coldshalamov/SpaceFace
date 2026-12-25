@@ -16,7 +16,6 @@ import { TARE } from '../data/tare.js';
 import {
   tareWeighable, tareTargetAt, tareMatches, tareReadLine, tareTargetLine, tareFragmentSpot,
 } from '../characters/tareRules.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
 import { hasRelic } from '../data/relics.js';
 import { relicBodySpec, spawnAtHeight, steerBodyToward, tickRelicBody } from './relicLedger.js';
@@ -68,14 +67,10 @@ export function createTare() {
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('sector:enter', (p) => {
+      on('sector:enter', () => {
         this._announced = false;
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       on('save:loaded', () => { this._announced = false; this._sync(); });
       on('game:newGame', () => { this._announced = false; this._sync(); });
       on('entity:killed', (p) => this._onKilled(p));
@@ -84,18 +79,6 @@ export function createTare() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flags() {

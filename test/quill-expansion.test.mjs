@@ -53,7 +53,6 @@ function fixture({ sector = 'sector_triton_wake', runKind = 'adventure' } = {}) 
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createQuill();
   sys.init({ state, bus, helpers });

@@ -135,16 +135,12 @@ test('legacy physical markers and freight are preserved; only explicitly nonphys
   f.system.destroy(); assert.equal(legacy.alive, true);
 });
 
-test('other sectors/modes spawn no worksite and deferred enter does not duplicate it', () => {
+test('other sectors/modes spawn no worksite and repeated entry does not duplicate it', () => {
   for (const kind of ['swarm', 'survival', 'lab']) assert.equal(fixture({ run: { kind } }).rows().length, 0);
-  const f = fixture(); f.system.destroy();
-  f.state.render = { sectorEnterCookWillRun: () => true };
-  f.init(); const ids = f.rows().map((r) => r.id);
+  const f = fixture(); const ids = f.rows().map((r) => r.id);
   f.bus.emit('sector:enter', { enterEpoch: 2 }); f.bus.emit('sector:enter', { enterEpoch: 2 });
-  assert.equal(f.state.render.deferredEnterMaterializers.length, 1);
-  f.state.render.deferredEnterMaterializers[0].provider();
   assert.deepEqual(f.rows().map((r) => r.id), ids);
-  f.system.destroy(); assert.equal(f.state.render.deferredEnterMaterializers.length, 0);
+  f.system.destroy();
 });
 
 // Positive navigation probes bind production methods, not copied implementations.

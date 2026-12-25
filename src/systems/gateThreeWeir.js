@@ -42,7 +42,7 @@
 // re-weighed until it leaves and submits again.
 //
 // DETERMINISM — the seeded calls run on hash32 over the bureau's own sequence numbers;
-// the only clock is state.simTime (deferredEnterNow on the enter seam); money moves only
+// the only clock is state.simTime; money moves only
 // through economy:chargeCredits / economy:grantCredits (bond sales use the exact-charge
 // requireFull seam so a bond can never be written without its fee); standing moves only
 // through faction:repDelta; lane hulls move only through queuePhysicsImpulse. Every emit
@@ -51,7 +51,7 @@
 // a recycled id cannot inherit a dead hull's weigh-slip.
 import { GATE_THREE_WEIR } from '../data/gateThree.js';
 import { gateThreeEntered, gateThreeInWeir, gateThreeWeigh, gateThreeOutcome } from '../characters/gateThreeRules.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -66,8 +66,7 @@ const REBATE_CAP = 8;
 
 function safeInt(v, fallback = 0) { return Number.isSafeInteger(v) && v >= 0 ? v : fallback; }
 
-/** The bureau clock: deferredEnterNow stamps the enter emit's own time inside provider
- *  drains; outside a drain it IS simTime. */
+/** The bureau clock: sim time, or zero before the first tick has one. */
 function weirNow(state) {
   const t = deferredEnterNow(state);
   return Number.isFinite(t) ? t : 0;
@@ -237,12 +236,8 @@ export function createGateThreeWeir() {
           }
         }
 
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       on('save:loaded', () => {
         this._lastPos = null;
         this._blindLabeled = false;
@@ -263,18 +258,6 @@ export function createGateThreeWeir() {
       this._unsubs = [];
       this._lastPos = null;
       this._blindLabeled = false;
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flags() {
