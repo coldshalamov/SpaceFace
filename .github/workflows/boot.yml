@@ -9,6 +9,9 @@
 #   gh run list --workflow=boot.yml
 #   gh run view <id> --log-failed     which door failed and what the page showed
 #   gh run download <id>              a picture of the screen it stopped on
+#
+# One door, many times, on one commit (a fault that only shows some of the time):
+#   gh workflow run boot.yml --ref master -f doors=continue -f attempts=5
 name: boot
 
 on:
@@ -17,6 +20,16 @@ on:
   pull_request:
     branches: [master, main]
   workflow_dispatch:
+    inputs:
+      doors:
+        description: 'Doors to fly (adventure swarm continue); empty flies all three'
+        type: string
+        default: ''
+      attempts:
+        description: 'Separate runs of those doors on this commit'
+        type: choice
+        options: ['1', '5']
+        default: '1'
 
 permissions:
   contents: read
@@ -31,6 +44,11 @@ jobs:
   boot:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Each attempt is its own machine, and one failing does not cancel the others: every attempt counts.
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: ${{ fromJSON(inputs.attempts == '5' && '[1,2,3,4,5]' || '[1]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,14 +73,16 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Fly both title doors
-        run: node scripts/ci/title-to-flight.mjs
+      - name: Fly the title doors
+        env:
+          DOORS: ${{ inputs.doors }}
+        run: node scripts/ci/title-to-flight.mjs $DOORS
 
       - name: Keep the failure pictures
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: title-to-flight
+          name: title-to-flight-${{ matrix.attempt }}
           path: .devshots/title-to-flight/
           include-hidden-files: true
           if-no-files-found: ignore

@@ -1013,6 +1013,31 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let foregroundGauge = null;
   let realStallWatch = null;
   let stallWanted = false;
+  // Every wait between the counted work and the lift, for the log. The stage on the failure screen is
+  // only the last one a loader named, not what was still open. `revealProbe` is the lift's own answer.
+  let revealProbe = null;
+  const logStallWaits = (launch) => {
+    try {
+      const view = requirementWatch?.requirement?.snapshot?.();
+      const restore = state.render.continueAdmission;
+      console.warn('[boot] stall waits ' + JSON.stringify({
+        mode: state.mode, stage: activeStage?.id ?? null, finishStep: launch.opening.finishStep ?? null,
+        gates: [...launch.veil.hardGates.values()].map((gate) => `${gate.name}${gate.fatal ? '!' : ''}@${gate.generation}`),
+        compiling: state.render.pendingPipelineAdmissions?.() ?? null,
+        verdict: view?.kind ?? null, units: view ? `${view.completedUnits}/${view.requiredUnits}` : null,
+        attached: view?.attached ?? null, receipts: view?.receiptsReady ?? null, submitted: !!view?.submitted,
+        refused: launch.picture.preSubmitValidation?.reason ?? null,
+      }));
+      console.warn('[boot] stall reveal ' + JSON.stringify({
+        openingSubmitted: launch.veil.openingSubmitted, holdsSim: launch.veil.holdsSim, armed: !!launch.veil.reveal,
+        worldFrames: state.render.worldSubmittedFrames, paintedAt: launch.paint.firstPlayableFrameAt ?? null,
+        restore: restore ? { admission: restore.admission, submitted: restore.submittedFrame,
+          uncovered: restore.uncoveredFrame, picture: !!restore.picture } : null,
+        run: state.render.admissionRunGeneration, releasing: !!pendingRelease,
+        poll: revealProbe ? revealProbe() : 'never started',
+      }));
+    } catch (error) { console.warn('[boot] stall waits could not be read', error?.message); }
+  };
   const buildStallWatch = (mod) => {
     if (realStallWatch || disposed) return;
     foregroundGauge = mod.createLoadForegroundGauge();
@@ -1026,6 +1051,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       progress: stallProgressMark,
       onStall: () => {
         const launch = state?.render && getLoadSession(state.render);
+        if (launch) logStallWaits(launch);
         const actor = launch?.opening?.currentActor;
         if (actor) console.warn('[boot] Flight preparation stalled', actor.type, actor.id, actor.leg);
         const waiting = launch?.veil.work.pending();
@@ -1318,7 +1344,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       if (revealPollTimer === null) revealPollTimer = setTimeout(() => poll('timer'), 200);
     };
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
+    const polls = { raf: 0, timer: 0 };
     const poll = (source, frameTime) => {
+      polls[source] += 1;
       const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (!current()) return;
@@ -1404,6 +1432,13 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       }
     };
     const pollFrame = (time) => poll('raf', time);
+    revealProbe = () => ({
+      superseded: launchId !== session, visible: visible(), sameRender: renderOwner() === render,
+      sameLoad: getLoadSession(render) === owner, aborted: owner.aborted,
+      sameRun: render.admissionRunGeneration === revealGeneration, polls, exactAdventureOpening,
+      windowFrame: windowFrameNow(), windowBaseline, firstDraw: firstDrawSubmitted(),
+      requirement: requirementReady(), fatalGates: pendingFatalGates(), preroll: preroll.snapshot(clockNow()),
+    });
     waitAgain();
   }
   // Escape on the pane is Back to menu. It listens on the window so it answers before the title's own Escape.

@@ -161,6 +161,9 @@ function watchWebGl() {
 const SHADER_ERROR = /Shader Error|failed to link|VALIDATE_STATUS:? false|shader failed to (compile|link)/i;
 // The game's own loading warnings say what a stalled load was waiting on; no error is raised for that.
 const GAME_WARNING = /^\[(SpaceFace|boot|startup|render|load)\]/;
+// The loading screen's own account of what it was still waiting on when it gave up: kept whole, and
+// printed however much was logged after it.
+const STALL_WARNING = /^\[boot\] stall /;
 
 // What the page was showing when a step gave up, so the log alone says where the door led.
 function describePage() {
@@ -243,7 +246,8 @@ try {
     page.on('console', (message) => {
       if (SHADER_ERROR.test(message.text()) && message.type() === 'error') shaderErrors.push(message.text().slice(0, 800));
       if (message.type() === 'error' || (message.type() === 'warning' && GAME_WARNING.test(message.text()))) {
-        consoleLines.push(`${message.type()}: ${message.text().slice(0, 500)}`);
+        const kept = STALL_WARNING.test(message.text()) ? 3000 : 500;
+        consoleLines.push(`${message.type()}: ${message.text().slice(0, kept)}`);
       }
     });
     const cost = { mode, ok: false };
@@ -273,7 +277,8 @@ try {
       failed = true;
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
-      for (const line of consoleLines.slice(-30)) console.error(`  console ${line}`);
+      const earlier = consoleLines.slice(0, -30).filter((line) => line.includes('[boot] stall '));
+      for (const line of [...earlier, ...consoleLines.slice(-30)]) console.error(`  console ${line}`);
       // A shader failure can be what stopped the flight, so ask even when the assert was never reached.
       const gl = await page.evaluate(() => window.__sfWebGl.read()).catch(() => null);
       for (const line of new Set([...shaderErrors, ...(gl?.failures || [])])) console.error(`  shader error: ${line}`);

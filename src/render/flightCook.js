@@ -828,15 +828,20 @@ export function createFlightCook(owner, {
     const pending = registerPostOpeningPipelineGate(state.render, async () => {
       check();
       if (owner._postOpeningPipelineAdmissionReleased) return { skipped: true, reason: 'already-released' };
+      // Which of these a stalled launch was in; the loading screen's stall report prints it.
+      session.opening.finishStep = 'warm';
       await drainWarm();
+      session.opening.finishStep = 'footprints';
       await owner._floorMarks?.warmFootprints();
       check();
+      session.opening.finishStep = 'late warm';
       for (;;) {
         await drainWarm();
         if (join.outstanding.length === join.settled) break;
       }
       owner._drainFoundryEnvPending?.();
       check();
+      session.opening.finishStep = null;
       session.opening.pendingPostOpeningSector = null;
       owner._postOpeningPipelineAdmissionReleased = true;
       return { skipped: false, publishers: join.seen.size };
