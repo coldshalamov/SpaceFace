@@ -26,6 +26,7 @@ import { collectOpeningEntityRootCandidates } from '../src/render/runtime/openin
 import { ensureOpeningGeneratedScenarioPropPackage } from '../src/render/precompile.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
 import { openingResourceRosterFor } from '../src/render/openingAdmission.js';
+import { createOpeningGpuPreparation } from '../src/render/openingGpuResources.js';
 import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
 import { bindOpeningEnvironment, collectPotentialShadowCastSubjectsSteps } from '../src/render/residencyManager.js';
 
@@ -968,7 +969,40 @@ test('production startup no longer invokes a hidden opening discovery render or 
   assert.ok(prepareStart >= 0 && prepareEnd > prepareStart);
   const prepare = renderer.slice(prepareStart, prepareEnd);
   assert.doesNotMatch(prepare, /_renderOpeningPostFrame\(/);
-  assert.match(prepare, /openingSubmissionPlan/);
+  // The renderer only wires the preparation; run its owner to see what it really does.
+  assert.match(prepare, /createOpeningGpuPreparation\(this, \{/);
+  const hull = productionMetadata(new THREE.Group());
+  hull.add(mesh('opening-hull'));
+  // No GPU subjects: residency has its own tests, and this case watches for frames and compiles.
+  const plan = {
+    ...createOpeningSubmissionPlan(planOptions(hull)),
+    residencySubjects: [], textureRefs: [], pooledResourceSubjects: [],
+  };
+  const drawn = [];
+  const spy = name => () => { drawn.push(name); };
+  const gl = { isContextLost: () => false };
+  const gpu = {
+    info: { programs: [], memory: {} }, properties: { get: () => ({}) },
+    getContext: () => gl, initTexture() {},
+    render: spy('render'), compile: spy('compile'), compileAsync: spy('compileAsync'),
+  };
+  const owner = {
+    _renderPostRoute: spy('_renderPostRoute'), _renderOpeningPostFrame: spy('_renderOpeningPostFrame'),
+    renderFrame: spy('renderFrame'),
+    _renderGraph: { prepareResources: async () => ({}), openingProgramMaterials: () => [], render: spy('graph') },
+  };
+  const loading = { mode: 'loading', render: {} };
+  const prepareOpening = createOpeningGpuPreparation(owner, {
+    state: loading, scene: new THREE.Scene(), renderer: gpu, cam: { obj: new THREE.PerspectiveCamera() },
+    captureLiveSectorCookStale: () => () => false,
+    buildOpeningSubmissionPlanSteps: function* buildPlan() { return plan; },
+    stampProducerReceipt() {}, recordAuthoredAdmissionBlockingSlice() {},
+    flightPrograms: async () => new Map(), postRoute: 'graph',
+  });
+  const prepared = await prepareOpening();
+  assert.equal(prepared.openingSubmissionPlan, plan);
+  assert.ok(getLoadSession(loading).picture.receipt, 'the preparation ran through to its receipt');
+  assert.deepEqual(drawn, [], 'no hidden discovery frame and no global compile while loading');
   assert.match(readiness, /captureOpeningSubmissionPlan/);
   assert.match(renderer, /opening-submission-plan-owns-first-picture/);
   const state = { render: {} };
