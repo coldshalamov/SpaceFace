@@ -386,7 +386,7 @@ export function validateRunStateForTick(run, tick) {
     deepIssues = cached.deepIssues;
   } else {
     deepIssues = [];
-    collectNonJsonIssues(run, deepIssues, [], []);
+    collectNonJsonIssues(run, deepIssues, [], [], true);
     RUN_STATE_TICK_CACHE.set(run, { tick: t, deepIssues });
   }
   return deepIssues.length ? { ok: false, issues: deepIssues.slice() } : VALID_RUN_RESULT;
@@ -669,7 +669,7 @@ function isJsonScalar(value) {
   return value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
 }
 
-function collectNonJsonIssues(value, issues, path, ancestors) {
+function collectNonJsonIssues(value, issues, path, ancestors, fastEnum = false) {
   if (value === null) return;
   const type = typeof value;
   if (type !== 'object') {
@@ -697,7 +697,7 @@ function collectNonJsonIssues(value, issues, path, ancestors) {
         const child = value[i];
         if (isJsonScalar(child)) continue;
         path.push(i);
-        collectNonJsonIssues(child, issues, path, ancestors);
+        collectNonJsonIssues(child, issues, path, ancestors, fastEnum);
         path.pop();
       }
       return;
@@ -707,12 +707,23 @@ function collectNonJsonIssues(value, issues, path, ancestors) {
       issues.push(`${nonJsonPath(path)}: non-json object`);
       return;
     }
-    for (const key of Object.keys(value)) {
-      const child = value[key];
-      if (isJsonScalar(child)) continue;
-      path.push(key);
-      collectNonJsonIssues(child, issues, path, ancestors);
-      path.pop();
+    if (fastEnum) {
+      for (const key in value) {
+        if (!Object.hasOwn(value, key)) continue;
+        const child = value[key];
+        if (isJsonScalar(child)) continue;
+        path.push(key);
+        collectNonJsonIssues(child, issues, path, ancestors, true);
+        path.pop();
+      }
+    } else {
+      for (const key of Object.keys(value)) {
+        const child = value[key];
+        if (isJsonScalar(child)) continue;
+        path.push(key);
+        collectNonJsonIssues(child, issues, path, ancestors, false);
+        path.pop();
+      }
     }
   } finally {
     // Siblings may share an object. Only the current ancestry can form a cycle.

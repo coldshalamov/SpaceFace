@@ -182,6 +182,7 @@ function refreshCover(query, state, midStep) {
   if (cover.roster === roster && cover.sector === sector) return;
   cover.roster = roster;
   cover.sector = sector;
+  query.obstacleCover.length = 0;
   query.counts.coverRebuilds++;
   cover.members.clear();
   for (let i = 0; i < statics.length; i++) cover.members.add(statics[i]);
@@ -442,18 +443,18 @@ export function orderStepBodies(state, out) {
   return out;
 }
 
-function appendCandidate(body, dressing, request, out) {
+function appendCandidate(body, dressing, request, out, count) {
   const { mask, x, z, radius, stepS } = request;
   const pos = body.pos;
-  if (body.alive === false || !pos || ((mask & SOLID) && !isSweepCollider(body))) return;
-  if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return;
+  if (body.alive === false || !pos || ((mask & SOLID) && !isSweepCollider(body))) return count;
+  if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return count;
   if (dressing) {
-    if (!(mask & DRESSING)) return;
+    if (!(mask & DRESSING)) return count;
   } else if ((mask & ENTITIES) !== ENTITIES) {
     const type = body.type;
     const group = type === 'ship' || type === 'drone' ? CRAFT
       : type === 'asteroid' || type === 'wreck' ? MASS : type === 'pickup' ? PICKUP | OTHER : OTHER;
-    if (!(mask & group)) return;
+    if (!(mask & group)) return count;
   }
   const reach = radius + (mask & COLLISION_RADIUS ? outerRadius(body, body.radius || 0)
     : (mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
@@ -461,27 +462,28 @@ function appendCandidate(body, dressing, request, out) {
     const vel = stepS && body.vel;
     const travelX = vel ? Math.abs(vel.x || 0) * stepS : 0;
     const px = pos.x;
-    if (px < request.left - reach - travelX || px > request.right + reach + travelX) return;
+    if (px < request.left - reach - travelX || px > request.right + reach + travelX) return count;
     const travelZ = vel ? Math.abs(vel.z || 0) * stepS : 0;
     const pz = pos.z;
-    if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return;
+    if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return count;
   } else {
     const dx = pos.x - x, dz = pos.z - z;
     const d2 = dx * dx + dz * dz;
-    if (mask & OPEN_RADIUS ? !(d2 < reach * reach) : !(d2 <= reach * reach)) return;
+    if (mask & OPEN_RADIUS ? !(d2 < reach * reach) : !(d2 <= reach * reach)) return count;
   }
   if ((mask & (EXCLUDE_BOLTS | EXCLUDE_PROJECTILES)) && body.type === 'projectile'
-      && ((mask & EXCLUDE_PROJECTILES) || isPlainBoundBullet(body))) return;
-  out.push(body);
+      && ((mask & EXCLUDE_PROJECTILES) || isPlainBoundBullet(body))) return count;
+  out[count++] = body;
+  return count;
 }
 
-function gatherLayer(query, layer, request, out) {
+function gatherLayer(query, layer, request, out, outCount) {
   const { mask, radius, left, right, top, bottom } = request;
   const cover = query.cover;
   // Resident dressing is a suffix of cover. Entity-only queries can skip
   // whole dressing-only sectors, including their oversized exception rows.
   const limit = layer === cover && !(mask & DRESSING) ? cover.entityCount : layer.rows.length;
-  if (!limit) return;
+  if (!limit) return outCount;
   const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
   if ((mask & COLLISION_RADIUS) && layer.skinsPending) fitPhysicalSkins(layer);
   const pad = radius + layer.displacement +
@@ -503,19 +505,22 @@ function gatherLayer(query, layer, request, out) {
       const body = rows[row];
       if (checkCover && cover.members.has(body)) continue;
       if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
-      appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
+      outCount = appendCandidate(body, layer === cover && row >= cover.entityCount, request, out, outCount);
     }
   }
+  return outCount;
 }
 
 // A point queries a disc. A segment queries its padded box, leaving the exact
 // time of contact to the proxy or mine owner. Select the order after gathering
 // so a steering query doesn't have to sort its neighbours twice.
 function collectStepCandidates(state, pos, radius, out, mask, end, stepS, splitCover = false) {
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) {
+    out.length = 0;
+    return;
+  }
   const query = stepSpatialQuery(state);
-  gatherCandidates(query, pos, radius, out, mask, end, stepS, splitCover ? query.obstacleCover : out);
+  gatherCandidates(query, pos, radius, out, mask, end, stepS, splitCover ? query.obstacleCover : out, false);
   return query;
 }
 
@@ -538,7 +543,7 @@ export function queryStepVolley(state, start, end, radius, out, group) {
     hi.x = right + extra; hi.z = bottom + extra;
     group.radius = collectStepCandidates(state, lo, radius, rows, STEP_MASK.COLLIDERS, hi) ? radius : -1;
   }
-  out.length = 0;
+  let count = 0;
   for (let i = 0; i < rows.length; i++) {
     const body = rows[i], pos = body.pos;
     const reach = radius + (body.radius || 0);
@@ -546,8 +551,9 @@ export function queryStepVolley(state, start, end, radius, out, group) {
     if (x < left - reach || x > right + reach) continue;
     const z = pos.z;
     if (z < top - reach || z > bottom + reach) continue;
-    out.push(body);
+    out[count++] = body;
   }
+  out.length = count;
   return orderStepBodies(state, out);
 }
 
@@ -575,13 +581,17 @@ export function queryStepObstacles(state, pos, radius, out) {
   const fixed = query.obstacleCover;
   if (out.length > 1) orderBodies(out, query.byOffset);
   if (fixed.length > 1) orderBodies(fixed, query.byOffset);
-  for (let i = 0; i < fixed.length; i++) out.push(fixed[i]);
-  fixed.length = 0;
+  let n = out.length;
+  for (let i = 0; i < fixed.length; i++) out[n++] = fixed[i];
   return out;
 }
 
-function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, coverOut = out) {
-  const before = out.length;
+function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, coverOut = out, append = true) {
+  const split = coverOut !== out;
+  const before = append ? out.length : 0;
+  const coverBefore = split && append ? coverOut.length : 0;
+  let outCount = before;
+  let coverCount = coverBefore;
   const request = query.request;
   request.mask = mask;
   request.radius = radius;
@@ -595,19 +605,24 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, 
   request.top = end ? Math.min(z, end.z) : z;
   request.bottom = end ? Math.max(z, end.z) : z;
   const includeShots = (mask & OTHER) && !(mask & (SOLID | EXCLUDE_PROJECTILES));
-  gatherLayer(query, query, request, out);
-  if (includeShots) gatherLayer(query, query.shots, request, out);
+  outCount = gatherLayer(query, query, request, out, outCount);
+  if (includeShots) outCount = gatherLayer(query, query.shots, request, out, outCount);
   // Pickups, like craft, always live in the movable lane.
-  if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, coverOut);
+  if (mask & (MASS | OTHER | DRESSING)) {
+    if (split) coverCount = gatherLayer(query, query.cover, request, coverOut, coverCount);
+    else outCount = gatherLayer(query, query.cover, request, out, outCount);
+  }
   const checkCover = query.mayOverlap || query.cover.roster !== query.binnedCover;
   if (query.spawned.size) for (const body of query.spawned) {
-    if (!checkCover || !query.cover.members.has(body)) appendCandidate(body, false, request, out);
+    if (!checkCover || !query.cover.members.has(body)) outCount = appendCandidate(body, false, request, out, outCount);
   }
   if (includeShots && query.shots.spawned.size) for (const body of query.shots.spawned) {
-    if (!checkCover || !query.cover.members.has(body)) appendCandidate(body, false, request, out);
+    if (!checkCover || !query.cover.members.has(body)) outCount = appendCandidate(body, false, request, out, outCount);
   }
+  out.length = outCount;
+  if (split) coverOut.length = coverCount;
   query.counts.queries++;
-  query.counts.candidates += out.length - before + (coverOut !== out ? coverOut.length : 0);
+  query.counts.candidates += (outCount - before) + (split ? coverCount - coverBefore : 0);
 }
 
 // Nearby is a broad phase. Keep a body's authored footprint even when its
@@ -632,12 +647,16 @@ export function queryCollidableCenters(state, pos, radius, out = []) {
   if (hasStepSpatialQuery(state)) {
     return queryStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE);
   }
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
-  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
-  for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
-    if (body) appendCandidate(body, false, request, out);
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) {
+    out.length = 0;
+    return out;
   }
+  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
+  let count = 0;
+  for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
+    if (body) count = appendCandidate(body, false, request, out, count);
+  }
+  out.length = count;
   return out;
 }
 
@@ -658,14 +677,18 @@ export function queryCraftAndPayloadCenters(state, pos, radius, out = []) {
     out.length = count;
     return out;
   }
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) {
+    out.length = 0;
+    return out;
+  }
   const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
-  for (const body of index.shipLike) appendCandidate(body, false, request, out);
-  for (const body of index.payloads) appendCandidate(body, false, request, out);
+  let count = 0;
+  for (const body of index.shipLike) count = appendCandidate(body, false, request, out, count);
+  for (const body of index.payloads) count = appendCandidate(body, false, request, out, count);
+  out.length = count;
   grid.counts.queries++;
-  grid.counts.candidates += out.length;
-  return out.length > 1 ? orderBodies(out, grid.byOffset) : out;
+  grid.counts.candidates += count;
+  return count > 1 ? orderBodies(out, grid.byOffset) : out;
 }
 
 // Callers with a narrower contact set can order only the surviving rows.
@@ -965,9 +988,8 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   function scanCells(grid) {
     for (const entry of requests) {
       if (!entry.r) continue;
-      candidates.length = 0;
       seenIds.clear();
-      gatherCandidates(grid, entry, entry.r, candidates, mask);
+      gatherCandidates(grid, entry, entry.r, candidates, mask, null, 0, candidates, false);
       // Numeric ties have a total order. With mixed keys, 7 and '7' compare
       // equal, so replay the oracle's list order across cells and layers.
       if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);

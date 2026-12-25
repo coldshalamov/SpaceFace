@@ -110,7 +110,8 @@ export function emitIncomingMassCue(state, bus) {
     || queryTypes(state, INCOMING_MASS_TYPES, _incomingMassScratch, 'map');
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
-  for (const body of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const body = rows[i];
     // Exclude whole projectile volleys before sampling motion.
     const type = body?.type;
     if (!body || body === player || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;

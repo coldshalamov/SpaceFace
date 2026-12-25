@@ -408,6 +408,7 @@ export const fields = {
     // recycled id cannot inherit its predecessor's was/left history.
     this._familyPrevMines = new Map();
     this._familyShell = null;
+    this._familyReadInput = null;
     this._familySlice = createFamilySlice();
     this._familyDiag = createFamilyDiag();
     this._accel = { ax: 0, az: 0 };
@@ -3093,19 +3094,34 @@ export const fields = {
     const shell = this._familyShell || (this._familyShell = createFamilyShell());
     const list = this._kernel && typeof this._kernel.list === 'function' ? this._kernel.list() : EMPTY_SNAPSHOT;
     const step = Number.isFinite(dt) ? dt : (Number.isFinite(this._familyDt) ? this._familyDt : 1 / 60);
-    readFieldFamily({
-      state,
-      fields: list,
-      now: nowOf(state),
-      dt: step,
-      pinWatch: this._pinWatch,
-      massFields: this._massStateFields,
-      prevPins: this._familyPrevPins,
-      prevMines: this._familyPrevMines,
-      familySlice: this._familySlice || (this._familySlice = createFamilySlice()),
-      diag: this._familyDiag || (this._familyDiag = createFamilyDiag()),
-      isPrimed: (entity) => this._isPrimedLight(entity, state),
-    }, shell);
+    let input = Object.hasOwn(this, '_familyReadInput') ? this._familyReadInput : null;
+    if (!input) {
+      const owner = this;
+      input = this._familyReadInput = {
+        state: null,
+        fields: EMPTY_SNAPSHOT,
+        now: 0,
+        dt: 1 / 60,
+        pinWatch: null,
+        massFields: null,
+        prevPins: null,
+        prevMines: null,
+        familySlice: null,
+        diag: null,
+        isPrimed: (entity) => owner._isPrimedLight(entity, input.state),
+      };
+    }
+    input.state = state;
+    input.fields = list;
+    input.now = nowOf(state);
+    input.dt = step;
+    input.pinWatch = this._pinWatch;
+    input.massFields = this._massStateFields;
+    input.prevPins = this._familyPrevPins;
+    input.prevMines = this._familyPrevMines;
+    input.familySlice = this._familySlice || (this._familySlice = createFamilySlice());
+    input.diag = this._familyDiag || (this._familyDiag = createFamilyDiag());
+    readFieldFamily(input, shell);
     rt.familyRead = shell;
   },
 
@@ -3216,7 +3232,10 @@ export const FAMILY_BOLTS_PER_TICK = 256;
 export const FAMILY_MINES_PER_TICK = 64;
 
 function createFamilySlice() {
-  return { boltCursor: 0, boltPass: 0, lastBoltSweep: 0, mineCursor: 0, boltRows: new Map(), mineRows: new Map() };
+  return {
+    boltCursor: 0, boltPass: 0, lastBoltSweep: 0, mineCursor: 0,
+    boltRows: new Map(), mineRows: new Map(), samplePoint: { x: 0, z: 0 },
+  };
 }
 
 function createFamilyDiag() {
@@ -3231,6 +3250,7 @@ function resetFamilySlice(slice) {
   slice.mineCursor = 0;
   if (slice.boltRows && typeof slice.boltRows.clear === 'function') slice.boltRows.clear();
   if (slice.mineRows && typeof slice.mineRows.clear === 'function') slice.mineRows.clear();
+  if (slice.samplePoint) { slice.samplePoint.x = 0; slice.samplePoint.z = 0; }
 }
 
 function resetFamilyDiag(diag) {
@@ -3256,6 +3276,28 @@ function bucketSource(state, key, type) {
   const ready = !!(entityIndexMarked(index) && index.ready === true && Array.isArray(index[key]));
   if (ready) return { source: index[key], ready: true };
   return { source: (state && state.entityList) || null, ready: false, type };
+}
+
+function makeEmptyRow() {
+  return {};
+}
+
+function makeContributorRow() {
+  return { id: null, kind: null, ax: 0, az: 0 };
+}
+
+function prevHasMine(prevMines, id) {
+  return !!(prevMines && typeof prevMines.has === 'function' && prevMines.has(id));
+}
+
+function prevAddMine(prevMines, prevIsMap, id, generation) {
+  if (!prevMines) return;
+  if (prevIsMap) prevMines.set(id, generation);
+  else if (typeof prevMines.add === 'function') prevMines.add(id);
+}
+
+function prevDeleteMine(prevMines, id) {
+  if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
 }
 
 function takeRow(pool, index, make) {
@@ -3491,7 +3533,7 @@ function writeSample(row, fields, x, z, now) {
     const field = fields[i];
     if (!field || !fieldContainsPoint(field, x, z)) continue;
     fieldRawAcceleration(field, x, z, _famRaw, null);
-    const contrib = takeRow(contributors, n, () => ({ id: null, kind: null, ax: 0, az: 0 }));
+    const contrib = takeRow(contributors, n, makeContributorRow);
     contrib.id = field.id;
     contrib.kind = field.kind;
     contrib.ax = _famRaw.ax;
@@ -3606,7 +3648,7 @@ export function readFieldFamily(input, shell) {
     const status = gooStatus(state, tracked);
     _famFrame.x = bomb.vel && Number.isFinite(bomb.vel.x) ? bomb.vel.x : 0;
     _famFrame.z = bomb.vel && Number.isFinite(bomb.vel.z) ? bomb.vel.z : 0;
-    const cloud = takeRow(out.edge.clouds, i, () => ({}));
+    const cloud = takeRow(out.edge.clouds, i, makeEmptyRow);
     cloud.id = bomb.id;
     cloud.ownerId = data.ownerId != null ? data.ownerId : null;
     cloud.x = bomb.pos.x;
@@ -3658,7 +3700,7 @@ export function readFieldFamily(input, shell) {
   for (let i = 0; i < _held.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const entity = _held[i];
     const field = massFields.get(entity);
-    const row = takeRow(out.pin.rows, pinCount, () => ({}));
+    const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
     writeHeldPin(row, entity, field, state);
     _heldSet.add(entity);
     _heldSet.add(String(entity.id));
@@ -3674,7 +3716,7 @@ export function readFieldFamily(input, shell) {
       const entity = sortedWatch[i];
       if (!entity || _heldSet.has(entity) || _heldSet.has(String(entity.id))) continue;
       const field = containingPinField(fields, entity);
-      const row = takeRow(out.pin.rows, pinCount, () => ({}));
+      const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
       writeRefusedPin(row, entity, field, state, isPrimed);
       if (row.reason === 'unaffected') continue;
       pinCount++;
@@ -3691,7 +3733,7 @@ export function readFieldFamily(input, shell) {
   for (let i = 0; i < _releasedIds.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const id = _releasedIds[i];
     const entity = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-    const row = takeRow(out.pin.rows, pinCount, () => ({}));
+    const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
     blankPin(row);
     row.id = id;
     row.phase = 'released';
@@ -3716,20 +3758,22 @@ export function readFieldFamily(input, shell) {
 
   _tools.length = 0;
   for (let i = 0; i < fields.length; i++) pushTool(fields[i]);
-  const samplePoint = { x: 0, z: 0 };
+  const samplePoint = slice.samplePoint || (slice.samplePoint = { x: 0, z: 0 });
+  samplePoint.x = 0;
+  samplePoint.z = 0;
   let sampleCount = 0;
   if (_tools.length) {
     if (bestOverlap(samplePoint) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, samplePoint.x, samplePoint.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, samplePoint.x, samplePoint.z, now);
       sampleCount++;
     }
     outsideSample(samplePoint);
     if (!pointInsideAny(fields, samplePoint.x, samplePoint.z) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, samplePoint.x, samplePoint.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, samplePoint.x, samplePoint.z, now);
       sampleCount++;
     }
     if (player && pointInsideAny(_tools, player.pos.x, player.pos.z) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, player.pos.x, player.pos.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, player.pos.x, player.pos.z, now);
       sampleCount++;
     }
     if (sampleCount < FIELD_FAMILY_READ.maxSamples) {
@@ -3743,7 +3787,7 @@ export function readFieldFamily(input, shell) {
         if (Math.hypot(prev.x - ix, prev.z - iz) < 2) duplicate = true;
       }
       if (!duplicate) {
-        writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, ix, iz, now);
+        writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, ix, iz, now);
         sampleCount++;
       }
     }
@@ -3868,7 +3912,7 @@ export function readFieldFamily(input, shell) {
       slice.boltRows.delete(id);
       continue;
     }
-    Object.assign(takeRow(out.bend.projectiles, shotCount, () => ({})), entry.row);
+    Object.assign(takeRow(out.bend.projectiles, shotCount, makeEmptyRow), entry.row);
     shotCount++;
   }
   out.bend.projectiles.length = shotCount;
@@ -3885,15 +3929,6 @@ export function readFieldFamily(input, shell) {
   const prevIsMap = !!(prevMines && typeof prevMines.get === 'function'
     && typeof prevMines.set === 'function' && typeof prevMines.has === 'function'
     && typeof prevMines.delete === 'function');
-  const prevHasMine = (id) => !!(prevMines && typeof prevMines.has === 'function' && prevMines.has(id));
-  const prevAddMine = (id, generation) => {
-    if (!prevMines) return;
-    if (prevIsMap) prevMines.set(id, generation);
-    else if (typeof prevMines.add === 'function') prevMines.add(id);
-  };
-  const prevDeleteMine = (id) => {
-    if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
-  };
   const mBucket = bucketSource(state, 'mines', 'mine');
   const mSource = mBucket.source;
   const mLen = mSource ? mSource.length : 0;
@@ -3912,7 +3947,7 @@ export function readFieldFamily(input, shell) {
       minesScanned++;
       if (!mine.pos) {
         slice.mineRows.delete(mine.id);
-        prevDeleteMine(mine.id);
+        prevDeleteMine(prevMines, mine.id);
         continue;
       }
       let inside = null;
@@ -3939,7 +3974,7 @@ export function readFieldFamily(input, shell) {
       // slice aging: prevMines carries the generation even after the
       // mineRows entry ages out, and a match here keeps it.
       let entry = slice.mineRows.get(mine.id);
-      let was = prevHasMine(mine.id);
+      let was = prevHasMine(prevMines, mine.id);
       if (was || entry) {
         const generation = occupantGenerationOf(mine);
         const storedGeneration = prevIsMap ? prevMines.get(mine.id) : undefined;
@@ -3951,13 +3986,13 @@ export function readFieldFamily(input, shell) {
             slice.mineRows.delete(mine.id);
             entry = null;
           }
-          prevDeleteMine(mine.id);
+          prevDeleteMine(prevMines, mine.id);
           was = false;
         }
       }
       if (!inside && !was) {
         slice.mineRows.delete(mine.id);
-        prevDeleteMine(mine.id);
+        prevDeleteMine(prevMines, mine.id);
         continue;
       }
       const profile = fieldBodyProfile(mine, state, _famProfile);
@@ -4002,8 +4037,8 @@ export function readFieldFamily(input, shell) {
       row.az = _famAccel.az;
       // Only visited ids retire from prevMines; unvisited mines keep their
       // was history for a later left/breakout row, with its generation.
-      if (inside) prevAddMine(mine.id, entry.generation);
-      else prevDeleteMine(mine.id);
+      if (inside) prevAddMine(prevMines, prevIsMap, mine.id, entry.generation);
+      else prevDeleteMine(prevMines, mine.id);
     }
     slice.mineCursor = cursor;
   }
@@ -4012,7 +4047,7 @@ export function readFieldFamily(input, shell) {
   for (const [id, entry] of slice.mineRows) {
     if (!entry.entity || entry.entity.alive === false) {
       slice.mineRows.delete(id);
-      prevDeleteMine(id);
+      prevDeleteMine(prevMines, id);
       continue;
     }
     // GP05: expire known replacements before publishing — authoritative
@@ -4023,14 +4058,14 @@ export function readFieldFamily(input, shell) {
     const occupant = entitiesMap ? entitiesMap.get(id) : null;
     if (entry.entity.id !== id || (occupant && occupant !== entry.entity)) {
       slice.mineRows.delete(id);
-      prevDeleteMine(id);
+      prevDeleteMine(prevMines, id);
       continue;
     }
     if (entry.generation != null) {
       const generation = occupantGenerationOf(entry.entity);
       if (generation != null && generation !== entry.generation) {
         slice.mineRows.delete(id);
-        prevDeleteMine(id);
+        prevDeleteMine(prevMines, id);
         continue;
       }
     }
@@ -4039,7 +4074,7 @@ export function readFieldFamily(input, shell) {
       continue;
     }
     if (mineCount < FIELD_FAMILY_READ.maxMines) {
-      Object.assign(takeRow(out.breakout.mines, mineCount, () => ({})), entry.row);
+      Object.assign(takeRow(out.breakout.mines, mineCount, makeEmptyRow), entry.row);
       mineCount++;
     }
   }
