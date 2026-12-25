@@ -14,6 +14,7 @@ import { pl07Witness, PL07_WITNESSED_EVENT, PL07_STOPPED_EVENT, PL07_REPORTED_EV
 import { pl09RecoveryTug, PL09_DISPATCHED_EVENT, PL09_BEAT_EVENT, PL09_CUT_EVENT } from '../src/systems/plants/pl09RecoveryTug.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { createFreightLaneDirector, FREIGHT_FIRST_DEPART_S, FREIGHT_PERIOD_S } from '../src/systems/freightLane.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null, registryGet = null } = {}) {
@@ -173,6 +174,24 @@ test('PL-65: a Massline yank on the container pops it too; non-tenth strings sta
   assert.equal(ordinary.data.looseContainer, undefined, 'seventh string stays latched');
   h.bus.emit('tether:releaseRated', { targetId: tenth.id });
   assert.equal(h.bus.find(PL65_FREED_EVENT).length, 1, 'yank pops the latch');
+  h.inst.destroy();
+});
+
+test('PL-65: the tenth string the freight lane really sends carries one sprung latch', () => {
+  const h = boot(pl65LooseContainer, { run: swarmRun(4) });
+  const lane = createFreightLaneDirector({ state: h.state, bus: h.bus, helpers: h.helpers });
+  lane.arm({ arenaId: 'helios_core', installedAt: 0, wave: 4, seed: 1 });
+  const loose = () => h.state.entityList.filter((e) => e.data.looseContainer === true);
+  for (let k = 0; k < 10; k++) {
+    assert.equal(loose().length, 0, `no latch is sprung after ${k} strings`);
+    h.state.simTime = FREIGHT_FIRST_DEPART_S + k * FREIGHT_PERIOD_S;
+    lane.update(1 / 60, h.state);
+    h.inst.update(1 / 60, h.state);
+  }
+  assert.equal(loose().length, 1, 'one car of the tenth string');
+  assert.equal(loose()[0].data.freightIndex, 2);
+  h.bus.emit('tether:releaseRated', { targetId: loose()[0].id });
+  assert.equal(h.state.entityList.filter((e) => e.data.volatileBarrel === true).length, 3, 'three live barrels');
   h.inst.destroy();
 });
 

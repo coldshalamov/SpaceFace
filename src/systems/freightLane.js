@@ -208,6 +208,9 @@ export function createFreightLaneDirector(ctx) {
           roomOwner: FREIGHT_OWNER,
           freightString: id,
           freightIndex: i,
+          // The middle car carries the string's count (1-based): pl65LooseContainer finds its
+          // latch half-sprung on every tenth string.
+          ...(i === 2 && { stringIndex: stringSerial }),
           masslineTetherable: true,
           // The line runs to its timetable whoever is looking. Without this pin a box born in a tunnel
           // far from the pilot is put to sleep by distance and stands at the portal, riders and all.
