@@ -66,23 +66,19 @@
      stylesheet becoming an override pile (styles/station.css: 202 selectors redefined at
      brace-depth 0). Three drifts in the first two consumers is where that starts. */
   --sf-rail-w: 0px;                                                    /* left accent rails are retired; state carries a word or glyph */
-  --sf-goal-edge: color-mix(in srgb, var(--sf-goal) 40%, transparent); /* the resting edge of a verb */
   --sf-track-micro: .06em;                                             /* MICRO tracking, one value */
 
   /* ===== Legacy visor palette, compatibility only =====
      Do not extend these tokens or use them as a visual direction. Values desaturated 2026-08. */
   --visor-cyan: #4f8fdd;
-  --visor-cyan-dim: rgba(79, 143, 221, 0.28);
   --visor-amber: #d9a054;
   --visor-red: #d95f6a;
 
   /* Text and glows */
   --text-primary: #FFFFFF;
   --text-secondary: rgba(255, 255, 255, 0.7);
-  --visor-glow-red: 0px 0px 8px rgba(217, 95, 106, 0.45);
 
   /* Text shadow for legibility without backgrounds */
-  --text-shadow-hard: 0px 1px 3px rgba(0, 0, 0, 1), 0px 0px 2px rgba(0, 0, 0, 0.8);
 }
 * { box-sizing: border-box; }
 /* `el.hidden = true` is silently defeated by ANY author rule that sets `display` on that element,
@@ -152,7 +148,6 @@ html.sf-reduce-flash #hud.sf-hud--blowout {
 
   html.sf-reduce-motion #modal-backdrop, html.sf-reduce-motion body.ui-modal-open #modal-backdrop { transition: none; }
 
-html.sf-reduce-motion #modal-backdrop { transition: none; }
 #screens { inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; }
 #screens > * { pointer-events: auto; }
 
@@ -323,11 +318,6 @@ button:disabled, .btn:disabled {
   translate: none !important;
 }
 
-.hud-bar {
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  border-bottom: 1px solid var(--panel-edge);
-}
-
 /* Pilot "SpaceFace" identity — the generated portrait makes the game personal and branded */
 #pilot-portrait {
   position: absolute;
@@ -388,60 +378,22 @@ button:disabled, .btn:disabled {
    ============================================================================================ */
 :root {
   /* spacing scale (4px base) */
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
   /* radius scale */
-  --r-sm: 4px; --r-md: 7px; --r-lg: 10px; --r-xl: 14px; --r-pill: 999px;
+  --r-sm: 4px; --r-md: 7px; --r-lg: 10px; --r-pill: 999px;
   /* type scale */
-  --t-xs: 10px; --t-sm: 12px; --t-md: 14px; --t-lg: 17px; --t-xl: 22px; --t-2xl: 30px;
+  --t-xs: 10px; --t-sm: 12px; --t-md: 14px; --t-lg: 17px; --t-xl: 22px;
   /* motion */
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --dur-fast: .1s; --dur: .18s; --dur-slow: .3s;
+  --dur: .18s; --dur-slow: .3s;
   /* elevation */
-  --sh-1: 0 2px 10px rgba(0,0,0,.35);
   --sh-2: 0 6px 24px rgba(0,0,0,.45);
   /* surface (former "glass" tokens, now plain translucent panel values) */
   --glass: rgba(18,22,28,.82);
   --glass-edge: rgba(255,255,255,.09);
-  /* accent (flattened: solid colour, no gradient fills) */
-  --grad-accent: var(--accent);
 }
 
 /* ---- reusable components --------------------------------------------------------------- */
-
-/* Card: the workhorse surface for list rows, ship cards, stat blocks. */
-.sf-card {
-  background: color-mix(in srgb, var(--sf-surface) 88%, transparent);
-  border: 1px solid var(--panel-edge);
-  border-radius: var(--r-lg);
-  padding: var(--sp-3) var(--sp-4);
-  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
-}
-.sf-card--hover:hover {
-  border-color: var(--glass-edge);
-  box-shadow: var(--sh-2);
-  transform: translateY(-2px);
-}
-.sf-card--hover:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.sf-card--hover:active {
-  transform: translateY(0);
-}
-.sf-card--accent { border-color: var(--panel-edge-2); }
-
-/* Badge / tag: legality, facing, tier, event pills. */
-.sf-badge {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 1px 8px; border-radius: var(--r-pill);
-  font-size: var(--t-xs); letter-spacing: .05em; text-transform: uppercase;
-  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.sf-badge--good { background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); border-color: color-mix(in srgb, var(--good) 30%, transparent); }
-.sf-badge--warn { background: color-mix(in srgb, var(--sf-goal) 12%, transparent); color: var(--warn); border-color: color-mix(in srgb, var(--sf-goal) 30%, transparent); }
-.sf-badge--danger { background: color-mix(in srgb, var(--sf-foe) 12%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--sf-foe) 30%, transparent); }
-.sf-badge--muted { background: color-mix(in srgb, var(--sf-calm) 10%, transparent); color: var(--ink-dim); border-color: color-mix(in srgb, var(--sf-calm) 20%, transparent); }
 
 /* Section header: the small all-caps label above a group. */
 .sf-section-h {
@@ -454,9 +406,6 @@ button:disabled, .btn:disabled {
   background: linear-gradient(90deg, var(--panel-edge), transparent);
 }
 
-/* Tabs: shared station-hub tab strip styling. */
-.sf-tabs { display: flex; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1px solid var(--panel-edge); }
 .sf-tab { padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); cursor: pointer;
   color: var(--ink-dim); font-size: var(--t-sm); letter-spacing: .04em; pointer-events: auto;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease); border: none; background: none; text-transform: none; }
@@ -467,44 +416,11 @@ button:disabled, .btn:disabled {
 .sf-btn { font-family: inherit; cursor: pointer; pointer-events: auto; border-radius: var(--r-md);
   padding: var(--sp-2) var(--sp-4); font-size: var(--t-sm); letter-spacing: .06em; text-transform: uppercase;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
-.sf-btn--primary { background: var(--accent); color: #fff; border: none; font-weight: 600; }
-.sf-btn--primary:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); transform: translateY(-1px); }
-.sf-btn--ghost { background: var(--glass); color: var(--ink); border: 1px solid var(--panel-edge); }
-.sf-btn--ghost:hover { border-color: var(--accent); color: #fff; }
-.sf-btn--danger { background: color-mix(in srgb, var(--sf-foe) 15%, transparent); color: var(--danger); border: 1px solid color-mix(in srgb, var(--sf-foe) 40%, transparent); }
 .sf-btn:disabled { opacity: .4; cursor: default; transform: none; box-shadow: none; }
-
-/* Inputs */
-.sf-input { font-family: inherit; background: color-mix(in srgb, var(--bg) 60%, transparent); color: var(--ink);
-  border: 1px solid var(--panel-edge); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3);
-  font-size: var(--t-sm); pointer-events: auto; transition: border-color var(--dur) var(--ease); }
-.sf-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
-
-/* Stat readout (label over value) — used in shipyard/market headers. */
-.sf-stat-block { display: flex; flex-direction: column; gap: 2px; }
-.sf-stat-block__k { font-size: var(--t-xs); letter-spacing: .06em; color: var(--ink-mute); text-transform: uppercase; }
-.sf-stat-block__v { font-size: var(--t-lg); color: var(--ink); font-family: var(--mono); }
-
-/* Screen title bar: consistent header for every modal screen. */
-.sf-screen-title {
-  font-family: var(--sf-display-face); font-size: var(--t-xl); letter-spacing: .04em;
-  color: var(--ink);
-  display: flex; align-items: baseline; gap: var(--sp-3);
-}
-.sf-screen-title .sf-screen-sub { font-family: var(--font); font-size: var(--t-sm);
-  letter-spacing: .04em; color: var(--ink-dim); text-shadow: none; text-transform: none; }
-
-/* Divider */
-.sf-divider { height: 1px; background: linear-gradient(90deg, transparent, var(--panel-edge), transparent);
-  border: none; margin: var(--sp-3) 0; }
 
 /* Empty state — LEGACY, superseded by .sf-state (section 13). Zero consumers; kept only so any
    out-of-tree screen still renders. New panes use uiPrimitives.mountDataState(). */
 .sf-empty { color: var(--ink-mute); font-style: italic; font-size: var(--t-sm); padding: var(--sp-3); text-align: center; }
-
-/* Fade-in for screens/panels so they feel responsive, not pop-in. */
-@keyframes sf-fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-.sf-fadein { animation: sf-fadein var(--dur-slow) var(--ease) both; }
 
 /* Scrollbars: slim, on-theme (the station lists get long). */
 * {
@@ -597,7 +513,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* Keycaps & keyboard shortcut badges: physical tactile chip */
-kbd, .sf-keycap {
+kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -738,81 +654,13 @@ input[type="radio"]:checked::before {
   /* Structure / hull — desaturated steel-blue. Calm "this is the ship itself."
      (These mirror the existing well-behaved --ink-mute/--ink-dim text values, now given a semantic
      name so vitals can reference them without overloading text tokens.) */
-  --console-steel:      #9aa4b0;   /* bright steel — the healthy / nominal state */
-  --console-steel-dim:  #6e7885;   /* dim structural — bars at full health read quiet */
-  /* Active systems — the single blue accent. Bright = the system is live / regenerating. */
-  --console-cyan:       #4f8fdd;   /* bright accent — active system / regenerating (== --accent) */
-  --console-cyan-dim:   #2c4a68;   /* dim accent — shield/energy at rest */
-  /* Heat — amber. A bar at 0% is nearly invisible; it EARNS its presence as it climbs. */
-  --console-amber:      #d9a054;   /* bright amber — heat climbing, attention warranted (== --warn) */
-  --console-amber-dim:  #4a3a1e;   /* dim amber — idle/cool (barely visible = correct) */
-  /* Danger — red. ONLY for damage taken, low health, alarms. Never a default state. */
-  --console-red:        #d95f6a;   /* bright red — critical / taking damage (== --danger) */
-  /* Cargo / income — the calm green. */
-  --console-mint:       #4fbf8f;   /* bright green — resource gained (== --accent-2) */
 
   /* Console surfaces (panel + edge) — reusable by the command bar + screens. */
   --console-bg:         rgba(13,16,21,.85);    /* semi-transparent (flight HUD, over the canvas) */
   --console-bg-solid:   #151a21;               /* opaque (screens/modals, over the menu bg) */
-  --console-edge:       rgba(255,255,255,.10); /* calm neutral edge */
-}
-
-/* ---- Current console primitives (additive compatibility variants) ----------------------------
-
-   This panel uses the existing asymmetric cut treatment. It is one available component treatment,
-   not a universal replacement for other panel geometry. */
-
-/* General-purpose variant for screens/modals — MAY use shadow + transition (not flight-mounted). */
-.sf-console-panel {
-  background: var(--console-bg-solid);
-  border: 1px solid var(--console-edge);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-  padding: var(--sp-3) var(--sp-4);
-}
-/* Flight-HUD variant — current low-cost baseline for an always-mounted surface. Any richer treatment
-   must prove idle frame-sleep and measured compositor performance; this selector is not a universal
-   opaque/no-blur art-direction rule for other screens. */
-.sf-console-panel--hud {
-  background: var(--console-bg);
-  border: 1px solid var(--console-edge);
-  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
-}
-
-/* Current console-button variant: cut-corner, uppercase, and letter-spaced. */
-.sf-console-btn {
-  font-family: inherit; cursor: pointer; pointer-events: auto;
-  background: var(--console-bg-solid); color: var(--ink);
-  border: 1px solid var(--console-edge);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-  padding: var(--sp-2) var(--sp-4);
-  font-size: var(--t-sm); letter-spacing: .05em; text-transform: uppercase;
-  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.sf-console-btn:hover { border-color: var(--console-cyan); color: #fff; }
-.sf-console-btn:disabled { opacity: .4; cursor: default; }
-.sf-console-btn--primary { background: var(--console-cyan); color: var(--sf-surface); border-color: var(--console-cyan); font-weight: 700; }
-
-/* Stat: the command-bar readout — uppercase mono label + mono value. tabular-nums keeps digits
-   from jittering as the value changes (credits counting up, cargo filling). */
-.sf-console-stat { display: flex; flex-direction: column; gap: 1px; line-height: 1.1; }
-.sf-console-stat__k {
-  font-family: var(--mono); font-size: var(--t-xs); letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink-mute);
-}
-.sf-console-stat__v {
-  font-family: var(--mono); font-size: var(--t-md); color: var(--ink);
-  font-variant-numeric: tabular-nums; text-align: right;
 }
 
 /* ===== DIALOGS, ACCESSIBILITY, TARGET & OVERVIEW STYLES (spec2/06) ===== */
-
-/* All modals & cards drop the inset cyan glow */
-.sf-card {
-  background: color-mix(in srgb, var(--sf-surface) 92%, transparent) !important;
-  border: 1px solid var(--panel-edge) !important;
-  border-radius: var(--r-lg) !important;
-  box-shadow: none !important;
-}
 
 /* a11y focus outlines */
 /* Warm bone, not the legacy blue: the focus ring is an instrument light like every other rule. */
@@ -822,53 +670,17 @@ input[type="radio"]:checked::before {
 }
 
 /* Destructive buttons - no red solid fills, #ff5c5c text only */
-.sf-btn--danger, .btn-danger, [data-destructive] {
+[data-destructive] {
   color: #ff5c5c !important;
   border-color: rgba(255, 92, 92, 0.4) !important;
   background: color-mix(in srgb, var(--sf-surface) 92%, transparent) !important;
 }
-.sf-btn--danger:hover, .btn-danger:hover, [data-destructive]:hover {
+[data-destructive]:hover {
   border-color: #ff5c5c !important;
   box-shadow: 0 0 12px rgba(255, 92, 92, 0.3) !important;
   color: #fff !important;
 }
 
-/* Target Panel v2 Segmented Bars */
-.sf-target__bars {
-  display: flex;
-  gap: 4px;
-  margin: 6px 0;
-  /* J07: was a hard 220px inside a 212px content box - a 9px overhang at every
-     viewport, which is the stagger the dock actually showed. The column owns the width now. */
-  width: 100%;
-  justify-content: space-between;
-  contain: layout paint style;
-}
-.sf-bar--segmented {
-  width: 72px;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.14);
-  position: relative;
-  border-radius: 0;
-  overflow: hidden;
-}
-.sf-bar--segmented .sf-bar__fill {
-  position: absolute;
-  inset: 0;
-  transform-origin: left center;
-}
-.sf-bar--segmented.sf-bar--shield .sf-bar__fill {
-  background: var(--accent);
-  box-shadow: none;
-}
-.sf-bar--segmented.sf-bar--armor .sf-bar__fill {
-  background: #8fa3bd;
-  box-shadow: none;
-}
-.sf-bar--segmented.sf-bar--hull .sf-bar__fill {
-  background: #ff7c5c;
-  box-shadow: none;
-}
 .sf-target__gimmick {
   font-size: 12px;
   color: var(--warn);
@@ -1164,22 +976,6 @@ input[type="radio"]:checked::before {
 /* --raised : screens MAY opt into elevation (never used on the flight HUD). */
 .sf-panel--raised { box-shadow: var(--sh-2); }
 
-/* 2 ─ sf-card body hierarchy : label / value / body ------------------------------------------
-   Additive to the existing .sf-card box (untouched). STRICT child classes only — never a loose
-   `.sf-card .label` descendant selector — so existing card innards across every screen stay safe.
-   Mirrors the .sf-console-stat metric recipe. Label stays --ink-dim (not --ink-mute) to hold 4.5:1
-   over the .88 panel ground (check-wcag-contrast). */
-.sf-card__label {
-  font-family: var(--mono); font-size: var(--t-xs); letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink-dim); line-height: 1.2;
-}
-.sf-card__value {
-  font-family: var(--mono); font-size: var(--t-lg); color: var(--ink);
-  font-variant-numeric: tabular-nums; line-height: 1.15;
-}
-.sf-card__body { font-size: var(--t-sm); color: var(--ink-dim); line-height: 1.45; }
-.sf-card__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
-
 /* 3 ─ sf-chip : small LIVE status chip (state that CHANGES) ----------------------------------
    Earns its place beside static .sf-badge via three capabilities badge lacks: a state-dot channel,
    a leading glyph slot, and a focusable interactive variant. Token-driven tints via color-mix (the
@@ -1209,24 +1005,6 @@ input[type="radio"]:checked::before {
   border-color: var(--sf-chip-color); }
 .sf-chip--btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* 4 ─ sf-rail : vertical (default) / horizontal nav rail ------------------------------------- */
-.sf-rail { display: flex; flex-direction: column; gap: var(--sp-1); }
-.sf-rail--h { flex-direction: row; }
-.sf-rail__item {
-  display: flex; align-items: center; gap: .6em; text-align: left;
-  background: transparent; border: 1px solid transparent; border-radius: var(--r-md);
-  color: var(--ink-dim); font-family: inherit; font-size: var(--t-sm); letter-spacing: .04em;
-  padding: var(--sp-2) var(--sp-3); cursor: pointer; pointer-events: auto;
-  transition: color var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
-.sf-rail__item:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.sf-rail__item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--ink); }
-.sf-rail__item[aria-current="true"], .sf-rail__item.active {
-  color: var(--ink);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
 /* 5 ─ sf-glyph : 1em SVG icon wrapper (retires emoji / unicode tab icons) ----------------------
    Sizes in em so it tracks font-size AND --ui-scale (#hud / #ui-root font-size). SVG strokes with
    currentColor, so a glyph inherits its context's state colour (hover / active / IFF) for free. */
@@ -1234,54 +1012,8 @@ input[type="radio"]:checked::before {
   width: 1em; height: 1em; flex: none; line-height: 1; vertical-align: -0.125em; }
 .sf-glyph > svg { width: 100%; height: 100%; display: block;
   fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.sf-glyph--lg { width: 1.35em; height: 1.35em; }
 
-/* 6 ─ sf-data-bar : segmented value bar (hull, shield, heat, cargo, route risk…) --------------
-   The fill is a FLAT solid colour scaled by transform:scaleX(var(--sf-bar-v)) — compositor-cheap and
-   reflow-free (JS sets ONE custom property, never touches layout). Segmentation is a mask on the
-   CONTAINER, so gaps reveal whatever truly sits behind the bar and can never distort the scaled fill.
-   Base has NO transition (a heat bar updates every frame while firing and must stay quiet at rest);
-   --animate opts screens into a transform-only ease so rapidly changing threshold colors remain
-   legible and do not accidentally animate layout or unrelated properties. */
-.sf-data-bar {
-  --sf-bar-v: 0; --sf-bar-color: var(--accent); --sf-bar-seg: 9px; --sf-bar-gap: 2px;
-  position: relative; height: 6px; overflow: hidden; border-radius: 1px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  -webkit-mask-image: repeating-linear-gradient(90deg, var(--ink) 0 calc(var(--sf-bar-seg) - var(--sf-bar-gap)), transparent calc(var(--sf-bar-seg) - var(--sf-bar-gap)) var(--sf-bar-seg));
-          mask-image: repeating-linear-gradient(90deg, var(--ink) 0 calc(var(--sf-bar-seg) - var(--sf-bar-gap)), transparent calc(var(--sf-bar-seg) - var(--sf-bar-gap)) var(--sf-bar-seg));
-}
-.sf-data-bar__fill {
-  position: absolute; inset: 0; transform-origin: left center;
-  transform: scaleX(var(--sf-bar-v)); background: var(--sf-bar-color);
-}
-.sf-data-bar--animate .sf-data-bar__fill { transition: transform var(--dur) var(--ease); }
-.sf-data-bar--shield { --sf-bar-color: var(--shield); }
-.sf-data-bar--hull   { --sf-bar-color: var(--hull);   }
-.sf-data-bar--energy { --sf-bar-color: var(--energy); }
-.sf-data-bar--cargo  { --sf-bar-color: var(--cargo);  }
-.sf-data-bar--heat   { --sf-bar-color: var(--warn);   }
-.sf-data-bar--risk   { --sf-bar-color: var(--warn);   }
-.sf-data-bar--danger { --sf-bar-color: var(--danger); }
-.sf-data-bar--tall   { height: 10px; }
-
-/* 7 ─ sf-asset-stage : dark 3D-preview shell + fallback silhouette (outfitting debt #5) --------
    A dark, quiet staging box (space is dark) a UI mini-renderer canvas can mount into; until then a
-   low-contrast ship silhouette holds the frame. Add --loaded once a canvas mounts to hide the
-   fallback. No animation at rest; the faint floor lift is a static studio backdrop, not a glow. */
-.sf-asset-stage {
-  position: relative; overflow: hidden; aspect-ratio: 4 / 3;
-  background: radial-gradient(130% 100% at 50% 118%, color-mix(in srgb, var(--console-steel) 10%, var(--bg)), var(--bg) 62%);
-  border: 1px solid var(--console-edge); border-radius: var(--r-md);
-}
-.sf-asset-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.sf-asset-stage__fallback {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--sp-2); color: var(--ink-mute); pointer-events: none;
-}
-.sf-asset-stage__fallback svg { width: 42%; max-width: 160px; opacity: .5; }
-.sf-asset-stage__fallback span { font-family: var(--mono); font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase; }
-.sf-asset-stage--loaded .sf-asset-stage__fallback { display: none; }
-
 /* 8 ─ sf-border-trace : ONE-SHOT edge sweep on a state change (see WHEN-ALLOWED note above) ----- */
 .sf-border-trace { position: relative; }
 .sf-border-trace::after {
@@ -1366,14 +1098,11 @@ input[type="radio"]:checked::before {
   margin-inline: auto;
 }
 .sf-crest { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 22px 10px; }
-.sf-crest__title { font-family: var(--sf-display-face); font-weight: 700; font-size: 40px; line-height: 1.04; color: var(--sf-paper); }
-.sf-crest__line { font-family: var(--sf-subhead-face); font-weight: 600; font-size: 22px; line-height: 1.25; color: var(--sf-calm); }
 .sf-stage { position: relative; min-height: 0; }
 .sf-apron { display: flex; flex-direction: column; gap: 8px; padding: 10px 22px 14px; min-height: 0; }
 .sf-deck { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .sf-deck__label { font-family: var(--sf-subhead-face); font-weight: 600; font-size: 12px; letter-spacing: var(--sf-track-micro); text-transform: uppercase; color: var(--sf-calm); }
 .sf-tile { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; }
-.sf-housing { display: flex; flex-direction: column; gap: 6px; }
 .sf-anchor { position: absolute; transform: translate(-50%, -50%); }
 /* absolute, NOT fixed: a drawer always lives inside a .screen, which carries a transform for its
    enter/exit transition and is therefore the containing block for fixed descendants. Shipping
@@ -1386,12 +1115,11 @@ input[type="radio"]:checked::before {
   transition: transform 360ms var(--dp-ease-settle, cubic-bezier(.16, 1, .3, 1)), opacity 240ms var(--dp-ease-settle, ease); }
 .sf-drawer.is-open { transform: translateX(0); opacity: 1; }
 .sf-drawer__deck { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; height: 100%; }
- html.sf-reduce-motion .sf-drawer { transition: none; } 
 html.sf-reduce-motion .sf-drawer { transition: none; }
 
 /* Text-expansion base (A_LIST_GAPS #1, binding from Phase 0): no fixed-width text container;
    design against +40%; nowrap only on numerals and keycaps; sentences get a two-line budget. */
-.sf-instrument .sf-crest__line, .sf-instrument .sf-tile, .sf-instrument .sf-deck__label { min-width: 0; }
+.sf-instrument .sf-tile, .sf-instrument .sf-deck__label { min-width: 0; }
 .sf-instrument .sf-tile span[data-sf-text] { overflow-wrap: break-word; }
 
 /* 12 ─ THE SHIP screen host (src/ui/ship/shipScreen.js; SCREENS_B §1.2/§1.3) ---------------------
@@ -1431,49 +1159,6 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
      drawer's `width`, and the empty-state inset below can track the same number. */
   --sf-range-rail: min(440px, 40vw);
 }
-.sf-range__shell {
-  position: relative;
-  grid-template-rows: 12fr 64fr 24fr;
-}
-.sf-range__crest {
-  align-items: flex-start;
-  gap: 20px;
-}
-.sf-range__crest-main {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.sf-range__rule {
-  margin: 0;
-}
-.sf-range__instruction {
-  margin: 0;
-  font: 500 14px/1.35 var(--sf-body-face);
-  color: var(--sf-paper);
-}
-.sf-range__crest-side {
-  margin-left: auto;
-  min-width: 220px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-.sf-range__progress,
-.sf-range__cleared {
-  font: 500 20px/1.15 var(--sf-data-face);
-  font-variant-numeric: tabular-nums;
-  color: var(--sf-paper);
-}
-.sf-range__cleared {
-  font-size: 13px;
-  color: var(--sf-calm);
-}
-.sf-range__stage {
-  padding: 0 20px;
-}
 .sf-range__box {
   position: relative;
   width: 100%;
@@ -1506,163 +1191,10 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
   box-shadow: 18px 0 48px rgba(0, 0, 0, .5);
 }
 .sf-range .sf-drawer.is-open { transform: translateX(0); }
-.sf-range__drawer-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--sf-edge);
-}
-.sf-range__drawer-tab,
-.sf-range__drawer-close {
-  min-height: 34px;
-  padding: 6px 10px;
-  font: 600 12px/1.2 var(--sf-subhead-face);
-  letter-spacing: .05em;
-  text-transform: uppercase;
-}
-.sf-range__drawer-tab.is-on {
-  border-color: var(--sf-you);
-  color: var(--sf-you);
-}
-.sf-range__drawer-close {
-  margin-left: auto;
-}
-.sf-range__drawer-body {
-  gap: 12px;
-}
-.sf-range__drawer-title {
-  font: 600 12px/1.2 var(--sf-subhead-face);
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--sf-calm);
-}
-.sf-range__drawer-pane { display: none; }
-.sf-range__drawer-pane.is-on {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sf-range__rail {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sf-range__rail-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sf-range__rail-group-head {
-  font: 600 12px/1.2 var(--sf-subhead-face);
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--sf-calm);
-}
-.sf-range__rail-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sf-range__rail-row {
-  width: 100%;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font: 500 13px/1.3 var(--sf-body-face);
-  text-transform: none;
-  letter-spacing: .01em;
-  color: var(--sf-paper);
-  border: 1px solid var(--sf-edge);
-  border-radius: var(--r-sm, 5px);
-  background: color-mix(in srgb, var(--sf-surface) 92%, black);
-  padding: 6px 8px;
-}
-.sf-range__rail-row[data-state="new"] .sf-range__rail-state { color: var(--sf-calm); }
-.sf-range__rail-row[data-state="flown"] .sf-range__rail-state { color: var(--sf-goal); }
-.sf-range__rail-row[data-state="cleared"] .sf-range__rail-state { color: var(--sf-you); }
-.sf-range__rail-row.is-active {
-  border-color: var(--sf-paper);
-}
-.sf-range__rail-rule {
-  min-width: 0;
-  text-align: left;
-}
-.sf-range__rail-state {
-  font: 500 13px/1.2 var(--sf-data-face);
-  font-variant-numeric: tabular-nums;
-}
-.sf-range__bestiary {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sf-range__b-row {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  gap: 10px;
-  align-items: baseline;
-}
-.sf-range__b-row .k {
-  font: 600 12px/1.2 var(--sf-subhead-face);
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: var(--sf-calm);
-}
-.sf-range__b-row .v {
-  font: 500 13px/1.35 var(--sf-body-face);
-  color: var(--sf-paper);
-  overflow-wrap: anywhere;
-}
-.sf-range__apron {
-  gap: 10px;
-  padding-bottom: 16px;
-}
-.sf-range__verdict-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.sf-range__verdict-mount {
-  font: 600 22px/1.2 var(--sf-subhead-face);
-  color: var(--sf-paper);
-  min-height: 28px;
-}
-.sf-range__verdict-plain {
-  display: inline-block;
-  font: 600 22px/1.2 var(--sf-subhead-face);
-  color: var(--sf-paper);
-}
-.sf-range__who {
-  margin-left: auto;
-  min-height: 32px;
-  padding: 5px 10px;
-  font: 600 12px/1.2 var(--sf-subhead-face);
-  letter-spacing: .05em;
-}
-.sf-range__because {
-  margin: 0;
-  font: 500 14px/1.35 var(--sf-body-face);
-  color: var(--sf-paper);
-}
 .sf-range__verbs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.sf-range__verbs .sf-btn {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 12px;
-  letter-spacing: .05em;
 }
 .sf-range__empty {
   position: absolute;
@@ -1676,17 +1208,6 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
   padding: 26px;
   text-align: center;
   background: color-mix(in srgb, var(--bg) 95%, transparent);
-}
-.sf-range__empty-title {
-  margin: 0;
-  font: 700 40px/1.04 var(--sf-display-face);
-  color: var(--sf-paper);
-}
-.sf-range__empty-copy {
-  max-width: 56ch;
-  margin: 0;
-  font: 500 14px/1.45 var(--sf-body-face);
-  color: var(--sf-paper);
 }
 /* The rail paints OVER the empty state (drawer z-index 40 vs empty z-index 30), and the rail gets
    WIDER as the viewport narrows (440px at 1920 → 480px at 1280) while the centre point moves left,
@@ -1703,14 +1224,8 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
   padding-left: calc(26px + var(--sf-range-rail));
 }
 @media (max-width: 1280px) {
-  .sf-range__crest-side { min-width: 170px; }
-  .sf-range__progress { font-size: 17px; }
   .sf-range { --sf-range-rail: min(480px, 54vw); }
 }
-
-  html.sf-reduce-motion .sf-range__rail-row, html.sf-reduce-motion .sf-range__drawer-tab, html.sf-reduce-motion .sf-range__verbs .sf-btn {
-    transition: none;
-  }
 
 @media (forced-colors: active) {
   #screens:has(> .screen[data-screen="range"].sf-screen--visible),
@@ -1720,18 +1235,10 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
   .sf-range,
   .sf-range__canvas,
   .sf-range .sf-drawer,
-  .sf-range__rail-row,
   .sf-range__empty {
     background: Canvas;
     color: CanvasText;
     border-color: CanvasText;
-  }
-  .sf-range__who,
-  .sf-range__drawer-tab,
-  .sf-range__drawer-close,
-  .sf-range__verbs .sf-btn {
-    border-color: CanvasText;
-    color: CanvasText;
   }
 }
 /* Keep map backdrops full-bleed while clamping the reading columns on ultrawide. */
@@ -1756,7 +1263,6 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
 .fp-edge { fill: none; stroke: var(--k-hair); stroke-width: 1; }
 .fp-edge--stub { stroke-dasharray: 4 4; }
 .fp-edge--spillover { stroke-dasharray: 6 4; }
-.fp-edge-arrow { fill: var(--k-bone-38); }
 .fp-nodes { position: relative; min-height: 0; padding-top: calc(16px * var(--k-s)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
 .fp-cell { display: flex; flex-direction: column; align-items: flex-start; gap: calc(12px * var(--k-s)); min-width: 0; }
 /* A node is a kit word (.k-word.k-word--body) that may wrap to its column. Strength is a colour
@@ -1770,7 +1276,6 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
 .fp-drawer { display: flex; flex-direction: column; gap: calc(12px * var(--k-s)); min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
 @media (forced-colors: active) {
   .fp-edge { stroke: CanvasText; }
-  .fp-edge-arrow { fill: CanvasText; }
 }
 
 /* 13 ─ sf-state : the four required data states (J3; uiPrimitives.dataState) --------------------
@@ -1943,10 +1448,8 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
 .sf-entity-link--row:hover, .sf-entity-link--row:focus-visible { padding-left: 14px; text-decoration-color: transparent; background-color: transparent; }
 .sf-entity-link--row:focus-visible { background: linear-gradient(90deg, var(--dp-field-ink-hi, rgb(232 226 212 / .14)), transparent 90%); }
 .sf-entity-link--row:hover::before, .sf-entity-link--row:focus-visible::before { transform: scaleY(1); }
- html.sf-reduce-motion .sf-entity-link--row, html.sf-reduce-motion .sf-entity-link--row::before { transition: none; } 
 html.sf-reduce-motion .sf-entity-link--row, html.sf-reduce-motion .sf-entity-link--row::before { transition: none; }
 
-.sf-drawer--entity { --sf-entity-accent: var(--sf-calm); }
 /* The dossier is a full-height sheet: a flat opaque face (the popups sheet fills it), with its
    leading edge dissolving into the screen it arrives over. No blur — a blurred backdrop is a
    2000s effect, and it cost a compositor pass on every frame the sheet was up. */
@@ -2146,217 +1649,6 @@ html.sf-reduce-motion .sf-drawer--entity .sf-drawer__deck > * { animation: none;
 }
 .sf-fx-comms-trace__wave .sf-fx-morph { min-width: 102px; }
 
-/* ------------------------------------------------------------------------- *
- * ORRERY Wave 2 — Replay (src/ui/screens/replay.js). The instrument is the  *
- * TAPE: a 30s tracing-beam timeline. Migrated screens own no CSS, so the    *
- * view's placement lives here, scoped to .orr-replay; material (words, Lamp *
- * Key, bands) comes from Deckplate and the orrery library at runtime.       *
- * ------------------------------------------------------------------------- */
-.orr-replay { position:absolute; inset:0; overflow:hidden; }
-.orr-replay__veil-top { position:absolute; inset:0 0 auto 0; height:36%; pointer-events:none;
-  background:linear-gradient(rgb(5 7 10 / .74), rgb(5 7 10 / .30) 55%, transparent); }
-.orr-replay__veil-foot { position:absolute; inset:auto 0 0 0; height:54%; pointer-events:none;
-  background:linear-gradient(transparent, rgb(5 7 10 / .55) 34%, rgb(5 7 10 / .86)); }
-.orr-replay__exit { position:absolute; top:20px; left:26px; z-index:3; }
-.orr-replay__read { position:absolute; top:14px; right:30px; z-index:3; text-align:right; }
-.orr-replay__count { font-family:var(--dp-face-numeral, "Archivo"); font-stretch:100%; font-weight:250;
-  font-size:clamp(52px, 7.2vw, 96px); line-height:1; letter-spacing:-.02em;
-  color:rgb(236 230 216); font-variant-numeric:tabular-nums; white-space:nowrap;
-  text-shadow:0 2px 18px rgb(0 0 0 / .55); }
-.orr-replay__count .orr-replay__total { font-size:.42em; font-weight:280; color:rgb(236 230 216 / .72); }
-.orr-replay__count .orr-replay__sep { font-size:.42em; font-weight:280; color:rgb(236 230 216 / .45); margin:0 .35em; }
-.orr-replay__codes { font-family:var(--dp-face-code, "Spline Sans Mono"); font-size:12px;
-  letter-spacing:.08em; color:rgb(236 230 216 / .68); margin-top:10px; white-space:nowrap; }
-.orr-replay__tape { position:absolute; left:6%; right:6%; bottom:96px; height:172px; z-index:2; }
-.orr-replay__tape:focus-visible { outline:1px solid rgb(255 217 140 / .9); outline-offset:6px; }
-.orr-replay__tape svg.orr-svg { position:absolute; inset:0; width:100%; height:100%; }
-.orr-replay__readout { position:absolute; top:0; left:2px; right:2px; margin:0;
-  font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:600; font-size:12px;
-  letter-spacing:.12em; text-transform:uppercase; line-height:1.4; color:rgb(236 230 216 / .78);
-  text-shadow:0 1px 8px rgb(0 0 0 / .8); white-space:normal; text-wrap:balance; max-width:96ch; }
-.orr-replay__ev { position:absolute; margin:0; transform:translateX(-50%); white-space:nowrap;
-  font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:600; font-size:12px;
-  letter-spacing:.1em; text-transform:uppercase; color:rgb(236 230 216 / .88);
-  text-shadow:0 1px 8px rgb(0 0 0 / .9); pointer-events:none; }
-.orr-replay__sec { position:absolute; margin:0; transform:translateX(-50%); white-space:nowrap;
-  font-family:var(--dp-face-numeral, "Archivo"); font-stretch:100%; font-weight:300; font-size:12px;
-  font-variant-numeric:tabular-nums; color:rgb(236 230 216 / .6); pointer-events:none; }
-.orr-replay__transport { position:absolute; left:0; right:0; bottom:22px; z-index:3;
-  display:flex; justify-content:center; align-items:center; gap:clamp(18px, 3vw, 44px); }
-html.sf-reduce-motion .orr-replay__pulse { display:none; }
-/* ui-polish-380: opaque lamp curtain + fade apron + short densify for empty-tape
- * how-to. Soft ui.css veil alone left "Choose FLY TO RECORD…" readable through the
- * transparent foot top at ≤560 tall (651×461 / 700×461 / 801×461 / 960×500), mashing
- * the legend against the FLY TO RECORD lamp. Mirror Clips #892 spirit in-place (no
- * layouts file): denser foot, transport apron, lift/shrink tape so the readout seats
- * above the curtain. Selectors/IDs unchanged. */
-@media (max-height:560px) {
-  .orr-replay__veil-foot {
-    background:
-      linear-gradient(transparent, rgb(5 7 10 / .62) 22%, rgb(5 7 10 / .94) 55%, rgb(5 7 10 / .98));
-  }
-  .orr-replay__transport {
-    z-index:4; isolation:isolate;
-  }
-  .orr-replay__transport::before {
-    content:""; position:absolute; left:0; right:0; bottom:100%; height:40px;
-    pointer-events:none; z-index:0;
-    background:linear-gradient(180deg, rgb(5 7 10 / 0), rgb(5 7 10 / .88) 55%, rgb(5 7 10 / .98));
-  }
-  .orr-replay__transport > * { position:relative; z-index:1; }
-  /* ui-polish-425: the SVG draws a fixed 172-unit-tall tape, so squeezing the host to 100px
-   * scaled the track down ~0.58 and centred it (240–720 of 960 at 960×540) while the HTML
-   * second marks kept the full width and sank under the curtain. Keep the authored 172px;
-   * the lift clears the readout off the lamp. The lift ramps with the frame height (84px at
-   * <=420 tall up to 124px at >=460) so the tape never jumps when the window shrinks by a pixel;
-   * below 420 the readout top tracks the height and the second marks keep 5px over the apron. */
-  .orr-replay__tape { bottom:clamp(84px, calc(100vh - 336px), 124px); height:172px; }
-  .orr-replay__readout {
-    padding:6px 4px;
-    background:linear-gradient(90deg, rgb(5 7 10 / 0), rgb(5 7 10 / .92) 12%, rgb(5 7 10 / .92) 88%, rgb(5 7 10 / 0));
-  }
-}
-/* ui-polish-425 (#997): under 420 tall the host used to squeeze to min(100px, 24vh), which put
- * the same mismatch back (track scaled ~0.5 and centred, second marks full width under the
- * curtain). The tape keeps its authored 172px at every height; see the ramp above. Under ~330
- * tall (700x320) the readout's first line sat tight under the EXIT plate, so the lamp and the
- * tape ease down together by up to 8px (lamp 22->14px off the bottom, tape 84->76px), keeping
- * the marks' 5px over the apron; both ramps meet the rule above with no step. */
-@media (min-width:561px) and (max-height:420px) {
-  .orr-replay__transport { bottom:clamp(14px, calc(100vh - 306px), 22px); }
-  .orr-replay__tape { bottom:clamp(76px, calc(100vh - 244px), 84px); }
-}
-/* Phone: same curtain so wrapped how-to cannot paint through the lamp apron. */
-@media (max-width:560px) {
-  .orr-replay__veil-foot {
-    background:
-      linear-gradient(transparent, rgb(5 7 10 / .55) 28%, rgb(5 7 10 / .92) 62%, rgb(5 7 10 / .98));
-  }
-  .orr-replay__transport { z-index:4; isolation:isolate; }
-  .orr-replay__transport::before {
-    content:""; position:absolute; left:0; right:0; bottom:100%; height:48px;
-    pointer-events:none; z-index:0;
-    background:linear-gradient(180deg, rgb(5 7 10 / 0), rgb(5 7 10 / .88) 55%, rgb(5 7 10 / .98));
-  }
-  .orr-replay__transport > * { position:relative; z-index:1; }
-}
-/* Phone short frames (560x419/400/360): the 48px phone apron ran 3px over the second marks
- * that sit on the shared ramp above, so on short phones the apron keeps the 40px desktop height
- * (marks 5px clear). Under 420 tall the legend, which grows upward from the hand, also met the
- * SEED · NO TAPE line (560x360); the count (52->42px) and its code line (10->4px) ease down
- * between 430 and 420 tall so the legend clears it without a step. */
-@media (max-width:560px) and (max-height:560px) {
-  .orr-replay__transport::before { height:40px; }
-  .orr-replay__count { font-size:clamp(42px, calc(100vh - 378px), 52px); }
-  .orr-replay__codes { margin-top:clamp(4px, calc(100vh - 416px), 10px); }
-}
-/* Phone widths: the legend wraps to 4-5 lines, taller than the 64px above the
- * playhead, so it grows upward from just above the hand instead of down into it. */
-@media (max-width:560px) {
-  .orr-replay__readout { top:auto; bottom:calc(100% - 52px); }
-}
-/* Very short narrow frames (<=355 tall, 568x320 / 480x320 / 420x320): the eased tape puts the
- * legend level with the top-right count and its SEED · NO TAPE line. Up to 700 wide the legend
- * ends left of that column (right inset = the column's ~170px less the tape's 6vw margin); on
- * phones it hangs from just under the code line (y90) instead of growing up into it. Either way
- * it then reaches down beside the playhead, so it starts 24px (phones 16px) in, clear of the Hand. */
-@media (min-width:561px) and (max-width:700px) and (max-height:355px) {
-  .orr-replay__readout { left:24px; right:calc(170px - 6vw); }
-}
-@media (max-width:560px) and (max-height:355px) {
-  .orr-replay__readout { top:max(0px, calc(346px - 100vh)); bottom:auto; left:16px; right:0; }
-}
-/* The 355 cut (was 345) keeps the full-width legend off the SEED line through 346-352 at 561-640 wide.
- * Phones (<420 wide, or under 318 tall) wrapped its last line onto the tape and faded the 0-25 s ticks:
- * narrow ones pack the lines to 15px in the regular width, and under 318 tall the lines and tracking ease
- * the same way while the legend rises up to 6px (still clear of the code line) by 312; under 306 the face
- * also drops to the regular width, so the last wrap comes back off the ticks. */
-@media (max-width:419px) and (max-height:355px) {
-  .orr-replay__readout { padding:3px 4px; line-height:1.25; letter-spacing:.08em; font-stretch:100%; }
-}
-/* At <=359 wide the 4-line phone legend still meets the SEED line from 356 through ~363
- * (it clears by 370). Extend the top-hung / tight-face packing through 370 at that width only;
- * 360-419 stay on the 355 cut, where three lines already clear. */
-@media (max-width:359px) and (max-height:370px) {
-  .orr-replay__readout { top:max(0px, calc(346px - 100vh)); bottom:auto; left:16px; right:0; padding:3px 4px; line-height:1.25; letter-spacing:.08em; font-stretch:100%; }
-}
-@media (max-width:560px) and (max-height:317px) {
-  .orr-replay__readout { top:calc(346px - 100vh - clamp(0px, calc(318px - 100vh), 6px)); }
-}
-@media (min-width:420px) and (max-width:560px) and (max-height:317px) {
-  .orr-replay__readout { line-height:clamp(15px, calc(15vh - 30.75px), 16.8px); letter-spacing:clamp(.84px, calc(5vh - 14.41px), 1.44px); }
-}
-@media (min-width:420px) and (max-width:560px) and (max-height:306px) {
-  .orr-replay__readout { font-stretch:100%; }
-}
-@media (forced-colors:active) {
-  .orr-replay__count, .orr-replay__total, .orr-replay__sep { color:CanvasText; text-shadow:none; }
-  .orr-replay__codes, .orr-replay__readout, .orr-replay__ev, .orr-replay__sec {
-    color:CanvasText; text-shadow:none; }
-}
-
-/* ------------------------------------------------------------------------- *
- * ORRERY Wave 2 — Clips (src/ui/screens/clips.js). The instrument is the    *
- * REEL: rated moments on a curved rail. Placement scoped to .orr-clips /    *
- * .orr-clip; material from Deckplate and the orrery library at runtime.      *
- * ------------------------------------------------------------------------- */
-.orr-clips { position:absolute; inset:0; overflow:hidden; }
-.orr-clips__veil-top { position:absolute; inset:0 0 auto 0; height:34%; pointer-events:none;
-  background:linear-gradient(rgb(5 7 10 / .74), rgb(5 7 10 / .30) 55%, transparent); }
-.orr-clips__veil-foot { position:absolute; inset:auto 0 0 0; height:46%; pointer-events:none;
-  background:linear-gradient(transparent, rgb(5 7 10 / .55) 34%, rgb(5 7 10 / .86)); }
-.orr-clips__exit { position:absolute; top:20px; left:26px; z-index:3; }
-/* Replay and Clips: Exit is the only way back besides Esc, so it sits in the same hairline
- * frame and keycap the Records Wall Back key uses instead of floating as a bare word. */
-.orr-replay__exit .dp-lit__item, .orr-clips__exit .dp-lit__item {
-  display:inline-flex; align-items:center; gap:.65em; padding:.45em .6em .45em .9em;
-  border:1px solid rgb(236 230 216 / .22); border-radius:2px; background:rgb(5 7 10 / .52);
-  font-size:clamp(15px, 1vw, 19px); letter-spacing:.14em; line-height:1;
-  transition:border-color .14s ease, background-color .14s ease; }
-.orr-replay__exit .dp-lit__item:hover, .orr-clips__exit .dp-lit__item:hover {
-  border-color:rgb(236 230 216 / .44); background:rgb(236 230 216 / .06); }
-.orr-replay__exit .dp-lit__item:focus-visible, .orr-clips__exit .dp-lit__item:focus-visible {
-  border-color:rgb(255 217 140 / .9); outline:none; }
-html.sf-reduce-motion .orr-replay__exit .dp-lit__item, html.sf-reduce-motion .orr-clips__exit .dp-lit__item { transition:none !important; }
-.orr-replay__exit .dp-kbd, .orr-clips__exit .dp-kbd {
-  font-size:max(12px, .66em); letter-spacing:.08em; padding:.3em .55em; border:1px solid rgb(236 230 216 / .3);
-  border-radius:4px; color:rgb(236 230 216 / .72); line-height:1; }
-@media (max-width:560px) {
-  .orr-replay__exit, .orr-clips__exit { top:16px; left:16px; }
-}
-@media (forced-colors:active) {
-  .orr-replay__exit .dp-lit__item, .orr-clips__exit .dp-lit__item { border-color:ButtonText; background:ButtonFace; }
-}
-.orr-clips__read { position:absolute; top:14px; right:30px; z-index:3; text-align:right; }
-.orr-clips__count { font-family:var(--dp-face-numeral, "Archivo"); font-stretch:100%; font-weight:250;
-  font-size:clamp(48px, 6vw, 84px); line-height:1; color:rgb(236 230 216);
-  font-variant-numeric:tabular-nums; text-shadow:0 2px 18px rgb(0 0 0 / .55); }
-.orr-clips__count-label { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:600;
-  font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:rgb(236 230 216 / .66);
-  margin-top:6px; }
-.orr-clips__runtime { font-family:var(--dp-face-numeral, "Archivo"); font-stretch:100%; font-weight:300;
-  font-size:20px; color:rgb(236 230 216 / .9); font-variant-numeric:tabular-nums; margin-top:8px; }
-.orr-clips__rail { position:absolute; left:4%; right:4%; top:27%; height:380px; z-index:2; }
-.orr-clips__rail > svg.orr-rail-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.orr-clips__plates { position:absolute; inset:0; }
-.orr-clip__plate { position:absolute; top:0; left:0; margin:0; padding:0; border:0; background:none;
-  transform-origin:50% 0; transition:transform 480ms var(--dp-ease-out, cubic-bezier(.16,1,.3,1)), opacity 320ms linear;
-  cursor:pointer; }
-/* Focus is the dp-attend bracket (a bone mark at the leading edge), never a box: a rect outline
-   round a Tilt Plate reads as a bordered box, which ORRERY forbids absolutely. The !important is
-   the same load-bearing answer dp-attend gives: kit.css outranks this sheet on :focus, so only an
-   important declaration can replace the ring — and the bracket plus the lit foot replace it. */
-.orr-clip__plate:focus-visible { outline:none !important; outline-offset:0 !important; }
-.orr-clip__plate:focus-visible::before { content:""; position:absolute; left:-12px; top:6%; bottom:6%;
-  width:2px; background:rgb(236 230 216 / .9); }
-.orr-clip__plate:focus-visible .orr-clip__foot {
-  background:linear-gradient(90deg, rgb(248 244 234 / .95), rgb(248 244 234 / .45)); }
-.orr-clip__art { position:relative; width:100%; overflow:hidden;
-  -webkit-mask-image:linear-gradient(rgb(0 0 0) 78%, transparent); mask-image:linear-gradient(rgb(0 0 0) 78%, transparent); }
-.orr-clip__art canvas, .orr-clip__art svg { display:block; width:100%; height:100%; }
-.orr-clip__foot { height:3px; margin-top:6px;
-  background:linear-gradient(90deg, rgb(236 230 216 / .75), rgb(236 230 216 / .30)); }
-.orr-clip__plate.is-ghost .orr-clip__foot { background:linear-gradient(90deg, rgb(236 230 216 / .4), rgb(236 230 216 / .12)); }
 .orr-clip__name { margin:8px 0 0; font-family:var(--dp-face-display, "Archivo"); font-stretch:125%;
   font-weight:800; font-size:19px; letter-spacing:-.01em; line-height:1.05; color:rgb(236 230 216);
   text-shadow:0 1px 10px rgb(0 0 0 / .85); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2986,7 +2278,7 @@ body.ui-live-screen .sf-comm-backlog-btn { opacity:0; visibility:hidden; pointer
    z-index 2400 over whatever modal the player opens next (map over open comms, etc.). */
 body.ui-modal-open .sf-comm-backlog,
 body.ui-live-screen .sf-comm-backlog { visibility:hidden; pointer-events:none; }
-.sf-comm { --comm-color:var(--text-secondary); --comm-glow:none; position:relative; padding:7px 10px 8px;
+.sf-comm { --comm-color:var(--text-secondary); position:relative; padding:7px 10px 8px;
   border:1px solid rgba(147,174,195,.24); border-top-color:rgba(147,196,211,.42); border-radius:2px;
   background:linear-gradient(108deg, color-mix(in srgb, var(--panel) 91%, transparent), color-mix(in srgb, var(--bg) 78%, transparent)); box-shadow:0 10px 24px rgba(0,0,0,.22);
   color:var(--hud-paper,#e7edf5); font-size:12px; text-shadow:none;
@@ -3088,27 +2380,6 @@ html.sf-reduce-motion .sf-airlock { transition:none; }
 .sf-endgame__panel { width:min(880px, 94vw); max-height:90vh; overflow-y:auto; padding:24px 28px;
   background:linear-gradient(180deg, var(--panel-2), var(--panel)); border:1px solid var(--accent); border-radius:2px;
   box-shadow:0 0 60px color-mix(in srgb, var(--accent) 15%, transparent), 0 20px 60px rgba(0,0,0,.6); }
-.sf-endgame__head { text-align:center; margin-bottom:18px; }
-.sf-endgame__title { margin:0; font-family:var(--mono); font-size:18px; letter-spacing:.06em; color:var(--accent);
-  text-transform:uppercase; text-shadow:0 0 14px color-mix(in srgb, var(--accent) 40%, transparent); }
-.sf-endgame__sub { margin-top:6px; font-size:12px; color:var(--ink-mute); font-style:italic; }
-.sf-endgame__choices { display:flex; flex-direction:column; gap:14px; }
-.sf-endgame__choice { padding:14px 16px; background:color-mix(in srgb, var(--bg) 60%, transparent); border:1px solid var(--panel-edge); border-radius:2px;
-  transition:border-color .15s, background .15s; }
-.sf-endgame__choice:hover { border-color:var(--accent-3); background:rgba(167,139,202,.05); }
-.sf-endgame__choice-head { display:flex; align-items:baseline; gap:10px; margin-bottom:6px; }
-.sf-endgame__choice-id { font-size:20px; color:var(--accent-3); letter-spacing:.06em; }
-.sf-endgame__choice-title { font-size:15px; color:var(--ink); letter-spacing:.04em; }
-.sf-endgame__choice-board { font-size:12px; color:var(--accent); margin-bottom:6px; }
-.sf-endgame__choice-noboard { color:var(--ink-mute); font-style:italic; }
-.sf-endgame__choice-summary { font-size:12.5px; color:var(--ink); line-height:1.5; margin-bottom:6px; }
-.sf-endgame__choice-cost { font-size:12px; color:var(--ink-mute); font-style:italic; line-height:1.5;
-  border-left:1px solid var(--sf-edge); padding-left:9px; }
-.sf-endgame__choice-actions { margin-top:10px; display:flex; justify-content:flex-end; }
-.sf-endgame__accept { background:rgba(167,139,202,.12); border:1px solid var(--accent-3); color:var(--accent-3);
-  font-family:var(--mono); font-size:12px; letter-spacing:.06em; padding:6px 18px; border-radius:2px; cursor:pointer; }
-.sf-endgame__accept:hover { background:rgba(167,139,202,.25); color:#fff; }
-.sf-endgame__footer { margin-top:18px; text-align:center; font-size:12px; color:var(--ink-mute); font-style:italic; }
 /* Physical-story decisions: the printed slip (src/ui/orrery/menuSlip.js) paints them; this is their
    structure and the same flat voice as its fallback. */
 /* The shared slip owns the decision's face and buttons. */
