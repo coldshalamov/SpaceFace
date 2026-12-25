@@ -150,6 +150,11 @@ export const tumbleStates = {
       // natural end of a tumble arrives here — the status is already gone — rather than
       // through the update walk's own `until` check. Kernel-absent boots still take the walk.
       this._unsubs.push(this.bus.on('combat:statusExpired', (p) => this._onStatusExpired(p || {})));
+      // Another owner can put the tumble status on a hull (the Filament stun): wake for it, or a
+      // quiet latch leaves the hull its helm and guns for up to half a second.
+      this._unsubs.push(this.bus.on('combat:statusApplied', (p) => {
+        if (p?.statusId === TUMBLE_STATUS_ID) this._clearQuietLatch();
+      }));
       this._unsubs.push(this.bus.on('save:loaded', () => this._clearQuietLatch()));
       this._unsubs.push(this.bus.on('game:new', () => this._clearQuietLatch()));
       this._unsubs.push(this.bus.on('game:newGame', () => this._clearQuietLatch()));
@@ -235,12 +240,13 @@ export const tumbleStates = {
       if (!tumbleActive && !drifting && !rcs && !isRecovering(state, e) && !recoveryMarker) continue;
 
       if (tumbleActive) {
-        if (tumble.data) {
+        // A stun carries no tumble pose; the hull keeps the angles it had.
+        if (tumble.data && Number.isFinite(tumble.data.pitchAngle)) {
           stepActiveTumbleKinematics(tumble.data, dt, now);
           e.pitch = tumble.data.pitchAngle;
           e.bank = tumble.data.rollAngle;
-          publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
         }
+        if (tumble.data) publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
         writePhysicsControl(e, tumbleControl(tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;

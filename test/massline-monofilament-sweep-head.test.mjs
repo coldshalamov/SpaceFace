@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createCombatKernel } from '../src/combat/kernel.js';
+import { ensureCombatant } from '../src/combat/runtime.js';
+import { createSimulation } from '../src/core/sim.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
@@ -71,6 +74,49 @@ test('Filament stuns a hostile crossing a taut standard Rope below cutting speed
   h.system.update(DT, h.state);
   assert.equal(readTumbleStatus(h.state, h.victim).data.until, 2.8);
   assert.equal(h.sweeps.length, 0);
+});
+
+test('the Filament stun takes the helm on the next step, even after a quiet stretch', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  const bus = createImmediateBus();
+  state.mode = 'flight';
+  const player = sim.spawn({ type: 'ship', team: 0, mass: 80, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 5 }, data: {} });
+  state.playerId = player.id;
+  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 5 } });
+  const victim = sim.spawn({ type: 'ship', team: 1, mass: 45, radius: 4, pos: { x: 50, z: 400 }, vel: { x: 0, z: 0 },
+    data: { ai: { forcePlayerTarget: true } } });
+  const kernel = createCombatKernel({ state, bus, helpers });
+  const registry = { get: id => id === 'combat' ? { kernel } : null };
+  const impacts = Object.create(masslineImpacts);
+  impacts.init({ state, bus, registry });
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state, bus, helpers, registry });
+  t.after(() => tumble.destroy());
+  state.player.tether = { active: true, targetId: rock.id, attachmentId: 'att_sweep', phase: 'loaded' };
+  state.combat.attachments.byId.att_sweep = { id: 'att_sweep', state: 'active', targetId: rock.id, tetherPolicy: {} };
+  state.world.alienEcology = { uniqueGrants: { mod_resonant_massline_m: 0 } };
+  // The combat system runs ahead of tumble states, and the rope's observer after both.
+  const step = () => {
+    state.tick += 1;
+    state.simTime += DT;
+    victim.data.intent = { fire: true, moveX: 1, moveZ: 0 };
+    kernel.statuses.advance(victim, ensureCombatant(state, victim, kernel.catalog));
+    tumble.update(DT, state);
+    impacts.update(DT, state);
+  };
+
+  for (let i = 0; i < 5; i++) step();
+  assert.equal(state.tumbleStatesRuntime.quietLatched, true, 'nobody is tumbling yet');
+  victim.pos.z = 0;
+  step();
+  assert.ok(readTumbleStatus(state, victim), 'the line stunned it');
+  step();
+  assert.equal(victim.data.intent.fire, false, 'guns silent on the next step');
+  assert.equal(victim.data.intent.moveX, 0, 'helm dead on the next step');
+  assert.ok(!('pitch' in victim) || Number.isFinite(victim.pitch), 'a stun with no tumble pose leaves the hull angles alone');
+  assert.equal(state.combat.tumble?.[String(victim.id)]?.mode, 'tumbling', 'the screen is still told it is stunned');
 });
 
 test('a loaded Monofilament line cuts each crossed hostile once per latch without steering bodies', () => {
