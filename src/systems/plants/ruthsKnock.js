@@ -145,8 +145,9 @@ export const ruthsKnockPlant = {
     const player = s.entities && s.entities.get(s.playerId);
     if (!player || !player.pos || !inGarden(player.pos, garden.pos)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    // the wreck you Line: the aim target, or the wreck your anchor lands beside
-    let wreck = p.aimTargetId != null ? this._wreck(p.aimTargetId) : null;
+    // the wreck you Line: the live thrown payloadId (or legacy aimTargetId), or the wreck beside you
+    const thrownId = p.payloadId != null ? p.payloadId : p.aimTargetId;
+    let wreck = thrownId != null ? this._wreck(thrownId) : null;
     if (!wreck && player.pos) {
       const wrecks = queryLane(s, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
       for (let i = 0; i < wrecks.length; i++) {

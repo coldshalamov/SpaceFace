@@ -1041,15 +1041,16 @@ test('PL-168 Ruth\u2019s knock: bump first and something knocks back; skip it an
   assert.ok(wr1.data.plants168KnockedAt > 0);
   assert.ok(eventsOf(rec, 'audio:cue').some((e) => e.payload && e.payload.id === 'confirm'));
 
-  // Line the knocked wreck: it comes away clean
-  bus.emit('massline:throw', { aimTargetId: 'wr1' });
+  // Line the knocked wreck via live massline:throw payloadId even beyond player-proximity fallback
+  state.entities.get('p1').pos = { x: 260, z: 0 };
+  bus.emit('massline:throw', { payloadId: 'wr1' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'cleanLine').length, 1);
 
-  // skip the knock: the growth holds your line one beat too long
-  bus.emit('massline:throw', { aimTargetId: 'wr2' });
+  // skip the knock: the growth holds your line one beat too long (also via live payloadId)
+  bus.emit('massline:throw', { payloadId: 'wr2' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'heldBeat').length, 1);
   assert.equal(wr2.data.plants168HeldOnce, true);
-  bus.emit('massline:throw', { aimTargetId: 'wr2' });
+  bus.emit('massline:throw', { payloadId: 'wr2' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'heldBeat').length, 1, 'held once, remembered');
   ruthsKnockPlant.destroy();
 });
