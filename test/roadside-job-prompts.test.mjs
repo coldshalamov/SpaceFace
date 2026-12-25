@@ -94,7 +94,7 @@ test('a thin line that needs longer than the sixty seconds still gets away with 
 
 test('the kid gets the lamps, and leaving takes the card down', () => {
   const h = boot(pl87Copycat, 'sector_ceres_belt', { x: 0, z: 0 });
-  h.bus.emit('entity:killed', { killerId: 1, thrownByPlayer: true });
+  h.bus.emit('entity:killed', { id: 99, killerId: 1, cause: 'massline_whip' });
   h.tick(1); h.state.world.currentSectorId = 'sector_vesta_forge'; h.tick(1);
   assert.equal(h.cards.size, 1);
   h.player.pos.x = 5000; h.tick(1);
@@ -102,6 +102,19 @@ test('the kid gets the lamps, and leaving takes the card down', () => {
   h.player.pos.x = 0; h.tick(1); h.pick('applaud');
   assert.equal(h.find('plants:pl87:applauded').length, 1);
   h.close();
+
+  // Live collision kill with a verified thrown impactLink also triggers; plain gun kills do not.
+  const h2 = boot(pl87Copycat, 'sector_ceres_belt', { x: 0, z: 0 });
+  h2.bus.emit('entity:killed', { id: 99, killerId: 1, tick: 100, presentation: { cause: 'kinetic' } });
+  h2.tick(1);
+  assert.equal(h2.find('plants:pl87:triedAndFailed').length, 0, 'gun kills do not trigger Copycat');
+  h2.bus.emit('entity:killed', {
+    id: 100, killerId: 1, tick: 100,
+    presentation: { cause: 'ship_collision', impactLink: { actorId: 1, tag: 'massline_throw', appliedTick: 96 } },
+  });
+  h2.tick(1);
+  assert.equal(h2.find('plants:pl87:triedAndFailed').length, 1, 'live thrown collision receipt triggers Copycat');
+  h2.close();
 });
 
 test('every answer crosses to the simulation worker', () => {

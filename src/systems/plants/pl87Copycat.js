@@ -2,6 +2,7 @@
 // spin right out. Later, somewhere else, they try again — and land it. Applaud.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { haulKillTag, playerThrowKind } from '../../combat/killCausality.js';
 import { holdPlantOffer } from './plantOffer.js';
 
 export const PL87_TRIED_EVENT = 'plants:pl87:triedAndFailed';
@@ -18,6 +19,9 @@ export const PL87_TUNING = Object.freeze({
 
 function isThrownKill(state, payload) {
   if (!payload || payload.killerId !== state.playerId) return false;
+  if (playerThrowKind(payload, state.playerId) != null) return true;
+  if (haulKillTag(payload) != null) return true;
+  if (payload.cause === 'massline_whip') return true;
   if (payload.thrownByPlayer === true || payload.cause === 'tether:whipImpact' || payload.throwAttribute === 'player') return true;
   return false;
 }
