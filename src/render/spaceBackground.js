@@ -1623,7 +1623,7 @@ export class SpaceBackground {
     // Shared sprite materials, one per baked texture — never disposed during flight. Disposing a
     // sprite material releases the shared sprite GL program once its last user dies; the next
     // impostor spawn then re-links it inside renderBufferDirect (a 50-300 ms draw-time stall).
-    // noDispose matches the materialLibrary/visualFactory shared-material pattern; real disposal
+    // noDispose matches the visualFactory shared-material pattern; real disposal
     // happens only in dispose() at module teardown.
     this._spriteMatCache = new Map();
     this._installPlanetWarmSprite();

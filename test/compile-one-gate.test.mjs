@@ -9,11 +9,9 @@ import {
 } from '../src/render/pipelineReadiness.js';
 import { releaseDeferredPipelineAdmissionsAfterVeil } from '../src/render/renderer.js';
 import { createFlightCook } from '../src/render/flightCook.js';
-import { createRevealAdmission } from '../src/ui/loadingPresenter.js';
 
 test('explicit opening publishers keep the veil up until all are ready without a second compile', async () => {
   const publishers = ['hull', 'rock', 'exhaust'].map(() => Promise.withResolvers());
-  let time = 0;
   const owner = {
     state: {
       mode: 'loading',
@@ -25,11 +23,6 @@ test('explicit opening publishers keep the veil up until all are ready without a
   const renderState = owner.state.render;
   const cook = createFlightCook(owner, {
     state: owner.state, renderer: owner.renderer, captureLiveSectorCookStale: () => () => false,
-  });
-  const reveal = createRevealAdmission({
-    now: () => time,
-    drainCapMs: 1,
-    readHardPending: () => pendingHardAdmissionGates(renderState, 1),
   });
   const gateStarted = Promise.withResolvers();
   Object.assign(renderState, {
@@ -56,19 +49,18 @@ test('explicit opening publishers keep the veil up until all are ready without a
 
   assert.deepEqual(hardAdmissionGateNames(renderState, 1), ['post-opening-pipelines']);
   assert.ok(bootLedger.open().includes('postOpeningPipelines'));
-  assert.equal(reveal.settled(), false);
+  assert.equal(pendingHardAdmissionGates(renderState, 1), 1);
   try {
-    time = 50;
     publishers[0].resolve();
     publishers[2].resolve();
     await Promise.resolve();
-    assert.equal(reveal.settled(), false, 'the soft reveal cap cannot release an unfinished publisher');
+    assert.equal(pendingHardAdmissionGates(renderState, 1), 1, 'one unfinished publisher keeps the gate');
     assert.equal(getLoadSession(renderState).picture.ready, false);
   } finally {
     publishers[1].resolve();
   }
   assert.equal(await opening, true);
-  assert.equal(reveal.settled(), true);
+  assert.equal(pendingHardAdmissionGates(renderState, 1), 0);
   assert.equal(bootLedger.spans().find(({ name }) => name === 'postOpeningPipelines').kind, 'compile');
   assert.equal(bootLedger.open().includes('postOpeningPipelines'), false);
 });

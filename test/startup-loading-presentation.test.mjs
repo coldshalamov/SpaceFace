@@ -365,9 +365,6 @@ test('software renderers use the bounded pipeline policy and publish the emergen
     mode: 'loading',
   });
   assert.equal(policy.serialLinkRoute, true);
-  assert.equal(policy.residencyBudgetMs, OPENING_LOAD_LIMITS.SERIAL_RESIDENCY_BUDGET_MS);
-  assert.ok(policy.residencyBudgetMs < OPENING_LOAD_LIMITS.PARALLEL_RESIDENCY_BUDGET_MS,
-    'the software residency budget stays bounded below the speculative hardware budget');
   assert.ok(policy.textureBatch.textureBatchCount <= OPENING_LOAD_LIMITS.SERIAL_TEXTURE_BATCH_COUNT);
   assert.ok(policy.geometryBatchDrawables <= OPENING_LOAD_LIMITS.SERIAL_GEOMETRY_BATCH_DRAWABLES);
   const capability = classifyRenderCapabilityProfile({

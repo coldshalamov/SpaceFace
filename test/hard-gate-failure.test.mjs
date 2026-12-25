@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import * as readiness from '../src/render/pipelineReadiness.js';
-import { createRevealAdmission, createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 
 // The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
 installLoadingReadiness(readiness);
@@ -22,16 +22,12 @@ let R = {};
 const freshGates = () => { R = {}; };
 const tick = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
 
-test('there is no gate timer: GATE_SAFETY_MS is gone and a pending gate stays up for ten minutes', async () => {
+test('there is no gate timer: GATE_SAFETY_MS is gone and unfinished work keeps the gate counted', async () => {
   freshGates();
   assert.equal('GATE_SAFETY_MS' in readiness, false);
-  let clock = 0;
-  const admission = createRevealAdmission({ drainCapMs: 500, now: () => clock, readPending: () => 0, readHardPending: () => pendingHardAdmissionGates(R) });
   registerHardAdmissionGate(R, 'foundry-hall', new Promise(() => {}), { generation: 4, fatal: true });
-  for (const at of [0, 30_000, 120_000, 600_000]) {
-    clock = at;
-    assert.equal(admission.settled(), false, `a pending gate holds the veil at ${at} ms`);
-  }
+  await tick();
+  assert.equal(pendingHardAdmissionGates(R, 4), 1);
   freshGates();
 });
 

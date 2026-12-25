@@ -882,7 +882,7 @@ function fixture(overrides = {}, seed = null) {
         return { ok: true };
       },
       prepareOpeningGpuResources: async (options) => {
-        assert.equal(options.required, true); assert.equal(options.isActive(), true);
+        assert.equal(options.isActive(), true);
         calls.push('resources'); return { skipped: false };
       }, ...overrides,
     } };

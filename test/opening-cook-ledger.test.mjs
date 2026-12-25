@@ -15,7 +15,6 @@ import {
   formatOpeningCookLedger,
   observePipelineAdmission,
   recordOpeningCookStep,
-  waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 

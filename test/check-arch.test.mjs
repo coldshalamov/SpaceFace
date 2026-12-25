@@ -20,6 +20,8 @@ import {
   measureLargeFiles,
   measurePresentationBoundary,
   measureFlightPrograms,
+  measureDrawingCore,
+  DRAWING_CORE_PATTERNS,
   netSourceGrowth,
   needsReason,
   CLOCK_ROW_IDS,
@@ -647,6 +649,23 @@ test('a new UI import of a registered non-glass sim system fails the presentatio
 test('commit growth is net across source files, so a split file counts nothing', () => {
   assert.equal(netSourceGrowth('0\t400\tsrc/render/big.js\n402\t0\tsrc/render/half.js'), 2);
   assert.equal(netSourceGrowth('10\t3\tsrc/a.js\n-\t-\tsrc/render/model.png\n'), 7);
+});
+
+test('the drawing core rows count matching lines under src/render and a new one fails', () => {
+  const planted = {
+    'src/render/a.js': 'scene.add(x); scene.add(y);\nscene.add(z);\n// scene.add( in a comment\n',
+    'src/render/b.js': 'mesh.pipelinesPending = true;\nif (mesh.pipelinesPending === true) {}\n',
+    'src/ui/c.js': 'scene.add(x);\n',
+  };
+  assert.deepEqual(measureDrawingCore('renderSceneAdds', planted).counts, { 'src/render/a.js': 3 });
+  assert.deepEqual(measureDrawingCore('renderPendingWrites', planted).counts, { 'src/render/b.js': 1 });
+  const rows = JSON.parse(readFileSync(new URL('../scripts/engine/ratchets.json', import.meta.url), 'utf8')).rows;
+  for (const id of Object.keys(DRAWING_CORE_PATTERNS)) assert.equal(rows[id]?.kind, 'count', `${id} is locked`);
+  const result = evaluateRatchets(
+    { rows: { renderSceneAdds: measureDrawingCore('renderSceneAdds', planted) } },
+    { rows: { renderSceneAdds: { kind: 'count', counts: { 'src/render/a.js': 2 } } } },
+  );
+  assert.equal(result.ok, false);
 });
 
 test('count only flight collection entries without executing the generated module', () => {

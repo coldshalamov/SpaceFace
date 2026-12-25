@@ -2,11 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { resolve as resolveLibraryMaterial, _resetForTest } from '../src/render/materialLibrary.js';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
-import { MATERIAL_ABI_VERSION, MATERIAL_ABI_ROLE } from '../src/render/materialAbi.js';
-import { crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
-import { BoxGeometry, Mesh, Texture } from 'three';
+import { Texture } from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { spawn47aScenarioCast } from '../src/data/scenarios/47aLiveScene.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -21,8 +18,6 @@ import { buildVaelSniper } from '../src/render/ships/vaelSniper.js';
 import { machineryMaterial, pbrHullMaterial, standardMaterial } from '../src/render/ships/shipKit.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { stubCanvas } from './helpers/canvasStub.mjs';
-
-const SHARED_ROLES = new Set(Object.values(SHARED_MATERIAL_ROLE));
 
 globalThis.document = {
   createElement: (tag) => (tag === 'canvas' ? stubCanvas() : { style: {}, appendChild() {}, addEventListener() {} }),
@@ -42,8 +37,6 @@ function collectLitMaterials(root) {
   });
   return materials;
 }
-
-test.afterEach(() => _resetForTest());
 
 test('kit-built hull paints share one shader family and keep their own maps', () => {
   const frontier = pbrHullMaterial({
@@ -72,29 +65,6 @@ test('kit-built hull paints share one shader family and keep their own maps', ()
   );
   assert.equal(frontier.userData.spacefaceBatchKey, undefined);
   assert.equal(rust.userData.spacefaceBatchKey, undefined);
-});
-
-test('library body and glass join the shared role handful', t => {
-  const pal = { hull: '#315f83', accent: '#4ecbe0', emissive: '#4ecbe0' };
-  const body = resolveLibraryMaterial('bodyPrimary', pal);
-  const glass = resolveLibraryMaterial('glass', pal);
-
-  assert.ok(SHARED_ROLES.has(body.userData.spacefaceSharedMaterialRole), 'bodyPrimary must carry a shared role');
-  assert.ok(SHARED_ROLES.has(glass.userData.spacefaceSharedMaterialRole), 'glass must carry a shared role');
-  assert.equal(body.userData.spacefaceSharedMaterialRole, SHARED_MATERIAL_ROLE.HULL);
-  assert.equal(glass.userData.spacefaceSharedMaterialRole, SHARED_MATERIAL_ROLE.GLASS);
-  assert.equal(body.userData.spacefaceMaterialAbi, MATERIAL_ABI_ROLE.OPAQUE_HULL);
-  assert.equal(glass.userData.spacefaceMaterialAbi, MATERIAL_ABI_ROLE.GLASS);
-  const geometry = new BoxGeometry();
-  const warm = crowdProgramLayouts([new Mesh(geometry, body), new Mesh(geometry, glass)]);
-  t.after(() => { warm.dispose(); geometry.dispose(); });
-  assert.equal(warm.draws.length, 2, 'only the opaque library body needs the two crowd layouts');
-  for (const { material } of warm.draws) {
-    assert.equal(material.userData.spacefaceMaterialAbiVersion, MATERIAL_ABI_VERSION);
-    assert.equal(material.userData.spacefaceProgramFamily, body.userData.spacefaceProgramFamily);
-  }
-  assert.equal(body.userData.spacefaceBatchKey, undefined);
-  assert.equal(glass.userData.spacefaceBatchKey, undefined);
 });
 
 test('hero hull and canopy are stamped onto shared families', () => {

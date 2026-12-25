@@ -7,10 +7,9 @@
 //   every await in runNewGameStartTransition, and the catch re-checks).
 // - Supersede DURING a progress publish (a reportProgress listener that begins
 //   exit-to-menu synchronously): the 'preparing-run' and 'entering-flight'
-//   publishes were followed by an unconditional yieldForPresentation call, and
-//   the gpu-resources detail publish by an unconditional
-//   awaitSettledPackageAdmission call — each invoked once for an abandoned
-//   attempt (counts 1/1/1 before, 0/0/0 after the added current checks).
+//   publishes were followed by an unconditional yieldForPresentation call —
+//   each invoked once for an abandoned attempt (counts 1/1 before, 0/0 after
+//   the added current checks).
 // - Worker Continue, slot supersede by re-track: first tagged commit finalize
 //   0, second 1 — already cold (generation match in take()).
 // - Worker, late track(staleToken) after track(currentToken): pending became
@@ -40,7 +39,7 @@ function rigNewGame() {
   const token = guard.begin('new-game');
   const counts = {
     prepare: 0, library: 0, visuals: 0, warmup: 0, gpu: 0, physics: 0,
-    yield: 0, enter: 0, discard: 0, settled: 0, progress: [],
+    yield: 0, enter: 0, discard: 0, progress: [],
   };
   const options = {
     guard,
@@ -107,27 +106,6 @@ test('(i) supersede during a progress publish disconnects the next host gate', a
     assert.deepEqual(await rig.start(), { stale: true, enteredFlight: false });
     assert.equal(rig.counts.yield, 0);
     assert.equal(rig.counts.prepare, 0);
-    assert.equal(rig.counts.enter, 0);
-  }
-
-  // gpu-resources detail publish -> Back inside the listener -> the settled
-  // admission wait must not start. Before: settled 1. After: 0.
-  {
-    const rig = rigNewGame();
-    rig.options.waitForGpuResources = () => { rig.counts.gpu++; return false; };
-    rig.options.readPackageAdmission = () => ({
-      status: 'pending', packageId: 'opening', reason: 'cooking',
-    });
-    rig.options.awaitSettledPackageAdmission = () => {
-      rig.counts.settled++;
-      return { status: 'accepted', ready: true, packageId: 'opening' };
-    };
-    rig.options.reportProgress = (stage) => {
-      rig.counts.progress.push(stage);
-      if (stage.id === 'gpu-resources' && stage.detail) rig.guard.begin('exit-to-menu');
-    };
-    assert.deepEqual(await rig.start(), { stale: true, enteredFlight: false });
-    assert.equal(rig.counts.settled, 0);
     assert.equal(rig.counts.enter, 0);
   }
 

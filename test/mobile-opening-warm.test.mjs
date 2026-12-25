@@ -51,7 +51,7 @@ function mobileAdmissionFixture(overrides = {}) {
     async prepareOpeningGpuResources(options = {}) {
       calls.push('resources');
       resourceOptions.push(options);
-      return options.required === true ? resources : { skipped: true, reason: 'loading-budget' };
+      return resources;
     },
     ...overrides,
   };
@@ -65,8 +65,6 @@ test('mobile first-picture gate admits the real producer plan before stamping it
   assert.equal(result.resources, fixture.resources);
   assert.deepEqual(fixture.calls, ['prepare', 'capture', 'admit', 'resources']);
   assert.equal(fixture.resourceOptions.length, 1);
-  assert.equal(fixture.resourceOptions[0].required, true,
-    'mobile opening must use the required residency path instead of the optional loading budget');
   assert.equal(typeof fixture.resourceOptions[0].isActive, 'function');
 });
 
@@ -134,19 +132,19 @@ test('priming admission observers during loading closes settled handle spans and
   const render = stageLoadSession({
     'promises.openingGpuResidency': Promise.resolve({ ready: true }),
     'promises.pipelinePrecompile': Promise.resolve({ ready: true }),
-    'promises.liveScenePresent': unfinished,
+    'promises.authoredGpuAdmission': unfinished,
   });
   const session = getLoadSession(render);
   watchOpeningHandles(session);
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(bootLedger.open().includes('liveScenePresent'), true,
+  assert.equal(bootLedger.open().includes('authoredGpuAdmission'), true,
     'real pending work keeps its stage span open');
   assert.equal(bootLedger.open().includes('openingGpuResidency'), false,
     'a settled handle closes its span instead of being rediscovered as pending');
   complete({ ready: true });
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(bootLedger.open().includes('liveScenePresent'), false,
+  assert.equal(bootLedger.open().includes('authoredGpuAdmission'), false,
     'the span closes when its handle settles');
 });

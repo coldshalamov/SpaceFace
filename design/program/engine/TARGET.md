@@ -195,11 +195,11 @@ records upload proof. Everything else asks.
   object. Upload proof belongs in a `WeakMap` the core holds.
 
 These counts may fall and never rise. Each is `git grep -nE '<pattern>' -- src/render | wc -l`,
-taken at d6744b53ea. Re-count at the commit that locks them.
+locked per file as the `render*` rows in `ratchets.json` when slice 2 landed.
 
 ```
-161  scene\.add\(
-513  new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(
+159  scene\.add\(
+496  new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(
  41  onBeforeCompile *=([^=]|$)
  16  new THREE\.TextureLoader\(
  16  \.initTexture\(
@@ -207,10 +207,10 @@ taken at d6744b53ea. Re-count at the commit that locks them.
 ```
 
 File lines too: `renderer.js` 23,411, `partsLibrary.js` 19,451, `vfx.js` 15,709,
-`residencyManager.js` 9,833, `visualFactory.js` 8,413. The limit tool already exists:
+`residencyManager.js` 9,833, `visualFactory.js` 8,413. The limit tool is
 `scripts/engine/check-arch.mjs` with `ratchets.json`, run on GitHub as `check:arch`. Its
-`largeFiles` row already matches these line counts. Slice 2 adds the pattern counts above
-as rows there. No second tool.
+`largeFiles` row holds these line counts and the `render*` rows hold the pattern counts. No
+second tool.
 
 ### 5.3 One loading state
 
@@ -262,18 +262,9 @@ adding or removing a module, rebuild the startup graph (`node scripts/gen-game-g
    re-skin, test and textures) and gives each rock geometry its own upload record.
    **1b** lets pooled rocks take, draw and carry scars through `readAsteroidDraw`. It is a
    fix that adds lines, starts after 1a, and the net drop is counted across the pair.
-2. **Dead loading code, plus the count rows.** Dead because the renderer always sets
-   `prepareLiveSectorBeforeFlight` and `main.js` passes no `waitForGpuResources`: the Swarm
-   `else` branch in `waitForOpeningFirstPicture` with `waitForOpeningGpuResources`,
-   `settleOpeningCompositionTail` and `liveSceneCook.js` (keep `render.cookLiveSceneGpu`,
-   which is `flightCook.cook`); `settleRequiredPackageAdmission`, the pending branch in
-   `newGameStartTransition.js` and the two options `main.js` feeds it
-   (`readPackageAdmission`, `awaitSettledPackageAdmission`);
-   `commitRequiredPackageAdmission`; the `!required` branches of `openingGpuResources.js`;
-   `createRevealAdmission`; `materialLibrary.js` with its import and
-   `configureMaterialLibrary` call in `visualFactory.js`. Keep classify and remember package
-   admission: `waitForOpeningFirstPicture` still calls both. Many tests drive these; edit
-   the mixed ones rather than deleting them whole.
+2. **Dead loading code, plus the count rows.** Landed. `waitForOpeningFirstPicture` is the one
+   opening gate: the Swarm side gate, the live-cook wrapper, the composition tail settle, the
+   package-admission settle, the unused reveal gate and `materialLibrary.js` are gone.
 3. **One free path.** Move `disposeDetachedObject` out of `partsLibrary.js`; delete the
    eight `dispose*Visual` walkers in `characters/`. Keep Rubric's skin release.
 4. **Rocks under one owner.** `add` and `remove` replace the four

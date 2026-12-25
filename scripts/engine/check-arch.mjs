@@ -1412,6 +1412,28 @@ export function measureFlightPrograms(source) {
   return { counts: { [PROGRAMS]: collection.elements.length } };
 }
 
+// The drawing core's counts (design/program/engine/TARGET.md 5.2): only the core may add to the
+// scene, make or patch materials, load or upload textures and hide the unready. Each row counts
+// matching lines per file under src/render, so its total is what `git grep -nE` counts.
+export const DRAWING_CORE_PATTERNS = {
+  renderSceneAdds: /scene\.add\(/,
+  renderMaterialNews: /new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(/,
+  renderCompileHooks: /onBeforeCompile *=([^=]|$)/,
+  renderTextureLoaders: /new THREE\.TextureLoader\(/,
+  renderTextureInits: /\.initTexture\(/,
+  renderPendingWrites: /\.(pipelinesPending|geometryPending) *=([^=]|$)/,
+};
+
+export function measureDrawingCore(rowId, sources) {
+  const counts = {};
+  for (const [file, source] of sourceEntries(sources)) {
+    if (!file.startsWith('src/render/') || !isSourceFile(file)) continue;
+    const found = countMatchingLines(source, DRAWING_CORE_PATTERNS[rowId]);
+    if (found > 0) counts[file] = found;
+  }
+  return { counts: sortedCounts(counts) };
+}
+
 // File growth is judged per commit, so an ordinary fix never meets a shared number and a
 // split file nets to zero. A commit past this many net source lines has to say why.
 export const COMMIT_GROWTH_LIMIT = 300;
@@ -1447,6 +1469,9 @@ const COUNT_ROW_MEASURERS = {
   presentationBoundary: (row, options) => measurePresentationBoundary(options.sources || {}),
   flightPrograms: (row, options) => measureFlightPrograms(options.sources.get(PROGRAMS)),
 };
+for (const rowId of Object.keys(DRAWING_CORE_PATTERNS)) {
+  COUNT_ROW_MEASURERS[rowId] = (row, options) => measureDrawingCore(rowId, options.sources || {});
+}
 for (const rowId of CLOCK_ROW_IDS) {
   COUNT_ROW_MEASURERS[rowId] = (row, options) => {
     let cache = CLOCK_ROW_CACHE.get(options);

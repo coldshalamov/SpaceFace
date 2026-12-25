@@ -41,7 +41,6 @@ import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '
 import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
-import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
@@ -841,12 +840,6 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         throw error;
       }
       sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
-    } else if (state.run?.kind === 'survival') {
-      startPhase('current-sector');
-      const cooked = await waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true });
-      assertActive();
-      if (cooked !== true) throw new Error(getLoadSession(render).census.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
-      try { requirement?.completeUnit(`sector:${sector}`, { contextEpoch: context }); } catch (_) { /* metering only */ }
     }
     const prepareExactPicture = async () => {
       startPhase('seal');
@@ -913,7 +906,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       await compileOpeningProgramTable(render, plan, { isActive, submission: admitted });
       assertActive();
       startPhase('residency');
-      const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
+      const residency = Promise.resolve(render.prepareOpeningGpuResources({ isActive }));
       getLoadSession(render).promises.openingGpuResidency = residency;
       const resources = await residency;
       assertActive();
@@ -1464,7 +1457,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     }
     await compileOpeningProgramTable(render, plan, { isActive, submission });
     assertActive();
-    const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
+    const residency = Promise.resolve(render.prepareOpeningGpuResources({ isActive }));
     if (strict) getLoadSession(render).promises.openingGpuResidency = residency;
     const resources = await residency;
     assertActive();
@@ -1704,10 +1697,6 @@ export function assertMobileOpeningGraphicsHealthy(render) {
   if (failure) { failure.stage = 'gpu-resources'; throw failure; }
 }
 
-function settleOutcome(result) {
-  return result && result.ok === true ? 'resolved' : 'error';
-}
-
 /**
  * Loading-shell cook ledger (getLoadSession(state).census.cookLedger). Every awaited step of the opening and
  * jump cooks pushes one row: its wall milliseconds and whether it resolved, timed out, or was skipped.
@@ -1765,11 +1754,6 @@ export function formatOpeningCookLedger(ledger) {
   return `[render] ${head ? head.kind : 'cook'} ledger ${total} ms: ${parts.join(' | ')}`;
 }
 
-function logOpeningCookLedger(ledger) {
-  if (!Array.isArray(ledger)) return;
-  try { console.info(formatOpeningCookLedger(ledger)); } catch { /* diagnostics must not throw */ }
-}
-
 /**
  * A yield that only yields once `sliceMs` of work has run since the last real yield, so several small
  * loading-shell items (touches, texture uploads, mesh builds) share one frame instead of each paying a
@@ -1811,18 +1795,6 @@ export function createSlicedYield(yieldFn, options = {}) {
 // legs now share one frame until this much reading has run, the same cadence as the cook's own
 // census pace (flightCook.js). Each leg keeps its own owner check.
 export const OPENING_CENSUS_SLICE_MS = 6;
-
-/** 1 Hz `lane` rows while a cook runs, from the renderer's sampler when it has one. */
-function startOpeningCookLaneSampler(render) {
-  const sample = render && typeof render.sampleOpeningCookLane === 'function'
-    ? render.sampleOpeningCookLane
-    : null;
-  if (!sample || typeof setInterval !== 'function') return () => {};
-  const timer = setInterval(() => {
-    try { recordOpeningCookStep(render, 'lane', NaN, 'sample', sample()); } catch { /* diagnostics only */ }
-  }, 1000);
-  return () => clearInterval(timer);
-}
 
 // Program reflection belongs to prepareFlightPrograms while the load is
 // active. The presenter reads this term inside requestAnimationFrame. Keep
@@ -1896,9 +1868,8 @@ export function createVeilReadiness(render, options = {}) {
   };
 }
 
-// HARD ADMISSION GATES (R27): work a launch must finish before the loading veil lifts, named so the
-// reveal can wait for it past the ordinary drain caps (the Swarm 500 ms and general 3000 ms caps
-// bound only the soft pending admissions). The Foundry hall's compile against the flight rig, and
+// HARD ADMISSION GATES (R27): work a launch must finish before the loading veil lifts, named so
+// publication and the reveal can wait for it. The Foundry hall's compile against the flight rig, and
 // anything the title dwell runner hands over on Play, register here. A gate has NO timer: it opens
 // when its promise settles. A fatal gate that rejects fails the launch (the presenter raises
 // GATE_FAILED); a best-effort gate (the title's warm work) that rejects releases and is only
@@ -2478,14 +2449,6 @@ function isNullPackage(value) {
   return value.packageId === null || value.package === null;
 }
 
-/** Resume an accepted record without inventing a null id, which reads as a missing package. */
-function acceptedResumeValue(record) {
-  const value = { skipped: false };
-  const packageId = admissionPackageId(record);
-  if (packageId) value.packageId = packageId;
-  return value;
-}
-
 function isOpeningPlanIncomplete(value) {
   return !!(value && typeof value === 'object' && value.skipped === true && value.reason === 'opening-plan-incomplete');
 }
@@ -2630,293 +2593,6 @@ function rememberRequiredPackageAdmission(render, capturedGeneration, classifica
   if (classification.continueOpening === true) record.continueOpening = true;
   getLoadSession(render).census.requiredPackageAdmission = record;
   return true;
-}
-
-export function commitRequiredPackageAdmission(render, capturedGeneration, classification) {
-  return rememberRequiredPackageAdmission(render, capturedGeneration, classification);
-}
-
-/**
- * After a pending opening wait, classify the promises already stored on the render state.
- * No new timer: a cook that has not settled stays pending, and a late result whose
- * generation changed writes nothing.
- */
-// The settle waits for the cook's real completion (no timeout): a wedged cook is the load stall
-// watch's business, and a rejection classifies through the owner's own error.
-export async function settleRequiredPackageAdmission(state) {
-  const render = state && state.render;
-  if (!render) return null;
-  const generation = render.admissionRunGeneration;
-  const existing = getLoadSession(render).census.requiredPackageAdmission || null;
-  const preparePromise = getLoadSession(render).promises.openingGpuResidency;
-  const livePromise = getLoadSession(render).promises.liveScenePresent;
-  let prepareSettled = null;
-  if (preparePromise && typeof preparePromise.then === 'function') {
-    prepareSettled = await waitUntilSettled(preparePromise);
-  }
-  let liveSettled = null;
-  if (livePromise && typeof livePromise.then === 'function') {
-    liveSettled = await waitUntilSettled(livePromise);
-  }
-  if (render.admissionRunGeneration !== generation) {
-    return classifyRequiredPackageAdmission({
-      capturedGeneration: generation,
-      currentGeneration: render.admissionRunGeneration,
-      existing: getLoadSession(render).census.requiredPackageAdmission,
-      settled: prepareSettled,
-    });
-  }
-  const resumeAccepted = !!(existing && (existing.status === 'accepted' || existing.resumeAccepted === true));
-  let classification;
-  if (prepareSettled && prepareSettled.ok === false) {
-    classification = classifyRequiredPackageAdmission({
-      capturedGeneration: generation,
-      currentGeneration: render.admissionRunGeneration,
-      existing,
-      settled: prepareSettled,
-    });
-  } else if (liveSettled && liveSettled.ok === false) {
-    classification = classifyRequiredPackageAdmission({
-      capturedGeneration: generation,
-      currentGeneration: render.admissionRunGeneration,
-      existing,
-      settled: liveSettled,
-    });
-  } else {
-    const settled = prepareSettled && prepareSettled.ok === true
-      ? prepareSettled
-      : (resumeAccepted
-        ? { ok: true, value: acceptedResumeValue(existing) }
-        : { timeout: true });
-    classification = classifyRequiredPackageAdmission({
-      capturedGeneration: generation,
-      currentGeneration: render.admissionRunGeneration,
-      existing,
-      settled,
-      resumeAccepted,
-    });
-  }
-  if (classification && classification.continueOpening === true && (!liveSettled || liveSettled.ok === true)) {
-    if (existing && existing.status === 'pending' && existing.generation === generation) {
-      getLoadSession(render).census.requiredPackageAdmission = null;
-    }
-    return {
-      status: 'pending',
-      ready: false,
-      continueOpening: true,
-      packageId: classification.packageId || null,
-      reason: classification.reason || 'opening-plan-incomplete',
-    };
-  }
-  rememberRequiredPackageAdmission(render, generation, classification);
-  return getLoadSession(render).census.requiredPackageAdmission || classification;
-}
-
-export async function waitForOpeningGpuResources(state, options = {}) {
-  const render = state && state.render;
-  const sectorId = state && state.world && state.world.currentSectorId;
-  const capturedGeneration = render ? render.admissionRunGeneration : undefined;
-  const generationNow = () => (render ? render.admissionRunGeneration : undefined);
-  const sameGeneration = () => generationNow() === capturedGeneration;
-  // The present leg belongs to the opening this call was started for. Capture whether the
-  // loading shell owned the picture at entry: on software GL the cook is fire-and-forget, so by
-  // the time prepare settles (~0.7 s) the mode is already 'flight' and a live read of state.mode
-  // skipped the present leg outright — liveScenePresentReady was never assigned.
-  const shellOwnedAtEntry = !!(state && state.mode === 'loading');
-  const resident = !!(render
-    && getLoadSession(render).census.requiredPackageAdmission
-    && getLoadSession(render).census.requiredPackageAdmission.status === 'accepted'
-    && getLoadSession(render).census.requiredPackageAdmission.ready === true
-    && getLoadSession(render).census.requiredPackageAdmission.generation === capturedGeneration
-    && render.sessionLiveSectorCookedId
-    && render.sessionLiveSectorCookedId === sectorId
-    && gpuContextIsLost(state) !== true);
-  const bareStamp = !!(render
-    && !resident
-    && render.sessionLiveSectorCookedId
-    && sectorId
-    && render.sessionLiveSectorCookedId === sectorId
-    && gpuContextIsLost(state) !== true);
-  const prepare = render && render.prepareOpeningGpuResources;
-  const ledger = beginOpeningCookLedger(render, resident ? 'opening-recook' : 'opening');
-  const stopLaneSampler = startOpeningCookLaneSampler(render);
-  let ledgerFinished = false;
-  const finishLedger = () => {
-    if (ledgerFinished) return;
-    ledgerFinished = true;
-    stopLaneSampler();
-    logOpeningCookLedger(ledger);
-  };
-  const publish = (classification) => rememberRequiredPackageAdmission(render, capturedGeneration, classification);
-  // Callers that await this gate opt in to the composition-tail settle so every
-  // path that holds the shell (New Game and Continue alike) finishes the serial
-  // lane's open composes/compiles/uploads behind it. Fire-and-forget callers omit
-  // it — a settle after the shell released would land the same work in flight the
-  // settle exists to keep out.
-  const settleTail = async () => {
-    if (options.settleTail !== true || !(state && state.mode === 'loading')) return;
-    const tailStarted = ledgerNow();
-    // Only the opening gate drains the scene. A static import here makes every
-    // material readiness check load the full ship, sector and VFX builders.
-    const { settleOpeningCompositionTail } = await import('./precompile.js');
-    if (state.mode !== 'loading') return;
-    const tail = await settleOpeningCompositionTail(state);
-    if (render) render.openingCompositionTail = tail;
-    recordOpeningCookStep(render, 'opening.compositionTail', tailStarted,
-      tail && tail.skipped === true ? 'skipped' : 'resolved');
-  };
-  let prepareClassification = null;
-  let prepareValue = null;
-
-  if (bareStamp) {
-    const stamped = getLoadSession(render).census.requiredPackageAdmission;
-    const ownedHere = !!(stamped && stamped.generation === capturedGeneration);
-    // A timeout or rejection already recorded for this run stays that status. A stamp
-    // from another run is not acceptance and not a refusal: this run still prepares.
-    if (ownedHere && (stamped.status === 'pending' || stamped.status === 'rejected')) {
-      recordOpeningCookStep(render, 'wait.prepareOpeningGpuResources', ledgerNow(), 'skipped', {
-        reason: stamped.status === 'pending' ? 'pending-run' : 'rejected-run',
-      });
-      finishLedger();
-      return false;
-    }
-  }
-
-  if (!resident && typeof prepare === 'function') {
-    const prepareStarted = ledgerNow();
-    // I1: this gate awaits the result as required admission — pooled dressing
-    // must not ride the unfiltered (budget-raced) branch into the wait.
-    const preparePromise = Promise.resolve().then(() => prepare({ required: true }));
-    if (sameGeneration()) getLoadSession(render).promises.openingGpuResidency = preparePromise;
-    const result = await waitUntilSettled(preparePromise);
-    recordOpeningCookStep(render, 'wait.prepareOpeningGpuResources', prepareStarted, settleOutcome(result));
-    if (!sameGeneration()) {
-      if (getLoadSession(render).promises.openingGpuResidency === preparePromise) getLoadSession(render).promises.openingGpuResidency = null;
-      finishLedger();
-      return false;
-    }
-    if (gpuContextIsLost(state)) {
-      finishLedger();
-      if (options.throwOnError === true) assertMobileOpeningGraphicsHealthy(render);
-      return false;
-    }
-    if (options.throwOnError === true && result.error) {
-      finishLedger();
-      throw result.error;
-    }
-    prepareValue = result && result.ok === true ? result.value : null;
-    if (options.throwOnError === true) checkOpeningGpuResult(prepareValue);
-    prepareClassification = classifyRequiredPackageAdmission({
-      capturedGeneration,
-      currentGeneration: generationNow(),
-      existing: getLoadSession(render).census.requiredPackageAdmission,
-      settled: result,
-    });
-    if (prepareClassification.releaseOwn && getLoadSession(render).promises.openingGpuResidency === preparePromise) {
-      getLoadSession(render).promises.openingGpuResidency = null;
-    }
-    if (prepareClassification.publish === true && prepareClassification.status === 'rejected') {
-      publish(prepareClassification);
-    } else if (prepareClassification.publish === true
-        && prepareClassification.status === 'pending'
-        && prepareClassification.continueOpening !== true) {
-      publish(prepareClassification);
-    }
-    if (prepareClassification.status === 'superseded') {
-      finishLedger();
-      return false;
-    }
-  } else {
-    recordOpeningCookStep(render, 'wait.prepareOpeningGpuResources', ledgerNow(), 'skipped', {
-      reason: resident ? 'session-recook' : 'unavailable',
-    });
-  }
-  // Maps and geometries just landed. Publish the held next-sector upgrades,
-  // drain their compiles, and touch the live materials so first flight bloom
-  // is not the first ANGLE draw of those keys.
-  // Same-sector F9 recook skips the opening 1x1; programs/buffers are resident.
-  // That shortcut runs only after this generation already accepted the package.
-  // A stamp this generation did not accept is not a shortcut and not a refusal.
-  if (!shellOwnedAtEntry) {
-    finishLedger();
-    if (prepareClassification && prepareClassification.status === 'rejected') return false;
-    if (prepareClassification && prepareClassification.status === 'pending'
-        && prepareClassification.continueOpening !== true) return false;
-    return gpuContextIsLost(state) !== true;
-  }
-  if (!sameGeneration()) {
-    finishLedger();
-    return false;
-  }
-  const presentStarted = ledgerNow();
-  // settleTail === false is the software-GL route that does not await this cook (main.js):
-  // the shell will not hold for it, so the present leg only parks — it never starts the
-  // whole-sector cook that would otherwise race on into presented flight.
-  const parkOnly = options.settleTail === false;
-  const presentCook = Promise.resolve().then(() => (
-    typeof render.prepareLiveSectorBeforeFlight === 'function'
-      ? (parkOnly ? render.prepareLiveSectorBeforeFlight({ parkOnly: true }) : render.prepareLiveSectorBeforeFlight())
-      : (parkOnly ? { skipped: true, reason: 'park-only' } : cookLiveSceneGpu(state, { present: true, skipBuffers: true }))
-  ));
-  if (sameGeneration()) getLoadSession(render).promises.liveScenePresent = presentCook;
-  // PQ-210.00 — a survival arena cooks its whole bounded field (hulls, promoted rock variants, site
-  // props) behind this wait. The wait has no ceiling: the shell is what pays, never the round, so a
-  // slow host holds the loading screen until the cook really ends (or the stall watch fails it).
-  const presentResult = await waitUntilSettled(presentCook);
-  const presentOutcome = settleOutcome(presentResult);
-  recordOpeningCookStep(render, 'wait.prepareLiveSectorBeforeFlight', presentStarted, presentOutcome);
-  finishLedger();
-  if (!sameGeneration()) {
-    if (getLoadSession(render).promises.liveScenePresent === presentCook) getLoadSession(render).promises.liveScenePresent = null;
-    return false;
-  }
-  const lost = gpuContextIsLost(state) === true;
-  if (options.throwOnError === true && presentResult.error) throw presentResult.error;
-  if (options.throwOnError === true) checkOpeningGpuResult(presentResult.value);
-  if (options.throwOnError === true && lost) assertMobileOpeningGraphicsHealthy(render);
-  if (parkOnly) {
-    // The park-only leg cooked nothing, so it must not mint acceptance after flight: keep the
-    // pre-fix software-route verdict (refusals still refuse; otherwise only a lost context fails).
-    if (prepareClassification && prepareClassification.status === 'rejected') return false;
-    if (prepareClassification && prepareClassification.status === 'pending'
-        && prepareClassification.continueOpening !== true) return false;
-    return !lost;
-  }
-  if (prepareClassification && prepareClassification.status === 'rejected') return false;
-  if (prepareClassification && prepareClassification.status === 'pending'
-      && prepareClassification.continueOpening !== true) return false;
-  if (prepareClassification && prepareClassification.continueOpening === true) {
-    if (!presentResult.ok || lost) return false;
-    if (getLoadSession(render).census.requiredPackageAdmission && getLoadSession(render).census.requiredPackageAdmission.generation !== capturedGeneration) {
-      getLoadSession(render).census.requiredPackageAdmission = null;
-    }
-    await settleTail();
-    return true;
-  }
-  if (!resident && !prepareClassification) {
-    if (!presentResult.ok || lost) return false;
-    await settleTail();
-    return true;
-  }
-  if (!presentResult.ok || lost) {
-    return false;
-  }
-  const accepted = classifyRequiredPackageAdmission({
-    capturedGeneration,
-    currentGeneration: generationNow(),
-    existing: getLoadSession(render).census.requiredPackageAdmission,
-    settled: {
-      ok: true,
-      value: resident ? acceptedResumeValue(getLoadSession(render).census.requiredPackageAdmission) : prepareValue,
-    },
-    resumeAccepted: resident,
-  });
-  if (accepted.status !== 'accepted' || !sameGeneration()) return false;
-  publish(accepted);
-  const record = getLoadSession(render).census.requiredPackageAdmission;
-  const ready = !!(record && record.status === 'accepted' && record.ready === true && sameGeneration());
-  if (ready) await settleTail();
-  return ready;
 }
 
 // TEXTURE-LATE-1: how long a presented draw may wait for a map whose pixels never arrive.

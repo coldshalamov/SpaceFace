@@ -78,12 +78,10 @@ test('per-exemplar warm boundaries park once their own attach settles', () => {
 });
 
 test('the flight boundary parks bounded warm roots the skipped live-sector cook never reached', () => {
-  // The defect this guards: waitForOpeningGpuResources only invokes
-  // prepareLiveSectorBeforeFlight while mode is still 'loading', and the software-WebGL
-  // route does not await the opening prepare — mode can already be 'flight' when the
-  // prepare settles, so the whole post-opening block (warm claim, finish, both parks)
-  // is skipped and the mounted SF_OpeningSpeciesWarm walks its hidden subtree through
-  // every frame's updateMatrixWorld for the whole session.
+  // The defect this guards: a route that reaches flight without the sector cook skips its
+  // whole post-opening block (warm claim, finish, both parks), and the mounted
+  // SF_OpeningSpeciesWarm walks its hidden subtree through every frame's updateMatrixWorld
+  // for the whole session.
   const scene = new THREE.Scene();
   const opening = warmRoot('opening-species-warm', 2);
   const deferred = warmRoot('deferred-warm', 1);

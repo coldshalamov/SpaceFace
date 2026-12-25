@@ -10218,14 +10218,11 @@ export const render = {
       const capturedRecookStale = captureLiveSectorCookStale();
       const recookStale = () => capturedRecookStale() || ownerInactive();
       if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
-      // parkOnly: the caller does not hold the loading shell for this cook (software GL's
-      // fire-and-forget opening), so starting the whole-sector cook here would run it on into
-      // presented flight. Do only what must not leak into flight: park the bounded warm roots.
-      if (state.mode !== 'loading' || legOptions.parkOnly === true) {
+      if (state.mode !== 'loading') {
         // A late invocation must still leave no bounded warm root mounted into flight —
         // the early return below is what used to strand SF_OpeningSpeciesWarm on scene.
         this._settleAndParkUnclaimedOpeningWarm();
-        return { skipped: true, reason: state.mode !== 'loading' ? 'not-loading' : 'park-only' };
+        return { skipped: true, reason: 'not-loading' };
       }
       const recookSectorId = state.world && state.world.currentSectorId;
       if (recookSectorId && state.run?.kind === 'adventure') {
@@ -15887,7 +15884,7 @@ export const render = {
       if (!owned()) return;
       if (state.mode !== 'loading') return publish('shell-released');
       // Pre-lift program warm (perf/prelift-program-warm): the live cook's post-opening pass
-      // does not reliably reach these sections before the veil's drain cap, and the first
+      // does not reliably reach these sections before the veil lifts, and the first
       // wreck that publishes after lift then links the double-sided barge-family program in
       // flight (2.2-3.1 s on software GL). Keep the single pass under the live cook too, but
       // only for sections whose barge materials still have no linked program, so a cook that
@@ -22919,12 +22916,10 @@ export function applyFirstPlayablePaintRelease(owner) {
         foundryResident: !!owner._foundryEnvTexture,
         frozen: getLoadSession(owner).picture.envFrozen === true,
       };
-      // Backstop for the cook's parks: readiness gates can release flight without ever
-      // invoking prepareLiveSectorBeforeFlight — waitForOpeningGpuResources only calls it
-      // while mode is still 'loading', and the software-WebGL route does not await the
-      // opening prepare, so mode flips first and the whole post-opening block (warm claim,
-      // finish, both parks) is skipped. A mounted SF_OpeningSpeciesWarm then walks its
-      // ~13k hidden nodes through every frame's updateMatrixWorld. Idempotent by design.
+      // Backstop for the cook's parks: a route that reaches flight without the sector cook
+      // skips its whole post-opening block (warm claim, finish, both parks), and a mounted
+      // SF_OpeningSpeciesWarm then walks its ~13k hidden nodes through every frame's
+      // updateMatrixWorld. Idempotent by design.
       try { owner._parkBoundedWarmRoots?.(); } catch (_) { /* parking is best-effort */ }
       owner._warmCombatDropCarriers?.(yieldAfterPresent);
     }

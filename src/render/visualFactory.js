@@ -104,7 +104,6 @@ import {
 } from '../core/pickupKind.js';
 import { PICKUP_ROLE, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
-import { configureMaterialLibrary } from './materialLibrary.js';
 import { yieldToBrowser, yieldToNextPresent } from './residencyManager.js';
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 import { createEnergyMaterial } from './energy/energyMaterials.js';
@@ -449,19 +448,6 @@ function getTexture(key, build) {
   _tex.set(key, t);
   return t;
 }
-
-// Wire the material library (graphics spec Workstream A) so its named roles
-// (bodyPrimary / trim / glass / hazard / reward / emissiveSignal / ...) can pull the same
-// procedural canvas textures this factory caches. Injected once at module load; the library
-// degrades gracefully to plain-color materials if a builder is missing.
-configureMaterialLibrary({
-  cache: (key, make) => getTexture(key, make),
-  hullPanel: (opts) => makeHullPanelTexture(opts),
-  greeble: (opts) => makeGreebleTexture(opts),
-  noise: (opts) => makeNoiseTexture(opts),
-  hullNormal: (opts) => makeHullNormalMap(opts),
-  decal: (opts) => makeDecalSheet(opts),
-});
 
 // Merge safe opaque child meshes under the same parent/material. This keeps the authored primitive
 // look intact while turning many repeated hull plates, vents, spars, and caps into a few draw calls.

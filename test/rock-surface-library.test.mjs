@@ -273,19 +273,15 @@ test('the live-camera frustum counts a centre-off-screen body whose limb still s
     'no camera -> the rectangle test decides alone');
 });
 
-// 2ca4bc8e5 (2026-09-11, "Wait for the opening cook on this Intel laptop") made the opening's wait
-// for the rock maps a 4 s race so a slow decode cannot hold the boot past its bar — and left this
-// test red, because a rock streamed after a lost race published the bare white material and kept
-// it. 2026-09-12: the race stays (the boot bar wins), and the bare material is now keyed apart and
-// re-skinned in place the moment the library lands. This test pins both halves of that contract.
-test('opening GPU admission waits for the rock maps, and rocks that went out bare are re-skinned when they land', () => {
+// The opening never holds the boot for a slow rock-map decode: it seats what has landed, a bare
+// material is keyed apart, and it is re-skinned in place the moment the library arrives.
+test('opening GPU admission seats the rock maps, and rocks that went out bare are re-skinned when they land', () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ preloadRockSurfaceLibrary \} from '\.\/rockSurfaceLibrary\.js'/);
   assert.match(source, /this\.rockSurfaceLibraryReady = preloadRockSurfaceLibrary\(renderer\)/);
   assert.match(source, /state\.render\.rockSurfaceLibraryReady = this\.rockSurfaceLibraryReady/);
   const resources = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
-  assert.match(resources, /await waitForOpeningLibraries\(owner, state\.render\)[\s\S]*?seatReadyRockSurfaceTextures\(\)/);
-  assert.match(resources, /owner\.rockSurfaceLibraryReady[\s\S]*?raceDeadline\(Promise\.resolve\(surfaces\)/);
+  assert.match(resources, /seatReadyRockSurfaceTextures\(\)/);
   assert.match(source, /upgradeBareRockMaterials/, 'the renderer imports the bare-rock re-skin');
   const readyCallback = source.match(/this\.rockSurfaceLibraryReady\.then\((?:async\s+)?\(\) => \{([\s\S]*?)\n\s*\}\)\.catch/);
   assert.ok(readyCallback, 'rock publication owns a completion callback');
