@@ -15,8 +15,12 @@ const flight = (campaignId, generation) => ({ ...header(generation), kind: 'camp
 const bytes = n => new Uint8Array([0, n, 255]);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function until(fn, tries = 100) {
-  for (let i = 0; i < tries; i++) {
+// A write gzips and hashes on other threads before it opens its transaction, so
+// these waits are budgeted in wall time: a count of event-loop turns runs out on
+// a slow runner while the work is still under way.
+async function until(fn, budgetMs = 10_000) {
+  const deadline = performance.now() + budgetMs;
+  while (performance.now() < deadline) {
     const value = fn();
     if (value) return value;
     await tick();
@@ -24,13 +28,13 @@ async function until(fn, tries = 100) {
   return fn();
 }
 
-async function settleWithin(promise, ticks = 30) {
+async function settleWithin(promise, budgetMs = 10_000) {
   let settled = null;
   promise.then(
     value => { settled = { ok: true, value }; },
     error => { settled = { ok: false, error }; },
   );
-  for (let i = 0; i < ticks && !settled; i++) await tick();
+  await until(() => settled, budgetMs);
   return settled;
 }
 
